@@ -1268,17 +1268,19 @@ class InputSources:
 
     def columns(self, symbols: tuple[str, ...]) -> slice | np.ndarray:
         """The snapshot columns of the analysis panel's symbols (a members_universe narrowing
-        selects; a symbol the snapshot lacks, such as a total_return segment, is refused)."""
+        selects; a symbol the snapshot lacks is refused). A total_return segment column
+        `<symbol>~<k>` reads its base symbol's column; `_cut_to_segments` then keeps each
+        segment to its own sessions."""
         if tuple(symbols) == self.symbols:
             return slice(None)
         where = {s: j for j, s in enumerate(self.symbols)}
-        missing = [s for s in symbols if s not in where]
+        base = [s.partition(dividends.SEGMENT_SEPARATOR)[0] for s in symbols]
+        missing = [s for s, b in zip(symbols, base) if b not in where]
         if missing:
             raise RunRefused(
-                f"input members read S0 source columns by symbol; {missing[:3]} is not one "
-                "(total_return segments are not supported)"
+                f"input members read S0 source columns by symbol; {missing[:3]} is not one"
             )
-        return np.array([where[s] for s in symbols])
+        return np.array([where[b] for b in base])
 
 
 def _attach_sources(panel: Panel, sources: InputSources) -> Panel:
@@ -1295,6 +1297,60 @@ class MemberIndex:
     gather_idx: np.ndarray
     src_idx: np.ndarray
     src_closes: np.ndarray  # datetime64[ns] [ns], clock.closes_at on the source bar grid
+
+
+def _segment_bounds(panel: Panel) -> tuple[np.ndarray, np.ndarray, np.ndarray] | None:
+    """(columns, first, past) for the columns of symbols total_return split, else None: each such
+    column holds the sessions first <= date < past. Segment k starts at the date recorded for
+    `<symbol>~<k>` in the manifest's splits and ends where the next segment starts; the plain
+    symbol name is segment 0, so it ends at the first split."""
+    splits = (panel.manifest.get("total_return") or {}).get("splits") or []
+    starts = {name: np.datetime64(str(stamp)[:10], "D") for name, stamp in splits}
+    by_base: dict[str, list] = {}
+    for name, day in starts.items():
+        base, _, k = name.partition(dividends.SEGMENT_SEPARATOR)
+        by_base.setdefault(base, []).append((int(k), day))
+    cols, first, past = [], [], []
+    for j, name in enumerate(panel.symbols):
+        base, separator, k_text = name.partition(dividends.SEGMENT_SEPARATOR)
+        if separator and name not in starts:
+            raise RunRefused(f"segment column {name} has no recorded split in the manifest")
+        if base not in by_base:
+            continue
+        k = int(k_text or 0)
+        cols.append(j)
+        first.append(starts[name] if separator else np.datetime64("0001-01-01", "D"))
+        past.append(
+            min(
+                (day for later, day in by_base[base] if later > k),
+                default=np.datetime64("9999-12-31", "D"),
+            )
+        )
+    if not cols:
+        return None
+    return np.array(cols), np.array(first), np.array(past)
+
+
+def _cut_to_segments(panel: Panel, src_idx: np.ndarray, src_ts: np.ndarray) -> np.ndarray:
+    """`src_idx` [n, m] with -1 wherever a segment column would be read outside its sessions:
+    a book row outside the segment (else max_age_rows carries the last value past the split, and
+    the plain name keeps reading its symbol after it), or a source row dated before or after it
+    (else the split row reads the previous segment when its own value is missing). Stored
+    features are computed on unsplit bars: their windows still reach across the split."""
+    bounds = _segment_bounds(panel)
+    if bounds is None:
+        return src_idx
+    cols, first, past = bounds
+    book_days = np.asarray(panel.timestamps).astype("datetime64[D]")[:, None]
+    in_book = (book_days >= first) & (book_days < past)
+    if np.isfinite(np.asarray(panel.close)[:, cols])[~in_book].any():
+        raise ValueError("a total_return segment has prices outside its recorded sessions")
+    part = src_idx[:, cols]
+    src_days = np.asarray(src_ts).astype("datetime64[D]")[np.maximum(part, 0)]
+    inside = in_book & (src_days >= first) & (src_days < past)
+    out = src_idx.copy()
+    out[:, cols] = np.where(inside, part, -1)
+    return out
 
 
 def _is_finer(source_tf: str, book_tf: str) -> bool:
@@ -1329,6 +1385,9 @@ def member_index(spec: FamilySpec, m: MemberSpec, panel: Panel) -> MemberIndex:
     if key in sources.cache:
         return sources.cache[key]
     cols = sources.columns(panel.symbols)
+    if inp.kind == "kernel" and _segment_bounds(panel) is not None:
+        # S3's end-to-end probe recomputes kernels from raw bars by symbol, unsplit
+        raise RunRefused(f"member {m.name}: kernel members on a split panel are not supported")
     bps = _BARS_PER_SESSION[inp.tf]
     if _is_finer(inp.tf, book_tf):
         for name in (f"idx__{m.name}", f"ref_rows__{m.name}", f"ref_values__{m.name}"):
@@ -1343,6 +1402,7 @@ def member_index(spec: FamilySpec, m: MemberSpec, panel: Panel) -> MemberIndex:
                 f"member {m.name}: the persisted index has {src_idx.shape[0]} book rows, the "
                 f"panel {len(panel.timestamps)} (a transform changed the row grid)"
             )
+        src_idx = _cut_to_segments(panel, src_idx, sources.array(f"src_ts__{inp.tf}"))
         ref_rows = sources.array(f"ref_rows__{m.name}")
         used = np.maximum(src_idx, 0)
         pos = np.searchsorted(ref_rows, used)
@@ -1359,8 +1419,10 @@ def member_index(spec: FamilySpec, m: MemberSpec, panel: Panel) -> MemberIndex:
         values = sources.source_array(inp.tf, book_tf, name)[:, cols]
         grid = sources.source_grid(inp.tf, book_tf)
         src_closes = clock.closes_at(grid.timestamps, grid.valid, inp.tf, grid.bars_per_session)
-        src_idx = gather_idx = align.align_index(
-            np.isfinite(values), src_closes, panel.closes_at, inp.max_age_rows
+        src_idx = gather_idx = _cut_to_segments(
+            panel,
+            align.align_index(np.isfinite(values), src_closes, panel.closes_at, inp.max_age_rows),
+            grid.timestamps,
         )
     sources.cache[key] = MemberIndex(values, gather_idx, src_idx, src_closes)
     return sources.cache[key]
