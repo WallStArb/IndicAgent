@@ -78,9 +78,12 @@ progress on `wip/442-segment-fix` (must not move the E17 key or certified finger
 owner's yes. Owner ruled yes (relayed by the chief, typed ~2026-12-23 20:05 EST: "yes fix that like jim simons"; ledger
 2026-12-24a). The fix moves the persistent StepM hash, so Part C runs at the fix head `d89af426a` under a new entry, only
 after the segment counts, the S3-S8 rehearsal, the dry S0-S2 and a book power check pass; the book smoke runs there too.
-HOLD (2026-12-24): split columns raise the column count in the ridge's `min_obs_fraction` floor (`combiner_multi`, certified
-code), so on the real panel early refits may be skipped silently or lose their cross-validation. Being counted
-(availability only); if it bites, the fix is a certified-code change and E17 reruns.
+HOLD (2026-12-24): split columns raise the column count in the ridge's `min_obs_fraction` floor (`combiner_multi`). Measured on
+the real panel at `d89af426a`: 25 of 194 scored refits (late 2009 to 2011) lose their cross-validation and take lambda 100,
+7 more partly; none skipped. The floor is bound by the certificate, so overriding it is not free. Decision rule (lead,
+written before the power numbers): after E17, the book power check on the real masks, planted signal only, paired seeds,
+as is and with the floor on the 12,857 universe names. Launch as is (disclosing the refits by date) if as is clears the 0.5
+gate and loses under 5 points to the alternative; otherwise a new fix head, pins, review, the owner's yes, and an E17 rerun.
 
 Before the 442 bind (lead 2026-12-23): a dry S0 build of the book's exact panel at the bind commit (snapshot only, no position or statistic; todo 588 part C), because an S0 refusal at the counted run is charged.
 
