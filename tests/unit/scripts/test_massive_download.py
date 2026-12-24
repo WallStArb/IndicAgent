@@ -1096,7 +1096,7 @@ class TestRestat:
 
 
 @pytest.mark.parametrize("content", [None, ""])
-def test_verify_fails_on_a_missing_or_empty_manifest(tmp_path, content):
+def test_archive_verify_modes_fail_on_a_missing_or_empty_manifest(tmp_path, content):
     path = tmp_path / "manifest.jsonl"
     if content is not None:
         path.write_text(content)
