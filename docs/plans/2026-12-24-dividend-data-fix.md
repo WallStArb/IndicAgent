@@ -196,3 +196,10 @@ No threshold above changes. While the mapping was built and reviewed, these odd-
 
 After the review the mapping was rebuilt from MRK~64978/SGP, CCU and GAP; CB is kept as a test case with made-up amounts because the review names it.
 Whether V4 is affected is the lead's ruling.
+
+Lead ruling, 2026-12-24 (review finding 2): a contested ex-date of an old holder stays unknown, although it is contested only because another
+company took the ticker later. This is an accepted dependence on the future: the alternative keeps a value that may be another company's. It is
+limited to the contested ex-dates; the holder's other days do not move with the reuse. On the 2026-11-10 capture it covers 9,028 ex-dates of 519
+holders, 27 of them because the record is a copy of the later holder's dividend. The same undecided records, and those filed under a ticker
+nobody held then, also leave 4,102 ex-dates unknown on 312 other symbols they might belong to. V3 cuts records, not ticker history, so it does not
+measure this. No threshold changes.
