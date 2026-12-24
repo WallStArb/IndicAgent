@@ -15,7 +15,9 @@ string alone does not name an entity. A delisted name's overview is asked as of 
 (the API answers 404 for a delisted ticker without a date).
 
 What counts as a served answer: a 200 that parses as JSON, and on page 1 any other 4xx (a 404 is the
-vendor's answer for that key). Anything else is a unit failure and is never recorded as complete: a
+vendor's answer for that key). An endpoint may narrow this (``require_results``, ``require_rows``,
+``absent_4xx``) so that a wrong path or a rejected parameter is never recorded as an empty answer.
+Anything else is a unit failure and is never recorded as complete: a
 200 that is not JSON, a non-200 on a later page (an expired cursor), a redirect (the Authorization
 header must never follow one), a ``next_url`` on another host or one already seen, or more than
 ``MAX_PAGES`` pages. A failed unit is retried from page 1 over its own earlier pages.
@@ -103,7 +105,11 @@ class EndpointDenied(RuntimeError):
         self.url = endpoint_url
 
 
-class DiskFloorError(RuntimeError):
+class StopCapture(RuntimeError):
+    """A guard stops the whole run (never a per-unit failure to retry)."""
+
+
+class DiskFloorError(StopCapture):
     """Free space fell under the floor mid-run."""
 
 
@@ -125,6 +131,10 @@ class Endpoint:
     query: str = ""
     per_ticker: bool = False
     dated_when_delisted: bool = False
+    require_results: bool = False  # only a 200 carrying a ``results`` list is an answer
+    require_rows: bool = False  # page 1 must hold rows (a whole table is never empty)
+    absent_4xx: frozenset[int] | None = None  # page-1 4xx that mean "no such key"; None: any
+    max_pages: int = MAX_PAGES
 
 
 LIST_ENDPOINTS: tuple[Endpoint, ...] = (
@@ -315,6 +325,7 @@ class Context:
     sleep: Callable[[float], None] = time.sleep
     throttle: Throttle = field(default_factory=Throttle)
     denied: set[str] = field(default_factory=set)
+    guard: Callable[[Path], None] | None = None  # called after each page written; may StopCapture
 
 
 def fetch_with_retry(ctx: Context, url: str) -> Response:
@@ -426,15 +437,28 @@ def intact_body(path: Path, record: dict) -> bytes | None:
     return body
 
 
-def served_answer(response: Response, page: int, safe_url: str) -> None:
+def served_answer(response: Response, page: int, safe_url: str, endpoint: Endpoint) -> None:
     """Raise unless this is a recordable answer (module docstring: what counts as served)."""
-    if response.status == 200:
-        try:
-            json.loads(response.body)
-        except ValueError as error:
-            raise RuntimeError(f"HTTP 200 with a body that is not JSON: {safe_url}") from error
-    elif page > 1:
-        raise RuntimeError(f"HTTP {response.status} on page {page} (cursor expired?): {safe_url}")
+    if response.status != 200:
+        if page > 1:
+            raise RuntimeError(
+                f"HTTP {response.status} on page {page} (cursor expired?): {safe_url}"
+            )
+        allowed = endpoint.absent_4xx
+        if endpoint.require_results or (allowed is not None and response.status not in allowed):
+            raise RuntimeError(f"HTTP {response.status} is not an answer here: {safe_url}")
+        return
+    try:
+        document = json.loads(response.body)
+    except ValueError as error:
+        raise RuntimeError(f"HTTP 200 with a body that is not JSON: {safe_url}") from error
+    if not endpoint.require_results:
+        return
+    results = document.get("results") if isinstance(document, dict) else None
+    if not isinstance(results, list) or document.get("status", "OK") not in ("OK", "DELAYED"):
+        raise RuntimeError(f"HTTP 200 without a results list: {safe_url}")
+    if endpoint.require_rows and page == 1 and not results:
+        raise RuntimeError(f"no rows where the table cannot be empty: {safe_url}")
 
 
 def capture_unit(unit: Unit, ctx: Context, fresh: bool = False) -> int:
@@ -450,7 +474,7 @@ def capture_unit(unit: Unit, ctx: Context, fresh: bool = False) -> int:
     seen: set[str] = set()
     page = 1
     while url is not None:
-        if url in seen or page > MAX_PAGES:
+        if url in seen or page > unit.endpoint.max_pages:
             raise RuntimeError(f"pagination did not end ({page} pages, repeated cursor?): {name}")
         seen.add(url)
         path = page_path(ctx.root, name, ctx.captured_at, unit.key, page)
@@ -458,7 +482,7 @@ def capture_unit(unit: Unit, ctx: Context, fresh: bool = False) -> int:
         body = intact_body(path, record) if record is not None else None
         if body is None:
             response = fetch_with_retry(ctx, url)
-            served_answer(response, page, strip_key(url))
+            served_answer(response, page, strip_key(url), unit.endpoint)
             body = response.body
             write_page(path, body)
             ctx.manifest.append(
@@ -476,6 +500,8 @@ def capture_unit(unit: Unit, ctx: Context, fresh: bool = False) -> int:
                 }
             )
             fetched += 1
+            if ctx.guard is not None:
+                ctx.guard(path)
         stored = ctx.manifest.get(name, unit.key, page)
         url = next_url_of(body, ctx.cfg.base_url) if stored and stored["status"] == 200 else None
         page += 1
@@ -533,7 +559,7 @@ def run_units(
                     except EndpointDenied as error:
                         ctx.denied.add(unit.endpoint.name)
                         log.error("endpoint.denied", endpoint=unit.endpoint.name, url=error.url)
-                    except (AuthError, DiskFloorError):
+                    except (AuthError, StopCapture):
                         raise
                     except Exception as error:  # noqa: BLE001 -- per-unit failure is retryable
                         log.warning(
@@ -574,18 +600,70 @@ def run_with_retries(
     return total, failed
 
 
-def verify_capture(root: Path, manifest_path: Path) -> int:
-    """Re-hash every recorded response against its manifest line; returns the defect count."""
-    manifest = Manifest(manifest_path)
+def chain_defect(root: Path, records: dict[int, dict], limit: int | None = None) -> str | None:
+    """Why one unit's recorded pages are not a whole answer, or None. Pages run from 1, each page's
+    URL is the ``next_url`` of the one before, and only the last page has none."""
+    if 1 not in records:
+        return "page 1 missing"
+    expected = records[1]["url"]
+    page = 1
+    while True:
+        record = records.get(page)
+        if record is None:
+            return f"page {page} missing"
+        if record["url"] != expected:
+            return f"page {page} does not follow page {page - 1}"
+        if record["status"] != 200:
+            break
+        body = intact_body(root / record["path"], record)
+        if body is None:
+            return f"page {page} unreadable"
+        document = json.loads(body)
+        target = document.get("next_url") if isinstance(document, dict) else None
+        if not target:
+            break
+        expected = strip_key(target)
+        page += 1
+    if len(records) > page:
+        return f"{len(records) - page} stale pages past the last page"
+    return None
+
+
+def unit_records(manifest: Manifest) -> dict[tuple[str, str], dict[int, dict]]:
+    units: dict[tuple[str, str], dict[int, dict]] = {}
+    for (endpoint, key, page), record in manifest.records.items():
+        units.setdefault((endpoint, key), {})[page] = record
+    return units
+
+
+def verify_capture(root: Path, manifest_path: Path, planned: Iterable[Unit] = ()) -> int:
+    """Re-hash every recorded response and walk every unit's page chain; ``planned`` units must all
+    be present. A missing or empty manifest is a defect. Returns the defect count."""
+    if not manifest_path.is_file() or not (manifest := Manifest(manifest_path)).records:
+        log.error("verify.no_manifest", path=str(manifest_path))
+        print(f"verify: FAILED, no records in {manifest_path} (wrong --data-root or date?)")
+        return 1
     defects = 0
-    for record in manifest.records.values():
-        path = root / record["path"]
-        if not path.is_file():
-            log.error("verify.missing", path=record["path"])
+    units = unit_records(manifest)
+    for (endpoint, key), records in units.items():
+        broken = False
+        for record in records.values():
+            path = root / record["path"]
+            if not path.is_file():
+                log.error("verify.missing", path=record["path"])
+                broken = True
+                defects += 1
+            elif intact_body(path, record) is None:
+                log.error("verify.mismatch", path=record["path"])
+                broken = True
+                defects += 1
+        if not broken and (why := chain_defect(root, records)):
+            log.error("verify.incomplete", endpoint=endpoint, key=key, why=why)
             defects += 1
-        elif intact_body(path, record) is None:
-            log.error("verify.mismatch", path=record["path"])
-            defects += 1
+    absent = [u for u in planned if (u.endpoint.name, u.key) not in units]
+    for unit in absent[:20]:
+        log.error("verify.unit_absent", endpoint=unit.endpoint.name, key=unit.key)
+    defects += len(absent)
     log.info("verify.done", records=len(manifest.records), defects=defects)
     print(f"verify: {len(manifest.records)} records, {defects} defects")
     return defects

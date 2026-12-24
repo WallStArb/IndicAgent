@@ -499,3 +499,12 @@ class TestPitRun:
     def test_repeated_pit_dates_collapse(self, tmp_path):
         args = self.pit_args(tmp_path, pit_dates="2010-04-30,2010-03-31,2010-04-30")
         assert [d.isoformat() for d in cap.pit_days(args)] == ["2010-03-31", "2010-04-30"]
+
+
+@pytest.mark.parametrize("content", [None, ""])
+def test_verify_fails_on_a_missing_or_empty_manifest(tmp_path, content):
+    path = tmp_path / "manifest" / "d.jsonl"
+    if content is not None:
+        path.parent.mkdir()
+        path.write_text(content)
+    assert cap.verify_capture(tmp_path, path) == 1

@@ -540,7 +540,7 @@ class TestManifestLock:
         args.verify = True
         with (tmp_path / "m" / md.LOCK_NAME).open("a") as held:
             fcntl.flock(held, fcntl.LOCK_EX)
-            assert md.run(args, cfg=cfg) == 0
+            assert md.run(args, cfg=cfg) == 1  # nothing to verify fails; a lock refusal is 2
 
 
 class TestGzipRows:
@@ -1093,3 +1093,12 @@ class TestRestat:
 
         md.run(self.restat_args(tmp_path), cfg=cfg, list_runner=two)
         assert "1 new to the vendor" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("content", [None, ""])
+def test_verify_fails_on_a_missing_or_empty_manifest(tmp_path, content):
+    path = tmp_path / "manifest.jsonl"
+    if content is not None:
+        path.write_text(content)
+    assert md.verify_archive(path, tmp_path / "files") == 1
+    assert md.verify_etag_archive(path, tmp_path / "files", 1) == 1
