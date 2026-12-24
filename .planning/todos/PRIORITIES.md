@@ -27,6 +27,7 @@ Parked until after the counted read (`claimable: false`; each touches battery-cl
 | [588](pending/588-184-admission-holes-from-wave-review.md) | Gates the first counted test with an input member. Parts A, B landed. Next: part C dry S0 build; the 1d half (442's own panel) comes before the bind. |
 | [830](pending/830-tape-outputs-integrity-pass-before-the-archive-plan-ends.md) | New 2026-12-23. Deadline 2027-01-09: hash, day coverage and re-pull of the tape outputs, after the running pull ends. |
 | [839](pending/839-sharpe-ignores-hold-overlap-and-power-bar-is-not-the-selection-bar.md) | New 2026-12-23. Stored Sharpe ignores the five-session overlap (years to confirm up to about 5 times too short); power gate below the selection bar. Plan no test date from the Sharpe. Code after the 442 read. |
+| [842](pending/842-stale-arbitration-quarantine-flags-drop-good-massive-bars.md) | New 2026-12-24. Stale arbitration quarantine flags drop good daily bars, clustered on stress days; wait for the 442 read. |
 
 ## P1: On the path to the next counted test
 
