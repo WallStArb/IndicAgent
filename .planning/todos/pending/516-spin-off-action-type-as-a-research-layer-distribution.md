@@ -40,3 +40,12 @@ closed (fe47d2f0a).
 ## Done when
 
 The action type is applied and read by the research layer, or the count shows it is immaterial and that is recorded.
+
+## Count and lead ruling, 2026-12-24
+
+Count (`logs/lead/516-spinoff-count-1224.md`, 2004 to 2025): 94 spin-off events on 84 member names found, a lower bound
+(filing route recall about 40%, rough true count about 350). Median step -17%, 27 at -30% or worse. Share of member
+name-sessions: targets 0.002%, longest feature window 0.33% (about 1% allowing for misses). Ruling: disclose in the 442
+registration entry, no fix and no pin move before 442. Also found: 87 unadjusted Massive stock dividends (34 names,
+median -4.7%), and HPQ has no bars before 2015-10-19 (identity hole; other names unchecked). Any feature fix lands
+before the dividend rebuild (846 step 6).
