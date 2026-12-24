@@ -5,8 +5,6 @@ priority: P2
 filed: 2026-12-23
 source: owner to the lead, 2026-12-23 (the platform step is the next phase of the system's evolution and builds on earlier ideas)
 claimable: true
-claimed_by: Senior developer session
-claimed_at: 2026-12-24T11:21:02+00:00
 ---
 
 # Consolidate architecture, idea and research documents into one source of truth
