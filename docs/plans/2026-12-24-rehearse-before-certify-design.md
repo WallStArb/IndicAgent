@@ -23,7 +23,7 @@ change to what counts as a look.
 1. Rehearsal: a new script, `rehearse_book.py` under `scripts/research/`, calling the real `runner.run_book(mode="real")` against a scratch
    database it creates itself (it takes no ledger DSN). Live input connections are read-only. Behaviour changes only
    through one pinned substitution list: both residual arrays (`bar` and `fwd`) become seeded noise on their own gap
-   masks, so no real return reaches any statistic (noising the target alone leaks through the lag term structure); no
+   masks, so no real return reaches any test statistic (noising the target alone leaks through the lag term structure); no
    battery-pass requirement; admission compares settings with the battery's config instead of a certificate; power runs
    2 replicates with the decision forced; the narrow tier picks its names and records, not raises, coverage shortfalls;
    it also records the E17 static-size verdict without its numbers, and refuses only when the check could not run (the
@@ -59,7 +59,8 @@ change to what counts as a look.
 
 Until the 442 read, only new files that no certified closure imports may land on main. Edits to existing pipeline files
 stay on `wip/*`. Before each landing, merge with `d748d7092` in a scratch worktree and confirm persistent StepM
-`65e35ba3...` and E17 key `fc1ee3dd...` are unchanged. The gate must not catch 442's Part C.
+`65e35ba3...` and E17 key `fc1ee3dd...` are unchanged. The gate leaves
+442's completed E17 certificate standing; Part C needs a passed rehearsal at 442's final head (lead ruling 2026-12-24).
 
 ## Acceptance
 
