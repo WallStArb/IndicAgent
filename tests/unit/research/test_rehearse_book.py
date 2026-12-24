@@ -576,6 +576,12 @@ def test_the_peer_query_selects_no_result() -> None:
     assert sql.count("r.evidence") == 1 and "->>'statistic' AS statistic" in sql
 
 
+def test_a_peer_with_a_real_series_is_refused(read) -> None:
+    for column in rb.PEER_NULLS:
+        with pytest.raises(rb.RehearsalRefused, match="real series"):
+            read([_peer(0), _peer(1) | {column: [0.5]}])
+
+
 def test_peer_series_are_generated(read) -> None:
     _, seen = read([_peer(0), _peer(1)])
     a, b = (np.array(r["d_s"]) for r in seen[:2])
