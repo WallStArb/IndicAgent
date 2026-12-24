@@ -135,6 +135,14 @@ def test_a_fund_trust_cik_is_never_a_rename_link():
     assert index.owner("X", D(2012, 1, 2)).symbol is None
 
 
+def test_one_fund_under_two_symbols_keeps_its_own_ticker():
+    spans = [_span("PCY", "PCY", START, D(2018, 6, 1)), _span("PCY~2", "PCY", D(2018, 6, 29))]
+    ids = [_ident("PCY", "7", "ETF"), _ident("PCY~2", "7", "ETF", D(2007, 10, 11))]
+    assert _index(spans, ids).owner("PCY", D(2015, 1, 15)).symbol == "PCY"
+    ids[1] = _ident("PCY~2", "8", "ETF", D(2007, 10, 11))  # another trust: undecided
+    assert _index(spans, ids).owner("PCY", D(2015, 1, 15)).symbol is None
+
+
 def test_two_share_classes_of_the_later_company_are_ambiguous():
     index = _reuse(
         None,
@@ -211,6 +219,9 @@ def test_an_ambiguous_record_marks_everyone_it_could_belong_to():
 def test_a_refused_owner_is_counted():
     out = _collapse([_rec(1, "CB", D(2015, 6, 26), 0.67)], SPANS, IDENTITIES)
     assert list(out.events) == ["ACE"] and out.reassigned == {("CB~20171", "ACE"): 1}
+    assert out.recovered == {}
+    out = _collapse([_rec(1, "TPR", D(2015, 6, 3))], SPANS, IDENTITIES)
+    assert out.recovered == {"COH": 1} and out.reassigned == {}
 
 
 # --- coverage rule v2 -----------------------------------------------------------------------

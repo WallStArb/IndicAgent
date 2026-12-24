@@ -13,8 +13,8 @@ of a ticker on the ex-date can be the wrong company. For a record (ticker, ex-da
    symbol has a span there, or when a chain of renames inside one CIK leads there (each earlier
    symbol's last span ends at most MAX_SNAPSHOT_GAP_DAYS before the next one starts). Then that
    earlier symbol owns the record and the ex-date holder is refused.
-3. The ex-date holder keeps the record only when every later holder is known to have been listed
-   after the ex-date. Anything else (no CIK, no listing date, two share classes, a company listed
+3. The ex-date holder keeps the record only when every later holder carries its CIK (one line
+   under two symbols) or is known to have been listed after the ex-date. Anything else (no CIK, no listing date, two share classes, a company listed
    then under a symbol we cannot link) is ambiguous: the record is dropped, counted, and its date
    is unknown for every symbol it could belong to.
 
@@ -236,7 +236,11 @@ class CompanyIndex:
                     doubt = True
                 else:
                     claimants.add(found)
-            elif holder is not None and not self._listed_after(symbol, day):
+            elif (
+                holder is not None
+                and not self._identity(holder).ciks & self._identity(symbol).ciks
+                and not self._listed_after(symbol, day)
+            ):
                 doubt = True
         involved |= claimants
         if doubt or len(claimants) > 1:
@@ -254,6 +258,8 @@ class Collapsed(v1.Collapsed):
     ambiguous_dates: dict[str, set[date]] = field(default_factory=dict)
     # records per (refused ex-date holder, owner), and per ticker left ambiguous
     reassigned: Counter = field(default_factory=Counter)
+    # records per owner filed under a ticker nobody held on the ex-date (the first rule lost them)
+    recovered: Counter = field(default_factory=Counter)
     ambiguous_tickers: Counter = field(default_factory=Counter)
 
 
@@ -278,6 +284,8 @@ def collapse_events(
             continue
         if got.refused is not None:
             out.reassigned[(got.refused, got.symbol)] += 1
+        elif index.spans.symbol_of(rec.ticker, rec.ex_date) is None:
+            out.recovered[got.symbol] += 1
         by_key[(got.symbol, rec.ex_date)].append(rec)
     for (symbol, ex_date), recs in sorted(by_key.items()):
         out.reported_dates.setdefault(symbol, set()).add(ex_date)

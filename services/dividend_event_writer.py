@@ -813,6 +813,8 @@ class MassiveDividendWriter(BaseBatch):
             {
                 "claimed_groups": len(self._claimed),
                 "records_reassigned": sum(reassigned.values()),
+                "records_recovered": sum(collapsed.recovered.values()),
+                "names_recovered": len(collapsed.recovered),
                 "tickers_ambiguous": len(ambiguous),
             },
         )
