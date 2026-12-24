@@ -41,7 +41,8 @@ New 2026-11-22, P2, owner direction, blocked on a planned rebuild window. Move t
 ## Merged from todo 656 (2026-12-24): CI runs the integration suite
 
 The test cluster harness is built (`production/docker-compose.testdb.yml`, `tests/integration/db.py`, the isolation and
-boundary tests); CI runs `tests/unit/` only. After this todo the cluster image is a public pinned tag.
+boundary tests; task 3 landed at 5960920bd, with a roles fixture its first container run needed); CI runs
+`tests/unit/` only. After this todo the cluster image is a public pinned tag.
 
 - [ ] `.github/workflows/ci.yml`: an `integration` job with a service container on the pinned `timescaledb-ha` tag, the same server settings as the compose file, `pytest tests/integration -n auto` with the job failing on a non-zero exit.
 - [ ] The image tag appears in the compose file and the workflow; a unit test asserts the two are equal, so the CI image cannot drift from the one sessions use.

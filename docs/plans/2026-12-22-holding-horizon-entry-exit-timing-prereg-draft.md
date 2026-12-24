@@ -1,6 +1,6 @@
 # Pre-registration draft: entry time, exit time and names per side for family 1 (and the horizon grid for slower books)
 
-Status: DRAFT 2026-12-22, unapplied; nothing counted, nothing filed, no spec on disk, no return of this grid read. Every number is sourced from a file named here. Form: `docs/plans/2026-12-19-auction-to-auction-hold-prereg-draft.md`. Governing rules: E17, E18, `.claude/rules/research.md` (executable returns only, controls never members, costs never enter a test statistic; promotion needs positive net expectation). Origin: owner words 2026-12-22 via the chief, "maybe it needs to optimize entry times, exit times, number of stocks to buy or sell etc", and `docs/ideas/holding-horizon-and-entry-exit-timing-study.md`. Earlier iteration text is read at git 708f3fe09 (`docs/plans/2026-09-29-family1-iteration-{2,3,4}-*.md`, archived).
+Status: DRAFT 2026-12-22, unapplied; nothing counted, nothing filed, no spec on disk, no return of this grid read. Every number is sourced from a file named here. Form: `docs/plans/2026-12-19-auction-to-auction-hold-prereg-draft.md`. Governing rules: E17, E18, `.claude/rules/research.md` (executable returns only, controls never members, costs never enter a test statistic; promotion needs positive net expectation). Origin: owner words 2026-12-22 via the chief, "maybe it needs to optimize entry times, exit times, number of stocks to buy or sell etc", and `docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md` ("Holding horizon and entry and exit timing study"). Earlier iteration text is read at git 708f3fe09 (`docs/plans/2026-09-29-family1-iteration-{2,3,4}-*.md`, archived).
 
 ## 1. Question
 
@@ -26,7 +26,7 @@ Never measured, verified by reading the three iteration documents:
 - A 15:45 exit as against the close.
 - Fixed names per side (a count instead of a fraction), at any keep.
 - Keep 0.25, and any keep crossed with a later entry or exit.
-- Any holding horizon of 10 sessions or more for a book (idea doc).
+- Any holding horizon of 10 sessions or more for a book (queue study section).
 
 ## 3. Hypothesis, sign, members, target (declared before any return of this grid is read)
 

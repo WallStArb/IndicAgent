@@ -43,9 +43,9 @@ Each skeleton lists what to write the day the dependency exists. Family 1's draf
 2. Definitions: RSkew over a 5-session window = sqrt(N) x sum r^3 / (sum r^2)^1.5 over all 5m returns, N their count; the semivariance difference = (RS+ minus RS-) / RV with RS+ the sum of squared positive returns and RS- the sum of squared negative returns. Overnight gaps are not in a 5m return (`ret_skew_z` and other seen corpus columns are not read by these members).
 3. Looks: 2 members x 2 tier panels (point in time and core) at h 5 = 4 series. Minimum detectable IC 0.007 (h 5, T about 2,000 from 2018).
 4. Seen data to disclose in the registration: corpus `ret_skew_z` has seen IC; todo 445's counted 5m look read 240 features at 2 horizons on 233 names; the jump-diffusion decomposition is dead.
-5. Data gate: the readiness note's tier-side conditions (`docs/ideas/2026-11-15-item5-realized-semivariance-readiness-note.md`), met by the scope-all corpus; 5m session completeness (`max_missing_session_fraction` 0.01, `min_session_bar_fraction` 0.9) on tier name-years; one price and volume basis over 5m.
+5. Data gate: the tier-side conditions in `docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md`, ranked queue section 6, met by the scope-all corpus; 5m session completeness (`max_missing_session_fraction` 0.01, `min_session_bar_fraction` 0.9) on tier name-years; one price and volume basis over 5m.
 6. Cost arithmetic stated in the registration: weekly turnover costs 6 to 20 bp against about 9.5 bp net, so the family is ranked low on S and a detection must beat that after the measured tier half-spreads.
-7. Kill: as in the note; not in the StepM rejection set; net expectation at or below zero after the measured spreads.
+7. Kill: not in the StepM rejection set; net expectation at or below zero after the measured spreads.
 8. Interim forbids: no kernel output is joined to a return; no window, sign or member is changed from a result.
 9. Build before the machine form: the two kernels (small) in the kernel registry and the source tf's provenance hash.
 

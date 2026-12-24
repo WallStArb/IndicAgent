@@ -3,7 +3,7 @@ objective: O1
 status: pending
 priority: P3
 filed: 2026-12-10
-source: owner question 2026-12-10 (a daily-rebalanced short of leveraged ETFs and their inverse mirrors); idea doc docs/ideas/leveraged-etf-pair-decay.md
+source: owner question 2026-12-10 (a daily-rebalanced short of leveraged ETFs and their inverse mirrors); idea in docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md, "Leveraged and inverse ETF pair decay"
 claimable: false
 ---
 
@@ -14,7 +14,7 @@ claimable: false
 Part 1 (read-only diagnosis) is done; its result is below. Part 2 writes a migration and waits for the scope-all pin and a migration number, so the todo is not claimable (2026-12-19 landing note: the frontmatter said claimable true while part 2 was open).
 
 1. In `universe_membership` several pair legs stop before the fund did (SQQQ at 2021-12-31, SPXU and SPXS at 2020-12, TMV at 2020-03, SOXS at 2022-02), and SDS and TZA show only `CS` rows for 2003 to 2005 although the ETFs exist from 2006 and 2009. Find out whether each case is the liquidity rule working as designed, a bar-data gap, or a symbol reuse, and report counts. Do not change membership.
-2. Add `leveraged` and `inverse` entries to `tag_vocabulary` and human-set `instrument_tags` rows with the leverage factor and the partner instrument, from the fund's prospectus facts, for the pairs listed in the idea doc. A fund continues under successor instruments named `SYM~<key>` after a vendor FIGI change (part 1 finding), so each tag attaches to every instrument of the fund, not only the bare symbol. Hand-written rows only through the tag registry path; no ticker lists in code.
+2. Add `leveraged` and `inverse` entries to `tag_vocabulary` and human-set `instrument_tags` rows with the leverage factor and the partner instrument, from the fund's prospectus facts, for the pairs listed in the queue's leveraged ETF section. A fund continues under successor instruments named `SYM~<key>` after a vendor FIGI change (part 1 finding), so each tag attaches to every instrument of the fund, not only the bare symbol. Hand-written rows only through the tag registry path; no ticker lists in code.
 
 ## Done when
 
@@ -52,7 +52,7 @@ Consequence for part 2 and the strategy: a pair leg is not one symbol. The tag r
 
 ## Part 2 status (still pending; drafted 2026-12-10, not applied)
 
-The tag migration is a draft held on branch wip/0f-etf-direxion until a migration lands; it is not on main, and the number 669 it carried is a placeholder (take the next free migration number at landing and check for a clash). It needs an independent review first. As drafted it seeds tags `leveraged` (absolute multiple above 1) and `inverse` (negative multiple; SVXY at -0.5 carries `inverse` only, deliberately) and human `instrument_tags` rows for the 19 funds of the idea doc's pairs (plus SSO), attached to every `SYM~key` instrument of a fund by `split_part(symbol, '~', 1)`; the bare SDS and TZA symbols are excluded. `valid_from` is per instrument: its own first 1d bar in `market_data_ohlcv_tradeable`, or a verified launch date where earlier and the instrument is the first of its ticker (evidence `date_source`). Rolled-back dry run: 2 vocabulary rows, 52 tag rows (30 leveraged, 22 inverse); the live DB held 0 before and after. Still open: apply, independent review, and a read-back that `is_materiality_eligible()` is unaffected. The draft's contract test is held on the same branch.
+The tag migration is a draft held on branch wip/0f-etf-direxion until a migration lands; it is not on main, and the number 669 it carried is a placeholder (take the next free migration number at landing and check for a clash). It needs an independent review first. As drafted it seeds tags `leveraged` (absolute multiple above 1) and `inverse` (negative multiple; SVXY at -0.5 carries `inverse` only, deliberately) and human `instrument_tags` rows for the 19 funds of the listed pairs (plus SSO), attached to every `SYM~key` instrument of a fund by `split_part(symbol, '~', 1)`; the bare SDS and TZA symbols are excluded. `valid_from` is per instrument: its own first 1d bar in `market_data_ohlcv_tradeable`, or a verified launch date where earlier and the instrument is the first of its ticker (evidence `date_source`). Rolled-back dry run: 2 vocabulary rows, 52 tag rows (30 leveraged, 22 inverse); the live DB held 0 before and after. Still open: apply, independent review, and a read-back that `is_materiality_eligible()` is unaffected. The draft's contract test is held on the same branch.
 
 Reverse splits, secondary sources only: SOXS 1-for-10 after the close 2024-04-12; SOXS and TZA 1-for-10 after the close 2026-07-14; SPXS, FAZ, LABD 1-for-10 on 2025-09-26 and TMF 1-for-20 about 2023-12-04.
 Update 2026-12-10 (0f, lead ruling after the opus review of the draft): every row of the draft now ships verified true (FAS, FAZ, TNA, SPXS, SOXS, LABD, TMV from the 2026 497K summary prospectuses, TZA from its 2024 497K; urls in the evidence source). The earlier per-fund verified flags (11 true, 8 false) are superseded by this line.

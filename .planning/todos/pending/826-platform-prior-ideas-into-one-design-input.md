@@ -64,6 +64,23 @@ Platform part done 2026-12-24: `docs/ideas/platform-blueprint.md` is the one pla
 | Waiting | 12-02 G0 (goes with the probe script, after Part C); 12-05 determinism comparison (todo 746 ledger entry) | |
 | Changed this pass | 11-17 persistent statistic (dated note); 11-27 H-B and 11-29 batched capture (stubbed) | |
 
+## Stripped and deleted 2026-12-24 (old idea documents)
+
+Owner 2026-12-24, typed in the lead window: "if it came from an older doc we can get rid of the older doc if all the ideas/conepts are taken out and put into a new doc".
+
+| Old file | Now | Where its content is |
+|---|---|---|
+| `docs/ideas/signal-published-prior-shortlist.md` | deleted | hypothesis queue: published-prior rules, detail, declined, sources; queue sections 2, 3 and 6 |
+| `docs/ideas/ranked-backlog-2026-11-15.md` | deleted | queue: refresh checks and notes; survivorship panel in the blueprint, section 14 |
+| `docs/ideas/2026-11-15-item5-realized-semivariance-readiness-note.md` | deleted | queue section 6 |
+| `docs/ideas/holding-horizon-and-entry-exit-timing-study.md` | deleted | queue: holding horizon study |
+| `docs/ideas/leveraged-etf-pair-decay.md` | deleted | queue: leveraged ETF pair decay |
+| `docs/research/handoff-669-656-landing-2026-11-27.md` | deleted | todo 669 (Parts A and B run sheet, owner rulings), todo 656 (task 3 landing state); Part C is in ledger 2026-12-17c onward |
+| `docs/research/wick-band-2.0-2.5-second-witness.md` | deleted | todo 597 |
+| `docs/research/draft-ledger-2026-11-27a-first-ic-sweep.md` | condensed, kept | `scripts/ops/ic_sweep_launch.sh` points to it for commands |
+
+Full texts: `git show 9bc8020be:<path>`. Citations in the voided or archived 2026-11-15 preregistration drafts (family 9, family 10, top 3) and in completed todos stay as history. `concept_registry` names none of these eight files (queried 2026-12-24, read only), so this round adds no dead database path. Open: the independent opus review of this round.
+
 ## Merged from todo 568 (2026-12-23): Docs cleanup: drop outdated thresholds, gates and v2.x content
 
 frozen ledger sections 2 and 4, summary cards, FAMILY2 files; needs owner freeze lift
