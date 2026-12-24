@@ -32,7 +32,8 @@ through 12-22, on the ubuntu2 copy (2026-12-24). Repeat weekly, the last one clo
 ## Second REST reference capture, 2027-01-06
 
 The first capture is `--captured-at 20261219`. Two dated captures give the restatement record. Never reuse a
-`--captured-at`. Skip options contracts and forex or crypto aggregates.
+`--captured-at`. Forex and crypto daily bars and the options contract list are no longer skipped;
+[843](843-whole-market-capture-and-one-freshness-monitor.md) (owner 2026-12-24) owns their order and budget.
 
 - [ ] `massive_reference_capture --captured-at 20270106 --concurrency 4 --min-free-gb 300`, then `--verify`.
 - [ ] `massive_final_capture --captured-at 20270106 --only news,filings --concurrency 2 --min-free-gb 300`, then `--verify`.
