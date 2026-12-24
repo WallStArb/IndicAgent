@@ -171,7 +171,8 @@ def run(args: argparse.Namespace) -> int:
             )
         if result.restated:
             print(f"  restated fields: {result.restated_fields.most_common(8)}")
-    out = root / MANIFEST_DIR / f"{args.captured_at}.statement_acceptance.json"
+    name = f"{args.captured_at}.statement_acceptance.{args.per_ticker_captured_at}.json"
+    out = root / MANIFEST_DIR / name
     out.write_text(json.dumps(report, indent=1, default=str) + "\n")
     print(f"report {out}")
     return 0 if ok else 1
