@@ -17,7 +17,10 @@ capture in reference_raw (endpoint dividends), mapped to symbols through ticker_
 USD cash only, amounts over the raw Massive prior close, with a coverage claim built from each
 name's own cadence plus its holes (dividend_event_coverage_gap). The rule is pure in
 src/intelligence/bars/massive_dividends.py; the measurement behind it is
-docs/plans/2026-11-21-massive-dividend-coverage-rule.md. The source is not reconciled against
+docs/plans/2026-11-21-massive-dividend-coverage-rule.md. `--massive-rule v2` maps by company and
+claims coverage by src/intelligence/bars/massive_dividends_v2.py instead
+(docs/plans/2026-12-24-dividend-data-fix.md; writing it needs migration 696 and the wrong rows
+deleted first: a stored event v2 does not reproduce fails its symbol). The source is not reconciled against
 yahoo here: rows carry their source label and the research reader decides. Every
 reader of dividend_events names the sources it reads (todo 651; CI-enforced by
 tests/unit/test_dividend_events_source_readers.py), so a massive row reaches only the readers
@@ -33,6 +36,7 @@ Usage:
     python services/dividend_event_writer.py --sources yahoo                  # the timer's run
     python services/dividend_event_writer.py                                  # the default: yahoo
     python services/dividend_event_writer.py --sources massive --dry-run      # counts, no writes
+    python services/dividend_event_writer.py --sources massive --massive-rule v2 --dry-run
 """
 
 from __future__ import annotations
@@ -47,6 +51,7 @@ import math
 import uuid
 from collections.abc import Sequence
 from datetime import UTC, date, datetime
+from pathlib import Path
 from typing import Any
 
 import asyncpg
@@ -56,8 +61,9 @@ from services.batch_support.db import load_apr_dict_async
 from src.config.settings import Settings, get_active_contracts
 from src.core.agent.base_batch import BaseBatch
 from src.core.models import AssetClass
-from src.intelligence.bars import massive_dividends
+from src.intelligence.bars import massive_dividends, massive_dividends_v2
 from src.intelligence.bars.massive_symbol_map import TickerSpan
+from src.intelligence.security_type import TYPE_RULE_ID
 from src.observability.metrics import counter
 from src.observability.otel import OTelInitError, init_otel_providers
 from src.providers import yahoo
@@ -379,6 +385,49 @@ _MASSIVE_STORED_CLAIMS_SQL = (
     f"SELECT symbol FROM dividend_event_coverage WHERE source = '{SOURCE_MASSIVE}'"
 )
 
+# Rule v2 identity evidence: a span's own CIK, else the overview captured for its ticker while
+# that span held it (`@active` for an open span, `@<date>` inside or at the end of a closed one):
+# a closed span must never take the CIK of whoever holds the ticker now.
+_V2_IDENTITY_SQL = """
+WITH overview AS (
+    SELECT split_part(c.request_key, '@', 1) AS ticker, split_part(c.request_key, '@', 2) AS asof,
+           r.body->'results'->>'cik' AS cik, r.body->'results'->>'list_date' AS list_date
+    FROM reference_raw_current c JOIN reference_raw r USING (reference_raw_id)
+    WHERE c.vendor = 'massive' AND c.endpoint = 'overview' AND c.http_status = 200
+)
+SELECT s.symbol, nullif(s.evidence->>'cik', '') AS span_cik, o.cik AS overview_cik, o.list_date
+FROM ticker_event_current s
+LEFT JOIN overview o ON o.ticker = s.ticker AND CASE
+    WHEN o.asof = 'active' THEN s.valid_to IS NULL
+    ELSE o.asof::date > s.valid_from AND o.asof::date <= s.valid_to END
+WHERE s.vendor = 'massive'
+"""
+_V2_SECURITY_TYPES_SQL = (
+    "SELECT symbol, security_type FROM security_type WHERE rule_id = $1 AND NOT class_conflict"
+)
+# Annual cash flow statements showing dividends beyond the preferred ones (the cash flow line
+# includes preferred; the income statement of the same period names them).
+_V2_STATEMENTS_SQL = """
+WITH page AS (
+    SELECT c.endpoint, x FROM reference_raw_current c JOIN reference_raw r USING (reference_raw_id)
+    CROSS JOIN LATERAL jsonb_array_elements(r.body->'results') x
+    WHERE c.vendor = 'massive' AND c.endpoint IN ('cash_flow_statements', 'income_statements')
+      AND c.http_status = 200 AND x->>'timeframe' = 'annual'
+      AND split_part(c.request_key, '@', 1) = ANY($1::text[])
+), preferred AS (
+    SELECT x->>'cik' AS cik, x->>'period_end' AS period_end,
+           max(abs((x->>'preferred_stock_dividends_declared')::float8)) AS amount
+    FROM page WHERE endpoint = 'income_statements' GROUP BY 1, 2
+)
+SELECT x->>'cik' AS cik, (x->>'period_end')::date AS period_end,
+       min((x->>'filing_date')::date) AS filed_on
+FROM page LEFT JOIN preferred p ON p.cik = x->>'cik' AND p.period_end = x->>'period_end'
+WHERE endpoint = 'cash_flow_statements' AND (x->>'filing_date') IS NOT NULL
+  AND -(x->>'dividends')::float8 > coalesce(p.amount, 0)
+GROUP BY 1, 2
+"""
+MASSIVE_RULES = ("v1", "v2")
+
 
 @dataclasses.dataclass(frozen=True)
 class MassiveCapture:
@@ -472,6 +521,87 @@ def plan_massive_loads(
     return loads, drops
 
 
+def company_identities(
+    rows: Sequence[Any], security_types: dict[str, str]
+) -> list[massive_dividends_v2.SymbolIdentity]:
+    """One identity per symbol from _V2_IDENTITY_SQL rows (several per symbol). The overview's
+    CIK counts only where no span of the symbol names one; the earliest listing date stands. Pure.
+    """
+    span_ciks: dict[str, set[str]] = collections.defaultdict(set)
+    overview_ciks: dict[str, set[str]] = collections.defaultdict(set)
+    listed: dict[str, date] = {}
+    for r in rows:
+        symbol = r["symbol"]
+        if r["span_cik"]:
+            span_ciks[symbol].add(r["span_cik"])
+        if r["overview_cik"]:
+            overview_ciks[symbol].add(r["overview_cik"])
+        if r["list_date"]:
+            day = date.fromisoformat(r["list_date"])
+            listed[symbol] = min(day, listed.get(symbol, day))
+    return [
+        massive_dividends_v2.SymbolIdentity(
+            symbol=symbol,
+            ciks=frozenset(span_ciks.get(symbol) or overview_ciks.get(symbol) or ()),
+            security_type=security_types.get(symbol),
+            listed_on=listed.get(symbol),
+        )
+        for symbol in sorted({r["symbol"] for r in rows})
+    ]
+
+
+def plan_massive_v2_loads(
+    collapsed: massive_dividends_v2.Collapsed,
+    index: massive_dividends_v2.CompanyIndex,
+    prev_close: dict[str, dict[date, float]],
+    symbols: set[str],
+    statements: dict[str, list[massive_dividends_v2.StatementYear]],
+    capture_date: date,
+    claimed: frozenset[massive_dividends_v2.Group],
+) -> tuple[list[MassiveSymbolLoad], collections.Counter]:
+    """Rule v2 loads for every symbol of `symbols` with a ticker span: a name Massive lists
+    nothing for can be a known zero, so it is planned too. `statements` is by CIK. A symbol with
+    no known day gets no load; events outside `symbols` count as not_selected. Pure."""
+    drops: collections.Counter = collections.Counter()
+    loads = []
+    for symbol in sorted(index.by_symbol):
+        if symbol not in symbols:
+            drops["not_selected"] += len(collapsed.events.get(symbol, ()))
+            continue
+        kept, unpriced = [], []
+        for event in collapsed.events.get(symbol, []):
+            close = prev_close.get(symbol, {}).get(event.ex_date)
+            if close is None or not _positive(close):
+                drops[massive_dividends.DROP_NO_PREV_CLOSE] += 1
+                unpriced.append(event.ex_date)
+            else:
+                kept.append((event, close))
+        facts = massive_dividends_v2.name_facts(
+            collapsed,
+            symbol,
+            [s for cik in sorted(index.company_ciks(symbol)) for s in statements.get(cik, ())],
+            {mate: index.by_symbol[mate] for mate in index.company(symbol)},
+            unpriced,
+        )
+        claim = massive_dividends_v2.coverage(
+            facts, index.by_symbol[symbol], index.security_type(symbol), capture_date, claimed
+        )
+        if claim is None:
+            drops["no_known_day"] += len(kept)
+            continue
+        loads.append(MassiveSymbolLoad(symbol, kept, claim))
+    return loads, drops
+
+
+def read_claimed_groups(path: Path) -> frozenset[massive_dividends_v2.Group]:
+    """The groups that passed V1 and V2, a JSON list of "type|era|state" (an empty list claims no
+    zero anywhere). Raises ValueError on anything else."""
+    groups = json.loads(path.read_text())
+    if not isinstance(groups, list) or not all(isinstance(g, str) for g in groups):
+        raise ValueError(f"{path}: not a JSON list of type|era|state strings")
+    return frozenset(massive_dividends_v2.Group.parse(g) for g in groups)
+
+
 def covered_member_months(
     loads: Sequence[MassiveSymbolLoad], member_months: Sequence[Any]
 ) -> list[tuple[str, date]]:
@@ -493,10 +623,24 @@ class MassiveDividendWriter(BaseBatch):
     job_name = _JOB
     compute_version = f"massive-1.0.0+{massive_dividends.RULE_ID}"
 
-    def __init__(self, db_dsn: str, symbols: list[str], dry_run: bool) -> None:
+    def __init__(
+        self,
+        db_dsn: str,
+        symbols: list[str],
+        dry_run: bool,
+        rule: str = "v1",
+        claimed: frozenset[massive_dividends_v2.Group] = frozenset(),
+    ) -> None:
         super().__init__(db_dsn)
+        if rule not in MASSIVE_RULES:
+            raise ValueError(f"unknown Massive rule {rule!r}")
         self._symbols = set(symbols)
         self._dry_run = dry_run
+        self._v2 = rule == "v2"
+        self._claimed = claimed
+        self._rule_id = massive_dividends_v2.RULE_ID if self._v2 else massive_dividends.RULE_ID
+        if self._v2:
+            self.compute_version = f"massive-2.0.0+{self._rule_id}"
 
     async def execute(self, pool: asyncpg.Pool) -> None:
         async with pool.acquire() as conn:
@@ -506,24 +650,31 @@ class MassiveDividendWriter(BaseBatch):
             max_age = int(_cfg(apr, "threshold.dividend_event.prev_close_max_age_days", 7))
             max_failure_fraction = float(_cfg(apr, "threshold.dividend.max_failure_fraction", 0.05))
             capture = massive_capture(await conn.fetch(_MASSIVE_PAGES_SQL))
-            spans = massive_dividends.SpanIndex(
+            span_rows = [
                 TickerSpan(
                     r["ticker_event_id"], r["symbol"], r["ticker"], r["valid_from"], r["valid_to"]
                 )
                 for r in await conn.fetch(_MASSIVE_SPANS_SQL)
-            )
+            ]
             instruments = {r["symbol"] for r in await conn.fetch("SELECT symbol FROM instruments")}
             records: list[massive_dividends.DividendRecord] = []
             for page, raw_id in sorted(capture.page_ids.items()):
                 body = json.loads(await conn.fetchval(_MASSIVE_BODY_SQL, raw_id))
                 records += massive_dividends.parse_page(body, page)
-            collapsed = massive_dividends.collapse_events(records, spans, capture.capture_date)
-            if self._symbols:
-                collapsed = _only_symbols(collapsed, self._symbols)
-            prev_close = await self._prev_closes(conn, collapsed, instruments, max_age)
-            loads, event_drops = plan_massive_loads(
-                collapsed, spans, prev_close, instruments, capture.capture_date
-            )
+            mapping: dict[str, Any] = {}
+            if self._v2:
+                collapsed, loads, event_drops, mapping = await self._plan_v2(
+                    conn, records, span_rows, instruments, capture.capture_date, max_age
+                )
+            else:
+                spans = massive_dividends.SpanIndex(span_rows)
+                collapsed = massive_dividends.collapse_events(records, spans, capture.capture_date)
+                if self._symbols:
+                    collapsed = _only_symbols(collapsed, self._symbols)
+                prev_close = await self._prev_closes(conn, collapsed, instruments, max_age)
+                loads, event_drops = plan_massive_loads(
+                    collapsed, spans, prev_close, instruments, capture.capture_date
+                )
             member_months = await conn.fetch(_MEMBER_MONTHS_SQL)
 
         covered = covered_member_months(loads, member_months)
@@ -539,6 +690,8 @@ class MassiveDividendWriter(BaseBatch):
             "member_months_covered": len(covered),
             "member_years_covered": len({(s, d.year) for s, d in covered}),
             "dry_run": self._dry_run,
+            "rule_id": self._rule_id,
+            **mapping,
         }
         self.logger.info("dividend_event_writer.massive_plan", **summary)
         print(json.dumps(summary, indent=2, default=str))  # noqa: T201 - operator-facing counts
@@ -605,6 +758,65 @@ class MassiveDividendWriter(BaseBatch):
             )
             self.completion_status = "partial"
 
+    async def _plan_v2(
+        self,
+        conn: asyncpg.Connection,
+        records: list[massive_dividends.DividendRecord],
+        spans: list[TickerSpan],
+        instruments: set[str],
+        capture_date: date,
+        max_age: int,
+    ) -> tuple[
+        massive_dividends_v2.Collapsed,
+        list[MassiveSymbolLoad],
+        collections.Counter,
+        dict[str, Any],
+    ]:
+        """Rule v2: read the identity evidence and the statements, map, and plan the loads. The
+        whole capture is mapped even under --symbols (a claim reads its company's other names).
+        Refused and ambiguous records are logged once, grouped."""
+        types = {
+            r["symbol"]: r["security_type"]
+            for r in await conn.fetch(_V2_SECURITY_TYPES_SQL, TYPE_RULE_ID)
+        }
+        identities = company_identities(await conn.fetch(_V2_IDENTITY_SQL), types)
+        index = massive_dividends_v2.CompanyIndex(spans, identities, capture_date)
+        collapsed = massive_dividends_v2.collapse_events(records, index, capture_date)
+        symbols = instruments & self._symbols if self._symbols else instruments
+        tickers = {
+            span.ticker
+            for symbol in symbols & index.by_symbol.keys()
+            if index.company_ciks(symbol)
+            for mate in index.company(symbol)
+            for span in index.by_symbol[mate]
+        }
+        statements: dict[str, list[massive_dividends_v2.StatementYear]] = {}
+        for r in await conn.fetch(_V2_STATEMENTS_SQL, sorted(tickers)):
+            statements.setdefault(r["cik"], []).append(
+                massive_dividends_v2.StatementYear(r["period_end"], r["filed_on"])
+            )
+        prev_close = await self._prev_closes(conn, collapsed, symbols, max_age)
+        loads, drops = plan_massive_v2_loads(
+            collapsed, index, prev_close, symbols, statements, capture_date, self._claimed
+        )
+        reassigned = {f"{a} -> {b}": n for (a, b), n in sorted(collapsed.reassigned.items())}
+        ambiguous = dict(sorted(collapsed.ambiguous_tickers.items()))
+        self.logger.warning(
+            "dividend_event_writer.massive_owner_refused",
+            reassigned=reassigned,
+            ambiguous_by_ticker=ambiguous,
+        )
+        return (
+            collapsed,
+            loads,
+            drops,
+            {
+                "claimed_groups": len(self._claimed),
+                "records_reassigned": sum(reassigned.values()),
+                "tickers_ambiguous": len(ambiguous),
+            },
+        )
+
     def _record_failure(self, failed: list[FailedSymbol], symbol: str, reason: str) -> None:
         """Collect one symbol's failure and log it, as the Yahoo path does."""
         failed.append(FailedSymbol(symbol, SOURCE_MASSIVE, reason))
@@ -665,6 +877,13 @@ class MassiveDividendWriter(BaseBatch):
                 "resolve by hand (a moved date would double count)"
             )
         moved = [d for d, y in existing.items() if not math.isclose(y, current[d], rel_tol=1e-9)]
+        if moved and self._v2:
+            # Keeping the first derivation would leave a halved or wrong-owner amount under a v2
+            # claim; the plan deletes such rows before the load.
+            raise _SymbolFailure(
+                f"stored massive yields differ under {self._rule_id} on "
+                f"{[str(d) for d in sorted(moved)]}; delete the old rows first"
+            )
         if moved:
             self.logger.warning(
                 "dividend_event_writer.rederived_yield_moved",
@@ -705,7 +924,7 @@ class MassiveDividendWriter(BaseBatch):
             claim.covered_to,
             datetime.now(UTC),
             manifest_path,
-            massive_dividends.RULE_ID,
+            self._rule_id,
         )
         await conn.execute(
             "DELETE FROM dividend_event_coverage_gap WHERE symbol = $1 AND source = $2",
@@ -742,8 +961,29 @@ def main() -> None:
         action="store_true",
         help="massive only: read the capture and report the counts, write nothing",
     )
+    parser.add_argument(
+        "--massive-rule",
+        choices=MASSIVE_RULES,
+        default="v1",
+        help="massive only: the mapping and coverage rule (v2: by company, no lookahead)",
+    )
+    parser.add_argument(
+        "--claimed-groups",
+        type=Path,
+        help="v2 only: JSON list of the type|era|state groups that passed V1 and V2; required "
+        "to write, a dry run without it claims no zero",
+    )
     parser.add_argument("--symbols", nargs="*", default=[], help="limit to these symbols")
     args = parser.parse_args()
+    if args.massive_rule == "v2" and args.sources != ["massive"]:
+        parser.error("--massive-rule v2 applies to --sources massive only")
+    if args.claimed_groups is not None and args.massive_rule != "v2":
+        parser.error("--claimed-groups applies to --massive-rule v2 only")
+    if args.massive_rule == "v2" and not args.dry_run and args.claimed_groups is None:
+        parser.error("--massive-rule v2 needs --claimed-groups to write")
+    claimed = (
+        read_claimed_groups(args.claimed_groups) if args.claimed_groups is not None else frozenset()
+    )
     try:
         init_otel_providers(f"indicagent-{_JOB}")
     except OTelInitError:
@@ -754,7 +994,9 @@ def main() -> None:
     if SOURCE_MASSIVE in sources:
         if len(sources) > 1:
             parser.error("--sources massive runs alone")
-        writer: BaseBatch = MassiveDividendWriter(db_dsn, args.symbols, args.dry_run)
+        writer: BaseBatch = MassiveDividendWriter(
+            db_dsn, args.symbols, args.dry_run, args.massive_rule, claimed
+        )
     else:
         if args.dry_run:
             parser.error("--dry-run applies to --sources massive only")
