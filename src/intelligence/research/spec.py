@@ -65,10 +65,13 @@ _KERNEL_COLUMN = re.compile(r"(?P<family>[a-z][a-z0-9_]*)_w(?P<window>\d+)")
 
 class TotalReturnSpec(BaseModel):
     """Total-return prices (todo 428, dividends.total_return). suspect_yield: an event above
-    this yield that only one source reports is not applied; the symbol splits there instead."""
+    this yield that only one source reports is not applied; the symbol splits there instead.
+    unknown_dividends "price" (owner 2026-12-24, todo 846, 442 only): a session with no dividend
+    on record takes the price return. Unset: it is unknown, and the panel drops it."""
 
     model_config = _STRICT
     suspect_yield: float = Field(gt=0, lt=1)
+    unknown_dividends: Literal["price"] | None = None
 
 
 class PanelSpec(BaseModel):
@@ -743,6 +746,9 @@ def _drop_unset(data: dict, section: str | None, keys: tuple[str, ...]) -> None:
 def _family_dump(model: FamilySpec) -> dict:
     data = model.model_dump(mode="json")
     _drop_unset(data, "panel", _OPTIONAL_PANEL_FIELDS)
+    total_return = data["panel"].get("total_return")
+    if total_return is not None and total_return["unknown_dividends"] is None:
+        del total_return["unknown_dividends"]
     _drop_unset(data, "scoring", _OPTIONAL_SCORING_FIELDS)
     for member in data["members"]:
         for key in _OPTIONAL_MEMBER_FIELDS:

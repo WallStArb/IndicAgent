@@ -474,3 +474,16 @@ def test_the_budget_after_s0_reads_the_admitted_memavailable(monkeypatch) -> Non
         book, 500, 300, 40, 1, 5, ctx, after_s0=True, available=2**20
     )
     assert not fits["refused"] and tight["refused"] and fits["mem_available_bytes"] == 2**50
+
+
+def test_price_where_unknown_keeps_every_name_and_session_and_still_splits_a_suspect_event():
+    """Todo 846 option A: unknown dividends become price returns; recorded ones are unchanged."""
+    from src.intelligence.research import dividends
+
+    covered = np.array([[True, False], [False, False], [True, False]])
+    yields = np.array([[0.0, 0.0], [0.0, 0.0], [0.5, 0.0]])
+    grid = dividends.DividendGrid(("A", "B"), yields, yields.copy(), covered)
+    priced = runner_mod._price_where_unknown(grid)
+    assert priced.div_covered.all() and np.array_equal(priced.div_yield, yields)
+    assert runner_mod._total_return_columns(grid, 0.10) == 2  # A splits twice; B is dropped
+    assert runner_mod._total_return_columns(priced, 0.10) == 3  # A's suspect split, and B

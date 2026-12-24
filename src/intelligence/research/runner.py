@@ -1865,6 +1865,8 @@ def _prepare_panel(
     if spec.panel.total_return is not None:
         if grid is None:
             raise ValueError("a total_return spec needs a snapshot captured with dividends")
+        if spec.panel.total_return.unknown_dividends == "price":
+            grid = _price_where_unknown(grid)
         source = dividends.total_return(source, grid, spec.panel.total_return.suspect_yield)
     transform = transforms.resolve(spec.panel.transform)
     probe = None if transform.probe is None else _sub_panel(source, spec.guards.s1_probe_sessions)
@@ -3328,7 +3330,13 @@ async def _preflight_book_shape(
     if spec.panel.total_return is None:
         return n, len(symbols), basis
     m = await _dividend_columns(
-        ctx.dsn, tuple(symbols), days, fetch, end_exclusive, spec.panel.total_return.suspect_yield
+        ctx.dsn,
+        tuple(symbols),
+        days,
+        fetch,
+        end_exclusive,
+        spec.panel.total_return.suspect_yield,
+        price_where_unknown=spec.panel.total_return.unknown_dividends == "price",
     )
     basis["columns"] = m
     return n, m, basis
@@ -3355,6 +3363,8 @@ async def _dividend_columns(
     lo: date,
     hi: date,
     suspect_yield: float,
+    *,
+    price_where_unknown: bool = False,
 ) -> int:
     """The columns `dividends.total_return` makes on `days` x `symbols`: S0's own dividend
     reads (snapshot's SQL and dispute rule) through `dividends.dividend_grid`, then
@@ -3396,7 +3406,16 @@ async def _dividend_columns(
             for r in massive_rows
         ],
     )
+    if price_where_unknown:
+        grid = _price_where_unknown(grid)
     return _total_return_columns(grid, suspect_yield)
+
+
+def _price_where_unknown(grid: dividends.DividendGrid) -> dividends.DividendGrid:
+    """Every session covered, the recorded yields kept: where no dividend is on record the price
+    change is the return, and no name or session is dropped for it (todo 846 option A). Events on
+    record are still applied, and a suspect one still splits."""
+    return dataclasses.replace(grid, div_covered=np.ones_like(grid.div_covered))
 
 
 def _total_return_columns(grid: dividends.DividendGrid, suspect_yield: float) -> int:
