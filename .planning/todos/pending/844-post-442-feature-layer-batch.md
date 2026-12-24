@@ -1,0 +1,30 @@
+---
+objective: O1
+status: pending
+priority: P2
+filed: 2026-12-24
+source: opus review of the feature layer, logs/lead/feature-layer-review-opus-1224.md (unverified except the duplicate columns), filed on the lead's order
+claimable: false
+---
+
+# Feature-layer batch after the 442 read
+
+End state: adding a feature no longer voids certificates it does not touch, and intraday features have a storage plan that
+fits the disk. Nothing here touches 442's code, corpus or member set, and nothing lands before the 442 read.
+
+In order:
+
+- [ ] Widen [820](820-narrow-the-persistent-stepm-closure-to-named-functions.md) to the draw-overlap StepM and E17 hashes
+      first. Their closures include `features/contract/registry.py` and `feature_factory_config.py`, which a new column
+      or window edits, so one column can cost about 100 h of battery reruns.
+- [ ] In the same key-moving batch, before its one rebuild: take date-only and market-wide columns out of storage
+      (compute on read), and delete `KERNEL_ONLY_COLUMNS` and the legacy `FeatureVector` contract.
+- [ ] A candidate lane: compute a new feature, count it through the same ledger, and store it only if a book or family
+      reads it. It lives outside the stored registry and the certificate closures.
+- [ ] Decide what is stored intraday before the intraday pin. The review puts the scope-all plan's peak (712 GB at an
+      assumed compression of 6.0) above the run limit; measure compression on one unit first.
+- [ ] A frozen book's nightly feature rows get their own store, computed from its frozen worktree, so a table-wide key
+      move does not stop its forward span.
+
+Also carried: a corrected `realized_var_ratio` is a new column name with its own looks (the current fast and slow are
+identical, and both are 442 members). Owner question open in the review: retire the trend HMM, deferred [750](../deferred/750-retire-the-trend-hmm-and-drop-redundant-volatility-hmm-columns.md), which waits for the owner's ruling.
