@@ -10,8 +10,8 @@ claimable: false
 # Holding period and entry and exit timing: register and run
 
 Design: `docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md`, "Holding horizon and entry and exit timing study"; drafts
-`docs/plans/2026-12-22-holding-horizon-entry-exit-timing-prereg-draft.md` and
-`docs/plans/2026-12-22-timing-kill-test-prereg-draft.md`. Ruled form: nested choice inside training folds for slower
+`docs/plans/archive/2026-12-22-holding-horizon-entry-exit-timing-prereg-draft.md` and
+`docs/plans/archive/2026-12-22-timing-kill-test-prereg-draft.md`. Ruled form: nested choice inside training folds for slower
 books, a declared grid for `intraday_periodicity`.
 
 Gate: the owner's hold is lifted and the 442 read is done. Every cell is a counted look.

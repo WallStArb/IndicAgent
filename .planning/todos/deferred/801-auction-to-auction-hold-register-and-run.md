@@ -11,7 +11,7 @@ claimable: false
 
 ## What
 
-The preregistration draft is `docs/plans/2026-12-19-auction-to-auction-hold-prereg-draft.md`: step 1 checks on the Massive tapes whether the stored 09:30 open and the close are auction prints; step 2 is the opening-slot hold to the close (keep 0.1, members `same_slot_mean5` and `same_slot_mean20`), 2 series on the 233 names, then the 201-name replication, then the forward span once. Todo 457 (deferred) carries the construction (slot-subset trade mask and `keep` gate through the runner) this needs; this todo carries the register-and-run order.
+The preregistration draft is `docs/plans/archive/2026-12-19-auction-to-auction-hold-prereg-draft.md`: step 1 checks on the Massive tapes whether the stored 09:30 open and the close are auction prints; step 2 is the opening-slot hold to the close (keep 0.1, members `same_slot_mean5` and `same_slot_mean20`), 2 series on the 233 names, then the 201-name replication, then the forward span once. Todo 457 (deferred) carries the construction (slot-subset trade mask and `keep` gate through the runner) this needs; this todo carries the register-and-run order.
 
 ## Step 1 result
 

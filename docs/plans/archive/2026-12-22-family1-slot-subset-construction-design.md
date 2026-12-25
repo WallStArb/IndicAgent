@@ -7,7 +7,7 @@ Status: DESIGN 2026-12-22, nothing built. Todo 457 (deferred), todo 442 item 2, 
 Family 1 is counted through the runner, not outside it. One family spec per declared series set runs in `real` or `exploration` mode and records each member's E17 statistic and return series:
 
 - the opening slot, the closing slot and open plus close, each at keep 0.5 and 0.1, horizon 2, on the 233 names and on the 201-name replication list (todo 457 step 2);
-- the auction-to-auction hold: opening slot only, keep 0.1, horizon 26 (open to close), members `same_slot_mean5` and `same_slot_mean20` (prereg `docs/plans/2026-12-19-auction-to-auction-hold-prereg-draft.md` section 4);
+- the auction-to-auction hold: opening slot only, keep 0.1, horizon 26 (open to close), members `same_slot_mean5` and `same_slot_mean20` (prereg `docs/plans/archive/2026-12-19-auction-to-auction-hold-prereg-draft.md` section 4);
 - per-session, per-name weights written as a content-hashed artifact beside each gated run's record (search data before 2025-12-24; the 33 tape sessions wait on the owner ruling in section 7);
 - an E17 H0 battery that covers every declared (slots, keep, horizon) combination, with one pass record per combination, before any of them is charged.
 

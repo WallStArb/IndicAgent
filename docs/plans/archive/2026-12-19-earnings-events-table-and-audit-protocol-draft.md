@@ -1,6 +1,6 @@
 # Earnings events: table design, migration draft and the filing audit protocol
 
-Status: DRAFT 2026-12-19, unapplied. Nothing is run, counted or labelled. Source: todo 742 (`.planning/todos/deferred/742-earnings-event-table-and-window-kernel.md`), the family 2 skeleton (`docs/plans/2026-12-05-families-2-5-6-7-prereg-skeletons.md`) and the prereg draft (`docs/plans/2026-12-18-earnings-announcement-premium-prereg-draft.md`). Part 1, the pure parser, is on main: `src/intelligence/earnings_event.py` (landed d22e3cc48, 27 unit tests). This document covers the three parts still owed.
+Status: DRAFT 2026-12-19, unapplied. Nothing is run, counted or labelled. Source: todo 742 (`.planning/todos/deferred/742-earnings-event-table-and-window-kernel.md`), the family 2 skeleton (`docs/plans/archive/2026-12-05-families-2-5-6-7-prereg-skeletons.md`) and the prereg draft (`docs/plans/2026-12-18-earnings-announcement-premium-prereg-draft.md`). Part 1, the pure parser, is on main: `src/intelligence/earnings_event.py` (landed d22e3cc48, 27 unit tests). This document covers the three parts still owed.
 
 ## 1. What is built and what is owed
 

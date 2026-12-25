@@ -12,7 +12,7 @@ shared frame (section 2) and three preregistration drafts:
   owner voided the old verdicts on 2026-12-05 (the old families are refined and refreshed on the
   new data with counters fresh). The frame survives in the seasonality specs' `prior_source`.
 - H-A information discreteness: dropped by amendment A4 (2026-11-21c).
-- H-B low risk: moved to its own draft, `docs/plans/2026-12-18-low-risk-family-prereg-draft.md`, the
+- H-B low risk: moved to its own draft, `docs/plans/archive/2026-12-18-low-risk-family-prereg-draft.md`, the
   registration path (ledger 2026-11-28a registers it after the first sweep).
 
 Ideas kept:

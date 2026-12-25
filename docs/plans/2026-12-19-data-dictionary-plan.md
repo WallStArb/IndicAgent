@@ -40,7 +40,7 @@ No catalog service, no RDF/OWL store, no hand-built concept map before a counted
 
 ## Entity table design (todo 810, design only, 2026-12-19)
 
-Read-only measurements on live, 2026-12-19. Nothing is built; the build trigger stays as in the idea doc (a preregistration names a filing field as a member input), and the earnings events table (`docs/plans/2026-12-19-earnings-events-table-and-audit-protocol-draft.md`, keyed by CIK) is the first consumer that would fire it.
+Read-only measurements on live, 2026-12-19. Nothing is built; the build trigger stays as in the idea doc (a preregistration names a filing field as a member input), and the earnings events table (`docs/plans/archive/2026-12-19-earnings-events-table-and-audit-protocol-draft.md`, keyed by CIK) is the first consumer that would fire it.
 
 ### Premise corrected
 

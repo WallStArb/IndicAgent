@@ -22,30 +22,30 @@ Shared context: the owner hold of 2026-12-22 stops every step that charges a loo
 | Second fitted daily book (unlike members) | One book of members unlike the 442 features: dividend month and residual momentum so far (10-K text change failed its coverage bar) | parked (analytic power screen 2026-12-25: 0.03 with two members at Sharpe 0.4) | more unlike members | none charged; 1 planned | [todo 847](../../.planning/todos/pending/847-next-tradeable-daily-book.md) |
 | 1d IC sweep and selection read | Every stored 1d feature column tested, StepM selects | read | intraday records and their read still to run | 1,896 charged | [ledger](../plans/methodology-change-ledger.md) 2026-12-16a |
 | Intraday IC sweep (1h, 15m, 5m) | The same sweep on intraday clocks | filed (looks declared, not run) | intraday data gate | declared 1h 1,044, 15m 1,560, 5m 1,566; no charge recorded | [todo 584](../../.planning/todos/pending/584-corpus-rerun-fix-manifest.md), [ledger](../plans/methodology-change-ledger.md) 2026-12-09b |
-| Auction-to-auction hold | Hold the same-slot signal from one auction to the next | drafted; the step 1 open-price scan is read | todo 457 build after the 442 read; owner hold | 0 charged; declared 4 plus 2 restatement | [todo 801](../../.planning/todos/deferred/801-auction-to-auction-hold-register-and-run.md), [draft](../plans/2026-12-19-auction-to-auction-hold-prereg-draft.md) |
+| Auction-to-auction hold | Hold the same-slot signal from one auction to the next | drafted; the step 1 open-price scan is read | todo 457 build after the 442 read; owner hold | 0 charged; declared 4 plus 2 restatement | [todo 801](../../.planning/todos/deferred/801-auction-to-auction-hold-register-and-run.md), [draft](../plans/archive/2026-12-19-auction-to-auction-hold-prereg-draft.md) |
 | 33-session auction restatement | Restate the opening-slot result at the opening cross | parked (owner: 2026 stays unseen) | rechecks use older days | covered by the row above | [STATE](../../.planning/STATE.md) |
-| Entry, exit and names-per-side timing grid | Choose when to enter, when to exit and how many names, on one declared grid | drafted | 09:31 and 09:35 entries owed (minute data for them); kill test first; E17 chain; owner hold | 0 charged; 64 series declared, owed entries not counted | [draft](../plans/2026-12-22-holding-horizon-entry-exit-timing-prereg-draft.md) |
-| Timing kill test | Check that the opening-slot weights do not already lose on 60 tape sessions | drafted | trades-only scan (heavy slot; the 60 tape days are pulled); ledger entry; owner hold | 0 charged; 2 declared | [draft](../plans/2026-12-22-timing-kill-test-prereg-draft.md) |
+| Entry, exit and names-per-side timing grid | Choose when to enter, when to exit and how many names, on one declared grid | drafted | 09:31 and 09:35 entries owed (minute data for them); kill test first; E17 chain; owner hold | 0 charged; 64 series declared, owed entries not counted | [draft](../plans/archive/2026-12-22-holding-horizon-entry-exit-timing-prereg-draft.md) |
+| Timing kill test | Check that the opening-slot weights do not already lose on 60 tape sessions | drafted | trades-only scan (heavy slot; the 60 tape days are pulled); ledger entry; owner hold | 0 charged; 2 declared | [draft](../plans/archive/2026-12-22-timing-kill-test-prereg-draft.md) |
 | Holding horizon for slower books | Test 1 to 60 session holds on the 442 book and later books | not started (block C of the timing draft, not charged by it) | each new horizon needs its own battery | none declared | [study](#holding-horizon-and-entry-and-exit-timing-study) |
 | Daily residual momentum and reversal | Stock-specific momentum and short-term reversal on 1d | filed (frozen preregistration, not run) | gating-cell battery (todo 731) and the select_books refusal | 0 charged; 6 declared | [todo 441](../../.planning/todos/deferred/441-price-only-daily-families-931-names-prereg.md), [todo 731](../../.planning/todos/deferred/731-stepm-battery-daily-residual-gating-cells.md), [prereg](../plans/2026-10-27-daily-residual-momentum-reversal-prereg.md), [checks](#refresh-checks-for-the-older-families) |
-| H-B low risk | Low-volatility names earn more per unit of risk | drafted | 442 first; todo 547 decision; E21 ruling | 24 sweep cells already in the 1,896 (8 a column, derived); 6 more declared | [todo 800](../../.planning/todos/deferred/800-idea-lane-prereg-drafts-register-and-run.md), [draft](../plans/2026-12-18-low-risk-family-prereg-draft.md), [prior](#low-risk-members-on-the-residual-target-h-b) |
+| H-B low risk | Low-volatility names earn more per unit of risk | drafted | 442 first; todo 547 decision; E21 ruling | 24 sweep cells already in the 1,896 (8 a column, derived); 6 more declared | [todo 800](../../.planning/todos/deferred/800-idea-lane-prereg-drafts-register-and-run.md), [draft](../plans/archive/2026-12-18-low-risk-family-prereg-draft.md), [prior](#low-risk-members-on-the-residual-target-h-b) |
 | Short interest (queue family 1) | Heavily shorted names, or rising short interest, earn less next month | parked, not retired (days to cover fails the null size check, 2026-12-23) | a statistic free of the numerator bias (section 1 below) | 0 charged; 4 declared | [todo 736](../../.planning/todos/deferred/736-short-interest-pit-table.md), [draft](../plans/2026-12-04-family1-short-interest-prereg-draft.md) |
 | Earnings announcement premium (queue family 2) | Names earn a premium around earnings announcements | parked (underpowered at 36 quarters) | 8-K parser and event table; held text has gaps | 0 charged; 2 declared | [todo 742](../../.planning/todos/deferred/742-earnings-event-table-and-window-kernel.md), [draft](../plans/2026-12-18-earnings-announcement-premium-prereg-draft.md) |
 | Post-earnings drift | Returns drift in the direction of the earnings surprise | dropped (owner retired the member) | no point-in-time EPS | none | queue section 2 below |
 | News attention (queue family 3) | News days continue, no-news moves reverse | not started | news revision probe; no free feed after 2027-01-09 | 0; 4 planned | queue section 3 below |
 | Fundamentals (queue family 4) | Profitable, low-accrual, cheap names earn more | parked (retired from the queue by the owner; lives as a charter) | no honest dating of statements | 0; 8 planned | [charter](2026-12-05-fundamentals-lane-charter.md) |
-| Biotech net cash and runway (special situations) | Small biotechs priced near or below cash with a coming catalyst | drafted | universe ruling and owner confirmation | 0 charged; 24 declared in the draft | [idea](biotech-net-cash-runway.md), [draft](../plans/2026-12-05-special-situations-biotech-prereg-draft.md) |
-| Cross-timeframe family | ctf_momentum and ctf_vwap_align on daily bars | drafted | heavy slot, pinning | 16 sweep cells already in the 1,896; 2 more declared | [todo 802](../../.planning/todos/deferred/802-ctf-family-register-and-run.md), [draft](../plans/2026-12-19-ctf-family-prereg-draft.md) |
-| Cross-timeframe divergence (queue family 5) | An intraday read that disagrees with the daily read predicts the next days | drafted (skeleton) | intraday features; divergence kernel | 0; 4 declared | [skeleton](../plans/2026-12-05-families-2-5-6-7-prereg-skeletons.md) |
-| Realized skewness and semivariances (queue family 6) | Skew of 5m returns over five days predicts the next week | drafted (skeleton) | intraday pin and kernels; turnover cost | 0; 4 declared; seen `ret_skew_z` IC to disclose | [skeleton](../plans/2026-12-05-families-2-5-6-7-prereg-skeletons.md), [detail](#6-realized-skewness-and-semivariances-from-5m) |
+| Biotech net cash and runway (special situations) | Small biotechs priced near or below cash with a coming catalyst | drafted | universe ruling and owner confirmation | 0 charged; 24 declared in the draft | [idea](biotech-net-cash-runway.md), [draft](../plans/archive/2026-12-05-special-situations-biotech-prereg-draft.md) |
+| Cross-timeframe family | ctf_momentum and ctf_vwap_align on daily bars | drafted | heavy slot, pinning | 16 sweep cells already in the 1,896; 2 more declared | [todo 802](../../.planning/todos/deferred/802-ctf-family-register-and-run.md), [draft](../plans/archive/2026-12-19-ctf-family-prereg-draft.md) |
+| Cross-timeframe divergence (queue family 5) | An intraday read that disagrees with the daily read predicts the next days | drafted (skeleton) | intraday features; divergence kernel | 0; 4 declared | [skeleton](../plans/archive/2026-12-05-families-2-5-6-7-prereg-skeletons.md) |
+| Realized skewness and semivariances (queue family 6) | Skew of 5m returns over five days predicts the next week | drafted (skeleton) | intraday pin and kernels; turnover cost | 0; 4 declared; seen `ret_skew_z` IC to disclose | [skeleton](../plans/archive/2026-12-05-families-2-5-6-7-prereg-skeletons.md), [detail](#6-realized-skewness-and-semivariances-from-5m) |
 | The machine proposes (systematic edge finding, owner 2026-12-05, asked again 2026-12-23) | A standing program: generate candidates, test them at scale with every look counted, propose new families | not started | build-ahead lanes after the 442 read; its first generated families run after the named families | 0; each proposal declares its own | [section below](#the-machine-proposes-owner-2026-12-05), [todo 603](../../.planning/todos/deferred/603-base-feature-scouting-and-data-adjacency-register.md), [todo 440](../../.planning/todos/deferred/440-generated-family-grammar-daily-ohlcv-931-names.md) |
-| Generated grammar (queue family 7) | Machine search over a registered grammar of daily price and volume | drafted (skeleton); lazy enumerator on a wip branch | largest build; grammar registration | 0; about 2 planned | [todo 440](../../.planning/todos/deferred/440-generated-family-grammar-daily-ohlcv-931-names.md), [skeleton](../plans/2026-12-05-families-2-5-6-7-prereg-skeletons.md) |
+| Generated grammar (queue family 7) | Machine search over a registered grammar of daily price and volume | drafted (skeleton); lazy enumerator on a wip branch | largest build; grammar registration | 0; about 2 planned | [todo 440](../../.planning/todos/deferred/440-generated-family-grammar-daily-ohlcv-931-names.md), [skeleton](../plans/archive/2026-12-05-families-2-5-6-7-prereg-skeletons.md) |
 | Spread and pair reversion (queue family 8) | Cointegrated or Kalman/OU spreads revert | parked (deferred; old verdict DEAD, reopened by the owner) | time-series construction (todo 548 part B) | 0; 4 planned | [todo 559](../../.planning/todos/deferred/559-cointegration-spread-family-preregistration.md) |
 | Regime-conditioned selection (queue family 9) | Select members by regime state | parked (deferred) | S7 regime slot and a base book | 0; 4 planned | [todo 548](../../.planning/todos/deferred/548-style-spread-regime-slot-and-time-series-construction.md) |
-| Rolling beta x volatility state | Beta preference flips between calm and turbulent states | drafted | runner state axis (todo 747); contrast ruling | 16 sweep cells already in the 1,896; 8 more declared | [todo 800](../../.planning/todos/deferred/800-idea-lane-prereg-drafts-register-and-run.md), [draft](../plans/2026-12-18-rolling-beta-regime-interaction-prereg-draft.md) |
-| Information discreteness x residual momentum | Momentum built from many small moves lasts longer | parked | own battery pass and determinism proof | 0; 1 series parked | [draft](../plans/2026-12-18-information-discreteness-momentum-prereg-draft.md), [prior](#information-discreteness-and-residual-momentum) |
-| Leveraged ETF pair decay | Short both a leveraged ETF and its inverse | drafted (skeleton) | membership gap and leverage tag (todo 766); open fields | none charged; count open | [detail](#leveraged-and-inverse-etf-pair-decay), [skeleton](../plans/2026-12-10-leveraged-etf-pair-decay-prereg-skeleton.md) |
-| 15m and 5m book certificates | Certify books on intraday clocks so families can run there (route, not a signal) | drafted | five owner questions (todo 748) | certificates add none | [todo 748](../../.planning/todos/deferred/748-15m-and-5m-book-certificates.md), [draft](../plans/2026-12-06-multiclock-book-certificates-prereg-draft.md) |
+| Rolling beta x volatility state | Beta preference flips between calm and turbulent states | drafted | runner state axis (todo 747); contrast ruling | 16 sweep cells already in the 1,896; 8 more declared | [todo 800](../../.planning/todos/deferred/800-idea-lane-prereg-drafts-register-and-run.md), [draft](../plans/archive/2026-12-18-rolling-beta-regime-interaction-prereg-draft.md) |
+| Information discreteness x residual momentum | Momentum built from many small moves lasts longer | parked | own battery pass and determinism proof | 0; 1 series parked | [draft](../plans/archive/2026-12-18-information-discreteness-momentum-prereg-draft.md), [prior](#information-discreteness-and-residual-momentum) |
+| Leveraged ETF pair decay | Short both a leveraged ETF and its inverse | drafted (skeleton) | membership gap and leverage tag (todo 766); open fields | none charged; count open | [detail](#leveraged-and-inverse-etf-pair-decay), [skeleton](../plans/archive/2026-12-10-leveraged-etf-pair-decay-prereg-skeleton.md) |
+| 15m and 5m book certificates | Certify books on intraday clocks so families can run there (route, not a signal) | drafted | five owner questions (todo 748) | certificates add none | [todo 748](../../.planning/todos/deferred/748-15m-and-5m-book-certificates.md), [draft](../plans/archive/2026-12-06-multiclock-book-certificates-prereg-draft.md) |
 
 ### Older families to refresh or first run
 
@@ -146,7 +146,7 @@ This queue holds what runs next to it and after it.
 
 Since 2026-12-05 this queue is the single order of families after the answer. The former
 family-order note (`docs/plans/2026-11-24-family-order-after-1d-corpus.md`) keeps only the rules
-that bind. H-B low risk (`docs/plans/2026-12-18-low-risk-family-prereg-draft.md`) is the first
+that bind. H-B low risk (`docs/plans/archive/2026-12-18-low-risk-family-prereg-draft.md`) is the first
 persistent family: ledger 2026-11-28a registers it after the first sweep, and it opens the
 horizon-5 route every input-member family below uses. The families here are cited as queue family
 N; the ledger's family numbers name other families.
@@ -307,7 +307,7 @@ Minimum detectable mean IC at the vintage_1 bar (z 4.26) is 4.26 x 0.03 x sqrt(h
 | 8 | Spread family | bars | bar timestamps | not defined (time-series construction) |
 | 9 | Regime-conditioned selection | corpus | bar timestamps | not defined |
 
-Pre-registration drafts, not registrations, nothing counted from them: family 1 in `docs/plans/2026-12-04-family1-short-interest-prereg-draft.md`; families 2, 5, 6 and 7 as skeletons in `docs/plans/2026-12-05-families-2-5-6-7-prereg-skeletons.md`; the special situations lane (the charter is `docs/ideas/biotech-net-cash-runway.md`) in `docs/plans/2026-12-05-special-situations-biotech-prereg-draft.md`, whose catalyst rule version 1 and its 200 audit labels are in `docs/plans/2026-12-05-catalyst-rule-v1-audit.md`.
+Pre-registration drafts, not registrations, nothing counted from them: family 1 in `docs/plans/2026-12-04-family1-short-interest-prereg-draft.md`; families 2, 5, 6 and 7 as skeletons in `docs/plans/archive/2026-12-05-families-2-5-6-7-prereg-skeletons.md`; the special situations lane (the charter is `docs/ideas/biotech-net-cash-runway.md`) in `docs/plans/archive/2026-12-05-special-situations-biotech-prereg-draft.md`, whose catalyst rule version 1 and its 200 audit labels are in `docs/plans/archive/2026-12-05-catalyst-rule-v1-audit.md`.
 
 ## Ranked queue
 
@@ -484,7 +484,7 @@ The only held source is the restated statements, ratios and float (table above),
   Judgment: moderate decay and crowding, since intraday bars on a broad panel limit who trades it.
 - **Construction:** two members on the daily clock from 5m log returns over the past 5 sessions: RSkew
   and the normalized semivariance difference (definitions in the
-  [skeleton](../plans/2026-12-05-families-2-5-6-7-prereg-skeletons.md)). Pure kernels over the 5m panel
+  [skeleton](../plans/archive/2026-12-05-families-2-5-6-7-prereg-skeletons.md)). Pure kernels over the 5m panel
   aligned to the daily clock (S2b). In-session returns only, so the overnight gap never enters. No tick
   data or quotes.
 - **Looks:** 2 members x 2 tier panels (point in time and core) at h 5 = 4 series, on vintage_1.
@@ -654,7 +654,7 @@ Related idea documents: `base-feature-scouting-and-the-research-ladder.md`,
   by amendment A4 (ledger 2026-11-21c) after its battery cell exceeded the size bound in three independent
   blocks; no look was spent. It may return only as its own later family with its own battery,
   preregistered before it runs. The parked form is
-  `docs/plans/2026-12-18-information-discreteness-momentum-prereg-draft.md`, which holds the current
+  `docs/plans/archive/2026-12-18-information-discreteness-momentum-prereg-draft.md`, which holds the current
   gates. No new kernel beyond a rolling count of signed days.
 - **Decay and overlap:** widely circulated, so expect post-publication decay; turnover is that of monthly
   momentum. It modifies M1, so its series is highly correlated with M1's; StepM's joint bootstrap prices
@@ -689,7 +689,7 @@ Related idea documents: `base-feature-scouting-and-the-research-ladder.md`,
   selection universe; corpus `downside_deviation` and the volatility columns have seen IC; this family
   supersedes the volatility part of the ledger's never-tested cross-sectional relative-value row.
 - **Crowding (our inference):** likely, mostly on the long side; a residual book holds both sides.
-- **Current gates:** `docs/plans/2026-12-18-low-risk-family-prereg-draft.md`.
+- **Current gates:** `docs/plans/archive/2026-12-18-low-risk-family-prereg-draft.md`.
 
 ### Same-calendar-month return seasonality (H-C)
 
@@ -977,7 +977,7 @@ window, as the 442 draft picks its ridge penalty; the tested series is one attem
   longest horizon on the menu, and one rule for scoring the switch between periods. The runner holds one
   horizon per book, so this is a build.
 - Ruled form (todo 832): nested for slower books; the grid for `intraday_periodicity`
-  (`docs/plans/2026-12-22-holding-horizon-entry-exit-timing-prereg-draft.md`), where the question is the
+  (`docs/plans/archive/2026-12-22-holding-horizon-entry-exit-timing-prereg-draft.md`), where the question is the
   timing itself.
 
 **Order:** after the 442 counted read, because every new horizon needs an attested battery and the heavy
@@ -989,7 +989,7 @@ slot is held until then. First cheap step with no battery: read the term structu
 Idea 2026-12-10: short both legs and harvest the decay. Owner origin: the owner ran a strategy that stayed
 short equal dollars of a long leveraged ETF and its inverse mirror, rebalanced daily at a fixed time.
 Nothing is built. Data checks: todo 766; draft:
-`docs/plans/2026-12-10-leveraged-etf-pair-decay-prereg-skeleton.md`.
+`docs/plans/archive/2026-12-10-leveraged-etf-pair-decay-prereg-skeleton.md`.
 
 **Behavior.** A daily-reset fund with leverage L (negative for inverse) has log growth over a span of about
 `L * r_index - (L^2 - L) / 2 * sigma^2`, so every such fund loses to variance drag, the inverse funds more

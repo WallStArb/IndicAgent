@@ -1,6 +1,6 @@
 # Pre-registration draft: the timing kill test (entry restated at the official opening print)
 
-Status: DRAFT 2026-12-22, unapplied; nothing counted, nothing filed, no tape of the 60 sessions pulled, no weight computed. Written by senior dev 7fbee6 for lead 29586f. Form: `docs/plans/2026-12-19-auction-to-auction-hold-prereg-draft.md`. It gates the grid of `docs/plans/2026-12-22-holding-horizon-entry-exit-timing-prereg-draft.md` (58 looks, unfiled): lead ruling 2026-12-22, kill test first, no grid first.
+Status: DRAFT 2026-12-22, unapplied; nothing counted, nothing filed, no tape of the 60 sessions pulled, no weight computed. Written by senior dev 7fbee6 for lead 29586f. Form: `docs/plans/archive/2026-12-19-auction-to-auction-hold-prereg-draft.md`. It gates the grid of `docs/plans/archive/2026-12-22-holding-horizon-entry-exit-timing-prereg-draft.md` (58 looks, unfiled): lead ruling 2026-12-22, kill test first, no grid first.
 
 ## 1. Question
 
@@ -52,7 +52,7 @@ No edge, no sign, no result about exits, names per side or the horizon. A pass m
 
 ## 8. Weights, two routes (ruled 2026-12-22: the exploration route for this kill test only)
 
-- Runner route: weights from the runner's family 1 opening-slot series with `trade_slots: [0]` and `keep: 0.1` (todo 457; design `docs/plans/2026-12-22-family1-slot-subset-construction-design.md`), exported per session and name for the 60 sessions. This is the route the counted work uses; it waits for the 457 build and its landing (the lead's rule: land before Part C is redeclared if ready at the end of E17, else after the 442 read).
+- Runner route: weights from the runner's family 1 opening-slot series with `trade_slots: [0]` and `keep: 0.1` (todo 457; design `docs/plans/archive/2026-12-22-family1-slot-subset-construction-design.md`), exported per session and name for the 60 sessions. This is the route the counted work uses; it waits for the 457 build and its landing (the lead's rule: land before Part C is redeclared if ready at the end of E17, else after the 442 read).
 - Exploration route, disclosed: compute the kernels `same_slot_mean5` and `same_slot_mean20` (`src/intelligence/research/families/intraday_periodicity.py`) from the stored 15m returns of the 233 names, rank, keep the top and bottom 0.1, scale each side to 0.5, outside the runner. It reads past stored 15m returns for the weights (not the scored sessions' own P&L) and no target. It is a one-off script, not counted by the runner, and its output is a disclosure with the script and its seed in the entry; it would be a counted design choice that the weights equal the runner's within a stated tolerance, checked on the 33 tape sessions' stored bars where both exist. If the route is the exploration one, the verdict is a kill test only and the grid, if filed, re-confirms on the runner's weights.
 
 ## 9. Open list

@@ -1,7 +1,7 @@
 # Sensitivity x regime interaction primitives (stub)
 
 Status: stub 2026-12-18. The 321-line idea (Fable rigor pass 2026-09-18, never run) is carried into
-`docs/plans/2026-12-18-rolling-beta-regime-interaction-prereg-draft.md`, which holds the test design.
+`docs/plans/archive/2026-12-18-rolling-beta-regime-interaction-prereg-draft.md`, which holds the test design.
 The full prior text is in git history (`git log --follow -- docs/ideas/signal-sensitivity-regime-interaction-primitives.md`).
 This path stays because `docs/research/construction-verdict-ledger.md` cites it ("revision required after its 2026-09-18 review").
 

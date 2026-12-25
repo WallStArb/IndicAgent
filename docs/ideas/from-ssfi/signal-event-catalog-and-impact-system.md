@@ -11,7 +11,7 @@
 > `docs/ideas/signal-quarterly-seasonality-opex-risk-off.md`). The taxonomy and the
 > matched-control mechanism are the base of the special-situations biotech charter
 > (`docs/ideas/biotech-net-cash-runway.md`; preregistration draft
-> `docs/plans/2026-12-05-special-situations-biotech-prereg-draft.md`). §7's event-beta/
+> `docs/plans/archive/2026-12-05-special-situations-biotech-prereg-draft.md`). §7's event-beta/
 > class-pooling pattern is addressed in
 > `docs/ideas/signal-sensitivity-regime-interaction-primitives.md`'s "universal
 > concept" section — indicagent already has a proven, gated, more rigorous version

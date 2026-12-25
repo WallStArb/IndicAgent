@@ -1,6 +1,6 @@
 # Pre-registration draft: the cross-timeframe family (ctf_momentum, ctf_vwap_align) on the 1d full membership
 
-Status: DRAFT 2026-12-19, unapplied; nothing counted, nothing filed, no spec on disk, no return read for this family. Every number is sourced from a file named here or marked TO FILL. Form: `docs/plans/2026-12-19-auction-to-auction-hold-prereg-draft.md`. Governing rules: E17, E18, `.claude/rules/research.md` (executable returns only, controls never members, costs never enter a test statistic; promotion needs positive net expectation). Research notes behind this draft: `logs/lead/ctf-coverage-1219.md` (local); each line reused below was checked against the file named beside it.
+Status: DRAFT 2026-12-19, unapplied; nothing counted, nothing filed, no spec on disk, no return read for this family. Every number is sourced from a file named here or marked TO FILL. Form: `docs/plans/archive/2026-12-19-auction-to-auction-hold-prereg-draft.md`. Governing rules: E17, E18, `.claude/rules/research.md` (executable returns only, controls never members, costs never enter a test statistic; promotion needs positive net expectation). Research notes behind this draft: `logs/lead/ctf-coverage-1219.md` (local); each line reused below was checked against the file named beside it.
 
 ## 1. Scope: two columns, not three
 

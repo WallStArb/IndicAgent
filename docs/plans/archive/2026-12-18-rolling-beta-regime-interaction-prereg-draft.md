@@ -17,7 +17,7 @@ A name's exposure to the market (`equity_beta_z`) or to rates (`rate_beta_z`) is
 
 ## 3. Kernel and registration without a grid change
 
-- New kernel: none expected. Both members and both state probabilities are stored; the crossing is a segmentation of stored members by the state axis, which `segments.py` already defines (`STATE_AXIS = "volatility_state"`). `segments.py` states that no runner path passes the states yet and a test pinning the two column names is owed with the S0 wiring: that wiring is the one build item, TO FILL from `docs/plans/2026-12-05-families-2-5-6-7-prereg-skeletons.md` or the S0 plan for its todo number.
+- New kernel: none expected. Both members and both state probabilities are stored; the crossing is a segmentation of stored members by the state axis, which `segments.py` already defines (`STATE_AXIS = "volatility_state"`). `segments.py` states that no runner path passes the states yet and a test pinning the two column names is owed with the S0 wiring: that wiring is the one build item, TO FILL from `docs/plans/archive/2026-12-05-families-2-5-6-7-prereg-skeletons.md` or the S0 plan for its todo number.
 - Registration: a family spec with two members (`kind: feature`, tf 1d, columns above) and a `segments` field naming the `volatility_state` axis, so the state-conditional statistic comes from the segment table, not from a new member column in the registry grid. Any new optional spec field goes in `spec.py`'s `_OPTIONAL_*_FIELDS` or every recorded spec hash moves. The S7 regime slot is not used (the lane file records it as blocked on todo 548).
 
 ## 4. Panel, horizon, target, spec fields
@@ -31,7 +31,7 @@ A name's exposure to the market (`equity_beta_z`) or to rates (`rate_beta_z`) is
 
 - Sign-stability gate (idea doc, shrinkage section, correction by Fable): the beta loading must keep its sign across rolling windows with a null-arm control; confounding by a common factor is the named disease, and `passes_fdr` was shown not to separate real sensitivity from common-beta noise (the 144-collision todo 379 finding). Gate pass rule: TO FILL from todo 380 / Phase 175 materiality filter (the idea doc names it as the candidate; threshold not stated there).
 - Beta must add over its own base: the interaction is tested incrementally over the unconditional beta cell and over `reversal_21` and momentum controls, so beta information leaking through a second door is not read as new signal (idea doc, open question on base-signal partial IC).
-- S1 probe and S3 causality probes, todo 564 checks (no constant column, finite share per year, rank correlation of `equity_beta_z` with the low-risk draft's L3 `docs/plans/2026-12-18-low-risk-family-prereg-draft.md`), data gate for scope 1d by materiality. Controls never members.
+- S1 probe and S3 causality probes, todo 564 checks (no constant column, finite share per year, rank correlation of `equity_beta_z` with the low-risk draft's L3 `docs/plans/archive/2026-12-18-low-risk-family-prereg-draft.md`), data gate for scope 1d by materiality. Controls never members.
 - Unit check: `equity_beta_z` and `rate_beta_z` are z-scores; the idea doc flags a units inconsistency to resolve before crossing; resolved in the filing, TO FILL.
 
 ## 6. Looks and the family it joins

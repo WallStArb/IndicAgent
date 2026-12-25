@@ -90,7 +90,7 @@ Spec, as the differences from `family10_volume_shock_h5.yaml`. `FILL` values are
 ```yaml
 kind: family
 family: hb_low_risk
-prior_source: docs/plans/2026-12-18-low-risk-family-prereg-draft.md
+prior_source: docs/plans/archive/2026-12-18-low-risk-family-prereg-draft.md
 horizon: 5
 factor_spec: vintage_1
 panel: {universe: universe_membership, universe_exclusion: seen_names, tf: "1d", bars_per_session: 1,

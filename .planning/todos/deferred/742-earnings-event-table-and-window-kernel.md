@@ -4,7 +4,7 @@ status: deferred
 gate: "key unfreeze after family 1 (todo 736)"
 priority: P3
 filed: 2026-12-05
-source: indicagent-61 prereg skeletons for queue families 2, 5, 6, 7 (docs/plans/2026-12-05-families-2-5-6-7-prereg-skeletons.md), lead indicagent-e2 request 2026-12-05
+source: indicagent-61 prereg skeletons for queue families 2, 5, 6, 7 (docs/plans/archive/2026-12-05-families-2-5-6-7-prereg-skeletons.md), lead indicagent-e2 request 2026-12-05
 ---
 
 # Earnings events: item 2.02 parser, event table and window kernel (queue family 2)
@@ -21,7 +21,7 @@ Queue family 2 (announcement premium, `docs/ideas/2026-12-04-post-sweep-hypothes
 
 ## Labeller lane (parked, lead ruling 2026-12-22)
 
-The 200-filing precision and recall audit needs a hand-labelling session (a labeller lane): draw by the protocol of `docs/plans/2026-12-19-earnings-events-table-and-audit-protocol-draft.md` section 6, label, then score the parser. 200 labels, not 500, unless the synthetic power note of the prereg draft (section 11 item 3) says the precision bound needs more. Parked until the family is un-deferred; no event date is joined to a return before it.
+The 200-filing precision and recall audit needs a hand-labelling session (a labeller lane): draw by the protocol of `docs/plans/archive/2026-12-19-earnings-events-table-and-audit-protocol-draft.md` section 6, label, then score the parser. 200 labels, not 500, unless the synthetic power note of the prereg draft (section 11 item 3) says the precision bound needs more. Parked until the family is un-deferred; no event date is joined to a return before it.
 
 ## Date-cluster measurement (lead ruling 2026-12-22)
 
