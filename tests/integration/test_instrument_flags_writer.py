@@ -46,7 +46,11 @@ def _bars(conn, symbol: str, day) -> None:
 
 
 def _gap_file(path: Path, *splits, since=None, generated_at=NOW, unmapped=0) -> None:
-    rows = [dict.fromkeys(split_gap.FIELDS) | {"symbol": s, "execution_date": d} for s, d in splits]
+    rows = [
+        dict.fromkeys(split_gap.FIELDS)
+        | {"symbol": s, "execution_date": d, "status": split_gap.UNRECORDED}
+        for s, d in splits
+    ]
     since = since or read_archive_end_pin().archive_end
     split_gap.write_gap(path, rows, since=since, generated_at=generated_at, unmapped=unmapped)
 
@@ -275,6 +279,19 @@ def test_a_failing_verdict_and_an_unrecorded_split_each_hold_the_name(world):
     plan = writer.build_plan(conn, NOW, gap)
     assert plan.gated.held[names["TIER"]] == ["1d:split_continuity failed"]
     assert names["TIER"] not in plan.changes
+
+
+@pytest.mark.parametrize("timeframe", ["1d", "5m"])
+def test_an_identity_hold_withholds_every_grant(world, timeframe):
+    conn, names, gap = world
+    conn.execute(
+        "INSERT INTO bar_hold (symbol, timeframe, reason, detail, recorded_by) "
+        "VALUES (%s, %s, 'identity_doubt', '{}'::jsonb, 'test')",
+        (names["TIER"], timeframe),
+    )
+    plan = writer.build_plan(conn, NOW, gap)
+    assert names["TIER"] not in plan.changes
+    assert "identity_doubt" in plan.gated.held[names["TIER"]]
 
 
 def test_the_names_file_lists_every_asked_or_held_name_with_its_reasons(world, tmp_path):

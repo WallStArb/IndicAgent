@@ -40,6 +40,7 @@ import psycopg
 import structlog
 
 from scripts.ops.bars.ops_massive_split_gap import read_gap
+from services.bar_hold import REASON_IDENTITY_DOUBT
 from src.config.apr_read import read_apr
 from src.config.instrument_onboarding import COMPUTE_TIMEFRAMES_APR_KEY, parse_compute_timeframes
 from src.config.settings import Settings
@@ -109,6 +110,8 @@ WHERE s.first_day > %s AND EXISTS (
       AND b.timestamp < s.first_day::timestamp AT TIME ZONE 'UTC'
 )
 """
+# a name in identity doubt is granted nothing on any timeframe until the hold is released (R7)
+_DOUBTED_SQL = "SELECT DISTINCT symbol FROM bar_hold_current WHERE reason = %s"
 _LAST_BARS_SQL = """
 SELECT s.symbol, t.tf, last.timestamp
 FROM unnest(%s::text[]) AS s(symbol)
@@ -314,11 +317,15 @@ def build_plan(
     refusals += verdict_share_problems(
         share_targets, _merged(daily, verdicts_1d, verdicts), min_share
     )
+    doubted = {
+        row[0]: [REASON_IDENTITY_DOUBT]
+        for row in conn.execute(_DOUBTED_SQL, (REASON_IDENTITY_DOUBT,))
+    }
     gated = gate_flags(
         current,
         targets,
-        _merged(daily, excluded, stale_1d, splits, verdicts_1d),
-        _merged(compute, excluded, stale_compute, splits, verdicts),
+        _merged(daily, excluded, doubted, stale_1d, splits, verdicts_1d),
+        _merged(compute, excluded, doubted, stale_compute, splits, verdicts),
     )
     changes = changed(current, gated.desired)
     cleared = [s for s, change in changes.items() if any(m.startswith("-") for m in _moves(change))]
