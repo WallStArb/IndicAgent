@@ -318,7 +318,10 @@ def test_build_steps_passes_the_download_and_load_arguments(tmp_path, monkeypatc
     exclude = tmp_path / "excluded.txt"
     exclude.write_text("BAD  # doubt\n")
     check = nightly.identity.IdentityCheck(
-        datetime(2026, 12, 28, tzinfo=UTC), {"BAD": "doubt"}, {"GONE": "not listed"}
+        datetime(2026, 12, 28, tzinfo=UTC),
+        {"BAD": "doubt"},
+        {"GONE": "not listed"},
+        date(2026, 12, 25),
     )
     monkeypatch.setattr(
         nightly.identity, "write_exclusions", lambda *_: (exclude, "check.json", check)

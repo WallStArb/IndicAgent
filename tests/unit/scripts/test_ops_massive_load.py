@@ -600,12 +600,23 @@ def test_floor_breach_needs_the_grace_period_and_a_rate_under_the_floor():
 
 
 def _recorded_run(
-    monkeypatch, tmp_path, *, code=0, table=True, flagged=None, days=None, splits=None, **changes
+    monkeypatch,
+    tmp_path,
+    *,
+    code=0,
+    table=True,
+    flagged=None,
+    days=None,
+    splits=None,
+    newest=None,
+    **changes,
 ):
     """run() with the load itself stubbed to `code`: (exit code, the records written)."""
     written = []
     now = datetime.now(UTC)
-    check = identity.IdentityCheck(now, flagged or {}, {"GONE": "not listed"})
+    check = identity.IdentityCheck(
+        now, flagged or {}, {"GONE": "not listed"}, newest or date(2100, 1, 1)
+    )
     check_file = tmp_path / "check.json"
     identity.write_check(check_file, check)
     exclude = tmp_path / "exclude.txt"
@@ -653,6 +664,12 @@ def test_a_whole_load_that_exits_0_is_recorded_with_its_days_and_unresolved_name
             "unresolved": {"BAD": "identity: doubt", "GONE": "identity: not listed"},
         },
     ]
+
+
+def test_a_day_file_newer_than_the_identity_check_is_not_loaded(monkeypatch, tmp_path, capsys):
+    code, written = _recorded_run(monkeypatch, tmp_path, days=DEC, newest=date(2026, 12, 1))
+    assert (code, written) == (2, [])
+    assert "newer than the identity check" in capsys.readouterr().out
 
 
 def test_a_name_excluded_by_hand_is_unresolved_too(monkeypatch, tmp_path):

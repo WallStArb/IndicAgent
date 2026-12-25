@@ -560,13 +560,19 @@ def _feed_load_plan(args: argparse.Namespace, check: identity.IdentityCheck) -> 
     files = year_files(args.timeframe, args.years[0], month=args.month)
     if not files:
         raise ValueError(f"no day file for {args.years[0]}-{args.month:02d}")
+    file_days = sorted(file_trading_date(path) for path in files)
+    if file_days[-1] > check.newest_day:
+        raise ValueError(
+            f"day file {file_days[-1]} is newer than the identity check ({check.newest_day}): "
+            "run the identity check again"
+        )
     with _connect() as conn:
         if not feed_load.table_exists(conn):
             raise ValueError("ohlcv_feed_load is missing: apply migration 702 first")
     return {
         "timeframe": args.timeframe,
         "month": date(args.years[0], args.month, 1),
-        "file_days": sorted(file_trading_date(path) for path in files),
+        "file_days": file_days,
         # later wins: a split not recorded at its date (R5, todo 650) outranks an identity reason
         "unresolved": dict.fromkeys(excluded, "excluded from the load")
         | {s: feed_load.IDENTITY_REASON_MARK + why for s, why in check.unresolved.items()}
@@ -599,6 +605,7 @@ def run(args: argparse.Namespace) -> int:
         print(f"FAIL: {error}")
         return 2
     _hold_doubted(check.flagged)
+    args.last_day = check.newest_day  # a file landing from here on was never checked
     status = _load_years(args)
     if status == 0:
         with _connect() as conn:
@@ -691,7 +698,12 @@ def _load_years(args: argparse.Namespace) -> int:
             slots = IncumbentSlots(conn, args.timeframe)
             batch, loaded = MonthBatch(), LoadResult()
             reports[year] = []
-            files = list(year_files(args.timeframe, year, month=args.month))
+            last_day = getattr(args, "last_day", None)
+            files = [
+                path
+                for path in year_files(args.timeframe, year, month=args.month)
+                if last_day is None or file_trading_date(path) <= last_day
+            ]
             floor_failure = None
             for path in files:
                 day = file_trading_date(path)

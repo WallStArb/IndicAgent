@@ -209,7 +209,9 @@ def test_a_listed_name_with_nothing_to_compare_is_unresolved_not_the_same_securi
 
 def test_the_identity_result_round_trips_and_an_old_one_is_refused(tmp_path):
     now = datetime(2026, 12, 28, 12, tzinfo=UTC)
-    check = identity.IdentityCheck(now, {"BAD": "doubt"}, {"BAD": "gone", "GONE": "gone"})
+    check = identity.IdentityCheck(
+        now, {"BAD": "doubt"}, {"BAD": "gone", "GONE": "gone"}, date(2026, 12, 27)
+    )
     path = tmp_path / "check.json"
     identity.write_check(path, check)
     assert identity.read_check(path, now) == check

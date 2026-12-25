@@ -72,11 +72,13 @@ _ID_FIELDS = (
 @dataclass(frozen=True)
 class IdentityCheck:
     """One run's answer: {symbol: reason} for the doubted names and for the unresolved ones the
-    listing cannot vouch for (``unlisted``)."""
+    listing cannot vouch for (``unlisted``). ``newest_day`` is the newest day file there was when
+    the run began: it says nothing about a later one."""
 
     checked_at: datetime
     flagged: dict[str, str]
     unlisted: dict[str, str]
+    newest_day: date
 
     @property
     def unresolved(self) -> dict[str, str]:
@@ -88,6 +90,7 @@ def write_check(path: Path, check: IdentityCheck) -> None:
         "checked_at": format_iso_ts(check.checked_at),
         "flagged": check.flagged,
         "unlisted": check.unlisted,
+        "newest_day": check.newest_day.isoformat(),
     }
     path.write_text(json.dumps(body, indent=1, sort_keys=True) + "\n")
 
@@ -95,7 +98,14 @@ def write_check(path: Path, check: IdentityCheck) -> None:
 def read_check(path: Path, now: datetime) -> IdentityCheck:
     """The result of a check run today (UTC); identity is resolved as of the night a name loads."""
     body = json.loads(path.read_text())
-    check = IdentityCheck(parse_iso_ts(body["checked_at"]), body["flagged"], body["unlisted"])
+    if "newest_day" not in body:
+        raise ValueError(f"{path} names no newest day file: run the identity check again")
+    check = IdentityCheck(
+        parse_iso_ts(body["checked_at"]),
+        body["flagged"],
+        body["unlisted"],
+        date.fromisoformat(body["newest_day"]),
+    )
     if check.checked_at.date() != now.date():
         raise ValueError(f"{path} is of {check.checked_at.date()}: run the identity check again")
     return check
@@ -294,6 +304,7 @@ def current_doubts(data_root: Path) -> tuple:
 
 def write_exclusions(data_root: Path, manifest_dir: Path) -> tuple[Path, Path, IdentityCheck]:
     """Run the checks and write both files; returns the exclude file, the check file, the result."""
+    newest = _day_files(data_root / "files")  # before the reads, so a later file is not claimed
     spans, ids, listing, cleared, found = current_doubts(data_root)
     if len(found) > MAX_EXCLUDED:
         raise RuntimeError(
@@ -303,7 +314,9 @@ def write_exclusions(data_root: Path, manifest_dir: Path) -> tuple[Path, Path, I
     lines = [f"{symbol}  # {reason}" for symbol, reason in sorted(found.items())]
     header = f"# {len(found)} of {len(spans)} open spans excluded (identity doubt)"
     path.write_text("\n".join([header, *lines]) + "\n")
-    check = IdentityCheck(datetime.now(UTC), found, unlisted(spans, listing, ids, cleared))
+    check = IdentityCheck(
+        datetime.now(UTC), found, unlisted(spans, listing, ids, cleared), newest[-1][0]
+    )
     write_check(manifest_dir / CHECK_NAME, check)
     return path, manifest_dir / CHECK_NAME, check
 
