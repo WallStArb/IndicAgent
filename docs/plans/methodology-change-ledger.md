@@ -3456,3 +3456,61 @@ Applied 2026-12-25 15:34Z (lead: owner in the lead window, about 10:30 EST, "fix
 Other wrong rows this check does not find: it starts from the review's 130; an inserted event at or below 0.10 on a name not in that list is unchecked beyond the review's own search.
 
 Also restates 25c: the applied-session and re-entry counts were measured before both withdrawals and are not re-measured. Any snapshot, dry S0 or rehearsal built from the rows before the withdrawal is stale.
+
+## 2026-12-25d: the 442 approved fix chain moves to the option A head; Part C re-declared (loosens a launch gate; owner ruling 2026-12-25 10:49 EST, relayed by the chief: "approve the launch check for 442")
+
+Why: after 2026-12-25a (option A), 24e (rehearsal) and 25b (narrow StepM hash), the code the counted run needs is no
+longer on the approved chain (`0470dc76e`), so `book_launch_check book-run` cannot accept it.
+
+Rule (`scripts/ops/book_launch_check.py`, rule commit `578452d18ebc73f7dc3ef492f1f4de462c126956`): the approved fix head
+of 24c moves from `0470dc76e` to `716ff1c15d615b9fb89e526b545c5b705f20852a`, one commit on `0470dc76e` holding 23 files
+exactly as on main (option A: family spec, generator, `dividends`, `recipe`, `runner`, `spec` and tests;
+`rehearse_book.py`; `select_books.py` and tests; 820's `stepm_closure.py`, `stepm_null_battery.py` and tests). The paths
+allowed above the certificate's commit `cd838941f` are those plus 695 and `test_runner_feature_members.py`: 25 in all.
+Certificate commit, fingerprint, battery key, pass-record and power checks are unchanged. The coverage fix `d748d7092`
+and its bind rule are dropped (`dividend_yield` is blanked). The bind commit's parent is the rule commit.
+
+Measured at the rule commit: E17 key `fc1ee3ddb8ed` and the 57-entry `ridge_multi` certified fingerprint equal to the
+certificate's; persistent StepM `4a9c3d44b4afd7473890475ca86be69cb9bdfff24ba43cf53adbff1278123a6b` (25b's value); plain
+`draw` `df77186e1b35` unchanged. Family spec hash `88629601f09c`, book `8fa6d196c84c`. 162 of the 163 modules in the
+run and rehearsal import closure are byte-identical to main; the other is the rule file itself. With the real E17 record,
+certify and bind exit 0 and `book_run_refusals` is empty on a scratch commit (publication check stubbed, since the rule
+commit is not yet on main).
+
+Part C: no block has run at `0470dc76e`. It is declared at head `578452d18` with the persistent hash above. Battery,
+cells, seed bases 25,000,000 and 26,000,000, simulation count, pass rule, stop rule and reproduction check of 21b and 24b
+stand. It starts only after a passed rehearsal at this head (24e).
+
+Read head: 24b's condition "a clean read head that contains 76a7cc7c7 and the fix commits" is met by content on the
+chain (the commit is not an ancestor of it) and by ancestry on main. The read runs from a clean published main head on
+which `stepm_source_sha256` equals the hash above.
+
+Rehearsal record: the rehearsal runs at the rule commit (clean, committed). Its record names that commit's closure key, so
+it is committed on main as its own commit and is not part of the chain or the bind commit. No rule widening. The lead
+checks it by hand (no launcher enforces it yet, design part 4): commit `578452d18`, book spec hash `8fa6d196c84c`,
+`passed: true`, all four steps, taken after the last change to the inputs (the 25c load and any bar write).
+
+Disclosed: 25a's disclosures and 25c's known-defect list carry over to 442's record; the book runs on 198 informative
+members against 199 certified (the battery input hash does not see `blanked`). The hold on charged attempts stays.
+
+Disclosed, early 1d history (lead ruling 2026-12-25; 7ad43e's measurement, `logs/lead/identity-hole-1225.md`; post-read
+fix is todo 851): canonical 1d lacks sessions a member traded before its first identity span. 39 member names whose span
+starts at the name's first mapped event (33 ever `tier_5m`; 238 name-years, each a year or more; 32 confirmed by the same
+FIGI in the point-in-time map run; GE, HON, HPQ and AIG from 2008 among them) and 270 more members missing 63 or more
+sessions from other span starts (502 name-years; cause not diagnosed; identifier evidence for 3). The missing history ends
+at corporate events (spin-offs, reverse splits, renames), so it is not missing at random; AIG starts 2009-07-02. Not
+measured: gaps between a name's later spans. Membership was built on the truncated bars, so member counts undercount.
+Never placed: 13 liquid names are in no `universe_membership` month, so absent from the research universe: ACA, ACVA,
+BZH, CCO, CRH, FTAI, KVUE, LXP, MSGS, PSKY, QRVO, ROKU, WBD (no identity span; on the stage 1 gap list, then the
+point-in-time map dropped their runs as `already_live`; 1,776 snapshot months). Fix after the read (todo 851); it needs a
+preregistration amendment.
+
+Owner, relayed by the chief 2026-12-25 10:49 EST, exact: "approve the launch check for 442". Step as described to the
+owner: let the 442 launch check accept the newer book code (option A dividend rule, practice run, narrower code
+fingerprint); this loosens a launch gate; about 35 hours of synthetic testing once a practice run passes; no look is
+charged; it does not start the counted run or lift the hold.
+
+Rehearsal (24e): passed at `578452d18`, finished 2026-12-25T18:56:12Z, `research/rehearsals/combined_features_book_h5_bff1ceabb03c71b1.json`, sha256 `a59fc4cf85f647ed63e3553743fcc6280e3110a9ba5c95df0835a5688d49dfbe`, steps records, narrow,
+read and full, peak 26.4 GiB, started after the 25c load. Not rehearsed: the E17 static-size verdict at full width.
+
+Looks charged: none.
