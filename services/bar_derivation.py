@@ -87,7 +87,12 @@ from uuid import uuid4
 
 import asyncpg
 import numpy as np
+import psycopg
 
+from scripts.infrastructure.massive import massive_download
+from scripts.infrastructure.massive import massive_reference_capture as massive_reference
+from scripts.ops.bars import ops_massive_identity_check as massive_identity
+from scripts.ops.bars import ops_massive_split_gap as split_gap
 from services.bar_derivation_batch import close_batch, open_batch
 from services.bar_hold import (
     REASON_UNRESOLVED_LOAD,
@@ -100,6 +105,7 @@ from services.bar_hold import held as read_held
 from services.bar_scrub import FlagRow, scrub_symbols, write_flags
 from services.batch_support.config import cfg as _cfg
 from services.batch_support.db import load_apr_dict_async
+from services.feed_load import VENDOR as FEED_VENDOR
 from services.feed_load import FeedLoad, left_unresolved, read_loads, unrecorded_days
 from src.config.settings import Settings, dimension_where_clause
 from src.core.agent.base_batch import BaseBatch
@@ -123,6 +129,7 @@ from src.intelligence.bars.daily_rule import (
     derive_daily,
     observation_from_raw,
     rescale_routes,
+    resolve_policy,
 )
 from src.intelligence.bars.derivation import Observation, SplitRecord
 from src.intelligence.bars.digest import DIGEST_ALGORITHM, bar_content_digest, month_ranges
@@ -1566,7 +1573,12 @@ class BarDerivation(BaseBatch):
         async with pool.acquire() as conn:
             apr = await load_apr_dict_async(
                 conn,
-                ["infra.bar_derivation.%", "threshold.bar_integrity.%", "threshold.bar_scrub.%"],
+                [
+                    "infra.bar_derivation.%",
+                    "infra.massive_reference.%",
+                    "threshold.bar_integrity.%",
+                    "threshold.bar_scrub.%",
+                ],
             )
             symbol_batch = int(
                 _cfg(apr, "infra.bar_derivation.daily_symbol_batch", _DEFAULT_DAILY_SYMBOL_BATCH)
@@ -1577,7 +1589,7 @@ class BarDerivation(BaseBatch):
                     f"infra.bar_derivation.daily_write_method={method!r}: only "
                     f"{_DAILY_WRITE_METHOD!r} is implemented (185-01 measurement b)"
                 )
-            params = await read_daily_params(conn, apr)
+            params = await read_daily_params(conn, apr, self._db_dsn)
             targets = (
                 list(self._symbols)
                 if self._symbols
@@ -1778,6 +1790,18 @@ class BarDerivation(BaseBatch):
                     recorded_by=_JOB,
                     first_affected_date=unvouched[0],  # open-ended until released
                 )
+            return _DailyResult(symbol, "held", held=cause)
+        doubt = params.split_doubts.duplicated.get(symbol)
+        if doubt is None and (listed := params.split_doubts.unsettled.get(symbol)):
+            if any(
+                day >= params.archive_end
+                and resolve_policy(params.policy, symbol, day).primary_source == FEED_VENDOR
+                for day in {o.bar_date for o in observations} | set(stored)
+            ):
+                doubt = listed
+        if doubt:
+            cause = f"the splits list disagrees with the recorded rows: {doubt}"
+            self.logger.warning("bar_derivation.daily_split_doubt", symbol=symbol, cause=cause)
             return _DailyResult(symbol, "held", held=cause)
         if self._apply:
             for hold in load_holds:
@@ -2063,10 +2087,47 @@ class _DailyParams(NamedTuple):
     policy: tuple[PolicyRow, ...]
     archive_end: date
     massive_loads: Mapping[tuple[int, int], FeedLoad]
+    split_doubts: SplitDoubts
 
 
-async def read_daily_params(conn: Any, apr: dict) -> _DailyParams:
-    """The daily stage's per-run inputs: APR thresholds and every 1d policy row."""
+class SplitDoubts(NamedTuple):
+    """What today's splits list says of the recorded split rows ({symbol: why}). A load judges this
+    only when it runs, and derivation reads the rows live (F6, todo 650). ``duplicated``: two rows
+    divide the same prices, whatever the source; ``unsettled``: unrecorded or misdated, which
+    moves only sessions Massive supplies after the archive end."""
+
+    duplicated: Mapping[str, str]
+    unsettled: Mapping[str, str]
+
+
+def read_split_doubts(dsn: str, archive_end: date, max_age_days: int) -> SplitDoubts:
+    """The doubts of the newest whole splits capture against the recorded rows; a missing, broken or
+    old capture raises, since a split listed after it would go unchecked."""
+    root = massive_download.REPO_ROOT / "data" / "massive" / "reference"
+    today = datetime.now(UTC).date()
+    capture = massive_reference.newest_list_capture(root, "splits")
+    if (age := (today - capture.fetched_on).days) > max_age_days:
+        raise massive_reference.CaptureError(
+            f"splits capture {capture.name} is {age} days old (limit {max_age_days}): "
+            "run massive_reference_capture --only splits"
+        )
+    splits = split_gap.captured_splits(root, archive_end)
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        rows, _ = split_gap.gap_against_database(conn, splits, today)
+    duplicated, unsettled = {}, {}
+    for row in rows:
+        into = duplicated if row["status"] == split_gap.DUPLICATE else unsettled
+        into[row["symbol"]] = f"{row['status']} {row['execution_date']}"
+    return SplitDoubts(duplicated, unsettled)
+
+
+async def read_daily_params(conn: Any, apr: dict, dsn: str) -> _DailyParams:
+    """The daily stage's per-run inputs: APR thresholds, every 1d policy row and the split doubts."""
+    archive_end = resolve_archive_end()
+    max_age = int(
+        _cfg(apr, massive_identity.MAX_CAPTURE_AGE_KEY, massive_identity.MAX_CAPTURE_AGE_DEFAULT)
+    )
+    split_doubts = await asyncio.to_thread(read_split_doubts, dsn, archive_end, max_age)
     return _DailyParams(
         window=int(
             _cfg(
@@ -2111,8 +2172,9 @@ async def read_daily_params(conn: Any, apr: dict) -> _DailyParams:
             )
             for r in await conn.fetch(_SELECT_POLICY_1D_SQL)
         ),
-        archive_end=resolve_archive_end(),
+        archive_end=archive_end,
         massive_loads=await read_loads(conn, "1d"),
+        split_doubts=split_doubts,
     )
 
 
