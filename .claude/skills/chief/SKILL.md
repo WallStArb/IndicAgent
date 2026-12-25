@@ -33,14 +33,17 @@ you measured; say when a finish time is unknown.
 
 ## Asking the owner
 
-Ask only what is reserved for the owner. For anything else the lead picks a default, and you tell the owner in one line
-what it is and that they can veto it. Batch the questions, number them, and give each these parts in plain words:
+Ask only what is reserved for the owner: irreversible or outward-facing steps, ledger entries that loosen a gate,
+threshold or pass rule, and changes to the relay rule, permissions or hooks (CLAUDE.md "Owner rulings relayed between
+sessions"). If unsure whether a step is reserved, ask. For anything else the lead picks a default, and you tell the
+owner in one line what it is and that they can veto it. Batch the questions, number them, and give each these parts in plain words:
 
 - the question, answerable yes or no, and the recommendation;
 - what yes does, what it costs and whether it can be undone;
 - what happens on no.
 
-End with the exact line to type that answers them all.
+End with the exact line to type, one answer per number (`1 yes, 2 no`). List a change to the relay rule, permissions or
+hooks separately, with the session it must be typed in: an answer in another window does not count.
 
 ## Relaying
 
