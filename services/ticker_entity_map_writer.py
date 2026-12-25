@@ -1975,7 +1975,11 @@ async def rollback_in_transaction(
             conn,
             plan.new_symbols,
             # every row of the install, the ones an end and reopen replaced included
-            [r.ticker_event_id for r in rows if r.evidence.get("map_install")],
+            [
+                r.ticker_event_id
+                for r in rows
+                if r.evidence.get("map_install", {}).get("install_id") == install_id
+            ],
             reason,
         )
     live_after = await conn.fetch(_LIVE_SQL)
