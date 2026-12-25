@@ -40,6 +40,9 @@ of the 2,755, while the 5m files are on disk through 12-23 (836). No unit is ins
 - [ ] 13 active names with no open span ruled: ACA ACVA BZH CCO CRH FTAI KVUE LXP MSGS PSKY QRVO ROKU WBD.
 - [ ] Split auditor on Massive and every mapped name: `wip/649-split-auditor-massive` ebeb747a1 (migration 698), full suite
       rerun, review, CBSH's 5% stock dividend recorded. It lands after the splits capture is scheduled.
+  Ready 2026-12-25: `wip/166a8e-649-splits-1225` c91c2069c (findings fixed, suite and sonnet review passed). Not
+  landed (lead): the 02:45 timer runs it from the shared checkout and would exit 1 nightly, and it needs the daily splits
+  capture (path plan T3 gate). Land it with T5, once that capture is scheduled. 698 is not applied.
 - [ ] Split auditor review findings (2026-12-24, `ebeb747a1` does not land as is): one split row satisfies every later
       same-factor split of the name (consume each effective date and factor once); unmapped names are a count at exit 0
       (list those that are instrument symbols, fail on an active name with no span); names held by the `is_active` filter
