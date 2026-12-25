@@ -3537,7 +3537,8 @@ Axes and labels, as built (`src/intelligence/research/segments.py`):
 
 - Liquidity: the trailing 60-session median of the scored panel's close times volume.
 - Idiosyncratic volatility: the trailing 60-session sample standard deviation (ddof 1) of the S1 residual bar return.
-- Both read rows through d, the information the weight at d has. A window with any missing value gives no label.
+- On a daily panel both read rows through d, the information the weight at d has (an intraday panel lags the label one
+  session). A window with any missing value gives no label.
 - Each session's labelled names are split into terciles (low, middle, high) in value order, ties by panel symbol order.
   Fewer than 30 eligible names gives no split. A segment active on fewer than 60 tested sessions reports its mean and no t.
 - The settings are `alpha.research.segment.*` (migration 664): windows 60 and 60, `min_names` 30,
@@ -3556,13 +3557,18 @@ members included. Membership is point in time, but a name not yet a member is in
 later becomes one, so that split uses information not known at d. Tercile member counts are therefore unequal and the
 two axes rank different cross-sections. The pooled statistic is not touched.
 
-Ruled form (the disclosure of record): the same two axes, windows and floors, with the split cut over names that are
-members on that session. Weights are zero elsewhere, so the segments still add up to the pooled series. It is computed
-after the counted read by replaying the counted run, which charges no look; the as-built table stays in the run record,
-labelled as such. No code on the 442 approved chain changes for this entry.
+Member-only form, the disclosure of record for 442: the same two axes, windows and floors, with the split cut over
+names that are members on that session. 442 has no horizon rule, so weights are zero elsewhere and the segments still
+add up to the pooled series. It charges no look. The as-built table stays in the run record, labelled as such, and no
+code on the 442 approved chain changes. No existing path computes this form: the record keeps no weights and the member
+store is deleted at the end of the run. So a driver that passes the member mask to the tercile split only is written and
+tested before the read, off the approved chain; the run's snapshot and worktree are kept until the table exists; and the
+driver's pooled series must equal the stored one.
 
 A second limit of both forms: on a total-return panel the close is scaled by the cumulative dividend factor and volume is
 not, so a long-held high-yield name ranks as more liquid than its dollar volume. A name split at a suspect dividend starts
-a new column and is unclassified for 60 sessions after the split.
+a new column: it has no liquidity label for 60 sessions, and no volatility label until S1 has a residual again (126
+finite returns and a refit) and 60 residuals exist, about 185 to 206 sessions. The volatility delay also follows first
+membership, so the two axes still cover different names in the member-only form.
 
 Looks charged: none.
