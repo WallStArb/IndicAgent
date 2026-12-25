@@ -61,6 +61,7 @@ A daily book comes before intraday (owner 2026-12-24). One heavy job at a time. 
 | [841](pending/841-otel-metrics-init-never-fails-loud.md) | A dead collector leaves services silent. |
 | [849](pending/849-empty-history-spans-past-the-first-stored-bar.md) | Empty spans hide holes after a name's first bar and move POWI's proven start. |
 | [851](pending/851-identity-holes-before-a-names-first-span.md) | Canonical 1d lacks sessions before a name's first identity span; disclose for 442, fix after the read. |
+| [854](pending/854-massive-nightly-holds-and-excluded-names.md) | Massive nightly holds to release and three names that fail the unit each night. |
 | [844](pending/844-post-442-feature-layer-batch.md) | Feature-layer batch after the read. |
 
 ## P3
