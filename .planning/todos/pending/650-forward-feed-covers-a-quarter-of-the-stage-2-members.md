@@ -202,16 +202,16 @@ check (`_STALE_SPLITS_SQL`) and derivation's `action_since` test can miss a row 
 
 R1, R2 and R4 to R8 are fixed on main as written; R3 above 50 mis-stamped rows a file.
 
-- [ ] F1, blocks T5 and flag `--apply`: a split can be applied twice with every check green. `unrecorded()` in
+- [x] F1, blocks T5 and flag `--apply`: a split can be applied twice with every check green. `unrecorded()` in
       `ops_massive_split_gap.py` uses up the exact-date row and never reports a leftover near-date row of the same factor
       (SNDK, VIXM, SITM are exposed). Report it as `duplicate_split`.
 - [ ] F2, blocks the 5m part of T5: 5m selection (`bar_selection.py`) and the grid stop only for `identity_doubt`, not
       for the month's unresolved names (unrecorded splits, unlisted names).
 - [ ] F3, settle with T5: the month-end guard excuses `unresolved_load` names with a warning and no limit (146 members of
       2026-10-30, BN among them). Refuse above an APR limit; run `--attach-cik` first.
-- [ ] F4, before the first `--end-span`: releasing the hold on "span ended" alone can derive another security's raw rows.
+- [x] F4, before the first `--end-span`: releasing the hold on "span ended" alone can derive another security's raw rows.
       Refuse while Massive raw on or after `valid_to` is still selectable.
-- [ ] F5, before hand loads: `identity_check.json` should store the newest day file, and the load refuse a newer one.
+- [x] F5, before hand loads: `identity_check.json` should store the newest day file, and the load refuse a newer one.
 
 Splits, 2026-12-25 16:50: capture 20261224 loaded into `reference_raw` (splits lines only). Without `--read-tape`, 210 of
 215 unrecorded splits are blocked only as `tape_not_read` (1 active, CBSH; 54 members at 2026-10-30, 21 in `tier_5m`);
@@ -228,3 +228,16 @@ Relayed by the chief to the lead, exact: "we need to use both" and "yes massive 
 files etc". Supersedes the 2026-12-23 ruling "we shoudl only be using fast Massive data for now": the Alpaca nightly is
 re-enabled, and `indicagent-massive-nightly` (with the reference capture an hour before it) is to run daily. Raw load
 only; no canonical write and no policy change.
+
+### Found while fixing F1 to F5 (2026-12-25)
+
+- [ ] F6, blocks T5: 1d derivation never re-checks the splits after a load. The doubt is stored at load time
+      (`ops_massive_load._split_doubts` into `ohlcv_feed_load.unresolved`) while derivation reads the split rows live, so
+      a second row added later divides twice before anything looks. Run `gap_against_database` on the newest splits
+      capture at derivation and hold every listed name before writing.
+- [ ] F4 follow-up, before the first rename span: Alpaca rows served after a later ticker's span are exempt, but the
+      nightly asks Alpaca under the symbol, not the span's ticker (same flaw in `vendor_asks`). No such span exists.
+- [ ] A split listed on two nearby dates, or a second row more than 10 days off or of another factor, still passes.
+      `ops_split_detect.py` and `ops_sip_raw_landing.py` insert outside the writer's nearby-row guard.
+- [ ] `ops_massive_split_rows.recorded_split_dates` still counts route corrections (fails safe, blocks a proposal).
+

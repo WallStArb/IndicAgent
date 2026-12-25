@@ -95,7 +95,8 @@ def unrecorded(
 
     for split in ordered:
         day = date.fromisoformat(split["execution_date"])
-        key = (split["ticker"], day, split["split_from"], split["split_to"])
+        factor = split["split_to"] / split["split_from"]
+        key = (split["ticker"], day, round(factor, 6))  # 20:21 and 1:1.05 are one split
         if day > today or key in seen:
             continue
         seen.add(key)
@@ -110,7 +111,6 @@ def unrecorded(
         if symbol is None:
             unmapped.append(split)
             continue
-        factor = split["split_to"] / split["split_from"]
         mapped.append((split, symbol, day, factor))
         dated = next(
             (

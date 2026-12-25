@@ -272,3 +272,16 @@ def test_only_rows_that_divide_massive_are_market_split_rows():
         ]
     )
     assert split_gap.market_split_rows(conn) == {"AAA": [(day, 8.0)], "CCC": [(day, 3.0)]}
+
+
+def test_one_split_listed_in_two_terms_is_one_split():
+    day = "2026-11-20"
+    terms = [_listed(day) | {"split_from": a, "split_to": b} for a, b in ((20, 21), (1, 1.05))]
+    rows, _ = split_gap.unrecorded(
+        terms,
+        [("AAA", "AAA", D("2020-01-01"), None)],
+        {"AAA": [(D("2026-11-19"), 1.05)]},
+        set(),
+        D("2026-12-23"),
+    )
+    assert rows == []
