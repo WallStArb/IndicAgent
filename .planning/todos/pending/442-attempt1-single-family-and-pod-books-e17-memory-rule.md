@@ -86,6 +86,9 @@ head on main can be the fix head.
       disclosure without defining it.
 - [ ] The registration entry is confirmed by the owner, filed and on `origin/main`. It quotes the waiver, lists the ridge-floor refits by date,
       and carries the measured shares and the simple-return wording below.
+- [ ] The registration entry carries everything in
+      [the disclosure list](../../../docs/plans/2026-12-25-442-registration-disclosures.md); its items marked re-measure
+      are re-measured first. After the read, the member-only segment table of ledger 2026-12-25f is computed.
 - [ ] Before the run, the owner's rerun rule ("one declared rerun when a run recorded no result", counted as an extra
       test) is in the ledger.
 - [ ] The owner has lifted the hold on charged attempts.

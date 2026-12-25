@@ -3525,3 +3525,44 @@ Read at or after `alpha.validation.oos_start` (2025-12-24). Two agents summarize
 Recorded results seen. A text search over `docs/research/research-ledger.md` printed test statistics and p-values for about 20 recorded runs, including `overnight_gap` and `overnight_gap_z`; they were not copied and no verdict uses them. That file is a render of 2026-12-04, after the 2026-12-03b reset and before the 2026-12-14c reset. The queue's one-line outcome of family F2 was printed. The agents and the session also read voided results printed in repo documents: family 1, TSMOM, `range_pct_fast_xs_ls_h5` and other ideas in the construction verdict ledger and the timing draft, and the November runs quoted in the next-signals plan. No `sweep_selection` file was opened.
 
 Effect. Looks charged: none; the counted attempts are unchanged. A preregistration of a family that uses overnight or intraday legs, the opening or closing print, or neighbour lead-lag lists this entry under `informed_by`. Ideas: `docs/ideas/2026-12-25-price-time-ideas.md`.
+
+## 2026-12-25f: segment disclosure buckets for counted book and family tests (todo 747; disclosure only, no rule loosened, no look)
+
+Declared before the 442 run, the first record that carries the table. Owner decision 2026-12-05: every family and book
+test reports by liquidity, size and idiosyncratic volatility. A segment is disclosure, never a test or a gate: the
+pooled statistic stays the test statistic, and a segment chosen from results is a new counted look. No return was read
+to write this entry.
+
+Axes and labels, as built (`src/intelligence/research/segments.py`):
+
+- Liquidity: the trailing 60-session median of the scored panel's close times volume.
+- Idiosyncratic volatility: the trailing 60-session sample standard deviation (ddof 1) of the S1 residual bar return.
+- Both read rows through d, the information the weight at d has. A window with any missing value gives no label.
+- Each session's labelled names are split into terciles (low, middle, high) in value order, ties by panel symbol order.
+  Fewer than 30 eligible names gives no split. A segment active on fewer than 60 tested sessions reports its mean and no t.
+- The settings are `alpha.research.segment.*` (migration 664): windows 60 and 60, `min_names` 30,
+  `min_tested_sessions` 60. A changed setting is a new table and a new entry.
+- Each segment reports its contribution to the pooled series (segments and unclassified add up to it), its t and p under
+  the pooled standard-error rule and persistence lags, its name counts and hit rate, and the liquidity by volatility
+  overlap. No segment t counts toward selection.
+- Market size is not built (no point-in-time share counts) and no table carries it. The volatility-state axis is not
+  wired, so 442 carries none.
+
+Defect in the as-built table, found while writing this entry (read from the code, not measured). On a book test the
+position flag is per session, not per name, and the liquidity variable reads prices that are not masked to membership. So
+liquidity terciles are cut over every panel column with a finite window, including names not yet or no longer members,
+which carry zero weight. Volatility terciles are cut over names that have ever been members by that session, former
+members included. Membership is point in time, but a name not yet a member is in the liquidity split only because it
+later becomes one, so that split uses information not known at d. Tercile member counts are therefore unequal and the
+two axes rank different cross-sections. The pooled statistic is not touched.
+
+Ruled form (the disclosure of record): the same two axes, windows and floors, with the split cut over names that are
+members on that session. Weights are zero elsewhere, so the segments still add up to the pooled series. It is computed
+after the counted read by replaying the counted run, which charges no look; the as-built table stays in the run record,
+labelled as such. No code on the 442 approved chain changes for this entry.
+
+A second limit of both forms: on a total-return panel the close is scaled by the cumulative dividend factor and volume is
+not, so a long-held high-yield name ranks as more liquid than its dollar volume. A name split at a suspect dividend starts
+a new column and is unclassified for 60 sessions after the split.
+
+Looks charged: none.
