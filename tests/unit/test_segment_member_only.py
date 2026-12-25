@@ -7,6 +7,7 @@ import pytest
 from scripts.research import segment_member_only as mo
 from src.intelligence.research import runner
 from src.intelligence.research import segments as seg
+from src.intelligence.research.timing import timing_series
 
 N, M = 300, 45
 
@@ -27,7 +28,25 @@ def _inputs(member: np.ndarray) -> mo.SegmentInputs:
         warmup_sessions=20,
         memory_sessions=20,
         rule=seg.HacRule("influence", overlap_lags=4, persistence_lags=3),
+        sessions=np.datetime64("2010-01-01") + np.arange(N),
     )
+
+
+def _stored(x: mo.SegmentInputs) -> tuple[np.ndarray, np.ndarray]:
+    series = timing_series(
+        x.weights,
+        x.fwd,
+        x.has_position,
+        x.trade,
+        bars_per_session=1,
+        warmup_sessions=x.warmup_sessions,
+        memory_sessions=x.memory_sessions,
+    )
+    return x.sessions, series
+
+
+def _record(x: mo.SegmentInputs) -> dict:
+    return mo.member_only_record(x, *_stored(x))
 
 
 def _as_built(x: mo.SegmentInputs) -> dict:
@@ -49,14 +68,14 @@ def _as_built(x: mo.SegmentInputs) -> dict:
 
 def test_equals_the_run_record_table_when_every_name_is_a_member() -> None:
     x = _inputs(np.ones((N, M), dtype=bool))
-    assert mo.member_only_record(x) == _as_built(x)
+    assert _record(x) == _as_built(x)
 
 
 def test_non_members_leave_the_split_and_segments_still_add_to_the_pooled() -> None:
     member = np.ones((N, M), dtype=bool)
     member[:, 30:] = False
     x = _inputs(member)
-    record, built = mo.member_only_record(x), _as_built(x)
+    record, built = _record(x), _as_built(x)
     for table, built_table in zip(record["axes"], built["axes"], strict=True):
         rows = table["rows"]
         assert sum(r["mean"] for r in rows) == pytest.approx(table["pooled_mean"])
@@ -73,13 +92,19 @@ def test_a_weight_on_a_non_member_refuses() -> None:
     member = member.copy()
     member[:, 0] = False
     with pytest.raises(ValueError, match="non-member"):
-        mo.member_only_record(dataclasses.replace(x, member=member))
+        _record(dataclasses.replace(x, member=member))
 
 
 def test_capture_takes_the_runner_call_and_leaves_its_result() -> None:
     x = _inputs(np.ones((N, M), dtype=bool))
     ctx = SimpleNamespace(segments=x.config)
-    panel = SimpleNamespace(close=x.close, volume=x.volume, member=x.member, bars_per_session=1)
+    panel = SimpleNamespace(
+        close=x.close,
+        volume=x.volume,
+        member=x.member,
+        bars_per_session=1,
+        timestamps=x.sessions,
+    )
     residuals = SimpleNamespace(bar=x.residual_bar, fwd=x.fwd)
     cfg = SimpleNamespace(warmup_sessions=x.warmup_sessions)
     original = runner._segments_block
@@ -89,4 +114,25 @@ def test_capture_takes_the_runner_call_and_leaves_its_result() -> None:
     with mo.capture_segment_inputs() as captured:
         assert runner._segments_block(*args, **kwargs) == expected
     assert runner._segments_block is original
-    assert mo.member_only_record(captured[0]) == expected
+    assert _record(captured[0]) == expected
+
+
+def test_refuses_arrays_that_do_not_give_the_stored_series() -> None:
+    x = _inputs(np.ones((N, M), dtype=bool))
+    sessions, values = _stored(x)
+    fwd = x.fwd.copy()
+    fwd[200, 3] += 0.01
+    with pytest.raises(ValueError, match="do not give the stored series"):
+        mo.member_only_record(dataclasses.replace(x, fwd=fwd), sessions, values)
+    with pytest.raises(ValueError, match="other sessions"):
+        mo.member_only_record(x, sessions[:-1], values[:-1])
+
+
+def test_a_failed_capture_leaves_the_runner_result_and_raises_at_exit() -> None:
+    original = runner._segments_block
+    ctx = SimpleNamespace(segments=None)
+    args = (ctx, None, None, None, None, None, None)
+    with pytest.raises(ValueError, match="daily member panel"):
+        with mo.capture_segment_inputs():
+            assert runner._segments_block(*args, memory_sessions=1, rule=None) is None
+    assert runner._segments_block is original

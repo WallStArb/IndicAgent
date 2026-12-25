@@ -18,6 +18,7 @@ import numpy as np
 
 from src.intelligence.research import runner
 from src.intelligence.research import segments as seg
+from src.intelligence.research.timing import timing_series
 
 AXES = ("liquidity", "idio_vol")
 
@@ -36,46 +37,79 @@ class SegmentInputs:
     warmup_sessions: int
     memory_sessions: int
     rule: seg.HacRule
+    sessions: np.ndarray  # datetime64[D], one per panel row
 
 
 @contextlib.contextmanager
 def capture_segment_inputs() -> Iterator[list[SegmentInputs]]:
     """Collect the inputs of every `runner._segments_block` call inside the block. The runner's own
-    block still runs and returns what it returned."""
+    block runs first and its result is returned unchanged; a failed capture is raised when the
+    context exits, never inside the run."""
     captured: list[SegmentInputs] = []
+    errors: list[Exception] = []
     original = runner._segments_block
 
     def wrapper(ctx, panel, residuals, weights, has_position, trade, cfg, **kwargs):
-        if ctx.segments is None or panel.member is None or panel.bars_per_session != 1:
-            raise ValueError("the member-only table needs settings and a daily membership panel")
-        captured.append(
-            SegmentInputs(
-                config=ctx.segments,
-                close=np.array(panel.close),
-                volume=np.array(panel.volume),
-                residual_bar=np.array(residuals.bar),
-                weights=np.array(weights),
-                fwd=np.array(residuals.fwd),
-                has_position=np.array(has_position),
-                trade=np.array(trade),
-                member=np.array(panel.member),
-                warmup_sessions=cfg.warmup_sessions,
-                memory_sessions=kwargs["memory_sessions"],
-                rule=kwargs["rule"],
+        result = original(ctx, panel, residuals, weights, has_position, trade, cfg, **kwargs)
+        try:
+            if ctx.segments is None or panel.member is None or panel.bars_per_session != 1:
+                raise ValueError("the member-only table needs settings and a daily member panel")
+            captured.append(
+                SegmentInputs(
+                    config=ctx.segments,
+                    close=np.array(panel.close),
+                    volume=np.array(panel.volume),
+                    residual_bar=np.array(residuals.bar),
+                    weights=np.array(weights),
+                    fwd=np.array(residuals.fwd),
+                    has_position=np.array(has_position),
+                    trade=np.array(trade),
+                    member=np.array(panel.member),
+                    warmup_sessions=cfg.warmup_sessions,
+                    memory_sessions=kwargs["memory_sessions"],
+                    rule=kwargs["rule"],
+                    sessions=np.array(panel.timestamps, dtype="datetime64[D]"),
+                )
             )
-        )
-        return original(ctx, panel, residuals, weights, has_position, trade, cfg, **kwargs)
+        except Exception as error:  # held for the context's exit, so the run is not failed
+            errors.append(error)
+        return result
 
     runner._segments_block = wrapper
     try:
         yield captured
     finally:
         runner._segments_block = original
+    if errors:
+        raise errors[0]
 
 
-def member_only_record(x: SegmentInputs) -> dict:
-    """The `segments` block with the terciles cut over each session's members. Refuses a weight on
-    a non-member: the segments would not add up to the pooled series."""
+def _check_stored(x: SegmentInputs, sessions: np.ndarray, values: np.ndarray) -> None:
+    """Refuse unless the captured arrays give the run's stored pooled series, session for session."""
+    series = timing_series(
+        x.weights,
+        x.fwd,
+        x.has_position,
+        x.trade,
+        bars_per_session=1,
+        warmup_sessions=x.warmup_sessions,
+        memory_sessions=x.memory_sessions,
+    )
+    tested, finite = np.isfinite(series), np.isfinite(values)
+    if not np.array_equal(x.sessions[tested], sessions.astype("datetime64[D]")[finite]):
+        raise ValueError("the captured arrays test other sessions than the stored series")
+    # APR-exempt: float round-off between two runs of one computation, not a gate.
+    if not np.allclose(series[tested], values[finite], rtol=1e-9, atol=1e-12):
+        raise ValueError("the captured arrays do not give the stored series")
+
+
+def member_only_record(
+    x: SegmentInputs, stored_sessions: np.ndarray, stored_values: np.ndarray
+) -> dict:
+    """The `segments` block with the terciles cut over each session's members. Refuses arrays that
+    do not give the run's stored series, and a weight on a non-member (the segments would not add
+    up to the pooled series)."""
+    _check_stored(x, stored_sessions, stored_values)
     member = x.member.astype(bool)
     if member.shape != x.weights.shape:
         raise ValueError(f"member {member.shape} and weights {x.weights.shape} differ")
