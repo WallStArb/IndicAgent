@@ -1,0 +1,88 @@
+# Price and time ideas after the 442 book (2026-12-25)
+
+**Status:** idea, not a registration; no look is taken or declared. Proposed by two research agents and not yet attacked
+by a second reviewer. Sharpe, turnover and power figures are estimates from published results and synthetic runs; no real
+return was read. Status of each idea is its row in the
+[hypothesis queue](2026-12-04-post-sweep-hypothesis-queue.md).
+
+Owner 2026-12-25: price and time strategies first; filings and fundamentals later.
+
+## What success means (proposed 2026-12-25; the owner has not set these)
+
+Each idea passes these in order and stops at the first it fails. Gates 4 to 6 are the existing evidence rules
+(`docs/plans/2026-09-24-evidence-framework.md`, E18); 1 to 3 are cheap and charge no look.
+
+| Gate | Passes when |
+|---|---|
+| 1. Card | Every line of the head-quant test card is filled |
+| 2. Synthetic | Power at least 0.5 at half the published effect, through the real statistic, and size holds on a null |
+| 3. Cost | Estimated net expectation is positive at measured cost and the idea's own turnover |
+| 4. Selection | Selected by StepM with every look counted |
+| 5. Promotion | Positive net expectation after costs |
+| 6. Confirmation | Frozen book passes one test on its own forward span |
+
+Program measures, about the speed and honesty of testing, never about results found (a target on edge found invites
+searching until something passes): ideas carded; share stopped before any look; days from card to counted verdict;
+looks charged per selected book; books accruing a forward span.
+
+Proposed targets to 2027-01-31: the 442 counted result read; ten ideas carded with power computed; at least one with
+power 0.5 and positive estimated net, or a written finding that none exists with the data held.
+
+## The arithmetic every idea faces
+
+At about z 4.04 over 15.5 tested years, even odds of selection needs a true annual Sharpe near 1.03. Equal members of
+Sharpe s at pairwise correlation rho cap at s / sqrt(rho)
+([screen](../../scripts/research/book_power_screen.py), todo 847). A price-only stack plausibly reaches 0.6 to 0.8 gross.
+Traded at the open, the slower designs below need a Sharpe of roughly 0.8 to 1.9 to pay their costs.
+
+## 1. Night and day persistence
+
+- **Claim:** names that rose overnight over the last 21 sessions keep rising overnight and falling by day (Lou, Polk and
+  Skouras 2019).
+- **Other side:** investors who trade mainly at the open pay those who trade later; harvesting it means trading the whole
+  book twice a day.
+- **Fixed:** signal is the mean of 21 overnight residual returns; +1 night leg (close to open), -1 day leg (open to close);
+  common stock above $100M a day; one combined series.
+- **Estimate:** Sharpe about 1.2 gross at half the published size. E17 subtracts each name's own past mean, so a permanent
+  tilt is removed: in synthetic data 35% to 100% of the effect survives, and power runs from 1% to 85%.
+- **Cost:** breaks even near 1.1 bp per dollar traded (night only). Our auction cost is not measured.
+- **Blockers:** the rule wants open-to-open targets, so close-to-open needs a ledger entry; new certificate. A missed
+  split or unknown dividend lands wholly in the night leg.
+- **Prior looks:** family F2 (2026-10-29, ruled not evidence); one-day open and gap features are 442 members.
+- **Weaker relatives, as book members:** how often an up night is followed by a down day, over 21 sessions (Sharpe 0.3 to
+  0.4).
+
+## 2. Neighbour lead-lag
+
+- **Claim:** news reaches similar companies at different speeds; the recent residual return of the 10 names that move most
+  like a stock predicts its next 5 sessions.
+- **Other side:** slow holders of the lagging name; attention is limited.
+- **Fixed:** neighbours by 252-session correlation of market-residual returns; 5-session return skipping the latest day;
+  sign +1.
+- **Why it matters:** no 442 member reads another company's return.
+- **Evidence so far:** survives the S1 residual step on planted synthetic data with no false signal under the null.
+- **Estimate:** Sharpe 0.4, about 1% power alone, so a book member only. Turnover of the 5-session form is too high unless
+  slowed.
+- **Next:** rank overlap with the 199 members (inputs only, lead to rule first).
+
+## 3. Residual lag curve
+
+One ridge over a name's own residual return in blocks from 1 day to 12 months, shrunk to a declared shape. Sharpe 0.4;
+highest null-size risk here and likely the most correlated with 442.
+
+## 4. Trade at the close (a cheaper path, not new edge)
+
+Enter at the next session's closing auction instead of the open. The close's half-spread is roughly 18 to 44% of the
+open's. Changes the executable-return rule (ledger entry) and needs a certificate. Cheapest test: closing spreads from the
+held quote files.
+
+## 5. Small precedent (nearest-neighbour) term
+
+Fitted to what the ridge leaves over, on at most five declared inputs, one look. In synthetic data neighbours beat the
+ridge only on interactions, and the gain fades by 20 inputs. Sharpe 0.2; ranked last. No vector database is needed for the
+counted test; pgvector is installed for live lookup.
+
+## What would change the odds most
+
+A longer daily history with dead names (30 years lowers the Sharpe needed from 1.03 to 0.74; needs a paid source, owner
+decision), or members of 0.6 in place of 0.4.
