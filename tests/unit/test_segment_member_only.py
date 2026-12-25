@@ -46,7 +46,7 @@ def _stored(x: mo.SegmentInputs) -> tuple[np.ndarray, np.ndarray]:
 
 
 def _record(x: mo.SegmentInputs) -> dict:
-    return mo.member_only_record(x, *_stored(x))
+    return mo.member_only_record(x, *_stored(x), _as_built(x))
 
 
 def _as_built(x: mo.SegmentInputs) -> dict:
@@ -123,9 +123,17 @@ def test_refuses_arrays_that_do_not_give_the_stored_series() -> None:
     fwd = x.fwd.copy()
     fwd[200, 3] += 0.01
     with pytest.raises(ValueError, match="do not give the stored series"):
-        mo.member_only_record(dataclasses.replace(x, fwd=fwd), sessions, values)
+        mo.member_only_record(dataclasses.replace(x, fwd=fwd), sessions, values, _as_built(x))
     with pytest.raises(ValueError, match="other sessions"):
-        mo.member_only_record(x, sessions[:-1], values[:-1])
+        mo.member_only_record(x, sessions[:-1], values[:-1], _as_built(x))
+    # the series does not read volume, so only the stored table catches a changed volume
+    volume = x.volume.copy()
+    volume[:, :10] *= 1000.0
+    with pytest.raises(ValueError, match="rebuild the run record"):
+        mo.member_only_record(dataclasses.replace(x, volume=volume), sessions, values, _as_built(x))
+    for missing in (None, {"error": "boom"}):
+        with pytest.raises(ValueError, match="no segment table"):
+            mo.member_only_record(x, sessions, values, missing)
 
 
 def test_a_failed_capture_leaves_the_runner_result_and_raises_at_exit() -> None:

@@ -3592,11 +3592,13 @@ refuses a given snapshot and builds its own from the database. Replaced by this,
 - The counted run is replayed at the bind commit with a stand-in ledger, right after the read, while bars and dividends
   are unchanged: no T5 or other data write comes in between.
 - The replay writes no ledger row and no config.
-- It refuses unless its pooled series matches the stored one, session for session
-  (`scripts/research/segment_member_only.py`).
-- It prints the member-only table and nothing else, on a match or a mismatch.
+- It refuses unless its pooled series matches the stored one, session for session, and its arrays rebuild the run
+  record's own segment table (`scripts/research/segment_member_only.py`).
+- On a match it prints only the member-only table. On a mismatch it prints only the refusal, with no table or
+  statistic.
 
-The rest of 25f stands, including that the replay and the driver are written and tested before the read. The driver is
-written; the stand-in ledger and the replay entry are not.
+The rest of 25f stands. The driver, the stand-in ledger and the replay entry are landed and tested before the counted
+run, and join the replay's worktree at the bind commit as added files that change no file of that commit. The driver is
+written; the other two are not.
 
 Looks charged: none.

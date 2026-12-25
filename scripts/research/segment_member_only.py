@@ -12,7 +12,8 @@ from __future__ import annotations
 
 import contextlib
 import dataclasses
-from collections.abc import Iterator
+import math
+from collections.abc import Iterator, Mapping
 
 import numpy as np
 
@@ -103,13 +104,54 @@ def _check_stored(x: SegmentInputs, sessions: np.ndarray, values: np.ndarray) ->
         raise ValueError("the captured arrays do not give the stored series")
 
 
+def _same(a: object, b: object) -> bool:
+    """Two segment records agree; floats to round-off, None (the stored form of NaN) with NaN."""
+    if isinstance(a, Mapping):
+        return isinstance(b, Mapping) and a.keys() == b.keys() and all(_same(a[k], b[k]) for k in a)
+    if isinstance(a, (list, tuple)):
+        return isinstance(b, (list, tuple)) and len(a) == len(b) and all(map(_same, a, b))
+    if a is None or (isinstance(a, float) and math.isnan(a)):
+        return b is None or (isinstance(b, float) and math.isnan(b))
+    if isinstance(a, float):
+        # APR-exempt: float round-off between two runs of one computation, not a gate.
+        return isinstance(b, (int, float)) and math.isclose(a, b, rel_tol=1e-9, abs_tol=1e-12)
+    return a == b
+
+
+def _check_as_built(x: SegmentInputs, stored_segments: Mapping | None) -> None:
+    """Refuse unless the captured arrays rebuild the run record's own segment table. The pooled
+    series does not read close, volume or the residual bar return, which set the labels."""
+    if not stored_segments or "axes" not in stored_segments:
+        raise ValueError("the run record holds no segment table to check the arrays against")
+    rebuilt = seg.attempt_segments(
+        x.config,
+        close=x.close,
+        volume=x.volume,
+        residual_bar=x.residual_bar,
+        weights=x.weights,
+        fwd=x.fwd,
+        has_position=x.has_position,
+        trade=x.trade,
+        bars_per_session=1,
+        warmup_sessions=x.warmup_sessions,
+        memory_sessions=x.memory_sessions,
+        rule=x.rule,
+    )
+    if not _same(rebuilt, stored_segments):
+        raise ValueError("the captured arrays do not rebuild the run record's segment table")
+
+
 def member_only_record(
-    x: SegmentInputs, stored_sessions: np.ndarray, stored_values: np.ndarray
+    x: SegmentInputs,
+    stored_sessions: np.ndarray,
+    stored_values: np.ndarray,
+    stored_segments: Mapping | None,
 ) -> dict:
     """The `segments` block with the terciles cut over each session's members. Refuses arrays that
-    do not give the run's stored series, and a weight on a non-member (the segments would not add
+    do not give the run's stored series and segment table, and a weight on a non-member (the segments would not add
     up to the pooled series)."""
     _check_stored(x, stored_sessions, stored_values)
+    _check_as_built(x, stored_segments)
     member = x.member.astype(bool)
     if member.shape != x.weights.shape:
         raise ValueError(f"member {member.shape} and weights {x.weights.shape} differ")
