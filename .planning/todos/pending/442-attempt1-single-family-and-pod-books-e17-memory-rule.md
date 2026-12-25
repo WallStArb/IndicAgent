@@ -34,6 +34,26 @@ Lanes and estimates: T1, T2 and T10 to T13 of [the sequence](../../../docs/plans
 4. Bind commit, registration entry, migration 692 and the live guard audit, the owner lifts the hold, one run, one
    `select_books` read, then migration 691.
 
+## Bind under the launch rule (checked 2026-12-24)
+
+`book_launch_check._bind_base` accepts only certificate commit, fix head, one rule commit, bind commit, and every path
+changed between `cd838941f` and the fix head must be in `FIX_PATHS`. Main is over 1,000 files past `0470dc76e`, so no
+head on main can be the fix head.
+
+- [ ] A new fix head grown from `0470dc76e` with the option A files: the family spec and its generator; `dividends.py`,
+      `runner.py`, `spec.py`, `recipe.py`; their tests (`git diff --name-only` of the branch, planning files left out).
+- [ ] The whole of `rehearse_book.py` and its test go in too (absent at `0470dc76e`). Rule on `select_books.py`, changed
+      since, and on 820's files if it merges first.
+- [ ] One published rule commit on it, touching only `book_launch_check.py` and its test: the new `APPROVED_FIX_HEAD` and
+      `FIX_PATHS` (17 paths before `select_books.py` and 820).
+- [ ] The rehearsal runs at or after the rule commit, whose file is in the rehearsal's key. Its record fits neither the
+      chain nor the bind commit today: commit it on main, or widen the rule.
+- [ ] The bind commit holds only the certificate, its record copy and one added pass record.
+- [ ] Ledger entry: the owner's option A quote and a separate owner yes to loosen the launch gate; new fix head and paths;
+      old and new family and book spec hashes; E17 key `fc1ee3ddb8ed` and certified fingerprint unchanged; the persistent
+      StepM hash re-measured on the final chain and Part C re-declared; 198 informative members against 199 certified
+      (the battery input hash does not see `blanked`); the option A tilt and the defects listed in 846.
+
 ## Scope (checkable)
 
 - [x] Certificate plan, tasks 1 to 5: multi-input ridge with in-fold lambda and the missing-member rule, refit calendar,
