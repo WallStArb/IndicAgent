@@ -233,3 +233,13 @@ reserved 404 to 408) never reaches the test database. Check this before trusting
 ## Golden digests depend on the OpenBLAS kernel (CI, 2026-11-26)
 
 numpy's OpenBLAS is `DYNAMIC_ARCH`: the CPU picks the kernel at import (`OPENBLAS_VERBOSE=2` prints `Core: ...`). The committed goldens (`test_null_panels`, `test_production_path_golden`, `test_regime_kernel`) were recorded on an AVX-512 host, which takes SkylakeX. With `OPENBLAS_CORETYPE=Haswell`, `Zen` or `Sandybridge` the same code fails them (SkylakeX, and Cooperlake which maps to it, pass), because the kernels sum in a different order. GitHub's `ubuntu-latest` hands out AVX-512 and AVX2-only runners, so Unit Tests went red on 33e2c8f94, de01d3a51 and b5c4a75f7 with no code change. CI now prints the kernel and deselects the golden-digest tests with a warning when the core is neither SkylakeX nor Cooperlake, and fails when the probe prints no core; never regenerate the goldens to match another kernel, and the capture replay of `tools/gate.py` on the host is the determinism gate (todo 679). ubuntu1 and ubuntu2 are both Ryzen AI 9 HX 370 with `avx512f`, so a host with the same numpy wheel takes SkylakeX on both; ubuntu2 has no `.venv` today. `OPENBLAS_CORETYPE=SkylakeX` is not a fix: an AVX2-only runner has no AVX-512 kernel to take (untested there, likely an illegal instruction).
+
+## Moved from CLAUDE.md (5.65.0 trim): landing, suites and dashboard
+
+- Full unit suite: about 70 s idle at `-n auto`, 8 min at `-n 4` beside a heavy job; `-n 0` for pdb.
+- `tools/gate.py` runs the mechanical part of Done-Coding steps 1-4 (diff class, migration-number clash, suite, proof; `--compare-all` on request).
+- CI's mypy runs in a lint-only Python 3.13 env, not `.venv`; the pre-push hook runs `tools/lint_env_check.sh` too, small tests included, and prints baselined mypy errors on a pass. A new `raise` before a later use of an Optional field (`ctx.ledger`, `ctx.contribution`) moves the narrowing mypy expects.
+- CI mirrors the pre-commit checks. A scratch worktree has no `.venv`: call `/home/bg/dev/indicagent/.venv/bin/pytest -n 0 -p no:cacheprovider <test>`. If main is ahead and behind, `git cherry -v origin/main HEAD` marks commits already upstream (`-`). `exit=${PIPESTATUS[0]}` keeps a piped run's exit code.
+- Dashboard: `cd dashboard && npx tsc --noEmit && npm run lint && npm test`; after a package change, `npm ci` before restarting `indicagent-dashboard`.
+- Pre-removal tree of the v2.x path: commit `12518ef9d`. Streaming-path ideas: `docs/plans/archive/2026-12-13-streaming-path.md`.
+- Migration 312's missing `VACUUM` after a compressed-column change became a 768 GB disk-full incident.
