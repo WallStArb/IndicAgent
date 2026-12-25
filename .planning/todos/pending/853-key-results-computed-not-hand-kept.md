@@ -6,6 +6,8 @@ filed: 2026-12-25
 source: owner 2026-12-25 ("OKR yes"); key results in OBJECTIVES.md
 owner: lead
 claimable: true
+claimed_by: Senior developer session
+claimed_at: 2026-12-25T20:54:20+00:00
 ---
 
 # Compute the key results
