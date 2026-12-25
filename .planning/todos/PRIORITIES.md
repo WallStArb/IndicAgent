@@ -44,6 +44,7 @@ A daily book comes before intraday (owner 2026-12-24). One heavy job at a time. 
 
 | Todo | Why |
 |---|---|
+| [853](pending/853-key-results-computed-not-hand-kept.md) | Compute the objectives' key results; no hand-kept numbers. |
 | [845](pending/845-10q-text-from-the-sec.md) | 10-Q text from the SEC; after price and time strategies make alpha (owner 2026-12-25). No plan deadline. |
 | [457](pending/457-family1-slot-subsets-through-the-runner.md) | Count the family 1 slot subsets; built, needs a re-check and the owner's pass rule. |
 | [516](pending/516-spin-off-action-type-as-a-research-layer-distribution.md) | Spin-offs read as losses; timing is decided when the count arrives. |
