@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import gzip
 from datetime import UTC, date, datetime
+from pathlib import Path
 
 import numpy as np
 import pytest
 
+from scripts.ops.bars import ops_massive_identity_check as identity
 from scripts.ops.bars import ops_massive_load as loader
 from src.intelligence.bars.massive_flat import FlatBars
 from src.intelligence.bars.massive_symbol_map import TickerSpan, unaccounted_instruments
@@ -591,3 +594,103 @@ def test_floor_breach_needs_the_grace_period_and_a_rate_under_the_floor():
         loader.floor_breach(270.0, 1200.0, 1000.0, 900.0)
         == "270 bars/s after 1200s is under the floor 1000 bars/s"
     )
+
+
+# --- the record of a whole load (todo 650) -------------------------------------------------
+
+
+def _recorded_run(monkeypatch, tmp_path, *, code=0, table=True, flagged=None, days=None, **changes):
+    """run() with the load itself stubbed to `code`: (exit code, the records written)."""
+    written = []
+    now = datetime.now(UTC)
+    check = identity.IdentityCheck(now, flagged or {}, {"GONE": "not listed"})
+    check_file = tmp_path / "check.json"
+    identity.write_check(check_file, check)
+    exclude = tmp_path / "exclude.txt"
+    exclude.write_text("BAD  # doubt\n")
+    monkeypatch.setattr(loader, "_load_years", lambda args: written.append("load") or code)
+    monkeypatch.setattr(
+        loader, "year_files", lambda *a, **k: [Path(f"{d}.csv.gz") for d in days or ()]
+    )
+    monkeypatch.setattr(loader, "read_tier", lambda: {"AAPL", "BAD"})
+    monkeypatch.setattr(loader.feed_load, "table_exists", lambda conn: table)
+    monkeypatch.setattr(loader.feed_load, "record_feed_load", lambda conn, **kw: written.append(kw))
+    monkeypatch.setattr(loader, "_connect", contextlib.nullcontext)
+    args = dict(
+        timeframe="1d",
+        years=[2026],
+        month=12,
+        gap_list=None,
+        out=None,
+        apply=True,
+        all_tickers=True,
+        symbols_file=None,
+        exclude_file=exclude,
+        identity_file=check_file,
+    )
+    return loader.run(argparse.Namespace(**args | changes)), written
+
+
+DEC = ("2026-12-02", "2026-12-01")
+
+
+def test_a_whole_load_that_exits_0_is_recorded_with_its_days_and_unresolved_names(
+    monkeypatch, tmp_path
+):
+    code, written = _recorded_run(monkeypatch, tmp_path, days=DEC, flagged={"BAD": "doubt"})
+    assert code == 0
+    assert written == [
+        "load",
+        {
+            "timeframe": "1d",
+            "month": date(2026, 12, 1),
+            "file_days": [date(2026, 12, 1), date(2026, 12, 2)],
+            "unresolved": {"BAD": "doubt", "GONE": "not listed"},
+        },
+    ]
+
+
+def test_a_name_excluded_by_hand_is_unresolved_too(monkeypatch, tmp_path):
+    _, written = _recorded_run(monkeypatch, tmp_path, days=DEC)
+    assert set(written[1]["unresolved"]) == {"BAD", "GONE"}  # BAD: excluded, never flagged
+
+
+@pytest.mark.parametrize("code", [2, 3, 4])
+def test_a_load_that_failed_or_stopped_part_way_is_never_recorded(monkeypatch, tmp_path, code):
+    assert _recorded_run(monkeypatch, tmp_path, days=DEC, code=code) == (code, ["load"])
+
+
+def test_a_load_without_an_identity_result_or_a_dry_run_records_nothing(monkeypatch, tmp_path):
+    assert _recorded_run(monkeypatch, tmp_path, days=DEC, identity_file=None) == (0, ["load"])
+    assert _recorded_run(monkeypatch, tmp_path, days=DEC, apply=False) == (0, ["load"])
+
+
+@pytest.mark.parametrize(
+    ("changes", "why"),
+    [
+        ({"all_tickers": False}, "--all-tickers"),
+        ({"month": None}, "one month"),
+        ({"days": ()}, "no day file"),
+        ({"table": False}, "migration 702"),
+        ({"flagged": {"NEW": "doubt"}}, "not excluded"),
+    ],
+)
+def test_a_load_that_could_not_be_recorded_is_refused_before_it_starts(
+    monkeypatch, tmp_path, capsys, changes, why
+):
+    code, written = _recorded_run(monkeypatch, tmp_path, **{"days": DEC} | changes)
+    assert (code, written) == (2, [])
+    assert why in capsys.readouterr().out
+
+
+def test_a_5m_load_is_whole_only_when_it_lists_every_tier_name_not_excluded(
+    monkeypatch, tmp_path, capsys
+):
+    names = tmp_path / "names.txt"
+    names.write_text("AAPL\n")
+    five = {"timeframe": "5m", "all_tickers": False, "symbols_file": names, "days": DEC}
+    code, written = _recorded_run(monkeypatch, tmp_path, flagged={"BAD": "doubt"}, **five)
+    assert code == 0 and written[1]["timeframe"] == "5m"
+    names.write_text("MSFT\n")
+    code, written = _recorded_run(monkeypatch, tmp_path, flagged={"BAD": "doubt"}, **five)
+    assert (code, written) == (2, []) and "AAPL" in capsys.readouterr().out

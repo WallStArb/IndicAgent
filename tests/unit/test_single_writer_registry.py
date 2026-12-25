@@ -111,6 +111,13 @@ _REGISTRY: dict[str, Covered | tuple[Writer, ...]] = {
             reason="the ingress contract records each load the restatement detector flags",
         ),
     ),
+    # A whole vendor load of a month and its unresolved names (migration 702, todo 650).
+    "ohlcv_feed_load": (
+        Writer(
+            "services/feed_load.py",
+            reason="record_feed_load: the Massive loader calls it when a whole load exits 0",
+        ),
+    ),
     "ohlcv_load_file": (
         Writer(
             "services/ohlcv_ingress_contract.py",

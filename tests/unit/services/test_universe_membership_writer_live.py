@@ -29,6 +29,68 @@ _LIVE_DB_DSN = "postgresql://postgres:postgres@localhost:5432/indicagent"
 _NAMES = ["AAPL", "AACO", "BIPC", "CTVA"]
 
 
+# Every table the query reads, as a CTE of the same name: the query is judged on these rows alone and
+# nothing is written. AAA traded on both days; the others lack a raw bar on the second.
+_TABLES = {
+    "ticker_event": "SELECT 'massive' AS vendor, s AS symbol, '2020-01-01'::date AS valid_from, "
+    "NULL::date AS valid_to, NULL::timestamptz AS retired_at "
+    "FROM unnest(ARRAY['AAA', 'THIN', 'GONE']) AS s",
+    "market_data_ohlcv": "SELECT s AS symbol, '1d' AS timeframe, t AS \"timestamp\" FROM (VALUES "
+    "('AAA', '2026-12-01 05:00+00'::timestamptz), ('AAA', '2026-12-02 05:00+00'), "
+    "('THIN', '2026-12-01 05:00+00'), ('GONE', '2026-12-01 05:00+00')) AS v (s, t)",
+    "ohlcv_raw": "SELECT symbol, 'massive' AS vendor, 'day_agg' AS kind, timeframe, \"timestamp\" "
+    "FROM market_data_ohlcv",
+    "bar_source_policy_current": "SELECT 'massive' AS primary_source, '1d' AS timeframe, "
+    "NULL::text AS symbol, '2020-01-01'::date AS valid_from, NULL::date AS valid_to",
+    "ohlcv_ask_current": "SELECT NULL::text AS symbol, NULL::text AS source, NULL::text AS route, "
+    "NULL::text AS timeframe, NULL::timestamptz AS ask_start, NULL::timestamptz AS ask_end, "
+    "false AS complete, false AS has_partial WHERE false",
+    "bar_hold_current": "SELECT NULL::text AS symbol, NULL::text AS timeframe, "
+    "NULL::text AS reason WHERE false",
+    "ohlcv_feed_load_current": "SELECT 'massive' AS vendor, '1d' AS timeframe, "
+    "'2026-12-01'::date AS month, ARRAY['2026-12-01', '2026-12-02']::date[] AS file_days, "
+    """'{"GONE": "not listed"}'::jsonb AS unresolved""",
+}
+
+
+def _with_tables(sql: str, **changes: str) -> str:
+    ctes = ", ".join(f"{name} AS ({body})" for name, body in (_TABLES | changes).items())
+    assert sql.lstrip().startswith("WITH ")
+    return f"WITH {ctes}, " + sql.lstrip().removeprefix("WITH ")
+
+
+async def _judge(**changes: str) -> dict[str, w.CaptureGap]:
+    """The guard's query over _TABLES, for the sessions 2026-12-01 and 12-02."""
+    try:
+        conn = await asyncpg.connect(_LIVE_DB_DSN, timeout=3)
+    except (OSError, asyncpg.PostgresError):
+        pytest.skip("no live database")
+    try:
+        rows = await conn.fetch(
+            _with_tables(w._CAPTURE_GAP_SQL, **changes),
+            ["AAA", "THIN", "GONE"],
+            [date(2026, 12, 1), date(2026, 12, 2)],
+            datetime(2026, 12, 1, tzinfo=UTC),
+            datetime(2026, 12, 3, tzinfo=UTC),
+            ["massive"],
+            ["day_agg"],
+            ["alpaca"],
+            ["SIP"],
+            ["massive"],
+        )
+    finally:
+        await conn.close()
+    return {row[0]: w.CaptureGap(*row) for row in rows}
+
+
+async def test_an_absent_name_did_not_trade_unless_its_load_left_it_unresolved():
+    gaps = await _judge(
+        ohlcv_raw=_TABLES["ohlcv_raw"] + " UNION ALL SELECT 'ZZZ', 'massive', 'day_agg', '1d', "
+        "'2026-12-02 05:00+00'"  # the day's file was loaded
+    )
+    assert gaps == {"GONE": w.CaptureGap("GONE", 0, 0, False, 1)}
+
+
 async def _gaps(first: date, last: date) -> dict[str, tuple]:
     try:
         conn = await asyncpg.connect(_LIVE_DB_DSN, timeout=3)
@@ -41,7 +103,10 @@ async def _gaps(first: date, last: date) -> dict[str, tuple]:
         series_vendors, series_kinds = zip(*RAW_DAILY_SERIES, strict=True)
         ask_vendors, ask_routes = zip(*w._DAILY_ASK_ROUTES, strict=True)
         rows = await conn.fetch(
-            w._CAPTURE_GAP_SQL,
+            "WITH ohlcv_feed_load_current AS ("
+            "SELECT 'massive' AS vendor, '1d' AS timeframe, NULL::date AS month, "
+            "NULL::date[] AS file_days, NULL::jsonb AS unresolved), "
+            + w._CAPTURE_GAP_SQL.lstrip().removeprefix("WITH "),
             _NAMES,
             days,
             start,
@@ -76,6 +141,6 @@ async def test_an_answered_empty_ask_passes_and_a_held_name_is_flagged():
     gaps = await _gaps(date(2026, 11, 23), date(2026, 11, 27))
     assert "AAPL" not in gaps
     assert "BIPC" not in gaps  # complete SIP asks covering each day answered no bar
-    unasked, underived, held = gaps["CTVA"]
+    unasked, underived, held, _ = gaps["CTVA"]
     assert (unasked, held) == (0, True) and underived > 0
     assert w.capture_gap_problem(date(2026, 11, 27), [("CTVA", *gaps["CTVA"])]) is None

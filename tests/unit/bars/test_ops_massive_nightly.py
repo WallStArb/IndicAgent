@@ -1,6 +1,6 @@
 """The Massive nightly leaf: window arithmetic, the no-op night, the quiet refusal, exit codes."""
 
-from datetime import date
+from datetime import UTC, date, datetime
 
 import pytest
 
@@ -279,8 +279,11 @@ def test_build_steps_passes_the_download_and_load_arguments(tmp_path, monkeypatc
     monkeypatch.setattr(nightly.loader, "run", lambda args: seen.update(load=args) or 0)
     exclude = tmp_path / "excluded.txt"
     exclude.write_text("BAD  # doubt\n")
+    check = nightly.identity.IdentityCheck(
+        datetime(2026, 12, 28, tzinfo=UTC), {"BAD": "doubt"}, {"GONE": "not listed"}
+    )
     monkeypatch.setattr(
-        nightly.identity, "write_exclusions", lambda *_: (exclude, {"BAD": "doubt"})
+        nightly.identity, "write_exclusions", lambda *_: (exclude, "check.json", check)
     )
     monkeypatch.setattr(
         nightly, "write_tier_symbols", lambda _, excluded: seen.update(left=excluded) or "tier.txt"
@@ -299,6 +302,7 @@ def test_build_steps_passes_the_download_and_load_arguments(tmp_path, monkeypatc
     assert (load.timeframe, load.years, load.month, load.apply) == ("5m", [2026], 12, True)
     assert load.gap_list is None and load.all_tickers is False  # the newest installed map
     assert (load.symbols_file, load.exclude_file, seen["left"]) == ("tier.txt", exclude, {"BAD"})
+    assert load.identity_file == "check.json"  # so the loader records the month
     assert steps.load("1d", 2026, 12) == 0
     assert (seen["load"].all_tickers, seen["load"].symbols_file) == (True, None)
     assert steps.load("1d", 2026, 11) == 2  # holds ranked sessions before the archive end

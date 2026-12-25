@@ -1,7 +1,5 @@
 import json
-from datetime import UTC, date, datetime
-
-import pytest
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
@@ -114,3 +112,21 @@ def test_read_exclude_file_accepts_an_empty_list(tmp_path):
     assert loader.read_exclude_file(path) == set()
     path.write_text("A  # why\nB~1\n")
     assert loader.read_exclude_file(path) == {"A", "B~1"}
+
+
+def test_an_open_span_whose_ticker_is_not_listed_is_unlisted_and_never_flagged():
+    spans = [("GONE~1", "GONE"), ("AAA", "AAA")]
+    listing = {"AAA": {"cik": "1"}}
+    assert identity.unlisted(spans, listing) == {"GONE~1": "GONE: not in the active listing"}
+    assert identity.doubtful(spans, {}, listing, [{"AAA": 1.0}], {}) == {}
+
+
+def test_the_identity_result_round_trips_and_an_old_one_is_refused(tmp_path):
+    now = datetime(2026, 12, 28, 12, tzinfo=UTC)
+    check = identity.IdentityCheck(now, {"BAD": "doubt"}, {"BAD": "gone", "GONE": "gone"})
+    path = tmp_path / "check.json"
+    identity.write_check(path, check)
+    assert identity.read_check(path, now) == check
+    assert check.unresolved == {"BAD": "doubt", "GONE": "gone"}  # the doubt is the reason kept
+    with pytest.raises(ValueError, match="run the identity check again"):
+        identity.read_check(path, now + timedelta(days=1))

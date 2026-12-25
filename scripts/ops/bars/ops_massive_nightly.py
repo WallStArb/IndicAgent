@@ -31,7 +31,8 @@ step fails. Dry run is the default and still lists the vendor (a read); it downl
 nothing, and prints the window.
 
 1d loads every name the identity map places, 5m the ``tier_5m`` names; both leave out the names
-``ops_massive_identity_check`` flags at that load. The load uses the newest installed identity map (the loader's default); this leaf never picks a
+``ops_massive_identity_check`` flags at that load. Each load that exits 0 records the names whose
+identity was unresolved that night (``ohlcv_feed_load``), and the month-end guard refuses on them. The load uses the newest installed identity map (the loader's default); this leaf never picks a
 map. Disk headroom: ``--min-free-gb`` for the download, the loader's own APR floor for the load.
 """
 
@@ -367,10 +368,11 @@ def build_steps(args: argparse.Namespace) -> Steps:
             # A month holding ranked Massive sessions can move canonical: loaded by hand only.
             print(f"REFUSING: {year}-{month:02d} starts before the archive end; load it by hand")
             return 2
-        exclude_file, flagged = identity.write_exclusions(args.data_root, manifest_dir)
-        excluded.update(flagged)
-        for symbol, reason in sorted(flagged.items()):
+        exclude_file, identity_file, check = identity.write_exclusions(args.data_root, manifest_dir)
+        excluded.update(check.flagged)
+        for symbol, reason in sorted(check.flagged.items()):
             log.warning("night.name_excluded", symbol=symbol, reason=reason)
+        log.warning("night.names_unlisted", n=len(check.unlisted), symbols=sorted(check.unlisted))
         symbols_file = None
         if timeframe == "5m":
             symbols_file = write_tier_symbols(manifest_dir, loader.read_exclude_file(exclude_file))
@@ -386,6 +388,7 @@ def build_steps(args: argparse.Namespace) -> Steps:
                 all_tickers=timeframe == "1d",
                 symbols_file=symbols_file,
                 exclude_file=exclude_file,
+                identity_file=identity_file,
             )
         )
 

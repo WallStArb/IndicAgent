@@ -580,6 +580,12 @@ def test_capture_gap_problem_counts_each_class_and_samples_names():
     assert w.capture_gap_problem(DEC30, [("HELD1", 0, 4, True)]) is None
 
 
+def test_an_unresolved_name_is_its_own_class_and_a_hold_never_excuses_it():
+    problem = w.capture_gap_problem(DEC30, [("GONE", 0, 0, True, 3)])
+    assert "1 candidate(s) had no resolved identity when their month was loaded" in problem
+    assert "GONE" in problem and "no answer" not in problem
+
+
 async def test_a_build_that_straddles_L_uses_each_months_own_rule_and_list(tmp_path, monkeypatch):
     _pin_candidates(monkeypatch, {"AAA": "CS"})
     ledger = [{"as_of": date(2026, 9, 30), "rule_id": w.RULE_ID, "n_members": 1}]

@@ -19,7 +19,8 @@ at L, and a name `security_type` does not hold (one no list through L typed) is 
 Such a month is refused until every eligible candidate has its answer on every session since the
 previous month-end on which its span is live: a canonical 1d bar, or no raw bar of a selected
 series together with a complete ask of the policy vendor covering the day or that vendor's loaded
-day file (it did not trade), or an open 1d hold (logged). A session never answered, or with a raw
+day file (it did not trade), or an open 1d hold (logged). A day file does not answer for a name whose
+identity was unresolved when its month was loaded (`ohlcv_feed_load.unresolved`). A session never answered, or with a raw
 bar not yet derived, would drop the name or move its liquidity window without evidence
 (`capture_gap_problem`, todo 650, preregistration amendment 2026-11-29). The run fails loudly, writing nothing, on: a month-end whose snapshot capture is not
 complete (both lists, contiguous pages, last page without next_url, status OK); no inactive name
@@ -53,7 +54,7 @@ from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 import asyncpg
 import numpy as np
@@ -146,7 +147,9 @@ _DAILY_FILE_VENDORS: tuple[str, ...] = ("massive",)
 # holds a raw bar of a selected series nor answered a complete ask, without partial bars, whose
 # window covers the day; a file vendor answers by its loaded day file) and the sessions with a selected
 # raw bar but no canonical bar (underived), and says whether an open 1d hold keeps the derivation
-# off the name (a recorded decision, not a gap). A candidate with an answered ask and no raw bar did
+# off the name (a recorded decision, not a gap). A name the month's newest recorded load left
+# unresolved (renamed, gone or in doubt: ohlcv_feed_load_current) is counted apart: its day file is
+# no answer, and no hold excuses it. A candidate with an answered ask and no raw bar did
 # not trade that day. Only names with a gap come back. canon reads market_data_ohlcv, not the
 # tradeable view: a zero-volume or quarantined bar is derived, and the rule treats it as absent,
 # as before L. Set joins: about 11,000 names by 20 sessions, and no source table is indexed by
@@ -206,22 +209,26 @@ asked AS (
 judged AS (
     SELECT gap.symbol,
            raw.symbol IS NOT NULL AS raw_bar,
-           asked.symbol IS NOT NULL OR file_day.day IS NOT NULL AS answered
+           asked.symbol IS NOT NULL OR file_day.day IS NOT NULL AS answered,
+           asked.symbol IS NULL AND coalesce(feed.unresolved ? gap.symbol, false) AS unresolved
       FROM gap
       LEFT JOIN raw ON raw.symbol = gap.symbol AND raw.vendor = gap.vendor AND raw.day = gap.day
       LEFT JOIN asked
         ON asked.symbol = gap.symbol AND asked.vendor = gap.vendor AND asked.day = gap.day
       LEFT JOIN file_day ON file_day.vendor = gap.vendor AND file_day.day = gap.day
+      LEFT JOIN ohlcv_feed_load_current feed
+        ON feed.vendor = gap.vendor AND feed.timeframe = '1d'
+       AND feed.month = date_trunc('month', gap.day)::date
 )
 SELECT judged.symbol,
-       count(*) FILTER (WHERE NOT raw_bar AND NOT answered) AS unasked_days,
+       count(*) FILTER (WHERE NOT raw_bar AND NOT answered AND NOT unresolved) AS unasked_days,
        count(*) FILTER (WHERE raw_bar) AS underived_days,
        EXISTS (SELECT 1 FROM bar_hold_current h
-                WHERE h.symbol = judged.symbol AND h.timeframe = '1d') AS held
+                WHERE h.symbol = judged.symbol AND h.timeframe = '1d') AS held,
+       count(*) FILTER (WHERE NOT raw_bar AND unresolved) AS unresolved_days
   FROM judged
  GROUP BY judged.symbol
-HAVING count(*) FILTER (WHERE NOT raw_bar AND NOT answered) > 0
-    OR count(*) FILTER (WHERE raw_bar) > 0
+HAVING bool_or(raw_bar OR unresolved OR NOT answered)
  ORDER BY judged.symbol
 """
 _MEMBERS_AT_SQL = "SELECT symbol, tier_5m FROM universe_membership WHERE as_of = $1"
@@ -273,17 +280,34 @@ def month_ends_through(through: date) -> list[date]:
 _GAP_SAMPLE = 10  # names a refusal lists per class; the counts carry the rest
 
 
+class CaptureGap(NamedTuple):
+    """One guarded candidate's sessions without a canonical bar, by class (_CAPTURE_GAP_SQL)."""
+
+    symbol: str
+    unasked_days: int
+    underived_days: int
+    held: bool
+    unresolved_days: int = 0
+
+
 def capture_gap_problem(as_of: date, gaps: Sequence[Sequence[Any]]) -> str | None:
     """Why month-end `as_of` (after L) cannot be built yet, or None when every guarded candidate has
-    its answer on every guarded session. `gaps` holds (symbol, unasked_days, underived_days, held)
-    for the candidates with a gap (_CAPTURE_GAP_SQL). A held name is kept off canonical by a
+    its answer on every guarded session. `gaps` holds the CaptureGap fields of the candidates with
+    a gap (_CAPTURE_GAP_SQL). A held name is kept off canonical by a
     recorded hold, so its raw bars are no gap; an unasked or underived session would drop the name
     or move its liquidity window without evidence."""
-    unasked = [row[0] for row in gaps if row[1]]
-    underived = [row[0] for row in gaps if row[2] and not row[3]]
-    if not unasked and not underived:
+    found = [CaptureGap(*row) for row in gaps]
+    unasked = [gap.symbol for gap in found if gap.unasked_days]
+    underived = [gap.symbol for gap in found if gap.underived_days and not gap.held]
+    unresolved = [gap.symbol for gap in found if gap.unresolved_days]
+    if not unasked and not underived and not unresolved:
         return None
     parts = []
+    if unresolved:
+        parts.append(
+            f"{len(unresolved)} candidate(s) had no resolved identity when their month was loaded "
+            f"(rule each, then load the month again), e.g. {', '.join(unresolved[:_GAP_SAMPLE])}"
+        )
     if unasked:
         parts.append(
             f"{len(unasked)} candidate(s) have a session with no answer (no canonical bar, no raw "
@@ -593,7 +617,9 @@ class UniverseMembershipWriter(BaseBatch):
             list(ask_routes),
             list(_DAILY_FILE_VENDORS),
         )
-        held = [row[0] for row in gaps if row[2] and row[3]]
+        held = [
+            gap.symbol for gap in (CaptureGap(*r) for r in gaps) if gap.underived_days and gap.held
+        ]
         if held:  # disclosed, not refused: a hold is a recorded decision to keep canonical off
             self.logger.info("universe_membership.held_candidates", as_of=str(month_end), held=held)
         if problem := capture_gap_problem(month_end, gaps):
