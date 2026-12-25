@@ -84,7 +84,7 @@ head on main can be the fix head.
       bucket definitions (liquidity, market size where built, idiosyncratic volatility;
       [747](747-segment-disclosure-liquidity-size-idiosyncratic-volatility.md)). The registration draft names the
       disclosure without defining it.
-- [ ] The registration entry is filed and on `origin/main`. It quotes the waiver, lists the ridge-floor refits by date,
+- [ ] The registration entry is confirmed by the owner, filed and on `origin/main`. It quotes the waiver, lists the ridge-floor refits by date,
       and carries the measured shares and the simple-return wording below.
 - [ ] Before the run, the owner's rerun rule ("one declared rerun when a run recorded no result", counted as an extra
       test) is in the ledger.
