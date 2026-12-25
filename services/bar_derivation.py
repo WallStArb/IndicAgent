@@ -2122,15 +2122,17 @@ def read_split_doubts(dsn: str, archive_end: date, max_age_days: int) -> SplitDo
                     f"splits capture {capture.name} is {age} days old (limit {max_age_days})"
                 )
             splits = split_gap.captured_splits(root, archive_end)
-        except massive_reference.CaptureError as error:
+        except (massive_reference.CaptureError, ValueError, OSError) as error:
             _LOGGER.error("bar_derivation.splits_capture_unusable", error=str(error))
             return SplitDoubts(duplicated, None)
         rows, _ = split_gap.gap_against_database(conn, splits, today)
-    unsettled = {
-        row["symbol"]: f"{row['status']} {row['execution_date']}"
-        for row in rows
-        if row["status"] != split_gap.DUPLICATE  # the rows alone say that
-    }
+    unsettled = {}
+    for row in rows:
+        why = f"{row['status']} {row['execution_date']}"
+        if row["status"] == split_gap.DUPLICATE:  # rows up to twice MATCH_DAYS apart, too
+            duplicated.setdefault(row["symbol"], why)
+        else:
+            unsettled[row["symbol"]] = why
     return SplitDoubts(duplicated, unsettled)
 
 
