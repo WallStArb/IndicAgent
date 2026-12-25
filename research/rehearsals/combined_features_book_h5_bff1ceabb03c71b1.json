@@ -1,0 +1,94 @@
+{
+  "book": "combined_features_book_h5",
+  "closure_key": "bff1ceabb03c71b12fad3f3990822e3e00667b668df6e4db0b874965de86e87d",
+  "commit": "578452d18ebc73f7dc3ef492f1f4de462c126956",
+  "failures": [],
+  "finished_at": "2026-12-25T18:56:12.099603Z",
+  "not_rehearsed": [
+    "the E17 static-size verdict at full width: the run can still end refused there, uncharged"
+  ],
+  "passed": true,
+  "peak_rss_gib": 26.411,
+  "schema": "book_rehearsal_v1",
+  "spec_hash": "8fa6d196c84cfd4f5dbd584d7159c2c90aabb854b22a2abafb0d2475c62a5f37",
+  "spec_path": "research/specs/combined_features_book_h5.yaml",
+  "steps": {
+    "full": {
+      "members_blanked": [
+        "dividend_yield"
+      ],
+      "members_read": 198,
+      "memory": {
+        "estimated_peak_gib": 17.64,
+        "floor_gib": 28.0,
+        "mem_available_gib": 39.24,
+        "refused": false,
+        "shape": [
+          6694,
+          13483,
+          199
+        ],
+        "workers": 1
+      },
+      "shape": [
+        5609,
+        13121
+      ],
+      "snapshot_hash": "b0e9ca32ac2ccbecf37d58768fc78066a4315750b6162a961c43f1edee16d581",
+      "split_columns": 605
+    },
+    "narrow": {
+      "classes": {
+        "delisted": 56,
+        "dividend_gap": 70,
+        "late_listed": 231,
+        "split": 50
+      },
+      "coverage_shortfalls": [],
+      "names": 300,
+      "power": [
+        {
+          "declared_replicates": 100,
+          "forced": true,
+          "replicates": 2
+        }
+      ],
+      "refits": 249,
+      "refits_at_largest_lambda": 174,
+      "shape": [
+        5609,
+        344
+      ],
+      "snapshot_hash": "cd49a44f2aab95f69e1585840f60ce8ebb8084ca1f09ea0fbd7156db5a72b74c",
+      "split_columns": 48,
+      "static_sizes": {
+        "combined_features": "exceeds the gate at narrow width"
+      }
+    },
+    "read": {
+      "attempts": 1897,
+      "horizons": {
+        "1": 474,
+        "21": 474,
+        "5": 475,
+        "63": 474
+      },
+      "persistent": 1
+    },
+    "records": {
+      "identities": 203,
+      "recipes": 203
+    }
+  },
+  "substitutions": [
+    "runner.compute_residuals",
+    "runner.static_gate",
+    "runner.static_precondition",
+    "certificate.admission_refusal",
+    "power.estimate_power",
+    "runner._universe",
+    "snapshot._coverage",
+    "select_books._load",
+    "select_books.run_stepm"
+  ]
+}
