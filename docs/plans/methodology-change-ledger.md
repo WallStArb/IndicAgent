@@ -3572,3 +3572,14 @@ finite returns and a refit) and 60 residuals exist, about 185 to 206 sessions. T
 membership, so the two axes still cover different names in the member-only form.
 
 Looks charged: none.
+
+## 2026-12-25g: one declared rerun is allowed when a run recorded no result (owner ruling relayed; loosens the run-once rule)
+
+Owner, relayed by the chief before 23:34Z on 2026-12-22, exact: "yes, allow one declared rerun when a run recorded no
+result". Recorded with it in `.planning/STATE.md` (hold paragraph): the rerun counts as an extra test, and it is written
+in the ledger before the 442 book run.
+
+This entry records only that. It does not lift the hold of 2026-12-22, and it says nothing about a run that recorded a
+result, a refused run that was not charged, or a second rerun. The registration entry states how it applies to 442.
+
+Looks charged: none.
