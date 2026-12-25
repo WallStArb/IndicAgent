@@ -17,18 +17,20 @@ all-timeframe condition). Design and preregistration: `docs/plans/2026-12-06-com
 The certificate (E17, at cd838941f) and the book smoke passed (2026-12-24). The split-segment and recipe fixes and the
 bind rule are on main. Part C has not run. No `research/rehearsals/` record exists.
 
-Held until the dividend fix ([846](846-dividend-data-fix.md)) reaches step 7. The charged-attempt hold of 2026-12-22
-also stands: the owner's bar is the read script fixed and reviewed, the 442 path rehearsed uncharged, Part C passing,
+Dividends follow option A (owner 2026-12-24, [846](846-dividend-data-fix.md)): no dividend rebuild comes first. The
+charged-attempt hold of 2026-12-22 stands: the owner's bar is the read script fixed and reviewed, the 442 path rehearsed uncharged, Part C passing,
 and a question to him first.
 
 ## Order
 
-1. 846 steps 3 to 7; decide whether `d748d7092` stays.
-2. [820](820-narrow-the-persistent-stepm-closure-to-named-functions.md) merges before Part C (owner yes pending).
-3. Full dry S0 of the book's exact panel at the final head (snapshot and memory only).
-4. Rehearsal at that head (ledger 2026-12-24e), then Part C, both blocks, re-declared. Never launch Part C at
-   `0470dc76e`.
-5. Bind commit, registration entry, migration 692 and the live guard audit, the owner lifts the hold, one run, one
+Lanes and estimates: T1, T2 and T9 to T12 of [the sequence](../../../docs/plans/2026-12-05-path-to-first-frozen-book.md).
+
+1. Option A (846) and [820](820-narrow-the-persistent-stepm-closure-to-named-functions.md) merge (820's owner yes pending).
+2. Rehearsal at that head (ledger 2026-12-24e; its full tier builds S0 at full width), then Part C, both blocks,
+   re-declared. Never launch Part C at `0470dc76e`.
+3. Final full dry S0 of the book's exact panel (snapshot and memory only), after any [650](650-forward-feed-covers-a-quarter-of-the-stage-2-members.md)
+   canonical write or membership build. The landing window closes here.
+4. Bind commit, registration entry, migration 692 and the live guard audit, the owner lifts the hold, one run, one
    `select_books` read, then migration 691.
 
 ## Scope (checkable)
@@ -65,11 +67,11 @@ audit would refuse, and the bind tree cannot be rebased. Migration 691 waits for
 
 - [ ] Write down that promotion's net expectation is computed on simple returns of held positions, reported beside the
       log figure (the book sums log residual returns, which flatters a tilt toward rising volatility; size unmeasured).
-- [ ] Put the measured shares in the registration entry, re-measured on the corrected dividend panel. Old-data values
+- [ ] Put the measured shares in the registration entry, re-measured on the option A panel. Old-rule values
       (at `d89af426a`, cells from 2009-11-27; live and split statistics not re-reviewed): no exit inside the hold 0.255%
       of member cells, 0.071% of live cells; 5,550 of 12,857 names never dividend-covered (6.1M priced member cells
       outside, 10.37M inside; 59% of names listed-ended before 2025-12-23 uncovered against 39% of others); 2,214 names
       split, 28% of cells in split names. Disclosed, not a gate (ledger 2026-11-21d). Files:
       `logs/lead/442-noexit-counts-1224.json` and `442-noexit-counts-names-1224.json`.
 - [ ] Count the member cells with no exit inside the hold, by cause (delisting, total-return segment break), and
-      disclose; no fit, no look. Today they score zero. Counted once on the old data; re-count after the fix.
+      disclose; no fit, no look. Today they score zero. Counted once under the old rule; re-count on the option A panel.

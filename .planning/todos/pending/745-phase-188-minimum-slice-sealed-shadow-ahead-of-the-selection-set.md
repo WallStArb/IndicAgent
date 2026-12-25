@@ -59,7 +59,7 @@ Plans 188-01 to 188-07 and `188-CONTEXT.md` are on main (2e732184f), reviewed; n
 188-07 and 188-02 first. A real span also needs the read guard installed
 ([536](536-forward-span-read-guard-for-ad-hoc-queries.md)), feed part C
 ([650](650-forward-feed-covers-a-quarter-of-the-stage-2-members.md)) and dividend coverage
-([846](846-dividend-data-fix.md)). The capital phase (orders, portfolio, execution) stays deferred.
+([846](846-dividend-data-fix.md), after the 442 read). The capital phase (orders, portfolio, execution) stays deferred.
 
 ## Merged from todo 644 (2026-12-23): Disclose the closed list's member count and excluded newcomers at every freeze and confirmation
 

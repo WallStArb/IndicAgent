@@ -7,18 +7,20 @@
 Every idea family for testing, with status and looks: [hypothesis queue](../../docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md).
 
 **Landing window rule:** code and tests proceed on branches now. Anything that changes the 442 panel or canonical data lands either before the dividend rebuild starts or after the 442 read, never in between. It applies to 457, 650 part C, 733, 745 and 614.
+Reading since option A (lead to confirm): no dividend rebuild runs before the 442 read, so the window closes at 442's final dry S0.
 
 ## Critical path
 
-A daily book comes before intraday (owner 2026-12-24). One heavy job at a time.
+A daily book comes before intraday (owner 2026-12-24). One heavy job at a time. Tasks, lanes, gates and estimates:
+[the sequence](../../docs/plans/2026-12-05-path-to-first-frozen-book.md).
 
 | Rank | Todo | What it gets us |
 |---|---|---|
-| 1 | [846](pending/846-dividend-data-fix.md) | P0. Correct dividend data; 442 waits for it. |
-| 2 | [820](pending/820-narrow-the-persistent-stepm-closure-to-named-functions.md) | P0. Later edits stop costing a Part C rerun; merges before Part C, owner yes pending. |
-| 3 | [442](pending/442-attempt1-single-family-and-pod-books-e17-memory-rule.md) | The first book candidate: rehearsal, Part C, bind, run. |
-| 4 | [745](pending/745-phase-188-minimum-slice-sealed-shadow-ahead-of-the-selection-set.md) | Build the sealed forward test so a selected book starts earning its span. |
-| 5 | [650](pending/650-forward-feed-covers-a-quarter-of-the-stage-2-members.md) | Daily bars with splits for every member, which the forward span and the next book read. |
+| 1 | [650](pending/650-forward-feed-covers-a-quarter-of-the-stage-2-members.md) | P0, owner's top priority. Daily bars with splits for every member, then flags that follow membership. |
+| 2 | [846](pending/846-dividend-data-fix.md) | P0. Option A for 442; the stored-data repair waits for the read. |
+| 3 | [820](pending/820-narrow-the-persistent-stepm-closure-to-named-functions.md) | P0. Later edits stop costing a Part C rerun; merges before Part C, owner yes pending. |
+| 4 | [442](pending/442-attempt1-single-family-and-pod-books-e17-memory-rule.md) | The first book candidate: rehearsal, Part C, final dry S0, bind, run. |
+| 5 | [745](pending/745-phase-188-minimum-slice-sealed-shadow-ahead-of-the-selection-set.md) | Build the sealed forward test so a selected book starts earning its span. |
 | 6 | [847](pending/847-next-tradeable-daily-book.md) | The next tradeable daily book; power check first. |
 
 ## Deadline track: the Massive plan ends 2027-01-09
@@ -35,7 +37,7 @@ A daily book comes before intraday (owner 2026-12-24). One heavy job at a time.
 |---|---|
 | [437](pending/437-first-cut-cost-model-commission-and-spread.md) | Promotion needs net expectation: fee rates, shrinkage and a caller are open. |
 | [839](pending/839-sharpe-ignores-hold-overlap-and-power-bar-is-not-the-selection-bar.md) | Stored Sharpe ignores the hold overlap; plan no test date from it. |
-| [842](pending/842-stale-arbitration-quarantine-flags-drop-good-massive-bars.md) | Stale flags drop good daily bars; re-judge before the dividend rebuild if it fits. |
+| [842](pending/842-stale-arbitration-quarantine-flags-drop-good-massive-bars.md) | Stale flags drop good daily bars; re-judge before the window closes if it fits. |
 | [845](pending/845-10q-text-from-the-sec.md) | 10-Q text from the SEC; contact email received, size one quarter and report format and space first. |
 
 ## P2

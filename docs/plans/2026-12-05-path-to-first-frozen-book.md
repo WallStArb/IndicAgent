@@ -1,6 +1,6 @@
 # Path to the first frozen book
 
-Status: operative, rewritten 2026-12-23 as the single sequence (todo 826). One owner per question:
+Status: operative, the single sequence (todo 826), reordered 2026-12-25 for option A and the owner's priority on todo 650. One owner per question:
 `.planning/STATE.md` says where we are, this file says what comes next, `.planning/todos/PRIORITIES.md`
 ranks todos, `.planning/ROADMAP.md` lists phases. Not a preregistration: no look is charged and no
 book is chosen here. The lead keeps it current. The capital phase (order, portfolio and execution
@@ -12,47 +12,94 @@ span only accrues for frozen books (unified design section 16), and a power-date
 
 ## What stands
 
-- The 1d counted answer is read: 1,896 attempts, 62 selected (ledger 2026-12-16a). Selection is not
-  a claim of edge.
-- The next counted test is the combined-feature ridge book (todo 442). The owner waived the
-  all-timeframe condition for it: it registers and is judged on the 1d attempts only.
-- No look-charging step runs until the owner lifts the hold of 2026-12-22. His bar: the read script
-  fixed and reviewed, the 442 path rehearsed uncharged, Part C passing, and a question to him first.
-- E17 and the 442 book smoke passed (2026-12-24). 442 is held until the dividend data is fixed (todo 846).
-- Forward data: Alpaca pulls stopped (owner 2026-12-23). Massive daily files become the forward
-  feed (todo 650): part A is on main, no unit is installed and the selection policy still ranks Alpaca from
-  2026-11-16, so no new canonical bars arrive until part C.
-- No `BookTracker` or `BookPositionWriter` exists. The owner ruled the sealed forward test (todo 745)
-  built now (2026-12-23).
+Checked against the database and code on 2026-12-25 (read-only).
+
+- The 1d counted answer is read: 1,896 attempts, 62 selected (ledger 2026-12-16a). Selection is not a claim of edge.
+- The next counted test is the combined-feature ridge book (todo 442), judged on the 1d attempts only (owner waiver).
+- No look-charging step runs until the owner lifts the hold of 2026-12-22. His bar: the read script fixed and reviewed,
+  the 442 path rehearsed uncharged, Part C passing, and a question to him first.
+- 442 uses option A for dividends (owner 2026-12-24): price change alone where no dividend is on record, `dividend_yield`
+  dropped. No other feature reads dividends, so 442 needs no 1d feature rebuild.
+- Newest membership month is 2026-10-30: 6,013 members, 2,755 `tier_5m`, 1,500 active, 230 `compute`, 1,474
+  `compute_1d`. Canonical 1d of the 4,513 inactive members stops at the 11-16 seam (last bar 11-13 for 4,504). Massive 1d
+  raw holds 5,958 of the 6,013 on 12-23; Massive 5m raw holds 1,461 of the 2,755 on 12-03, its last day.
+- Splits: 216 since 11-16 are unrecorded (1 on an active name); 95 are on names that were members inside the 442 span.
+- No `BookTracker` or `BookPositionWriter` exists. The owner ruled the sealed forward test (todo 745) built now.
+
+"Feed part C" below is todo 650's canonical switch. "StepM battery" is the 442 step the ledger calls Part C.
+
+## Decision: feed part C goes before the 442 read
+
+Feed part C, the November membership build and the flags land before 442's final dry S0. Reasons:
+
+1. It is the owner's top priority, and the 442 read waits on a hold lift that has no date.
+2. Massive ends 2027-01-09. Splits and identities can be checked against the vendor only until then.
+3. It costs 442 little. The rehearsal record is bound to code and the StepM battery is synthetic, so neither depends on
+   canonical data. Only the final dry S0 and what follows it must come after the switch.
+4. It moves no 442 return beyond rounding: a new split scales a name's whole pre-2025-12-24 history by one constant. S0
+   records the features' bar digests and does not compare them, so no feature rebuild is forced.
+
+It still has to stay out of the span between that dry S0 and the read: the split rows move bar digests, the membership
+build changes the panel's name list (the union of every built month) and its manifest, and setting `is_active` widens
+the Yahoo dividend writer, whose rows the panel reads.
+
+Stop rule: 442 never waits for the feed. If the StepM battery has passed and T5 has not started its first canonical
+write, 442 goes first and T5 to T8 wait for the read. Once T5 has written, it finishes.
 
 ## The sequence
 
-One heavy slot; the lanes beside it use none. Sizes are estimates.
+Hours are estimates of session work or machine time, not measurements, unless marked. One heavy job at a time, none
+01:00 to 05:00Z. Lanes: D1 is senior dev 7ad43e, D2 is senior dev 166a8e, SA is a subagent briefed by the lead.
 
-| # | Step | Size | Beside it |
+Code, all in parallel on branches, no heavy slot:
+
+| Task | Lane | Est. | Gate |
 |---|---|---|---|
-| 1 | Dividend data fix: source, held-out validation, delete on the owner's yes, digest, 1d rebuild, dry S0 (846) | heavy at the rebuild | Massive captures due 2027-01-09 (830, 836, 843), sealed forward test code (745), feed code (650) |
-| 2 | Merge 820 (owner yes pending) | small | the 442 outcome branches written: not selected; selected but too slow; strong |
-| 3 | Full dry S0 and rehearsal of 442 at the final head (ledger 2026-12-24e) | small | the simple-return net expectation rule; a count of member cells with no exit bar, by cause |
-| 4 | Part C (about 35 h) | heavy | |
-| 5 | Bind, migration 692, guard audit, registration entry, the owner lifts the hold, one run, one read | medium | security window after the read (deferred 833) |
-| 6 | 457 and 824 on top of 820, `tools/gate.py` on the final head | small | |
-| 7 | Data window: feed part C with Massive splits (650), derivation, post-read migrations (780) | medium | |
-| 8 | The next tradeable daily book (847); `book_eligible` and membership rebuild if it is the route (837), then the batch of small key-moving edits (614) | medium | |
-| 9 | Books from the selection set, families and the intraday program (584) | large | |
+| T1. 820: fix the unhashed sibling import and the `global` hole, reword the ledger draft | D1 | 5 h | opus review, `tools/gate.py`, owner yes, merged before the StepM battery |
+| T2. 442 option A: keep a split at a dividend declared after its ex-date above `suspect_yield`; drop `dividend_yield`; ledger entry with the dead-name bound (846) | D2 | 6 h | opus review, `tools/gate.py`, E17 key unchanged, bound shown to the owner |
+| T3. Feed safety (650): allow list (SYY first), daily `tickers_active` and splits captures with a stale refusal, unresolved names recorded per night, month-end guard refuses on them; land the Massive split auditor | D1 after T1, SA for the auditor | 12 h | opus review; the auditor lands only once the splits capture is scheduled |
+| T4. Feed switch code (650): derivation and the 1d audit read the capture set; faster reconciliation audit; flag owner (`wip/650-flags`); preregistration amendment for the Massive policy | SA builds, D2 reviews and lands | 16 h | independent review; amendment dated before the policy row; the audit fits its 4 h timer gap at the new size |
+
+Window, in this order, heavy slot:
+
+| Task | Lane | Est. | Gate |
+|---|---|---|---|
+| T5. 1d switch: record the splits, stop the derivation timers, policy rows, dry run, apply | D1 | 3 h work, 6 h machine | any proof on the old corpus is done; dry run changes nothing before 11-16 except names with a new split; `ops_selection_gate --compare` |
+| T6. November membership build (rehearsal, then `--apply`), then the 1d flags | D1 | 2 h work, 1 h machine | the capture guard passes; flags refuse a stale build; the owner has said what "near 3000" means |
+| T7. 5m switch: load the 5m days after 12-03 and the missing tier names, policy, grid, then the 5m flag | D1 | 2 h work, 8 h machine | 442 does not wait for it: not started when T9 is ready, it moves after the read |
+| T8. Install the nightly; run derivation and its audits after the 12:00Z load | D1 | 2 h | one watched night |
+
+The 442 book, D2, heavy slot:
+
+| Task | Est. | Gate |
+|---|---|---|
+| T9. Rehearsal at the final head (T1 and T2 merged) | 3 h machine | `passed: true` record (ledger 2026-12-24e) |
+| T10. StepM battery, two blocks. T5 and T6 may run between the blocks | 35 h machine (one block took 17.7 h at 4 workers; 8 is unmeasured) | both blocks pass |
+| T11. Final full dry S0, book smoke and memory check. This closes the window | 2 h machine | no refusal; at least 28 GiB available |
+| T12. Bind, registration entry, migration 692, live guard audit, the owner lifts the hold, one run, one read | 6 h work, machine time unmeasured | todo 442's boxes |
+
+After the read: migration 691 and the security window (deferred 833); 457 and 824 on top of 820; the dividend mapping load
+and 1d rebuild (846); the December membership build; post-read migrations (780); feature-layer batch (844) and small
+key-moving edits (614); the next daily book (847) with `book_eligible` (837); then intraday (584). Any membership rebuild
+comes before an intraday pin, or the intraday run uses a universe about to be replaced.
+
+Beside all of it, light work only: the Massive captures due 2027-01-09 (830, 836, 843), sealed forward test code (745),
+and the 442 outcome branches (not selected; selected but too slow; strong) written before the read. The 830 hash pass is itself a heavy job and takes a gap in the slot.
 
 A daily book comes before intraday: asked "Should we aim for a tradeable daily book before any intraday work?", the owner
 typed "yes" (2026-12-24).
 
-Three dependencies fix the order:
+## Constraints on every task
 
-- 820 merges before Part C, so the pin is taken with it. Anything that changes the 442 panel or canonical data lands
-  before the dividend rebuild or after the 442 read (rule in `PRIORITIES.md`).
-- The membership rebuild comes before any intraday pin, or the intraday run uses a universe about to
-  be replaced.
-- No canonical catch-up between the dividend rebuild and the 442 read: a new split row plus the derivation timers can
-  rescale history. Before the bind, check that the nightly derivation timers do not move 442's snapshot hash;
-  if they do, hold them through the run.
+- Landing window rule: `.planning/todos/PRIORITIES.md`.
+- No 1d feature rebuild before the read. S0 refuses a span whose units mix code keys, so a partial rebuild would stop 442.
+- A 650 edit to `bars/selection.py`, `sources.py`, `split_rescale.py`, `sessions.py`, `corporate_actions.py`,
+  `vendor_kind.py` or `src/intelligence/universe_membership.py` moves the StepM pin, so it lands before T10. Re-measure
+  the pin at the read head.
+- Until the run, no migration that writes or retires a guarded APR key beyond the bind tree. Numbers 697 (846) and 698
+  (650) are taken on branches.
+- Before the bind, check whether the nightly derivation and audit timers move the snapshot hash (a new split rescales
+  history, and the latest audit verdict is read with no date bound). If they do, hold them through the run.
 
 ## Book steps, for every book that is selected
 

@@ -9,8 +9,8 @@ claimable: false
 
 # Stale quarantine flags drop good daily bars from the tradeable view
 
-Re-judging the stale flags (first box) is a candidate for the window before the dividend rebuild
-([846](846-dividend-data-fix.md)), so one rebuild covers both. It is not a gate: do not hold the rebuild for it. It
+Re-judging the stale flags (first box) is a candidate for the window before 442's final dry S0, or for the rebuild after the read
+([846](846-dividend-data-fix.md)). It is not a gate: hold neither for it. It
 changes canonical input, so it needs its own review, and it follows the landing window rule in `PRIORITIES.md`. The
 per-field rule and the guard come later. Disclosed meanwhile. Recount 2026-12-24: 285 flags, 272 on Massive bars, 259
 matching IBKR or Tradier.

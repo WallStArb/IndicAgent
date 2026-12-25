@@ -1,118 +1,37 @@
 # Dividend data review, 2026-12-24
 
-Status: the validation thresholds below were written 2026-12-24 before any query that tests the fix, and are fixed. Owner, typed in the lead window the same day: "We also need to fix/correct our dividend data if you are planning to use it as a feature". Todo 442 is held until this is done. Full copy of the Opus review.
+Status: the validation thresholds below were written 2026-12-24 before any query that tests the fix, and are fixed. Owner, typed in the lead window the same day: "We also need to fix/correct our dividend data if you are planning to use it as a feature".
 
-## Recommendation
-
-Do not run the 442 book on the current dividend data, and do not expect data we hold to repair it. Get a dividend source that keeps delisted names,
-correct the ticker mapping, replace the coverage rule with one that does not look ahead, rebuild the 1d features, and re-run the dry S0.
-
-**The one decision needed: approve finding, and if necessary buying, that source.** Alpaca's corporate actions should be probed first because we already
-have access. Cost and other vendors were not researched. Without a source that passes, 442 stays held.
-
-Removing `dividend_yield` from the 199 features does not solve it. Targets and prices also go through `panel.total_return`, which drops
-every name-day where dividends are unknown.
-
-The main defect is who is missing. Today dividends are known for 100% of member-months of live names and 47% of names marked inactive. Yahoo was only
-asked about names that are active now, so a live non-payer reads as a true zero while a dead non-payer disappears. That is survivorship built into the panel.
-
-Scored on half the names, treating silence as "no dividend" passes the pre-written bar in no group of names and years unless later-filed statements are
-used, and then in one group only (common stocks 2013-2025, after a first dividend). A later start date does not rescue the book. Do not loosen the bar.
+Decided since: no purchased source, and option A for 442 only (owner 2026-12-24, quoted in todo 846). So nothing below runs before the 442 read. The thresholds stand for any other use of the data. The full review text is in git: `git show 0e3f932c5:docs/plans/2026-12-24-dividend-data-fix.md`.
 
 ## What is wrong, measured
 
-Universe: 12,857 names; 976,346 member-months from 2004 to 2025-12-23. "Development half" is the even md5 half defined below.
+Universe: 12,857 names; 976,346 member-months from 2004 to 2025-12-23.
 
-### Missing dividends
+- Who is missing is the main defect. Dividends are known for 100% of member-months of live names and 47% of names marked inactive, because Yahoo was only asked about names active now. 375,615 member-months (38.5%) are unknown: 25.9% on names with no listed dividend, 5.5% before the first, 4.4% in gaps, 2.6% after the last.
+- "Inactive" does not mean dead: of the 5,682 names with no coverage row, 1,596 were members in September or October 2026.
+- Lost on rename: Massive files old dividends under the current ticker, and we look the ticker up as of the ex-date. COH, ACE, MHFI and SLW read as having none. The company link recovers 2,484 records on up to 190 names.
+- Given to the wrong company: ten names and 197 events, supported by Yahoo (`CB~20171`, `SR~93456`, `GEN~00Q4FY01`, SAFE, FNF, CAL, WTW, JCI, T, old JEF). Yahoo has the fault too (RBC).
+- Halved: a regular and a special payment of one size on one day are stored once (84 dates, 51 names).
+- The feature adds up events the panel refuses: up to 611 events on 441 names above the 10% yield rule.
+- Coverage looks ahead: a gap, a stopped payer and the payment interval are all judged with later records.
+- Vendors agree on shared dates: 80 of 30,478 differ by more than 10% and 2 cents. V4 allows no unexplained split-ratio case, so it fails today.
+- Massive carries cash only, so spin-offs stay in prices as losses (todo 516).
 
-| Why the cell is unknown | Member-months | Share of all |
+## What remains, after the 442 read
+
+| Step | What | State |
 |---|---|---|
-| Name has no listed dividend at all | 253,269 | 25.9% |
-| Before the first listed dividend | 53,806 | 5.5% |
-| Gap in the payment rhythm, or between ticker spans | 42,916 | 4.4% |
-| After the last dividend's short tail | 25,577 | 2.6% |
-| Yahoo covers the name, but not that date | 47 | 0.0% |
-| Total unknown | 375,615 | 38.5% |
+| 1, 2 | Mapping by company and rule v2, in a module only the writer uses | on main, behind `--massive-rule v2` |
+| 4 | Score V1 to V5 from files on the odd half and the fresh sample, once. Stop here if they fail | scorers on `wip/dividend-scoring`; even-half ceiling 93.5% known, under V5's 95% |
+| 5 | Save the old rows, delete the wrong-owner and halved ones, load events, coverage and gaps. **Owner yes required for the delete** | needs migration 696 |
+| 6 | Feature factory: add dividend facts to the unit digest; give the kernel the panel's 10% rule; full 1d rebuild | `wip/166a8e-dividend-step6` (migration 697); 3.0 h plus about 2 h of checks (last run's times) |
+| 7 | V6, V7, dry S0, smoke, memory | |
 
-The 5,682 names with no coverage row are confirmed, and all are inactive in our table. All have a ticker span. "Inactive" does not mean dead: 1,596 were
-members in September or October 2026 (97,183 of the group's 269,947 member-months), and 99.5% of those have a ticker Massive lists as active. One Yahoo pull could settle most of them.
-
-What the 5,682 are:
-
-| Class | Count | Evidence |
-|---|---|---|
-| Mapping failure, proven | 109 names, 8,501 member-months | Same company (CIK), dividend filed under its later ticker |
-| Statements show no dividends paid | 637 of 2,877 in the development half (about 1,260 in all, estimate) | Cash flow statement zero in every full year held; 17 more show preferred dividends only |
-| Statements show common dividends | 65 of 2,877 (about 130 in all, estimate) | Vendor or mapping loss; overlaps the 109 |
-| Unsettled | 2,158 of 2,877 (about 4,260 in all, estimate) | No full-year statement: ETFs, many ADRs, names that ended early. Not called non-payers |
-
-Statement zeros are good evidence: where Massive lists three or more dividends in a year, the statement also shows a payment 98.9% (inactive) and 99.6% (live) of the time for common stocks.
-
-### Wrong mapping
-
-- **Lost on rename.** Massive files a renamed company's old dividends under its current ticker. We look the ticker up as of the ex-date, find no
-  owner, and drop the record. Coach (COH, now TPR), ACE (now CB), McGraw Hill Financial (MHFI, now SPGI) and Silver Wheaton (SLW, now WPM) all read as having no dividends. The CIK
-  link recovers 2,484 records on up to 190 names. Yahoo confirms the date on 466 of the 469 it can check.
-- **Given to the wrong company.** When the later ticker belonged to someone else at the time, that company gets the dividend. Old Chubb (`CB~20171`)
-  holds ACE's 2015 payments (0.65 and 0.67). Standard Register (`SR~93456`) holds 0.425 on a 0.55 share price. Genesis Healthcare (`GEN~00Q4FY01`) holds a 4.00
-  payment on a 2.02 share. Ten names and 197 events are supported by Yahoo prices or amounts: those three plus SAFE, FNF, CAL, WW (WTW), JCI, T and old Jefferies (JEF, holding Leucadia's 0.25). A CIK check flags up to
-  1,633 events on 121 names, but includes false alarms (fund families share a CIK).
-- **Yahoo has this fault too.** RBC Bearings (RBC) carries what look like Regal Rexnord's dividends, including 6.99 on 2021-10-05. Other live names were not swept.
-- The 243,771 unmapped records are mostly not ours: 222,977 have a ticker we never map, mainly foreign and over-the-counter. 20,794 have a ticker we know.
-
-### Amounts and dates
-
-- Yahoo and Massive agree well on shared dates: 80 of 30,478 differ by more than 10% and 2 cents (0.26%, development half).
-  Of the 80, 25 are same-size payments stored once, 13 fall within 60 days of a split (one side is on the wrong split basis), 21 sit at a split-like ratio with no
-  explanation and 21 are other. Yahoo is sometimes the wrong one: AVGO 2018 is 0.35 where 0.175 fits the split. V4 allows no unexplained split-ratio case, so it fails today.
-- A regular and a special payment of the same size on one day are stored once, so the amount is halved: 84 dates, 51 names (Ford 2025-02-18, several FCX dates).
-- The feature adds up events the panel refuses. `total_return` splits a name at an unconfirmed yield above 10%; the `dividend_yield` kernel has no such rule.
-  Up to 611 events on 441 names (some may be confirmed by IBKR, which the panel accepts), in the trailing year of 3,898 member-months (0.6% of known).
-- Massive carries cash only, so spin-offs stay in prices as losses (known, todo 516). Non-USD dates are dropped and marked unknown.
-- 185 events before 2025-12-24 were declared after their ex-date and are correctly unknown. Declaration dates are almost absent before 2012, so earlier cases cannot be seen.
-- Split basis: our factor differs from Massive's on 10,677 records. Unresolved. Reverse splits start a new symbol in our tables, spin-off adjustments explain others, and
-  SPTI looks like a missing vendor factor. The 13 cases above show some errors near split dates are real.
-- The 12-24 capture will not fill holes: before 2025-12-24 it adds 10 records, removes 1 and changes 5 amounts.
-
-### Looking ahead
-
-Yes, coverage at date t depends on later data:
-- A gap is marked unknown from the day after the last dividend, but only because the next one came late or never.
-- A name whose dividends stop leaves the panel three quarters of an interval after its last payment, before anyone could know the next was missed.
-- The payment interval is the median over the whole history.
-
-Rebuilding the claims with records cut at five dates changes the state of 0.4% to 2.3% of earlier member-months (non-Yahoo names); 4.5% in the final year before the 2008 cut. Most flips are known to unknown.
-In addition, whether a name was asked of Yahoo depends on it being active in 2026.
-
-Most gaps are real pauses: only 56 of 529 on Yahoo-covered names (development half) have a Yahoo dividend inside. So today's rule mostly removes suspended payers, not vendor errors.
-
-### Effect on 442
-
-- The panel keeps 6,594 of 11,327 names with feature rows. The kept set leans to names alive in 2026 and to steady payers. I read no return, IC or selection result, so the size of the bias on results is unknown.
-- `dividend_yield` is missing, not wrong, on most affected cells. It is wrong on the ten names, the halved dates and the suspect events.
-
-## Fix plan
-
-| Step | What | Rebuild | Pins | Time |
-|---|---|---|---|---|
-| 1 | New module used only by the writer: map by company (CIK, then ticker history), refuse a wrong owner, keep same-size payments of different types | none | none move | build and review not estimated |
-| 2 | In the same module, rule v2 as amended below. Migration for new gap reasons and new rule id; keep `source = 'massive'` | none | none move | with step 1 |
-| 3 | Probe Alpaca, then other sources, for delisted names, 2003 on, with ETFs. Yahoo pull for silent names still trading. Files only | none | none | Yahoo pull: minutes (estimate; the nightly 1,529 take about 2). Source: unknown |
-| 4 | Score V1 to V5 from files on the odd half and the fresh sample, once. Stop here if they fail | none | none; storing a new source label moves StepM | under an hour (estimate) |
-| 5 | Save the old rows, delete the wrong-owner and halved ones, load events, coverage and gaps. **Owner yes required for the delete** | none | none | minutes (last load took 3) |
-| 6 | Feature factory: add dividend facts to the unit digest; give the kernel the panel's 10% rule | full 1d features | rebuild key moves; StepM and E17 do not | 1d stage 3.0 h, checks and pilot about 2 h (last run's times) |
-| 7 | V6, V7, dry S0, book smoke, memory check | S0 snapshot | none | not measured |
-
-- **Step 5 must delete.** The writer keeps the first value stored for a name, date and source, so a plain reload leaves wrong rows in place.
-- **Step 6 cannot be skipped.** The rebuild's input digest covers bars but not dividends. Reloading dividends alone would make the rebuild treat every unit as done and keep the old feature, with no error.
-- Do not let the rebuild run `ic_measure`: that is a counted read, and the hold stands.
-- **Pins, tested on a scratch copy at d748d7092.** Both reproduce there (StepM 65e35ba3, E17 fc1ee3dd). An edit to `bars/massive_dividends.py`,
-  `bars/massive_symbol_map.py`, `research/dividends.py`, `research/snapshot.py` or `research/runner.py` moves StepM. None of those moves E17. The writer, the kernel and the feature
-  factory move neither, which is why the rule goes in a new module. Leave the old constants in `massive_dividends.py` until after the read.
-- **Fix d748d7092 may become unnecessary.** It counts only names the panel keeps, and more names will be kept. Hold Part C (about 35 h) until step 7 shows whether that
-  fix stays, because dropping it changes the StepM pin.
-- The Arm 1 replay recomputes recorded sweep cells from stored features. After step 6 it should no longer match for `dividend_yield`, so any proof that needs Arm 1 at the old corpus runs before the rebuild.
-- More names means a larger panel, so memory and the ridge floor must be measured again even though no pin moves.
+- Step 5 must delete: the writer keeps the first value stored for a name, date and source.
+- Step 6 cannot be skipped: the rebuild's input digest covers bars but not dividends, so a reload alone keeps the old feature with no error. Do not let the rebuild run `ic_measure`, a counted read.
+- An edit to `bars/massive_dividends.py`, `bars/massive_symbol_map.py`, `research/dividends.py`, `research/snapshot.py` or `research/runner.py` moves the StepM pin; leave the first two alone until the read.
+- After step 6 the Arm 1 replay should no longer match for `dividend_yield`, so a proof on the old corpus runs first.
 - Undo: restore the saved rows. If a test fails, its cells stay unknown and the survivor-conditioned label stays.
 
 ## Rule v2 as it now stands

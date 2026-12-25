@@ -67,9 +67,9 @@ vendor's pages, not probed. Sizes are compressed. Ticker keys are ticker plus de
 
 | Data | Symbols served and saved | Newest | One more capture | Gap |
 |---|---|---|---|---|
-| Day and minute bars | whole market, 5,860 sessions from 2003-09-10 | 12-23 | 85 GB held; under 1 GB a week | no scheduled feed; Massive rows in `ohlcv_raw` stop at 11-30 (1d) and 12-03 (5m), and the Alpaca nightly covers active names only (650) |
+| Day and minute bars | whole market, 5,860 sessions from 2003-09-10 | 12-23 | 85 GB held; under 1 GB a week | no scheduled feed; Massive rows in `ohlcv_raw` stop at 12-23 (1d) and 12-03 (5m), and the Alpaca nightly covers active names only (650) |
 | Ticker lists, overview, events, IPOs | all 37,104 keys asked; events answers for 13,864, overview 36,602 | 12-24 | with the row below | no schedule; `reference_raw` holds only 11-10 |
-| Splits, dividends | whole market, unfiltered | 12-24 | about 0.1 GB, minutes | no schedule; 215 splits unrecorded in the database (650) |
+| Splits, dividends | whole market, unfiltered | 12-24 | about 0.1 GB, minutes | no schedule; 216 splits unrecorded in the database (650) |
 | Statements (income, balance, cash flow) | all keys asked; 10,377, 10,343 and 10,325 answer | 12-24 | about 0.5 GB | asked by ticker only, so rows under an unknown ticker are missed; see below |
 | Ratios, float | 5,024 and 6,114 answer | 12-24 | small | ratios start 2026-11-24 and float is current only: no history unless we keep capturing |
 | Short interest, short volume | 24,388 and 17,704 answer | 12-24 | about 0.5 GB | vendor history starts 2017-12-29 and 2024-02-06 |
@@ -207,15 +207,16 @@ After the 442 counted run is read:
 
 12. Load the captures since 11-10 into `reference_raw` with `services/reference_raw_writer.py`, in date order, then
    extend `ticker_event`.
-13. 650 part C: splits, source policy, derivation, 5m catch-up, install the Massive nightly.
-14. Point the split auditor at the Massive split captures and every mapped name.
-15. Run the Massive dividend writer nightly on the newest capture, for every mapped name.
-16. Non-payers stay unknown. Reading silence as "no dividend" failed the pre-written bar in the 2026-12-24 dividend
+13. (Moved: feed part C and the split auditor are [650](650-forward-feed-covers-a-quarter-of-the-stage-2-members.md)'s,
+   and follow the landing window rule, not this list.)
+14. Run the Massive dividend writer nightly on the newest capture, for every mapped name.
+15. Non-payers stay unknown. Reading silence as "no dividend" failed the pre-written bar in the 2026-12-24 dividend
     plan; that plan owns any new rule.
 
 ## Waits for the 442 read
 
-Exception: dividend writes before the dividend rebuild belong to [846](846-dividend-data-fix.md).
+Exception: 650's canonical writes, split rows, policy and timers may land before 442's final dry S0 (landing window rule in
+`PRIORITIES.md`). Dividend writes belong to [846](846-dividend-data-fix.md), after the read.
 
 - Every canonical `market_data_ohlcv` write, the source policy, split rows, and the timer changes around derivation.
 - `ticker_event`, `reference_raw`, `dividend_events` and `dividend_event_coverage` writes. Whether the pinned run reads
