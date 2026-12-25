@@ -63,12 +63,14 @@ In this order:
 2. Rehearsal with no real results, on the final code (`scripts/research/rehearse_book.py`).
 3. The null batteries the design needs (size and power certificate).
 4. The ledger entry declaring the looks, with any owner confirmation it needs.
-5. The lead launches. Report the result once with its look count, power and costs, and update the queue row in the
+5. The lead launches once no hold applies. Report the result once with its look count, power and costs, and update the queue row in the
    same landing.
 
 A new idea is logged with `scripts/research/register_idea.py` (`--dry-run` first). With or without the hold in STATE,
 no real return, IC, selection or book result is read before its ledger entry; a plot or a single name is a read. Data
-at or after `alpha.validation.oos_start` is held out and read only as a confirmation's ledger entry says.
+at or after `alpha.validation.oos_start` is held out: only a frozen book's forward runner and its one confirmation test
+read it, as the ledger entry says; never for design, power or refinement. While the hold in STATE is in force, no step
+that charges a look runs, even with its ledger entry filed.
 
 ## Report
 

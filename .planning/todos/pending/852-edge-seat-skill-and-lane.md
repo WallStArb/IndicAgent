@@ -35,7 +35,10 @@ that charges a look or reads a real result stays under the 12-22 hold and the ex
 
 ## Landed 2026-12-25 (lead)
 
-Head quant skill: two baseline runs without it kept the hold and look counting but skipped the other side of the trade,
-prior looks and costs; one run with it filled the card. Opus review, five findings fixed. From the Opus proposals: C1,
+Head quant skill. Two baseline runs without it kept the hold and counted looks; neither named who is on the other side of
+the trade, and neither filled a full card (prior looks, costs, power) up front. One run with it used the card, named the
+empty lines (2, 3, 5, 6) as next work and spent no look; that run predates the review fixes. Opus review, five findings
+fixed.
+From the Opus proposals: C1,
 C3, T1, T2, S1, H1, L1-L3, R1 applied (no separate baseline runs for these; each records an incident or removes a
 duplicate). Open: the tool items A1-A3 (suite lock, lead-log scan, relay registration) with S2, C2 and H2.

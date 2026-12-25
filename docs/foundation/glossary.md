@@ -2718,7 +2718,7 @@ A read-only review by one opus subagent, briefed by the lead when a critical-pat
 **Banned:** (none)
 **Avoid:** bare "sweep" for it outside the skill
 **Status:** active (owner 2026-12-24)
-**Code surface:** `.claude/skills/renaissance/SKILL.md`, `.claude/skills/lead-loop/SKILL.md`
+**Code surface:** `.claude/skills/renaissance/sweep.md`, `.claude/skills/lead-loop/SKILL.md`
 
 ---
 
