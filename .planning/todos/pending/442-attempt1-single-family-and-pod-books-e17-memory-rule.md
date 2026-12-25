@@ -56,6 +56,7 @@ Lanes and estimates: T1, T2 and T10 to T13 of [the sequence](../../../docs/plans
 - [ ] Before the run, the owner's rerun rule ("one declared rerun when a run recorded no result", counted as an extra
       test) is in the ledger.
 - [ ] The owner has lifted the hold on charged attempts.
+- [ ] The registration entry and the result state the 0.5% to 1.9% a year option A tilt against dead names (846).
 - [ ] `tools/check_apr_guard.py --live` from the bind tree exits 0, right after migration 692 is applied and again just
       before launch (`--check book-run` skips this audit).
 - [ ] `infra.research_runner.workers.book_run` is 1 and MemAvailable is at least 28 GiB (`--check book-run` skips the

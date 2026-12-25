@@ -15,7 +15,8 @@ forward feed (owner 2026-12-23; Alpaca pulls stopped). A forward book, the next 
 bars for every member. Design and rulings: [the feed plan](../../../docs/plans/2026-12-23-massive-forward-feed-plan.md).
 Order, lanes and gates: T3 to T9 of [the sequence](../../../docs/plans/2026-12-05-path-to-first-frozen-book.md).
 
-Owner 2026-12-24, relayed: "our activevshould be near 3000"; no new filter ruled. The active flag and the compute universe
+Owner 2026-12-24, relayed: "our activevshould be near 3000"; no new filter ruled; then (relayed by the chief at 21:35
+EST) "yes to both" to "Activate only the members with 5-minute data, about 3,000 names?": the activation set is `tier_5m`. The active flag and the compute universe
 follow current membership, not the old Alpaca set. It also limits the tag calibrator. A flag change is a canonical write,
 so it follows the landing window rule.
 
@@ -30,6 +31,12 @@ of the 2,755, while the 5m files are on disk through 12-23 (836). No unit is ins
 - [ ] A daily `tickers_active` and splits capture, and a refusal when the newest is stale.
 - [ ] Unresolved names recorded per night; the month-end guard refuses on them (today a loaded day file counts as the
       answer for every name).
+- [ ] A flagged name with raw rows already loaded gets no new canonical bar: record the doubt as a `bar_hold` reason (a
+      CHECK migration like 552) and make the month-end guard refuse on it, never excuse it as held (sweep 2026-12-24;
+      8 members at 2026-10-30 among 48 flagged names with raw 1d rows).
+- [ ] A load that failed or stopped part way is asked again: record completion per timeframe and month on exit 0 only,
+      read by the nightly window and the guard, replacing the `max("timestamp")` window and the any-row rule (sweep
+      2026-12-24; a month boundary can skip the remaining names for good).
 - [ ] 13 active names with no open span ruled: ACA ACVA BZH CCO CRH FTAI KVUE LXP MSGS PSKY QRVO ROKU WBD.
 - [ ] Split auditor on Massive and every mapped name: `wip/649-split-auditor-massive` ebeb747a1 (migration 698), full suite
       rerun, review, CBSH's 5% stock dividend recorded. It lands after the splits capture is scheduled.
@@ -92,6 +99,3 @@ from 11-19 is active. Rerun the check for the full list.
 
 Every name a book or the forward runner can read has canonical bars each session, splits included; a flagged or
 unmapped name is refused loudly, never read as "did not trade"; and the flags follow the newest built month.
-
-Ruled 2026-12-24 (owner, relayed by the chief at 21:35 EST: "yes to both ..." to "Activate only the members with 5-minute
-data, about 3,000 names?"): the activation set is the `tier_5m` members.

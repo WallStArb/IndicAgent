@@ -7,7 +7,7 @@
 Every idea family for testing, with status and looks: [hypothesis queue](../../docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md).
 
 **Landing window rule:** code and tests proceed on branches now. Anything that changes the 442 panel or canonical data lands either before the dividend rebuild starts or after the 442 read, never in between. It applies to 457, 650 part C, 733, 745 and 614.
-Reading since option A (lead to confirm): no dividend rebuild runs before the 442 read, so the window closes at 442's final dry S0.
+Reading since option A (lead, 2026-12-24): no dividend rebuild runs before the 442 read, so the window closes at 442's final dry S0.
 
 ## Critical path
 

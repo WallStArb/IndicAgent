@@ -50,8 +50,8 @@ and the flags are derived again after the November build. The alternative, an S0
 member month in the span, edits `snapshot.py`: it needs an Arm 1 proof and moves the StepM pin. Not recommended.
 
 Stop rule: 442 never waits for the feed. If the StepM battery has passed and T5 has not started its first canonical
-write, 442 goes first and T5 to T9 wait for the read. This lets 442 overtake the owner's top priority, so the lead
-accepts it or removes it. Once T5 has written, it finishes.
+write, 442 goes first and T5 to T9 wait for the read. This lets 442 overtake the owner's top priority;
+the lead accepts that (2026-12-24). Once T5 has written, it finishes.
 
 ## The sequence
 
@@ -72,7 +72,7 @@ Window, in this order, heavy slot:
 | Task | Lane | Est. | Gate |
 |---|---|---|---|
 | T5. 1d switch: record the splits, stop the derivation timers, policy rows, dry run, apply | D1 | 3 h work, 6 h machine | any proof on the old corpus is done; dry run changes nothing before 11-16 except names with a new split; `ops_selection_gate --compare` |
-| T6. First flags from the 2026-10-30 month: all members for `compute_1d` | D1 | 2 h work | T5 applied; the lead accepts that month as current for the stale check; the owner has said what "near 3000" means; the Yahoo dividend timer is stopped or pinned to its present names first |
+| T6. First flags from the 2026-10-30 month: activation set `tier_5m` (owner 2026-12-24), about 3,000 active and 2,971 `compute_1d`; the other members get bars through the capture set | D1 | 2 h work | T5 applied; the flag writer's recorded `--accept-month 2026-10-30` (lead 2026-12-24), which waives only the staleness check; the 27 names with `compute_eligible_1d` false held out until the owner rules (action sheet 6.6); 442 never waits for this step; the Yahoo dividend timer is stopped or pinned to its present names first |
 | T7. Only if approved: migration 696, then the dividend events mapped by company (v2, no zero claims), wrong-owner and halved rows deleted (846) | D2 | 3 h work | owner yes to the delete; lead ruling that events may load without the plan's step 4 score; the option A bound re-measured. Without both answers it waits for the read and the defects are disclosed |
 | T8. 5m switch: load the 5m days after 12-03 and the missing tier names, policy, grid, then the 5m flag | D1 | 2 h work, 8 h machine | 442 does not wait for it: not started when T10 is ready, it moves after the read |
 | T9. Install the nightly; run derivation and its audits after the 12:00Z load | D1 | 2 h | one watched night |
@@ -107,7 +107,7 @@ typed "yes" (2026-12-24).
   `vendor_kind.py` or `src/intelligence/universe_membership.py` moves the StepM pin and the rehearsal's closure, so it
   lands before T10. Re-measure the pin at the read head.
 - Until the run, no migration that writes or retires a guarded APR key beyond the bind tree. Numbers 697 (846) and 698
-  (650) are taken on branches.
+  (split auditor) and 699 (flag owner) are taken on branches.
 - Before the bind, check whether the nightly derivation, audit and Yahoo dividend timers move the snapshot hash (a new
   split rescales history, the latest audit verdict is read with no date bound, and the Yahoo writer covers every active
   name). If they do, hold them through the run.

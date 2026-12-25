@@ -22,7 +22,7 @@ rebuild follow the 442 read. Defects, frozen thresholds and remaining steps:
 `wip/166a8e-442-option-a` cd3b5c9fd holds the first build. Do not land it as is.
 
 - [ ] Keep a split at a dividend declared after its ex-date when it is above `suspect_yield`. Today the branch loses it
-      and takes a false step of about -50%.
+      and takes a false step (about -50% on a synthetic case; two real events above 10% before 2025-12-24).
 - [ ] Drop `dividend_yield`. The lead's route is a constant zero input, which still counts toward `min_members` 100: blank
       it where fewer than 100 are real, or disclose it. The certificate covers 199 informative members, so say so.
 - [ ] Opus review, `tools/gate.py`, E17 key `fc1ee3ddb8ed` unchanged, StepM pin re-measured after 820.
