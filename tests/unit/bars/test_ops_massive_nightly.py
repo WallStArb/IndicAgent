@@ -52,6 +52,7 @@ class Fake:
         self.quiet, self.dl, self.load_code, self.bad = quiet, dl, load, list(bad)
         self.drift_rows, self.quiet_after, self.quiet_calls = list(drift), quiet_after, 0
         self.fail_once, self.load_fail = set(fail_once), set(load_fail)
+        self.held: list[str] = []
         self.calls: list = []
 
     def archived_last(self, dataset):
@@ -92,6 +93,7 @@ class Fake:
             require_quiet=require_quiet,
             download=download,
             load=load,
+            excluded_in_use=lambda: self.held,
         )
 
 
@@ -417,3 +419,11 @@ def test_a_changed_etag_on_a_recorded_key_is_never_refetched():
     fake = Fake(listed, ARCHIVED, RAW, drift=[{"key": listed[0].key}])
     reposted = [nightly.md.KeyEntry(e.key, e.dataset, e.date, 99, "new") for e in listed]
     assert nightly.absent_from_manifest(reposted, fake.manifest) == []
+
+
+def test_an_excluded_active_or_tier_name_makes_the_night_exit_1_after_loading(capsys):
+    fake = Fake(both("2026-11-13") + both("2026-11-16"), ARCHIVED, RAW)
+    fake.held = ["SYY"]
+    assert nightly.run_night(fake.steps(), apply=True) == (1, "excluded_names")
+    assert [c[1] for c in fake.calls if c[0] == "load"] == ["1d", "5m"]
+    assert "SYY" in capsys.readouterr().out
