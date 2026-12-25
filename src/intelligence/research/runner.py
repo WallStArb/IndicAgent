@@ -1387,6 +1387,9 @@ def member_index(spec: FamilySpec, m: MemberSpec, panel: Panel) -> MemberIndex:
     is aligned here with `align.align_index` over availability recomputed from the source grid;
     a finer source replays the index S0 persisted, remapped into the referenced values. No
     availability is read from stored metadata."""
+    if m.blanked:  # here, not in member_input: the battery key hashes that function
+        none = np.full(panel.close.shape, -1, dtype=np.int32)
+        return MemberIndex(np.full((1, 1), np.nan), none, none, np.empty(0, "datetime64[ns]"))
     inp, book_tf = m.input, spec.panel.tf
     sources = _input_sources(panel, m)
     if panel.closes_at is None:
@@ -1462,8 +1465,6 @@ def member_input(
     member pins a half-life."""
     if m.input is None:
         return resid_bar
-    if m.blanked:
-        return np.full(resid_bar.shape, np.nan)
     index = member_index(spec, m, panel)
     aligned = align.gather(index.values, index.gather_idx)
     if m.smoothing_half_life is None:

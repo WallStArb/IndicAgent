@@ -392,6 +392,16 @@ def test_the_key_covers_what_the_hashed_runner_functions_call():
     assert "member_input" in bp.RUNNER_STATISTIC_FUNCTIONS
 
 
+def test_the_combined_feature_battery_key_is_the_certified_one():
+    """The key of the E17 certificate at cd838941f. An edit that moves it voids that battery (about
+    two days), so a data-read change belongs in the unhashed runner functions (`member_index`)."""
+    key = bp.battery_code_key(
+        "src.intelligence.research.null_battery_combined_features",
+        "src.intelligence.research.families.combined_features",
+    )
+    assert key == "fc1ee3ddb8ed5fb73c2ca6e0518d5308435129bd2aca93059d0e6657f079e90f"
+
+
 def test_sources_at_refuses_a_module_outside_the_repository_and_does_not_nest(tmp_path):
     with pytest.raises(bp.BatteryPassRefused, match="outside the repository"):
         with bp.sources_at("HEAD", tmp_path):

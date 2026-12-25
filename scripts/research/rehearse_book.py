@@ -791,7 +791,7 @@ async def full_step(loaded: LoadedSpec, ctx: runner.RunContext) -> Step:
         panel, digest, _, _ = await runner._load_panel(family, ctx)
         failures = list(observed.shortfalls)
         unpriced = ~np.isfinite(panel.close)
-        members = [m for m in family.members if m.input is not None]
+        members = [m for m in family.members if m.input is not None and not m.blanked]
         for m in members:
             try:
                 present = np.isfinite(runner.member_input(family, m, panel, None))  # type: ignore[arg-type]
@@ -809,6 +809,7 @@ async def full_step(loaded: LoadedSpec, ctx: runner.RunContext) -> Step:
         "split_columns": len(runner._segment_starts(panel)),
         "snapshot_hash": digest,
         "members_read": len(members),
+        "members_blanked": [m.name for m in family.members if m.blanked],
     }
     return Step("full", failures, info)
 
