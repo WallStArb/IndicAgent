@@ -190,6 +190,14 @@ the promote script.
 - [ ] Opus re-review of the flag writer before the first `--apply` (the landing re-review was sonnet; lead 2026-12-25).
 - [ ] Independent review, migration 699, and the landing window rule (activation widens the nightly 1d derivation and the dividend writer).
 
+## Recorded splits and the recorded_at guard (review 2026-12-25)
+
+`massive_reference` rows carry the splits page's serve time as `recorded_at`, so the membership build's stale-split
+check (`_STALE_SPLITS_SQL`) and derivation's `action_since` test can miss a row inserted after the last derivation.
+
+- [ ] Both compare the time the row was inserted, or the writer stores it; until then re-derive each recorded name
+  without `--changed-only`.
+
 ## Done when
 
 Every name a book or the forward runner can read has canonical bars each session, splits included; a flagged or

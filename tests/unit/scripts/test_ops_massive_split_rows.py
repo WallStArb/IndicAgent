@@ -87,3 +87,35 @@ def test_a_witnessed_odd_ratio_is_proposed_at_the_vendor_factor():
 def test_a_witnessed_ratio_under_the_level_tests_minimum_stays_blocked():
     _, blocked = _build([_row("SD", 1.05)], _tape(105.0, 100.0), {("SD", _DAY): 1.05})
     assert blocked[0]["reason"] == "tape_small_ratio"
+
+
+def test_an_announcement_is_blocked_before_any_close_is_read():
+    def closes(ticker, day):
+        raise AssertionError("a forward close was read for an announced split")
+
+    proposed, blocked = mod.build(
+        [_row("AAA", 2.0)],
+        [_split("AAA", 2.0)],
+        {"page": datetime(2026, 11, 10, 21, tzinfo=UTC)},
+        closes,
+        params=_PARAMS,
+        rule=_RULE,
+        witnessed={},
+    )
+    assert not proposed
+    assert blocked[0]["reason"] == "announced"
+
+
+def test_a_split_row_near_the_execution_date_blocks():
+    proposed, blocked = mod.build(
+        [_row("AAA", 2.0)],
+        [_split("AAA", 2.0)],
+        _SERVED,
+        _tape(100.0, 50.0),
+        params=_PARAMS,
+        rule=_RULE,
+        witnessed={},
+        recorded={"AAA": [date(2026, 10, 20)]},
+    )
+    assert not proposed
+    assert blocked[0]["reason"] == "recorded_nearby"

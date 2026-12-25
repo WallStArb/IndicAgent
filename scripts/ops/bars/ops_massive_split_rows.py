@@ -15,7 +15,11 @@ Evidence is never filled in: a split no page in reference_raw lists is blocked u
 capture is loaded (services/reference_raw_writer.py), and an odd ratio needs a line in
 split_gap_witnessed.csv. Every gap split executes after alpha.validation.oos_start, whose prices
 ops_split_record_gap never reads, so the two closes around a split are read only under
-``--read-tape`` (the lead's call); without it those rows are blocked as ``tape_not_read``.
+``--read-tape``, which needs the owner's recorded ruling and a ledger disclosure; without it those
+rows are blocked as ``tape_not_read``. A split no page served on or after its execution date is
+``announced`` and blocked before any close is read (split_reconciliation.reconcile's rule): it
+waits for a newer splits capture. A current split row within ``record_window_days`` blocks too,
+since a second row could adjust history twice.
 
     python -m scripts.ops.bars.ops_massive_split_rows --gap split_gap.csv --out-dir DIR [--read-tape]
 """
@@ -29,7 +33,7 @@ from collections import Counter
 from collections.abc import Callable, Collection, Mapping, Sequence
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from types import SimpleNamespace
+from types import MappingProxyType, SimpleNamespace
 from typing import Any
 
 _PROJECT_ROOT = Path(__file__).resolve().parents[3]
@@ -124,6 +128,7 @@ def build(
     witnessed: Mapping[tuple[str, date], float],
     dispositions: Collection[tuple[str, date]] = (),
     spin_offs: Collection[tuple[str, date]] = (),
+    recorded: Mapping[str, Sequence[date]] = MappingProxyType({}),
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """(proposed lines, blocked rows) over the unrecorded gap rows; the branches are
     ops_split_record_gap.proposed_rows' on the unadjusted tape."""
@@ -143,9 +148,16 @@ def build(
         if writer.listed_spin_off(symbol, execution, spin_offs):
             refuse("listed_spin_off")
             continue
+        if gap.has_record(recorded.get(symbol, ()), execution, params):
+            refuse("recorded_nearby")
+            continue
         vendor = vendor_match(row, splits)
         if isinstance(vendor, str):
             refuse(vendor)
+            continue
+        served = max(served_at[e].astimezone(audit.SESSION_ZONE).date() for e in vendor.evidence)
+        if execution > served:
+            refuse("announced")
             continue
         if closes is None:
             refuse("tape_not_read")
@@ -197,6 +209,17 @@ def stored_splits(conn: Any) -> tuple[list[VendorSplit], dict[str, datetime]]:
         served[raw_id] = served_at
         rows.extend((audit._FAMILY_OF_ENDPOINT[endpoint], raw_id, r) for r in body["results"])
     return merge_split_families(rows)[0], served
+
+
+def recorded_split_dates(conn: Any) -> dict[str, list[date]]:
+    """Effective dates of the current split rows of every symbol."""
+    out: dict[str, list[date]] = {}
+    for symbol, effective in conn.execute(
+        "SELECT symbol, effective_date FROM corporate_action_current "
+        "WHERE action_type ILIKE '%split%'"
+    ):
+        out.setdefault(symbol, []).append(effective)
+    return out
 
 
 def misdated_rows(conn: Any, rows: Sequence[Mapping[str, str]]) -> list[dict[str, Any]]:
@@ -258,6 +281,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             witnessed=writer.witnessed_splits(writer.WITNESSED_SPLITS),
             dispositions=writer.operator_list(record_gap.DISPOSITIONS),
             spin_offs=writer.operator_list(writer.SPIN_OFF_EXCLUSIONS),
+            recorded=recorded_split_dates(conn),
         )
         misdated = misdated_rows(conn, rows)
         args.out_dir.mkdir(parents=True, exist_ok=True)
