@@ -138,8 +138,8 @@ held quote files.
 
 Close spreads are already measured (ledger 2026-12-19a) and every held quote file is from 2026, after `oos_start`, so no
 quote-file test is run. The 442 variant that would use the close is
-[parked](../plans/2026-12-25-442-slower-book-prereg-draft.md): held as five overlapping cohorts it still loses at the
-open, and power is below 0.5.
+[parked](../plans/2026-12-25-442-slower-book-prereg-draft.md): held as five overlapping cohorts it fails at the open
+at the p75 spread for persistence up to 0.99, and power is below 0.5.
 
 ## 5. Small precedent (nearest-neighbour) term
 

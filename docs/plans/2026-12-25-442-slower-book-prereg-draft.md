@@ -21,7 +21,7 @@ already slows trading. No kappa term is added: it would smooth twice, and the co
 | Members, combiner, signs, refit, horizon 5, target residual step, construction | As 442 | One variant, not a search |
 | Holding | Five overlapping cohorts, kappa unset | The traded form of the statistic |
 | Universe | Point-in-time `book_eligible` ($25M enter, $12.5M exit, 60-session median dollar volume) | The promoted read (ledger 2026-12-19a); today's `tier_5m` rule until the rebuild lowers that tier |
-| Execution | Closing auction of the next session, `ln(close[T+6] / close[T+1])` | The open does not pay (table below) |
+| Execution | Closing auction of the next session, `ln(close[T+6] / close[T+1])` | Cheaper than the open by about five times (table below) |
 
 The signal uses data through session T and trades at the close of T+1, so there is no lookahead. It gives up session
 T+1's move, which a forecast led by one-day reversal would feel.
@@ -39,14 +39,17 @@ Promotion reads a conservative quantile (design 7.3.3), so p75 is shown.
 | 0.95 | 0.26 | 11.3 | 21.3 | 2.4 | 4.4 |
 | 0.99 | 0.12 | 5.1 | 9.5 | 1.1 | 2.0 |
 
-A gross Sharpe of 0.6 to 0.8 at an assumed 6% book volatility (neither measured) is 3.6 to 4.8% a year.
+Cost and return are on the same base, $1 long and $1 short. A gross Sharpe of 0.6 to 0.8 at an assumed 6% book
+volatility is 3.6 to 4.8% a year. A selected book would show an observed Sharpe near 1.03, about 6.2% a year, before the
+shrinkage promotion applies (ledger 2026-12-23b). Volatility and rho are unmeasured.
 
-- At the open the book loses at every persistence up to 0.99.
-- At the close and rho 0.95 it nets +1.2 to +2.4% at the median spread and -0.8 to +0.4% at p75. At rho 0.8 it nets
-  nothing.
+- At the open the book fails at the p75 spread for every rho up to 0.99, even at 6.2% gross. At the median spread it
+  needs rho near 0.99.
+- At the close and rho 0.95, 3.6 to 4.8% gross nets +1.2 to +2.4% at the median spread and -0.8 to +0.4% at p75; 6.2%
+  gross nets about +3.8 and +1.8%. At rho 0.8 only the 6.2% case stays positive, and only at the median.
 
-The forecast's rho is unknown. The same arithmetic says 442 as registered, at the open and on wider names, is very
-unlikely to be promotable even if selected.
+On the same arithmetic, 442 as registered (open, wider names) is hard to promote even if selected, unless its forecast
+changes very slowly. This covers five cohorts with no further slowing, and is no reason to stop the 442 run or read.
 
 ## Power
 
