@@ -49,6 +49,9 @@ of the 2,755, while the 5m files are on disk through 12-23 (836). No unit is ins
       read the capture set. Do not delete the branch before it lands.
 - [ ] The reconciliation audit fits its 4 h timer gap at the new size (it took 2 h 34 min on 2026-12-24 for 1,529 active
       names).
+      The 2 h 34 min run was a full digest sweep (`intraday digest_fresh` 8,018 s), which the audit does only every
+      `intraday_full_sweep_days` (7); size the gap against that night (about 4.5 h linear at 2,755 names, an estimate)
+      and against a normal one, and cut the sweep night first. The dead-check deletion does not count toward it.
 - [ ] A dated amendment to the stage 2 preregistration for the Massive policy.
 - [ ] Flag owner, `wip/650-flags` (in progress). One writer derives the flags from the newest built month and refuses a
       stale one. Its review covers every reader that widens: the Yahoo dividend writer, the reconciliation, regime
