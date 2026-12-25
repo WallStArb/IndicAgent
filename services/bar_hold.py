@@ -11,9 +11,10 @@ stay as they are until a decision releases it. Three reasons:
   share sits below the threshold because Alpaca SIP has no bar for a slot in which no trade
   printed, so the verdict measures the name's thin trading, not a data gap. The failing share,
   its threshold and the verdict's evaluated_at are the detail; no factor.
-- ``identity_doubt`` (migration 703, todo 650): a 1d name whose open Massive ticker may now belong
+- ``identity_doubt`` (migration 703, todo 650): a name whose open Massive ticker may now belong
   to another security (scripts/ops/bars/ops_massive_identity_check.py), so raw rows already loaded
-  under it may be that security's. The month-end guard refuses on it, where any other reason
+  under it may be that security's. Held on 1d and 5m, so neither the daily nor the grid stage
+  derives from those rows. The month-end guard refuses on the 1d hold, where any other reason
   excuses an underived bar. The check's reason is the detail; no factor.
 
 One writer: ``record_hold`` and ``release_hold`` here, under bar_derivation_writer. Callers are
@@ -232,26 +233,33 @@ async def record_hold(
 async def hold_identity_doubts(
     conn: Any, doubts: Mapping[str, str], recorded_by: str
 ) -> tuple[list[str], list[str]]:
-    """Hold each doubted name ({symbol: doubt}) on 1d; returns the names newly held and the names
-    still held that are doubted no more. Those are never released here: a release is a ruling."""
-    new = [
+    """Hold each doubted name ({symbol: doubt}) on 1d and 5m; returns the names newly held and the
+    names still held that are doubted no more. Those are never released here: a release is a
+    ruling."""
+    new: set[str] = set()
+    held_for_doubt: set[str] = set()
+    for timeframe in ("1d", "5m"):
+        for symbol, doubt in sorted(doubts.items()):
+            if await record_hold(
+                conn,
+                symbol=symbol,
+                timeframe=timeframe,
+                reason=REASON_IDENTITY_DOUBT,
+                detail={"doubt": doubt},
+                recorded_by=recorded_by,
+            ):
+                new.add(symbol)
+        held_for_doubt |= identity_doubted(await held(conn, timeframe))
+    return sorted(new), sorted(held_for_doubt - set(doubts))
+
+
+def identity_doubted(holds: Mapping[str, list[Hold]]) -> set[str]:
+    """The names of ``held`` that are held for identity doubt."""
+    return {
         symbol
-        for symbol, doubt in sorted(doubts.items())
-        if await record_hold(
-            conn,
-            symbol=symbol,
-            timeframe="1d",
-            reason=REASON_IDENTITY_DOUBT,
-            detail={"doubt": doubt},
-            recorded_by=recorded_by,
-        )
-    ]
-    held_for_doubt = {
-        symbol
-        for symbol, holds in (await held(conn, "1d")).items()
-        if any(hold.reason == REASON_IDENTITY_DOUBT for hold in holds)
+        for symbol, open_holds in holds.items()
+        if any(hold.reason == REASON_IDENTITY_DOUBT for hold in open_holds)
     }
-    return new, sorted(held_for_doubt - set(doubts))
 
 
 async def release_hold(conn: Any, *, hold_id: str, why: str, recorded_by: str) -> str:

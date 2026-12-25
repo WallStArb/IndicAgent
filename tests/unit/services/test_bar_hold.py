@@ -254,5 +254,6 @@ def test_each_doubted_name_is_held_once_and_a_cleared_one_is_named_never_release
     assert (new, cleared) == (["NEW"], ["CLEARED"])
     inserts = [args for sql, args in conn.executed if sql.startswith("INSERT INTO bar_hold")]
     assert [(a[1], a[2], a[3], json.loads(a[8]), a[10]) for a in inserts] == [
-        ("NEW", "1d", "identity_doubt", {"doubt": "listing differs"}, None)
+        ("NEW", "1d", "identity_doubt", {"doubt": "listing differs"}, None),
+        ("NEW", "5m", "identity_doubt", {"doubt": "listing differs"}, None),
     ]

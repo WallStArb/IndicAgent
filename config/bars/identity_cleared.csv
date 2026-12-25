@@ -1,3 +1,3 @@
-symbol,share_class_figi,composite_figi,cik,evidence
-SYY,BBG025NYZ837,BBG025NYZ800,0002134688,"8-K 0001104659-26-137621 (2026-12-16): holding company reorganization, one share for one, same NYSE symbol, no split, continuous closes (lead ruling, todo 650)"
-WFRD,BBG026PZ49Z7,BBG026PZ49Y8,0001603923,"8-K12B 0001603923-26-000135 (2026-11-13): redomestication Ireland to Delaware, one share for one, same Nasdaq symbol, no split, continuous closes (lead ruling, todo 650)"
+symbol,share_class_figi,composite_figi,cik,gap_through,evidence
+SYY,BBG025NYZ837,BBG025NYZ800,0002134688,,"8-K 0001104659-26-137621 (2026-12-16): holding company reorganization, one share for one, same NYSE symbol, no split, continuous closes (lead ruling, todo 650)"
+WFRD,BBG026PZ49Z7,BBG026PZ49Y8,0001603923,,"8-K12B 0001603923-26-000135 (2026-11-13): redomestication Ireland to Delaware, one share for one, same Nasdaq symbol, no split, continuous closes (lead ruling, todo 650)"

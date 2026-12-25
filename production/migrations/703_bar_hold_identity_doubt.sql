@@ -3,7 +3,8 @@
 -- ops_massive_identity_check flags a name whose open Massive ticker may now belong to another
 -- security. The loader leaves it out from that night on, but its raw rows of earlier nights are
 -- already stored, so the daily stage would still derive canonical bars from them. The loader now
--- holds every flagged name on 1d before it loads anything: the daily stage skips a held name, and
+-- holds every flagged name on 1d and 5m before it loads anything: the daily and grid stages skip
+-- it, and
 -- the month-end guard of services/universe_membership_writer.py refuses while a candidate is held for
 -- this reason (every other reason excuses an underived bar there). The hold ends only by a release
 -- row, after a ruling (ops_split_detect --release-hold).
@@ -27,9 +28,9 @@ COMMENT ON TABLE bar_hold IS
     'vendor rescale whose factor is no recognised split ratio (never a corporate_action row). '
     'Reason slot_coverage_gap: a 5m name whose worst-year slot_coverage share sits below the '
     'threshold because Alpaca SIP has no bar for a slot in which no trade printed; the failing '
-    'share, threshold and verdict time are the detail. Reason identity_doubt: a 1d name whose '
+    'share, threshold and verdict time are the detail. Reason identity_doubt: a name whose '
     'open Massive ticker may now belong to another security; it blocks the month-end build. The '
-    'daily stage skips held names, D7 reports them. One writer: services/bar_hold.py under '
+    'daily stage skips held names (the grid stage those in identity doubt), D7 reports them. One writer: services/bar_hold.py under '
     'bar_derivation_writer. Append-only; a release is a new row whose releases names the hold.';
 
 COMMIT;
