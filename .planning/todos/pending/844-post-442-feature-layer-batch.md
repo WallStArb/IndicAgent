@@ -14,7 +14,7 @@ fits the disk. Nothing here touches 442's code, corpus or member set, and nothin
 
 In order:
 
-- [ ] Widen [820](820-narrow-the-persistent-stepm-closure-to-named-functions.md) to the draw-overlap StepM and E17 hashes
+- [ ] Widen [820](../completed/820-narrow-the-persistent-stepm-closure-to-named-functions.md) to the draw-overlap StepM and E17 hashes
       first. Their closures include `features/contract/registry.py` and `feature_factory_config.py`, which a new column
       or window edits, so one column can cost about 100 h of battery reruns.
 - [ ] In the same key-moving batch, before its one rebuild: take date-only and market-wide columns out of storage

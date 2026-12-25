@@ -25,7 +25,7 @@ uncharged, Part C passing, and a question to him first.
 
 Lanes and estimates: T1, T2 and T10 to T13 of [the sequence](../../../docs/plans/2026-12-05-path-to-first-frozen-book.md).
 
-1. Option A (846) and [820](820-narrow-the-persistent-stepm-closure-to-named-functions.md) merge (820's owner yes pending).
+1. Option A (846) and [820](../completed/820-narrow-the-persistent-stepm-closure-to-named-functions.md) merge (both merged).
 2. Rehearsal at that head (ledger 2026-12-24e; its full tier builds S0 at full width), then Part C, both blocks,
    re-declared. Never launch Part C at `0470dc76e`.
 3. Final full dry S0 of the book's exact panel (snapshot and memory only), after any

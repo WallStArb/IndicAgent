@@ -62,7 +62,7 @@ Code, all in parallel on branches, no heavy slot:
 
 | Task | Lane | Est. | Gate |
 |---|---|---|---|
-| T1. 820: fix the unhashed sibling import and the `global` hole, reword the ledger draft | D1 | 5 h | opus review, `tools/gate.py`, owner yes, merged before the StepM battery |
+| T1. (done, ledger 2026-12-25b) 820: fix the unhashed sibling import and the `global` hole, reword the ledger draft | D1 | 5 h | opus review, `tools/gate.py`, owner yes, merged before the StepM battery |
 | T2. 442 option A: keep a split at a dividend declared after its ex-date above `suspect_yield`; drop `dividend_yield`; ledger entry with the dead-name bound (846) | D2 | 6 h | opus review, `tools/gate.py`, E17 key unchanged, bound shown to the owner |
 | T3. Feed safety (650): allow list (SYY first), daily `tickers_active` and splits captures with a stale refusal, unresolved names recorded per night, month-end guard refuses on them; land the Massive split auditor | D1 after T1, SA for the auditor | 12 h | opus review; the auditor lands only once the splits capture is scheduled |
 | T4. Feed switch code (650): derivation and the 1d audit read the capture set; faster reconciliation audit; flag owner (`wip/650-flags`); preregistration amendment for the Massive policy | SA builds, D2 reviews and lands | 16 h | independent review; amendment dated before the policy row; the audit fits its 4 h timer gap at the new size |

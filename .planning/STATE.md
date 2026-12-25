@@ -88,7 +88,7 @@ and the book smoke passed; the split-segment and recipe fixes are on main. The d
 `dividend_yield` covers 5656 of 11327 names with rows (0.49934, floor 0.5). The unmerged fix `d748d7092`
 (`wip/442-coverage-denominator`) counts only names `total_return` keeps (0.858) and is not needed once `dividend_yield`
 is dropped. Part C has not run; never launch it at `0470dc76e`. A rehearsal must pass at the final head before Part C
-(ledger 2026-12-24e). Todo 820 is being prepared to merge before Part C (owner yes pending).
+(ledger 2026-12-24e). Todo 820 is merged (ledger 2026-12-25b); Part C is re-declared at the final head.
 
 Ridge floor (2026-12-24): split columns raise the column count in the ridge's `min_obs_fraction` floor (`combiner_multi`). Measured on
 the real panel at `d89af426a`: 25 of 194 scored refits (late 2009 to 2011) lose their cross-validation and take lambda 100,
