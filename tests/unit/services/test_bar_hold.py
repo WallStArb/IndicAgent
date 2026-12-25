@@ -37,7 +37,8 @@ def _hold_row(symbol="CTVA", factor=39 / 7, **over):
 
 
 class FakeConn:
-    def __init__(self, existing=(), ratios=()):
+    def __init__(self, existing=(), ratios=(), span_ended=False):
+        self.span_ended = span_ended
         self.existing = list(existing)
         self.ratios = list(ratios)
         self.executed: list[tuple[str, tuple]] = []
@@ -65,6 +66,10 @@ class FakeConn:
         if "symbol = $1" in flat:
             return [r for r in self.existing if (r["symbol"], r["reason"]) == (args[0], args[2])]
         return [r for r in self.existing if r["timeframe"] == args[0]]
+
+    async def fetchval(self, sql, *args):
+        assert "span_close" in sql and args[1] == _AT, sql
+        return self.span_ended
 
     async def fetchrow(self, sql, *args):
         flat = " ".join(sql.split())
@@ -214,6 +219,30 @@ def test_release_inserts_a_release_row_for_an_open_hold():
 def test_release_of_an_unknown_or_released_hold_raises():
     with pytest.raises(LookupError, match="no open hold"):
         asyncio.run(bh.release_hold(FakeConn(), hold_id="x", why="w", recorded_by="r"))
+
+
+def _release_doubt(monkeypatch, *, cleared=(), span_ended=False, symbol="CTVA"):
+    from scripts.ops.bars import ops_massive_identity_check as ic
+
+    monkeypatch.setattr(ic, "read_cleared", lambda path: dict.fromkeys(cleared))
+    row = _hold_row(symbol=symbol, reason=bh.REASON_IDENTITY_DOUBT, factor=None)
+    conn = FakeConn(existing=[row], span_ended=span_ended)
+    release = bh.release_hold(conn, hold_id=row["hold_id"], why="looked at it", recorded_by="r")
+    asyncio.run(release)
+    return json.loads([a for s, a in conn.executed if s.startswith("INSERT")][0][8])
+
+
+def test_an_identity_hold_is_not_released_on_text_alone(monkeypatch):
+    with pytest.raises(ValueError, match="no ruling"):
+        _release_doubt(monkeypatch, cleared=["OTHER"])
+
+
+@pytest.mark.parametrize(
+    ("kw", "ruling"),
+    [({"cleared": ["CTVA"]}, "identity_cleared"), ({"span_ended": True}, "span_ended")],
+)
+def test_an_identity_hold_is_released_on_a_ruling(monkeypatch, kw, ruling):
+    assert _release_doubt(monkeypatch, **kw)["ruling"] == ruling
 
 
 def test_vendor_ratios_compare_each_routes_latest_answer_with_the_canonical_bar():

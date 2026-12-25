@@ -70,6 +70,15 @@ FROM bar_hold_current
 WHERE hold_id = $1::uuid
 """
 
+# A span of the name ended by ticker_entity_map_writer --end-span after the hold was recorded.
+_SPAN_ENDED_SQL = """
+SELECT EXISTS (
+    SELECT 1 FROM ticker_event_current
+     WHERE symbol = $1 AND vendor = 'massive' AND valid_to IS NOT NULL
+       AND evidence ? 'span_close' AND recorded_at > $2
+)
+"""
+
 _INSERT_SQL = """
 INSERT INTO bar_hold
     (hold_id, symbol, timeframe, reason, factor, first_affected_date, last_affected_date,
@@ -263,8 +272,24 @@ def identity_doubted(holds: Mapping[str, list[Hold]]) -> set[str]:
     }
 
 
+async def _identity_ruling(conn: Any, symbol: str, held_since: datetime) -> str:
+    """What ruled an identity doubt (R6, todo 650): a reviewed row in identity_cleared.csv, or a
+    span of the name ended since the hold. The text of a release is no ruling."""
+    from scripts.ops.bars.ops_massive_identity_check import CLEARED_PATH, read_cleared
+
+    if symbol in read_cleared(CLEARED_PATH):
+        return "identity_cleared"
+    if await conn.fetchval(_SPAN_ENDED_SQL, symbol, held_since):
+        return "span_ended"
+    raise ValueError(
+        f"{symbol}: no ruling to release an {REASON_IDENTITY_DOUBT} hold: add its reviewed row to "
+        f"{CLEARED_PATH.name} or end the span (ticker_entity_map_writer --end-span) first"
+    )
+
+
 async def release_hold(conn: Any, *, hold_id: str, why: str, recorded_by: str) -> str:
-    """Release an open hold with a release row; returns the release row's id."""
+    """Release an open hold with a release row; returns the release row's id. An identity hold
+    also needs a ruling (_identity_ruling)."""
     if not why.strip():
         raise ValueError("a release needs a reason")
     async with conn.transaction():
@@ -272,6 +297,9 @@ async def release_hold(conn: Any, *, hold_id: str, why: str, recorded_by: str) -
         row = await conn.fetchrow(_SELECT_OPEN_HOLD_SQL, hold_id)
         if row is None:
             raise LookupError(f"no open hold {hold_id}")
+        detail = {"why": why}
+        if row["reason"] == REASON_IDENTITY_DOUBT:
+            detail["ruling"] = await _identity_ruling(conn, row["symbol"], row["recorded_at"])
         release_id = str(uuid4())
         await conn.execute(
             _INSERT_SQL,
@@ -283,7 +311,7 @@ async def release_hold(conn: Any, *, hold_id: str, why: str, recorded_by: str) -
             None,
             None,
             None,
-            json.dumps({"why": why}),
+            json.dumps(detail, sort_keys=True),
             recorded_by,
             hold_id,
         )
