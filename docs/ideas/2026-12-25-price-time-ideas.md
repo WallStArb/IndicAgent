@@ -35,6 +35,30 @@ Sharpe s at pairwise correlation rho cap at s / sqrt(rho)
 ([screen](../../scripts/research/book_power_screen.py), todo 847). A price-only stack plausibly reaches 0.6 to 0.8 gross.
 Traded at the open, the slower designs below need a Sharpe of roughly 0.8 to 1.9 to pay their costs.
 
+## Owner ruling: predictable gaps and flows can be edge (2026-12-25)
+
+Owner, typed in the edge session about 14:45 EST: "am gaps and buying pressure based on fund or market mechaincs can be a
+demonstable edge if data proves we can predict (maybe its based on market regime?) we should.  I dont want canon to rule
+out new ideas - we are refining our mandate and north star is learn/adapt like Renaissance and Simons". So a persistent,
+predictable overnight gap is no longer ruled out because the current statistic removes it. This changes no rule yet and
+lifts no hold.
+
+What has to be built before such an idea can be counted:
+
+- **A second declared statistic**, beside E17 and not replacing it: the P&L without the subtraction of each name's own
+  past mean. E17 subtracts it because a standing tilt can come from things that are not prediction: market, sector and
+  other risk exposure, survivorship (today's universe favours past winners), and price errors such as a stored open that
+  is not the auction print.
+- **Guards that answer those causes:** neutral to market, sector and size; dead names included; official auction prices;
+  a null simulation that plants static means and price errors and shows the test does not fire on them; confirmation on a
+  forward span.
+- **A ledger entry and independent review before any real result**, so the definition is fixed blind.
+
+Flow and mechanics ideas to card next, each with a stated forced trader: the closing-auction imbalance and overnight
+reversal, leveraged ETF rebalancing into the close, month-end and quarter-end rebalancing, index reconstitution (no event
+history yet). Market regime is a condition to test on top of one of these, declared up front, since each state splits the
+sample and adds looks.
+
 ## Kill review (2026-12-25)
 
 - **Night and day persistence: not now.** E17 subtracts each name's older mean; with a quarter of the tilt permanent, power
