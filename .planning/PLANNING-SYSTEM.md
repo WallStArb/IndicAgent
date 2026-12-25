@@ -29,7 +29,7 @@ the planning docs would drift).
 | Current position and standing rulings | `STATE.md` |
 | A piece of work: its scope, steps and boxes | its todo |
 
-`tests/unit/test_planning_one_home.py` holds that STATE and ROADMAP do not wait on a completed todo, that every todo
+`tests/unit/test_planning_one_home.py` holds that STATE and ROADMAP do not wait on a closed todo, that every todo
 ROADMAP names has a file, and that STATE stays within its line budget: a new position replaces an old one.
 
 ---

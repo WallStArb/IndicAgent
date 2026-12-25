@@ -70,6 +70,13 @@ the 1d attempts only, and later intraday tests do not re-judge it; quote it in t
 (owner, relayed before 00:07Z 12-23: "yes keep it unseen if jimnsimons and renaisance would"): the 33-session auction
 restatement is parked, rechecks use older days, confirmation reads 2026 once. Synthetic batteries (E17, Part C) charge none and continue.
 
+One heavy job at a time, none 01:00 to 05:00Z.
+
+442 runs on option A for dividends (ruling above, todo 846). Owner, typed in the lead window 2026-12-24 before it: "We
+also need to fix/correct our dividend data if you are planning to use it as a feature". The feature rebuild
+(`docs/plans/2026-12-24-dividend-data-fix.md`) follows the 442 read. Part C has not run; never launch it at
+`0470dc76e`. A rehearsal must pass at the final head before Part C (ledger 2026-12-24e).
+
 Where 442 stands: todo 442 and `docs/plans/2026-12-05-path-to-first-frozen-book.md`. Unlanded:
 `wip/184-batch-prebuilt` (holds 184-13), `wip/187-18-design-draft` (with the 723 re-pin), `wip/187-17-replan-1216`. Ranked family queue: `logs/lead/family-queue-1222.md`.
 
