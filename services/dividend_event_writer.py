@@ -432,7 +432,7 @@ WHERE c.filed_on IS NOT NULL AND c.amount > coalesce((
 GROUP BY 1, 2
 """
 MASSIVE_RULES = ("v1", "v2")
-# claims edited by scripts/ops/ops_dividend_narrow_load.py (todo 846): a v1 run would undo them
+# claims edited by the one-time narrow load (todo 846, ledger 2026-12-25c): a v1 run would undo them
 NARROW_RULE_ID = "massive-dividend-coverage-v1+v2-days"
 # The claims' gap rows go with them (ON DELETE CASCADE, migration 608).
 _MASSIVE_REMOVE_CLAIMS_SQL = (

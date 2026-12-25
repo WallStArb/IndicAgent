@@ -216,24 +216,12 @@ _REGISTRY: dict[str, Covered | tuple[Writer, ...]] = {
             "services/dividend_event_writer.py",
             reason="Yahoo and Massive dividends (todo 428, migration 608; the IBKR-derived source retired 2026-12-05)",
         ),
-        Writer(
-            "scripts/ops/ops_dividend_narrow_load.py",
-            reason="TEMPORARY: the one-time narrow Massive load and its restore (todo 846, ledger 2026-12-25c)",
-        ),
     ),
     "dividend_event_coverage": (
         Writer("services/dividend_event_writer.py", reason="dividend coverage windows"),
-        Writer(
-            "scripts/ops/ops_dividend_narrow_load.py",
-            reason="TEMPORARY: the one-time narrow Massive load and its restore (todo 846, ledger 2026-12-25c)",
-        ),
     ),
     "dividend_event_coverage_gap": (
         Writer("services/dividend_event_writer.py", reason="holes in a coverage window (608)"),
-        Writer(
-            "scripts/ops/ops_dividend_narrow_load.py",
-            reason="TEMPORARY: the one-time narrow Massive load and its restore (todo 846, ledger 2026-12-25c)",
-        ),
     ),
     # nothing writes dividend_date_dispute since 2026-12-05: the two-source reconciliation
     # retired with the IBKR dividend source (todo 504); its historical rows stand.
