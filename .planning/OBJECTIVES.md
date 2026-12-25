@@ -33,6 +33,6 @@ would find it by overfitting. Reviewed at the weekly todo triage; todo 853 compu
 | K2.3 | Traded sessions with no bar and no written reason | `ops_unloaded_days` | 302,913 (about 297,000 after the archive end) | 0 in name-years a counted test reads; the rest disclosed by reason, and a new reason class needs review |
 | K2.4 | Massive capture families (not full trades or quotes) verified on both hosts before 2027-01-09 | todo 843 | not measured | each one, or a written reason |
 | K3.1 | Owner interventions noted in 7 days (hand-noted, so a floor) | `tools/harness_signals.py --summary 7` | 3 | falling |
-| K3.2 | Hours a day with two or more sessions idle | `tools/harness_signals.py --summary 7` | about 7.5 | under 1 |
+| K3.2 | Hours a day with two or more sessions idle | `tools/harness_signals.py --summary 7` | 11.5 (2026-12-25, as the script defines idle) | under 1 |
 | K3.3 | Share of commits that fix an earlier landing's defect, 7 days; a missing `fixes <sha>` is a review finding | git log, `tools/code_health.py` | 6.8% | falling |
 | K4.1 | Books confirmed on their own forward span with positive net expectation | ledger | 0 | status only; no target |
