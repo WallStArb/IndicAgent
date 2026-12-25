@@ -3331,3 +3331,102 @@ Disclosed bound (even half of the dividend scoring sample, company stocks, 2009 
 Keys: E17 key `fc1ee3ddb8ed` and the certified `ridge_multi` fingerprint unchanged. The persistent StepM hash moves (`dividends`, `recipe`, `runner`, `spec`); it is re-measured on the final chain before Part C is re-declared. The `ic_measure` job keys move; no run was pending. The launch gate is not changed here: the bind needs its own entry and owner yes (todo 442, "Bind under the launch rule").
 
 Checks: `tools/gate.py` passed at `3b4a055dd`, before a rebase onto `8721561c7` that changed no research code, spec or research test (`logs/gate/20261225T050149Z_3b4a055dd/result.json`), with 10 changed lines that no capture executes waived, each covered by a unit test; the full unit suite passed on the rebased head. The code was independently reviewed and findings fixed, and so was this entry. Looks charged: none.
+
+## 2026-12-25b: the persistent StepM attestation binds the statistic by named definition, not the whole import closure (loosens an admission gate; owner ruling relayed; todo 820)
+
+Owner ruling 2026-12-25 05:11 EST, relayed by the chief, exact: "1 yes 2 yes unless we can refinevabd improve"; item 1 answers this step as described: "Keep the 35-hour test passed when a code edit can't affect its result?" (also told: recorded and goes live, does not start the test, revertible, the risk is a gap in the list).
+
+Rebased after 2026-12-25a: merged head carries `250eceb40`; the persistent hash measured there equals the branch value `4a9c3d44b4af`, `draw` `df77186e1b35`, `draw_overlap_kappa` with no persistent attempt `50e36a7b7577`. The table below is the measurements taken before that rebase.
+
+Amends 2026-12-17c item 9, "a later change to the persistent code hash voids the attestation": the hash it names is
+narrowed. Amends the pins of 2026-12-24b and 24c: the persistent StepM hash `ee5244e9dc8a` (the 24c pin, measured on main at `82cadb618`, before 25a; `65e35ba3f35a` with fix `d748d7092` there) becomes `4a9c3d44b4afd7473890475ca86be69cb9bdfff24ba43cf53adbff1278123a6b`, so Part C must be declared again, in a later entry that names a head holding this change. The select_books read condition of 24b then means that hash. Nothing about the battery,
+its cells, seeds, sessions, studentization, pass rule or stop rule changes.
+
+1. The persistent hash covers, by normalized source: every module of the battery's and `stepm_persistent`'s import closure
+   (74 modules with `transforms`, `factors` and `membership` added as entries, 72 of them hashed whole) except `runner`, `spec`, `snapshot`,
+   `battery_pass` and the two I/O boundary modules, which are not walked (`runner` and `spec` are named in the hash; the
+   other four are not reached today); and these definitions:
+   - `runner`: `FACTOR_SPECS`, `Residuals`, `_s1_input`, `compute_residuals` (S1, which the plain cells run);
+   - `spec`: `TIMING_STATISTIC_PERSISTENT`;
+   - the driver `stepm_null_battery`: `simulate_stepm`, `main` (seeds, per-cell counts, failure verdict), `summarize`,
+     `pooled_rate`, `cell_result`, `cell_expectation`, `resolve_block_mean`, `with_plain_horizons`, `simulated_horizons`,
+     and the constants `_BATTERY_CELLS`, `_BOUND_QUANTILE`, `_POOLED_TOLERANCE`, `REAL_SESSIONS`,
+     `_MAX_HORIZON_SESSIONS`, `OVERLAP_STUDENTIZE`, `PERSISTENT_STUDENTIZE`, `DEFAULT_BATTERY`, `BLOCK_MEAN_KEY`,
+     `CELL_SCHEMA`, with the import bindings those definitions read.
+2. No hash is produced, until the inventory is reviewed, when: a hashed definition reads a module-level name that is
+   neither hashed, listed as unexecuted, nor a direct top-level import; a listed or read name is bound more than once
+   (at any depth of module statements, or by `global`); a hashed definition or a whole-hashed module reaches an unhashed
+   first-party module (lazy, relative or through its package; the two I/O boundary modules excepted, which are
+   covered by name only); a hashed definition or a whole-hashed module imports the repository's own code from outside `src` and `services` (`scripts`,
+   `tools`, `tests`, a script beside the driver), edits `sys.path` beyond the driver's one existing line, or takes an exempt name through a
+   module that imports it; a module in the closure takes a
+   first-party package or an unhashed module as an object; `import *` or a dotted `import a.b` appears where the walk
+   would read it; a module hashed by definition uses `eval`, `exec`, `globals` or `vars`; or another top-level statement
+   touches a listed name (an unlisted assignment that only binds names, with no call, is allowed; so is the exact
+   `__main__` guard). The names deliberately left outside the hash are exempt only for the reader listed below; any other
+   reader of one is refused.
+3. A record is accepted only when it carries today's hash. No record taken under an earlier hash is carried over.
+
+Measured 2026-12-24 (first 12 hex, each in its own detached worktree):
+
+| head | persistent | plain `draw` | `draw_overlap_kappa`, no persistent attempt | E17 key |
+|---|---|---|---|---|
+| main 82cadb618 | ee5244e9dc8a | df77186e1b35 | 2926650cfe75 | fc1ee3ddb8ed |
+| 82cf219d9 (820 alone) | 4a9c3d44b4af | df77186e1b35 | 74d6801849e4 | fc1ee3ddb8ed |
+| 82cf219d9 + d748d7092 | 4a9c3d44b4af | df77186e1b35 | b275bd8b913f | fc1ee3ddb8ed |
+
+At the pre-rebase branch head `ef43e0a5f` all three equalled the 82cf219d9 row; at `250eceb40` persistent and `draw` are the same and `draw_overlap_kappa` is `50e36a7b7577`.
+
+What it buys. After Part C runs, an edit outside the hash no longer voids it: `runner`, `spec`, `snapshot` and
+`battery_pass` outside the listed definitions (run records, slot masks, input reading in the runner, the certificate's
+pass rule), and modules reached only through them, `dividends`, `feature_inputs`, `evidence`, `contribution`, `recipe`,
+`segments` and `ledger` among them. The `d748d7092` coverage fix is one such edit. Each avoided rerun saves about 35
+hours of heavy slot. It does not free the modules still hashed whole: an edit to `panel`, `portfolio`, `guards`,
+`evaluate`, `construction`, `timing`, `transforms`, `membership`, the combiner, the families or the batteries still moves
+the pin. The 442 dividend fix (option A, entry 2026-12-25a) is on main and is outside this hash: it edits `dividends` and `recipe`, which are not hashed, and `runner` and `spec` outside the listed definitions. The move 25a records is of the wide hash; the narrow hash is `4a9c3d44b4af` before and after it.
+
+Exempt names, by the only reader allowed each. "Old hash" is whether the wide persistent hash covered the name's module;
+none of the 11 is in the new persistent hash.
+
+| reader | name | old hash |
+|---|---|---|
+| `main` | `stepm_source_sha256`, `cell_code_identity`, `_apr_value` (driver) | yes |
+| `main` | `e17_null_battery._lock_cell_dir`, `services.batch_support.pool.make_worker_pool` | no |
+| `cell_result` | `e17_null_battery._check_cell_file`, `e17_null_battery._write_atomic` | no |
+| `with_plain_horizons` | `services.ic_measure.HORIZONS_KEY`, `services.ic_measure.horizons_for` | no |
+| `construction` (module) | `spec.BookSpec`, `spec.FamilySpec` | yes |
+
+The driver was hashed whole and now is hashed by the listed definitions only. An edit to any other definition in it
+(`_apr_value`, `cell_code_identity`, `stepm_source_sha256` among them) or to a top-level statement that names no listed
+object no longer voids the attestation. That includes a patch placed above the main guard, such as
+`stepm_module.stepm = other`.
+
+What this gives up, beyond the driver. An edit to `runner`, `spec`, `snapshot` or `battery_pass` outside the listed definitions, or to a
+module reached only through them, no longer voids the attestation. The list rests on: a trace of one synthetic simulation
+in each of the 20 cells (1,600 sessions, 10 reps; 111 functions, none outside the hash), a test that repeats it on 4 cells,
+and static checks of the names read. It would miss: an unhashed function that mutates a listed object in place
+(`FACTOR_SPECS[...] = ...` inside a helper, or through an alias); a call made by string (`getattr`, `importlib`) from a
+hashed definition or a whole-hashed module into any unhashed module, or through `setattr`, `sys.modules` or `__dict__`; a change to an imported
+object's attributes made outside the hashed text; a change in how a module hashed by name behaves at import; an exempt name renamed inside the module that imports it
+and then read under the new name (two edits to hashed code); `sys.path` reached under an alias of `sys`.
+
+The gap the re-review of 1c80ffaf2 found (166a8e, 2026-12-23; `820-review-1223.md`), still open: the same narrow hash and
+no refusal for a mutation of a listed object written in a decorator, default argument or class body of an unlisted
+function or class, or at module level through an alias (`_a = FACTOR_SPECS; _a["x"] = 1`). No code in these files does
+this; it would have to appear in the diff of a reviewed file.
+
+Unchanged: the `draw` hash (`stepm.py` alone). The `draw_overlap*` hashes without a persistent attempt move once, because
+they include the whole driver; no stored record in use matches them on main either (review of 2026-12-23).
+
+Not covered by this entry. 2026-12-24e still requires a passed rehearsal at 442's final head before Part C launches. This
+change does not by itself let Part C start.
+
+Observed first: the hashes above. No real span, book or result was read. Looks charged: none.
+
+Note on the earlier passing record.
+
+Both blocks of Part C passed on 2026-12-19 and 20 (entry 2026-12-21a, hash `640282c9b356`, run at `87e8f46a3`). The narrow
+hash at `87e8f46a3` is also `4a9c3d44b4af`, so the narrowly hashed code has not changed since that run. Entry 2026-12-21b
+voids that attestation and declares Part C again, and this entry keeps that: the re-attestation clause of the 12-23 draft
+and its code are removed. Using the old records to skip the rerun would be a separate ruling that loosens 21b; the code
+for it is on `wip/820-narrow-stepm` 1c80ffaf2.
