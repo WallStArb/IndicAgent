@@ -59,7 +59,7 @@ from src.intelligence.bars.split_reconciliation import (  # noqa: E402
 DEFAULT_DAY_FILES = _PROJECT_ROOT / "data/massive/files/day_aggs_v1"
 ATTRIBUTION = "ticker_event_span"  # ops_massive_split_gap's own attribution of ticker to symbol
 BLOCKED_COLUMNS = (*split_gap.FIELDS, "reason")
-MISDATED_COLUMNS = (*split_gap.FIELDS, "action_id", "inferred_by", "effective_date")
+MISDATED_COLUMNS = (*split_gap.FIELDS, "action_id", "inferred_by", "effective_date", "route")
 
 Closes = Callable[[str, date], "tuple[tuple[date, float] | None, tuple[date, float] | None]"]
 
@@ -70,6 +70,8 @@ class DayFileCloses:
 
     def __init__(self, root: Path, reach: int) -> None:
         self._files = {date.fromisoformat(p.name[:10]): p for p in root.rglob("*.csv.gz")}
+        if not self._files:  # every split would read as no_bar
+            raise ValueError(f"no day files under {root}")
         self._reach = timedelta(days=reach)
         self._read: dict[date, dict[str, float]] = {}
 
@@ -204,17 +206,20 @@ def misdated_rows(conn: Any, rows: Sequence[Mapping[str, str]]) -> list[dict[str
         if row["status"] != split_gap.MISDATED:
             continue
         current = conn.execute(
-            "SELECT action_id::text, inferred_by, effective_date FROM corporate_action_current "
+            "SELECT action_id::text, inferred_by, effective_date, "
+            "coalesce(detail->'canonical_route', detail->'unadjusted_routes')::text "
+            "FROM corporate_action_current "
             "WHERE symbol = %s AND effective_date = %s AND action_type ILIKE '%%split%%'",
             (row["symbol"], date.fromisoformat(row["recorded_date"])),
         ).fetchall()
-        for action_id, inferred_by, effective in current or [("", "", "")]:
+        for action_id, inferred_by, effective, route in current or [("", "", "", "")]:
             out.append(
                 {
                     **row,
                     "action_id": action_id,
                     "inferred_by": inferred_by,
                     "effective_date": effective,
+                    "route": route,
                 }
             )
     return out

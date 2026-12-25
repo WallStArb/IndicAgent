@@ -245,8 +245,15 @@ def test_forward_plan_makes_massive_the_default_and_keeps_every_symbol_row():
 
 def test_forward_plan_refuses_a_live_ibkr_symbol_row():
     live = [
-        LiveRow("d1", None, date(1990, 1, 1), None, "massive", None, "x", {}),
+        LiveRow("d1", None, date(1990, 1, 1), date(2026, 11, 16), "massive", None, "x", {}),
+        LiveRow("d2", None, date(2026, 11, 16), None, "alpaca", None, "x", {}),
         LiveRow("s1", "AAA", date(2016, 1, 4), None, "ibkr", None, "x", {}),
     ]
     with pytest.raises(ValueError, match="IBKR"):
+        build_forward_plan(live=live, archive_end=date(2026, 11, 16))
+
+
+def test_forward_plan_refuses_defaults_that_would_change_history():
+    live = [LiveRow("d1", None, date(1990, 1, 1), None, "alpaca", None, "x", {})]
+    with pytest.raises(ValueError, match="live defaults"):
         build_forward_plan(live=live, archive_end=date(2026, 11, 16))

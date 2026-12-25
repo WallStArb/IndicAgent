@@ -11,7 +11,7 @@ from src.intelligence.bars.split_reconciliation import VendorSplit
 from src.intelligence.bars.split_record_gap import GapParams
 
 _DAY = date(2026, 11, 19)
-_PARAMS = GapParams(10, 0.05, 0.2, 7, 14, 1.04, 400, 30, 1.5)
+_PARAMS = GapParams(45, 0.1, 0.25, 7, 60, 1.5, 62, 397, 1.5)  # live APR values
 _RULE = SplitRatioRule(max_numerator=50, max_denominator=50, rel_tol=1e-6)
 _SERVED = {"page": datetime(2026, 11, 20, tzinfo=UTC)}
 
@@ -61,11 +61,11 @@ def test_a_confirmed_split_passes_the_writers_own_checks(tmp_path):
 def test_every_refusal_is_listed_with_its_reason():
     rows = [
         _row("NOPAGE", 2.0),
-        _row("ODD", 1.048),
+        _row("ODD", 1.73),
         _row("FLAT", 2.0),
         _row("MIS", 2.0, "misdated_split"),
     ]
-    tapes = {"ODD": (104.8, 100.0), "FLAT": (100.0, 100.0)}
+    tapes = {"ODD": (173.0, 100.0), "FLAT": (100.0, 100.0)}
     _, blocked = _build(rows, lambda t, d: _tape(*tapes[t])(t, d))
     assert {r["symbol"]: r["reason"] for r in blocked} == {
         "NOPAGE": "no_stored_reference_page",
@@ -80,5 +80,10 @@ def test_no_bar_and_unread_tape_block():
 
 
 def test_a_witnessed_odd_ratio_is_proposed_at_the_vendor_factor():
-    proposed, _ = _build([_row("ODD", 1.048)], _tape(104.8, 100.0), {("ODD", _DAY): 1.048})
-    assert (proposed[0]["tape"], proposed[0]["factor"]) == ("yahoo_witness", 1.048)
+    proposed, _ = _build([_row("ODD", 1.73)], _tape(173.0, 100.0), {("ODD", _DAY): 1.73})
+    assert (proposed[0]["tape"], proposed[0]["factor"]) == ("yahoo_witness", 1.73)
+
+
+def test_a_witnessed_ratio_under_the_level_tests_minimum_stays_blocked():
+    _, blocked = _build([_row("SD", 1.05)], _tape(105.0, 100.0), {("SD", _DAY): 1.05})
+    assert blocked[0]["reason"] == "tape_small_ratio"

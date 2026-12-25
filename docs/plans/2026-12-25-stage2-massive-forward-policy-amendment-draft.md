@@ -20,8 +20,8 @@ Pre-look status: open. The adopting entry states it at the time of adoption. At 
    when its month was loaded, and an identity-doubt hold refuses the month. This is what
    `services/universe_membership_writer.py` implements; no rule code changes with this amendment.
 3. Splits. Massive day bars are unadjusted, so every split of a fed name after the archive end
-   needs a `corporate_action` row before canonical takes Massive across it. Alpaca bars arrived
-   split-adjusted and needed none.
+   needs a `corporate_action` row before canonical takes Massive across it. The level test and the
+   writer are in `scripts/ops/bars/`.
 
 ## What does not change
 
@@ -33,16 +33,17 @@ are kept: none serves a session after the archive end.
 ## Disclosures
 
 - Unrecorded splits. The split gap of 2026-12-25 lists 345 splits from 2026-11-16: 74 on tickers no
-  span covers and 218 unrecorded or misdated. Of the 218, 187 are unrecorded and in no splits page
-  held in `reference_raw` (newest 2026-11-10), 28 are unrecorded and listed there, and 3 names
-  (VIXM, SNDK, SITM; 4 current rows) are dated for the Alpaca seam and need superseding. None of the 215
+  span covers and 218 unrecorded or misdated. Of the 218, 187 are unrecorded with no stored event
+  matching ticker, date and factor in `reference_raw` (newest 2026-11-10), 28 are unrecorded with
+  one, and 3 names (VIXM, SNDK, SITM) hold a market split dated for the Alpaca seam that needs
+  redating (SITM also holds an Alpaca route correction, which is not a market split). None of the 215
   unrecorded is recorded yet.
 - A stored page is not enough on its own: the Massive closes around each split are after
   `alpha.validation.oos_start`, which the split record tool by design never reads. Whether to read them for
   this data check is open.
-- CBSH (active, 1.05 stock dividend, 2026-12-01) is unrecorded. A 1.05 step is below the level
-  test's minimum ratio (1.5), and Yahoo listed no event for that date on 2026-12-25. It needs a
-  second witness or stays disclosed. Other ratios under 1.5 are in the same position.
+- CBSH (active, 1.05 stock dividend, 2026-12-01) is unrecorded. The level test refuses every
+  ratio under 1.5 even with a witness (4 of the 215 unrecorded), and Yahoo listed no event for
+  that date on 2026-12-25. It needs a ruling.
 - An unrecorded split leaves a false step in canonical 1d, and the membership price and liquidity
   tests read it. The membership build refuses a symbol whose canonical lags a recorded split, but
   it cannot see a split nobody recorded.

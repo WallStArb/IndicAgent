@@ -234,6 +234,15 @@ def build_forward_plan(*, live: Sequence[LiveRow], archive_end: date) -> dict[st
     defaults = [r for r in live if r.symbol is None]
     if not defaults:
         raise ValueError("1d: no live default to retire")
+    expected = [
+        (d["valid_from"], d["valid_to"], d["primary"], None)
+        for d in defaults_for("1d", archive_end)
+    ]
+    found = sorted(
+        (r.valid_from.isoformat(), _iso(r.valid_to), r.primary, r.fallback) for r in defaults
+    )
+    if found != expected:  # otherwise selection could change before the archive end
+        raise ValueError(f"1d: live defaults {found} are not {expected}")
     ibkr = [r.symbol for r in live if r.symbol and IBKR in (r.primary, r.fallback)]
     if ibkr:
         raise ValueError(f"1d: live IBKR symbol rows cannot be kept: {ibkr}")
