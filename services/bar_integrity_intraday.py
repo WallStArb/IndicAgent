@@ -698,7 +698,7 @@ def split_horizon_verdict(
 
 
 @contextmanager
-def _timed(timings: dict[str, float] | None, check: str) -> Iterator[None]:
+def timed(timings: dict[str, float] | None, check: str) -> Iterator[None]:
     """Add the block's seconds to timings[check] (when timings are kept)."""
     started = perf_counter()
     yield
@@ -729,15 +729,15 @@ def judge_name_intraday(
     split_horizon_fresh also counts a route row's canonical 5m seam that reads double adjusted
     (routed_seam_breaks, todo 626): the guard against a vendor restating a named series."""
 
-    with _timed(timings, "slot_coverage"):
+    with timed(timings, "slot_coverage"):
         slot = slot_coverage_verdicts(inputs, calendar, end, min_slot_coverage, policy)
-    with _timed(timings, "digest_fresh"):  # the derivation counts as digest_fresh time
+    with timed(timings, "digest_fresh"):  # the derivation counts as digest_fresh time
         scoped = name_scoped_grids(inputs, calendar)
         digests = digest_fresh_verdicts(inputs, scoped)
-    with _timed(timings, CHECK_GRID_RECOMPUTE):
+    with timed(timings, CHECK_GRID_RECOMPUTE):
         recompute = grid_recompute_verdicts(inputs, scoped)
     stray = stray_vendor_verdicts(inputs)
-    with _timed(timings, CHECK_SPLIT_HORIZON_FRESH):
+    with timed(timings, CHECK_SPLIT_HORIZON_FRESH):
         split = split_horizon_verdict(inputs, split_continuity_rel_tol)
     return [*slot, *digests, *recompute, *stray, split]
 
@@ -760,53 +760,67 @@ async def load_intraday_inputs(
     tier_months: frozenset[tuple[int, int]] | None = None,
     match_s: float,
     horizon: datetime,
+    timings: dict[str, float] | None = None,
 ) -> IntradayInputs:
-    five = FiveMinute.from_rows(
-        await conn.fetch(_SELECT_5M_SQL, symbol), await conn.fetch(_SELECT_5M_FLAGS_SQL, symbol)
-    )
-    # Every split row as selection reads it (split_rescale.split_row): the market splits that
-    # rescale Massive bars and the rows that name a raw series unadjusted (todo 625).
-    split_rows = [
-        split_row(
-            r["effective_date"],
-            r["factor"],
-            r["recorded_at"],
-            r["inferred_by"],
-            r["rows_file"],
-            r["routes"],
-            r.get("ex_date"),
+    with timed(timings, "load.five"):
+        five = FiveMinute.from_rows(
+            await conn.fetch(_SELECT_5M_SQL, symbol),
+            await conn.fetch(_SELECT_5M_FLAGS_SQL, symbol),
         )
-        for r in await conn.fetch(_SELECT_SPLIT_ROWS_SQL, symbol)
-    ]
-    splits = splits_known_at(split_rows, horizon)
-    window = (
-        await read_apr_value_async(conn, _ROUTE_WINDOW_KEY)
-        if any(r.ex_date is not None for r in split_rows)
-        else None
-    )
-    routed, _ = split_inputs_5m(split_rows, horizon, "5m", window)
-    answered = await answered_windows_5m(conn, symbol, match_s)
-    stored_grid: dict[str, dict[datetime, BarValues]] = defaultdict(dict)
-    months = None if scope is None else [m.replace(tzinfo=None) for m in sorted(scope)]
-    for r in await conn.fetch(_STORED_GRID_SQL, symbol, sorted(GRID_TIMEFRAMES), months):
-        stored_grid[r["timeframe"]][r["timestamp"]] = BarValues(
-            r["open"], r["high"], r["low"], r["close"], r["volume"], r["vendor"], r["kind"]
+    with timed(timings, "load.splits"):
+        # Every split row as selection reads it (split_rescale.split_row): the market splits that
+        # rescale Massive bars and the rows that name a raw series unadjusted (todo 625).
+        split_rows = [
+            split_row(
+                r["effective_date"],
+                r["factor"],
+                r["recorded_at"],
+                r["inferred_by"],
+                r["rows_file"],
+                r["routes"],
+                r.get("ex_date"),
+            )
+            for r in await conn.fetch(_SELECT_SPLIT_ROWS_SQL, symbol)
+        ]
+        splits = splits_known_at(split_rows, horizon)
+        window = (
+            await read_apr_value_async(conn, _ROUTE_WINDOW_KEY)
+            if any(r.ex_date is not None for r in split_rows)
+            else None
         )
-    digests: dict[str, dict[datetime, str]] = defaultdict(dict)
-    for r in await conn.fetch(_SELECT_CURRENT_GRID_DIGESTS_SQL, symbol, list(INTRADAY_DIGEST_TFS)):
-        digests[r["timeframe"]][r["range_start"]] = r["digest"]
-    vendor_days, ranges = await _day_file_evidence(conn, symbol)
+        routed, _ = split_inputs_5m(split_rows, horizon, "5m", window)
+    with timed(timings, "load.answered"):
+        answered = await answered_windows_5m(conn, symbol, match_s)
+    with timed(timings, "load.stored_grid"):
+        stored_grid: dict[str, dict[datetime, BarValues]] = defaultdict(dict)
+        months = None if scope is None else [m.replace(tzinfo=None) for m in sorted(scope)]
+        for r in await conn.fetch(_STORED_GRID_SQL, symbol, sorted(GRID_TIMEFRAMES), months):
+            stored_grid[r["timeframe"]][r["timestamp"]] = BarValues(
+                r["open"], r["high"], r["low"], r["close"], r["volume"], r["vendor"], r["kind"]
+            )
+    with timed(timings, "load.digests"):
+        digests: dict[str, dict[datetime, str]] = defaultdict(dict)
+        for r in await conn.fetch(
+            _SELECT_CURRENT_GRID_DIGESTS_SQL, symbol, list(INTRADAY_DIGEST_TFS)
+        ):
+            digests[r["timeframe"]][r["range_start"]] = r["digest"]
+    with timed(timings, "load.day_files"):
+        vendor_days, ranges = await _day_file_evidence(conn, symbol)
+    with timed(timings, "load.slots"):
+        stored_slots = [r["timestamp"] for r in await conn.fetch(_RAW_5M_SLOTS_SQL, symbol)]
+    with timed(timings, "load.last_1d"):
+        last_1d = await last_1d_bar(conn, symbol)
     return IntradayInputs(
         symbol=symbol,
         five=five,
-        stored_slots=[r["timestamp"] for r in await conn.fetch(_RAW_5M_SLOTS_SQL, symbol)],
+        stored_slots=stored_slots,
         answered=answered,
         stored_grid=stored_grid,
         current_digests=digests,
         scope=scope,
         stray=stray,
         listing_end=listing_end,
-        last_1d_bar=await last_1d_bar(conn, symbol),
+        last_1d_bar=last_1d,
         splits=splits,
         routed=routed,
         tier_months=tier_months,

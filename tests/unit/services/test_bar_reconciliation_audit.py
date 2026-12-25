@@ -2360,6 +2360,9 @@ def test_four_workers_give_the_serial_loops_report(fork_workers, monkeypatch):
             assert getattr(parallel, field) == getattr(serial, field), field
     assert {"load", "fact_collect"} <= serial.timings.keys()
     assert {"load", "fact_collect"} <= parallel.timings.keys()
+    # the load breakdown (todo 650) reaches main from a worker too
+    assert {"load.five", "load.stored_grid", "load.digests"} <= serial.timings.keys()
+    assert serial.timings.keys() <= parallel.timings.keys()
     assert "wall_total" in parallel.timings and "wall_total" not in serial.timings
 
 

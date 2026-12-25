@@ -48,7 +48,15 @@ import json
 import multiprocessing
 import sys
 from collections import defaultdict
-from collections.abc import AsyncIterator, Callable, Collection, Iterable, Mapping, Sequence
+from collections.abc import (
+    AsyncIterator,
+    Awaitable,
+    Callable,
+    Collection,
+    Iterable,
+    Mapping,
+    Sequence,
+)
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from functools import lru_cache
@@ -88,6 +96,7 @@ from services.bar_integrity_intraday import (
     load_slot_coverage_inputs,
     session_slots,
     slot_coverage_verdicts,
+    timed,
 )
 from services.bar_reconciliation_checks import (
     ALLOWED_PAIRS,
@@ -1228,8 +1237,12 @@ async def _judge_name(
         tier_months=task.tier_months,
         match_s=params.load_match_s,
         horizon=params.horizon,
+        timings=timings,
     )
-    timings["load"] = timings.get("load", 0.0) + (perf_counter() - started)
+    elapsed = perf_counter() - started
+    timings["load"] = timings.get("load", 0.0) + elapsed
+    if task.scope is None:  # every month rechecked
+        timings["load.full_recheck_names"] = timings.get("load.full_recheck_names", 0.0) + elapsed
     return judge_name_intraday(
         inputs,
         calendar,
@@ -1239,6 +1252,16 @@ async def _judge_name(
         timings=timings,
         policy=params.slot_policy,
     )
+
+
+async def _clocked[T](timings: dict[str, float], key: str, awaitable: Awaitable[T]) -> T:
+    with timed(timings, key):
+        return await awaitable
+
+
+def _print_seconds(title: str, timings: Mapping[str, float]) -> None:
+    """Timings go to stdout too, so the journal keeps them beside the report tables."""
+    print(f"{title}: " + ", ".join(f"{k}={v:.1f}" for k, v in timings.items()))
 
 
 async def _connect_read_only(dsn: str) -> asyncpg.Connection:
@@ -1381,21 +1404,39 @@ class BarReconciliationAudit(BaseBatch):
             active = await self._universe(conn, dimension_where_clause(CANONICAL_1D_DIMENSION, "i"))
             previous_verdict_at = await conn.fetchval(_NEWEST_VERDICT_SQL, _MONITOR_TYPE_VERDICT)
 
+            d7: dict[str, float] = {}
             checks: dict[str, _Judged] = {
-                "unexplained_seams": await self._seams(conn, params, window, compute_1d),
-                "dividend_freshness": await self._dividend_freshness(conn, params, window),
-                "nightly_skipped": await self._nightly_skipped(conn, params, now),
-                "stray_sources": await self._stray_sources(conn, window),
+                "unexplained_seams": await _clocked(
+                    d7, "unexplained_seams", self._seams(conn, params, window, compute_1d)
+                ),
+                "dividend_freshness": await _clocked(
+                    d7, "dividend_freshness", self._dividend_freshness(conn, params, window)
+                ),
+                "nightly_skipped": await _clocked(
+                    d7, "nightly_skipped", self._nightly_skipped(conn, params, now)
+                ),
+                "stray_sources": await _clocked(
+                    d7, "stray_sources", self._stray_sources(conn, window)
+                ),
                 "switches": self._switches(params),
-                "isolated_wick": await self._isolated_wick(conn),
-                "spread_leg_pairs": await self._spread_leg_pairs(conn),
+                "isolated_wick": await _clocked(d7, "isolated_wick", self._isolated_wick(conn)),
+                "spread_leg_pairs": await _clocked(
+                    d7, "spread_leg_pairs", self._spread_leg_pairs(conn)
+                ),
             }
-            checks.update(await self._split_basis_checks(conn))
-            grid = await self._grid_checks(conn, params, window, compute)
+            checks.update(await _clocked(d7, "split_basis", self._split_basis_checks(conn)))
+            grid = await _clocked(
+                d7, "grid", self._grid_checks(conn, params, window, compute, timings=d7)
+            )
             checks["completeness"] = grid.completeness
             checks["masked_slots"] = grid.masked
-            holds = await read_held(conn, "1d")
+            holds = await _clocked(d7, "held_names", read_held(conn, "1d"))
             checks["held_names"] = _Judged(check_held_names(holds), len(active))
+            logger.info(
+                "bar_reconciliation.check_seconds",
+                seconds_by_check={k: round(v, 1) for k, v in d7.items()},
+            )
+            _print_seconds("D7 check seconds", d7)
             integ = _IntegrityParams.from_apr(apr)
             verdicts = await self._verdict_report_1d(
                 conn,
@@ -1569,7 +1610,13 @@ class BarReconciliationAudit(BaseBatch):
         return _Judged(check_isolated_wick(served), n_judged)
 
     async def _grid_checks(
-        self, conn: Any, params: _Params, window: _Window, compute: list[str]
+        self,
+        conn: Any,
+        params: _Params,
+        window: _Window,
+        compute: list[str],
+        *,
+        timings: dict[str, float] | None = None,
     ) -> _GridOutcome:
         """Completeness (5m, 15m, 1h) and masked 15m/1h slots over the completeness years,
         one symbol at a time from the same reads."""
@@ -1583,13 +1630,16 @@ class BarReconciliationAudit(BaseBatch):
         masked_samples: list[str] = []
         no_history: list[str] = []
         for symbol in compute:
-            stored_rows = {
-                tf: await conn.fetch(_GRID_ROWS_SQL, symbol, tf, start, end) for tf in _GRID_MINUTES
-            }
-            answered = await answered_windows_5m(conn, symbol, params.load_match_s)
+            with timed(timings, "grid.fetch"):
+                stored_rows = {
+                    tf: await conn.fetch(_GRID_ROWS_SQL, symbol, tf, start, end)
+                    for tf in _GRID_MINUTES
+                }
+                answered = await answered_windows_5m(conn, symbol, params.load_match_s)
             for tf, minutes in _GRID_MINUTES.items():
                 real = [r["timestamp"] for r in stored_rows[tf]]
-                has_before = await conn.fetchval(_HAS_REAL_BEFORE_SQL, symbol, tf, start)
+                with timed(timings, "grid.fetch"):
+                    has_before = await conn.fetchval(_HAS_REAL_BEFORE_SQL, symbol, tf, start)
                 if not real and not has_before:
                     no_history.append(f"{symbol}|{tf}")
                     continue
@@ -1606,12 +1656,13 @@ class BarReconciliationAudit(BaseBatch):
             ]
             if not fine:
                 continue
-            partial = {
-                (r["timeframe"], r["timestamp"])
-                for r in await conn.fetch(
-                    _PARTIAL_FLAGS_SQL, symbol, grid_tfs, _PARTIAL_RULE, start, end
-                )
-            }
+            with timed(timings, "grid.fetch"):
+                partial = {
+                    (r["timeframe"], r["timestamp"])
+                    for r in await conn.fetch(
+                        _PARTIAL_FLAGS_SQL, symbol, grid_tfs, _PARTIAL_RULE, start, end
+                    )
+                }
             for tf in grid_tfs:
                 coarse = {
                     r["timestamp"]: ("partial" if (tf, r["timestamp"]) in partial else "real")
@@ -1675,24 +1726,26 @@ class BarReconciliationAudit(BaseBatch):
         each name's observations, splits, stored rows, flags and digests are read, judged and
         dropped in turn, never as a corpus frame. A finding never raises.
         """
-        corpus = await _Corpus1d.load(conn, window, seam_samples, last_sessions)
-        out = _FactCollector(window.training_window_end)
         timings: dict[str, float] = {}
+        with timed(timings, "corpus_load"):
+            corpus = await _Corpus1d.load(conn, window, seam_samples, last_sessions)
+        out = _FactCollector(window.training_window_end)
         held_stale: list[str] = []
         stale_failing: dict[str, tuple[int, date | None]] = {}
         holds = holds or {}
         started = monotonic()
         for done, symbol in enumerate(names, 1):
-            inputs = await BarReconciliationAudit._name_inputs_1d(
-                conn,
-                symbol,
-                policy_rows=corpus.policy_rows,
-                lineage_missing=corpus.lineage_missing.get(symbol, ()),
-                empty_spans=corpus.empty_spans.get(symbol, ()),
-                seam_findings=corpus.seams.get(symbol, 0),
-                latest_load_at=corpus.latest_load.get(symbol),
-                listing_end=corpus.listing_end.get(symbol),
-            )
+            with timed(timings, "load"):
+                inputs = await BarReconciliationAudit._name_inputs_1d(
+                    conn,
+                    symbol,
+                    policy_rows=corpus.policy_rows,
+                    lineage_missing=corpus.lineage_missing.get(symbol, ()),
+                    empty_spans=corpus.empty_spans.get(symbol, ()),
+                    seam_findings=corpus.seams.get(symbol, 0),
+                    latest_load_at=corpus.latest_load.get(symbol),
+                    listing_end=corpus.listing_end.get(symbol),
+                )
             report = judge_name_1d(
                 inputs,
                 corpus.sessions,
@@ -2044,6 +2097,10 @@ class BarReconciliationAudit(BaseBatch):
                 f"{check:<20} {run.passing_by_check.get(check, 0):>7} "
                 f"{run.failing_by_check.get(check, 0):>7} {run.timings.get(check, 0.0):>9.1f}"
             )
+        _print_seconds(
+            "other seconds",
+            {k: v for k, v in run.timings.items() if k not in CHECKS_INTRADAY},
+        )
         print(f"names {run.n_names}; every month rechecked for {run.n_full_recheck}")
 
     # -- reporting -----------------------------------------------------------
@@ -2177,6 +2234,7 @@ class BarReconciliationAudit(BaseBatch):
                 f"{check:<22} {run.passing_by_check.get(check, 0):>7} "
                 f"{run.failing_by_check.get(check, 0):>7} {run.timings.get(check, 0.0):>9.1f}"
             )
+        _print_seconds("load seconds", {k: v for k, v in run.timings.items() if k not in CHECKS_1D})
         for line in run.held_stale:
             print(f"held: {line}")
 
