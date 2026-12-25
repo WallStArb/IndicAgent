@@ -65,21 +65,41 @@ FAMILY_MODULE = "src.intelligence.research.families.combined_features"
 GUARDED_STAGE = "book_run"
 RECORDS_DIR = "research/certificates/records/"
 PASSES_DIR = "research/battery_passes/"
-# The one approved step between the certificate's commit and the bind commit (todo 442): the
-# total_return segment fix, which the S2 input read refused without, then the ridge_multi recipe
-# pointer, member input records and vocabulary row (migration 695), which the ledger write
-# refused without. Both commits are named in
-# full, so no other code can use it. The chain is certificate commit -> ... -> fix head -> the
-# commit that adds this rule -> bind commit; the certificate, key and fingerprint checks below
-# still hold the certified code identical.
+# The one approved step between the certificate's commit and the bind commit (todo 442). The fix
+# head holds what the counted run needs above the certified code: the total_return segment fix,
+# the ridge_multi recipe pointer, member input records and vocabulary row (migration 695), option A
+# (ledger 2026-12-25a), the rehearsal (24e), the read's --last-session-attempt and the narrow
+# persistent StepM hash (25b). Both commits are named in full, so no other code can use it. The
+# chain is certificate commit -> ... -> fix head -> the commit that adds this rule -> bind commit;
+# the certificate, key and fingerprint checks below still hold the certified code identical.
 APPROVED_CERT_COMMIT = "cd838941f83ea91d021cbe1a360675372616713c"
-APPROVED_FIX_HEAD = "0470dc76e0bb0de6c68cb579b52a96ccb120d75b"
+APPROVED_FIX_HEAD = "716ff1c15d615b9fb89e526b545c5b705f20852a"
 FIX_PATHS = (
-    "src/intelligence/research/runner.py",
-    "tests/unit/research/test_runner_feature_members.py",
-    "src/intelligence/research/recipe.py",
-    "tests/unit/research/test_ledger_recipes.py",
     "production/migrations/695_research_combiner_ridge_multi.sql",
+    "research/specs/combined_features_h5.yaml",
+    "scripts/research/generate_combined_feature_spec.py",
+    "scripts/research/rehearse_book.py",
+    "scripts/research/select_books.py",
+    "scripts/research/stepm_closure.py",
+    "scripts/research/stepm_null_battery.py",
+    "src/intelligence/research/dividends.py",
+    "src/intelligence/research/recipe.py",
+    "src/intelligence/research/runner.py",
+    "src/intelligence/research/spec.py",
+    "tests/unit/research/test_battery_pass.py",
+    "tests/unit/research/test_book_run_memory.py",
+    "tests/unit/research/test_combiner_multi.py",
+    "tests/unit/research/test_dividends.py",
+    "tests/unit/research/test_ledger_recipes.py",
+    "tests/unit/research/test_null_battery_persistent_h5.py",
+    "tests/unit/research/test_rehearse_book.py",
+    "tests/unit/research/test_runner_feature_members.py",
+    "tests/unit/research/test_select_books.py",
+    "tests/unit/research/test_select_books_book_series.py",
+    "tests/unit/research/test_select_books_guard.py",
+    "tests/unit/research/test_spec_hashes_pinned.py",
+    "tests/unit/research/test_spec_member_inputs.py",
+    "tests/unit/research/test_stepm_closure.py",
 )
 RULE_PATHS = ("scripts/ops/book_launch_check.py", "tests/unit/test_book_launch_check.py")
 # "The code tasks are ancestors of the battery head" checked through what they deliver: a head
