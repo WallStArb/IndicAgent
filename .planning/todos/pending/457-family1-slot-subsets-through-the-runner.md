@@ -1,4 +1,5 @@
 ---
+objective: O1
 status: pending
 claimable: false
 gate: "landing window rule in PRIORITIES.md; needs the owner's pass rule"

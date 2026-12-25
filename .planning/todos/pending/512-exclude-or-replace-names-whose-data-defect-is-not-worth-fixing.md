@@ -1,4 +1,5 @@
 ---
+objective: O2
 status: pending
 priority: P3
 filed: 2026-10-08
