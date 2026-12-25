@@ -3583,3 +3583,20 @@ This entry records only that. It does not lift the hold of 2026-12-22, and it sa
 result, a refused run that was not charged, or a second rerun. The registration entry states how it applies to 442.
 
 Looks charged: none.
+
+## 2026-12-25h: correction to 2026-12-25f, how the member-only segment table is produced (lead ruling; no look)
+
+2026-12-25f says the run's snapshot and worktree are kept for the table. That does not work: a real `ridge_multi` book
+refuses a given snapshot and builds its own from the database. Replaced by this, declared before the counted run.
+
+- The counted run is replayed at the bind commit with a stand-in ledger, right after the read, while bars and dividends
+  are unchanged: no T5 or other data write comes in between.
+- The replay writes no ledger row and no config.
+- It refuses unless its pooled series matches the stored one, session for session
+  (`scripts/research/segment_member_only.py`).
+- It prints the member-only table and nothing else, on a match or a mismatch.
+
+The rest of 25f stands, including that the replay and the driver are written and tested before the read. The driver is
+written; the stand-in ledger and the replay entry are not.
+
+Looks charged: none.
