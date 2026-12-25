@@ -72,6 +72,14 @@ After the 442 read (it changes the research universe):
 3. Rebuild membership and features for the changed names.
 4. Diagnose the month-end class before deciding whether to fix it, and decide on the two-instrument renames.
 
+## Dry plan of the dropped runs (2026-12-25)
+
+`ops_pit_backfill_plan --dropped-runs` on the 11-21 map's accounting, 39 gap-list members and the 13 names of 848:
+58 spans for 51 names, 106,776 sessions (`data/pit_backfill_plan/20261225f/` on ubuntu1). CFFN gets nothing (its run
+starts after its span). The members the map saw only after their span start add days, not years (ABCB, T, WSBF, IGF,
+SCZ, TUR); their history is the month-end class. ACAw and MSGw are when-issued spans: rule on them before the load.
+Nothing is written to the database.
+
 ## Done when
 
 The standing unloaded-days check of [843](843-whole-market-capture-and-one-freshness-monitor.md) runs and reports these names as filled.

@@ -1,5 +1,6 @@
-"""Dry plan for todo 851: run a pit span back over month-ends the snapshots listed the ticker
-without any identifier. Pure compute, no I/O; nothing here is installed.
+"""Dry plans for todos 848 and 851. ``extend`` runs a pit span back over month-ends the snapshots
+listed the ticker without any identifier; ``run_spans`` places the runs the map dropped because
+the instrument was already live. Pure compute, no I/O; nothing here is installed.
 
 ``plan_pit_map`` starts a span at the run's first month-end, and a record with neither composite
 FIGI nor CIK never starts a run. The amendment (lead ruling 2026-12-25) walks back one month-end
@@ -19,9 +20,10 @@ A month the ticker is not in the active list stops the walk: no identity evidenc
 
 from __future__ import annotations
 
+from bisect import bisect_left
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 
 from src.intelligence.bars.ticker_entity_map_pit import (
     MASSIVE_ARCHIVE_START,
@@ -164,3 +166,82 @@ def extend(
     if months and new == min(month_ends):
         new = max(floor, MASSIVE_ARCHIVE_START)
     return done(new, months, FIRST_SNAPSHOT)
+
+
+@dataclass(frozen=True)
+class DroppedRun:
+    """A pit run the map dropped as ``already_live`` for an instrument: the FIGI (or the
+    instrument's own ticker) already said it is that instrument. ``first`` and ``last`` are the
+    first and last month-end snapshots that listed it."""
+
+    symbol: str
+    ticker: str
+    first: date
+    last: date
+
+
+@dataclass(frozen=True)
+class RunSpan:
+    symbol: str
+    ticker: str
+    start: date
+    end: date | None  # None open
+    sessions: int
+    longest_gap: int  # sessions absent inside the span; reviewed, identity is the run's
+
+
+def _cut(base: tuple[date, date], cuts: Sequence[tuple[date, date | None]]) -> list:
+    pieces = [base]
+    for c0, c1 in cuts:
+        nxt = []
+        for a0, a1 in pieces:
+            hi = c1 or date.max
+            nxt += [(x, y) for x, y in ((a0, min(a1, c0)), (max(a0, hi), a1)) if x < y]
+        pieces = nxt
+    return pieces
+
+
+def run_spans(
+    runs: Sequence[DroppedRun],
+    *,
+    month_ends: Sequence[date],
+    traded: Mapping[str, Sequence[date]],
+    sessions: Sequence[date],
+    spans: Mapping[str, Sequence[tuple[str, date, date | None]]],
+) -> list[RunSpan]:
+    """The spans todos 848 and 851 are missing, for one or more instruments.
+
+    ``spans`` holds every live span as ``(ticker, start, end)`` by symbol. A run covers from the
+    month-end before its first listing to the month-end after its last (the trading days decide
+    where inside), stops before the instrument's first span, and never takes days another span or
+    an earlier planned run holds for the ticker. ``traded`` holds sorted traded sessions."""
+    months = sorted(month_ends)
+    at = {day: i for i, day in enumerate(sessions)}
+    taken: dict[str, list[tuple[date, date | None]]] = {}
+    for rows in spans.values():
+        for ticker, start, end in rows:
+            taken.setdefault(ticker, []).append((start, end))
+    out: list[RunSpan] = []
+    for run in sorted(runs, key=lambda r: (r.symbol, r.first, r.ticker)):
+        i, j = bisect_left(months, run.first), bisect_left(months, run.last)
+        lo = months[i - 1] + timedelta(days=1) if i else MASSIVE_ARCHIVE_START
+        hi = months[j + 1] if j + 1 < len(months) else date.max
+        # a rename inside one instrument: this run starts after the one before it ended
+        earlier = [s for s in out if s.symbol == run.symbol and s.end and s.end <= run.first]
+        lo = max([lo, *(s.end for s in earlier if s.end)])
+        first_span = min((a for _, a, _ in spans.get(run.symbol, ())), default=date.max)
+        days = traded.get(run.ticker, ())
+        for a0, a1 in _cut((lo, min(hi, first_span)), taken.get(run.ticker, ())):
+            mine = [d for d in days if a0 <= d < a1]
+            if not mine:
+                continue
+            if a1 == first_span != date.max:
+                end = a1  # it runs into the instrument's own span
+            elif mine[-1] == sessions[-1] and a1 > sessions[-1]:
+                end = None  # still trading where the day files stop, and nothing bounds it
+            else:
+                end = mine[-1] + timedelta(days=1)
+            gap = max((at[b] - at[a] - 1 for a, b in zip(mine, mine[1:], strict=False)), default=0)
+            out.append(RunSpan(run.symbol, run.ticker, mine[0], end, len(mine), gap))
+            taken.setdefault(run.ticker, []).append((mine[0], end))
+    return out
