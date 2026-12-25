@@ -81,13 +81,14 @@ the 1d attempts only, and later intraday tests do not re-judge it; quote it in t
 restatement is parked, rechecks use older days, confirmation reads 2026 once. Synthetic batteries (E17, Part C) charge none and continue.
 Queue (one heavy job at a time, none 01:00 to 05:00Z):
 
-442 runs on option A for dividends (ruling above, todo 846). Owner, typed in the lead window 2026-12-24 before it: "We also
-need to fix/correct our dividend data if you are planning to use it as a feature". The stored-data repair
-(`docs/plans/2026-12-24-dividend-data-fix.md`) follows the 442 read. E17 and the book smoke passed; the split-segment and recipe fixes are on main. The dry S0 at `0470dc76e` refused: `dividend_yield`
-covers 5656 of 11327 names with rows (0.49934, floor 0.5). The unmerged fix `d748d7092` (`wip/442-coverage-denominator`)
-counts only names `total_return` keeps (0.858) and is not needed once `dividend_yield` is dropped. Part C has not run; never
-launch it at `0470dc76e`. A rehearsal must pass at the final head before Part C (ledger 2026-12-24e). Todo 820 is being
-prepared to merge before Part C (owner yes pending).
+442 runs on option A for dividends (ruling above, todo 846). Owner, typed in the lead window 2026-12-24 before it: "We
+also need to fix/correct our dividend data if you are planning to use it as a feature". The feature rebuild
+(`docs/plans/2026-12-24-dividend-data-fix.md`) follows the 442 read; an earlier load of the mapped events is open. E17
+and the book smoke passed; the split-segment and recipe fixes are on main. The dry S0 at `0470dc76e` refused:
+`dividend_yield` covers 5656 of 11327 names with rows (0.49934, floor 0.5). The unmerged fix `d748d7092`
+(`wip/442-coverage-denominator`) counts only names `total_return` keeps (0.858) and is not needed once `dividend_yield`
+is dropped. Part C has not run; never launch it at `0470dc76e`. A rehearsal must pass at the final head before Part C
+(ledger 2026-12-24e). Todo 820 is being prepared to merge before Part C (owner yes pending).
 
 Ridge floor (2026-12-24): split columns raise the column count in the ridge's `min_obs_fraction` floor (`combiner_multi`). Measured on
 the real panel at `d89af426a`: 25 of 194 scored refits (late 2009 to 2011) lose their cross-validation and take lambda 100,
@@ -105,11 +106,11 @@ Owner 2026-12-24 about 07:00 EST, relayed by the chief, exact: "yes fix and refi
 Before the 442 bind (lead 2026-12-23): a dry S0 build of the book's exact panel at the bind commit (snapshot only, no position or statistic; todo 442), because an S0 refusal at the counted run is charged.
 Scope declaration, filed before the launch (lead 2026-12-24, ordered by the owner's "push in most effective way", relayed about 05:46 EST): dry S0 build of the 442 book's panel at `d89af426a`, repeated at `0470dc76e` (same S0 code): `runner._load_panel` on `combined_features_book_h5`'s one family, then every member read through `runner.member_input` (the S2b input alignment, inputs only, no member signal or guard). It reads membership, 1d bars, the 199 stored feature columns, dividend facts and S0's configs, and applies S0's refusals. No S1, weight, statistic, ledger row or look; only hashes, shape, time, memory and the snapshot manifest are printed. A second build is compared by per-file hash. Order after E17: pass check, book smoke, admission exercised uncharged with the real certificate (moved ahead of Part C, since a runner fix after Part C starts voids it), dry S0, Part C. The security window is off this path.
 
-1. `docs/plans/2026-12-05-path-to-first-frozen-book.md`, T1 to T12: the Massive switch, November membership build and flags
-   (650) go before 442's final dry S0. 442: option A (846) and 820, rehearsal at the final head, Part C (two blocks, about
-   35 h), final dry S0, bind commit, registration entry (owner confirmation), migration 692, hold lift (asked after Part C passes),
-   the book's one run and one `select_books` read. Migration 691 follows the read. Beside it: 745 build, 847, and the
-   Massive captures due by 2027-01-09 (830, 843, 836).
+1. `docs/plans/2026-12-05-path-to-first-frozen-book.md`, T1 to T13: the Massive switch and first flags (650) go before
+   442's final dry S0, the November membership build after the read. 442: option A (846) and 820, rehearsal at the final
+   head, Part C (two blocks, about 35 h), final dry S0, bind commit, registration entry (owner confirmation), migration
+   692, hold lift (asked after Part C passes), the book's one run and one `select_books` read. Migration 691 follows the
+   read. Beside it: 745 build, 847, and the Massive captures due by 2027-01-09 (830, 843, 836).
 
 2. Intraday pin, after the daily book: todo 584 lists the preconditions.
 

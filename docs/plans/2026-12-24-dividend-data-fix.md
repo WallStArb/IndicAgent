@@ -2,7 +2,7 @@
 
 Status: the validation thresholds below were written 2026-12-24 before any query that tests the fix, and are fixed. Owner, typed in the lead window the same day: "We also need to fix/correct our dividend data if you are planning to use it as a feature".
 
-Decided since: no purchased source, and option A for 442 only (owner 2026-12-24, quoted in todo 846). So nothing below runs before the 442 read. The thresholds stand for any other use of the data. The full review text is in git: `git show 0e3f932c5:docs/plans/2026-12-24-dividend-data-fix.md`.
+Decided since: no purchased source, and option A for 442 only (owner 2026-12-24, quoted in todo 846). So 442 needs neither the zero-coverage rule nor the feature rebuild. The thresholds stand for any other use of the data. The full review text is in git: `git show 0e3f932c5:docs/plans/2026-12-24-dividend-data-fix.md`.
 
 ## What is wrong, measured
 
@@ -18,7 +18,9 @@ Universe: 12,857 names; 976,346 member-months from 2004 to 2025-12-23.
 - Vendors agree on shared dates: 80 of 30,478 differ by more than 10% and 2 cents. V4 allows no unexplained split-ratio case, so it fails today.
 - Massive carries cash only, so spin-offs stay in prices as losses (todo 516).
 
-## What remains, after the 442 read
+## What remains
+
+Proposed order: after the 442 read. Whether the mapped events load earlier is open (todo 846).
 
 | Step | What | State |
 |---|---|---|

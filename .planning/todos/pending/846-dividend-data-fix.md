@@ -13,7 +13,8 @@ claimable: false
 
 Dividends are known for every member-month of live names and 47% of names marked inactive; renamed companies lose
 dividends and some are given to the wrong company. The owner ruled out buying a source and chose option A for 442. The
-repair of the stored data waits for the 442 read. Defects, frozen thresholds and remaining steps:
+free mapping fix (steps 1 and 2) proceeds under any option; it is built and not loaded. The zero-coverage rule and the
+rebuild follow the 442 read. Defects, frozen thresholds and remaining steps:
 [the plan](../../../docs/plans/2026-12-24-dividend-data-fix.md).
 
 ## Before 442 (T2 of [the sequence](../../../docs/plans/2026-12-05-path-to-first-frozen-book.md))
@@ -25,8 +26,13 @@ repair of the stored data waits for the 442 read. Defects, frozen thresholds and
 - [ ] Drop `dividend_yield`. The lead's route is a constant zero input, which still counts toward `min_members` 100: blank
       it where fewer than 100 are real, or disclose it. The certificate covers 199 informative members, so say so.
 - [ ] Opus review, `tools/gate.py`, E17 key `fc1ee3ddb8ed` unchanged, StepM pin re-measured after 820.
-- [ ] Ledger entry with the implementation: the owner's quote, the bound below, and the known defects left in place (ten
+- [ ] Ledger entry with the implementation: the owner's quote, the bound below, and any known defects left in place (ten
       wrong-owner names, 84 halved dates, dividends lost on rename).
+
+- [ ] Open: load the mapped events before 442 (T7)? Option A still applies recorded dividends, so wrong-owner events and
+      dividends lost on rename reach its returns. It needs the owner's yes to the delete and a lead ruling, because the plan
+      says to stop when step 4 fails and step 4 has not been scored. Recommendation: do not hold 442 for it. The v2 dry run
+      recovers 3,545 of 466,133 events (0.8%).
 
 `d748d7092` (the coverage denominator) and its bind-rule patch only rescued `dividend_yield`'s coverage floor, so they are
 not needed once it is dropped.

@@ -13,7 +13,7 @@ owner: lead
 Stage 2 members are mostly inactive instruments, and only active names get canonical bars. Massive daily files are the
 forward feed (owner 2026-12-23; Alpaca pulls stopped). A forward book, the next daily book and the flags below all need
 bars for every member. Design and rulings: [the feed plan](../../../docs/plans/2026-12-23-massive-forward-feed-plan.md).
-Order, lanes and gates: T3 to T8 of [the sequence](../../../docs/plans/2026-12-05-path-to-first-frozen-book.md).
+Order, lanes and gates: T3 to T9 of [the sequence](../../../docs/plans/2026-12-05-path-to-first-frozen-book.md).
 
 Owner 2026-12-24, relayed: "our activevshould be near 3000"; no new filter ruled. The active flag and the compute universe
 follow current membership, not the old Alpaca set. It also limits the tag calibrator. A flag change is a canonical write,
@@ -43,10 +43,13 @@ of the 2,755, while the 5m files are on disk through 12-23 (836). No unit is ins
       coverage and classification audits, the split auditor, the tag calibrator, and `_DAILY_UNSEEN_SQL` in
       `research/snapshot.py` (the frozen daily residual universe, so a change there is disclosed).
 
-## The switch (T5 to T8)
+## The switch and the flags (T5, T6, T8, T9)
 
 - [ ] 1d: splits recorded, policy, derivation on the capture set. No month-end after L is built before this is in canonical.
-- [ ] November membership build, then the 1d flags.
+- [ ] First 1d flags from the newest built month, 2026-10-30, with the Yahoo dividend timer stopped or pinned first: it
+      writes for every active name and the 442 panel reads its rows.
+- [ ] After the 442 read: November and December membership builds, then the flags again. Before the read a November row
+      makes 442's S0 refuse, because a new member has no 1d feature batch.
 - [ ] 5m: load the days after 12-03 and the missing tier names (`ops_massive_nightly` passes the tier file; a bare 5m
       apply is refused), policy, grid, then the 5m flag.
 - [ ] Units installed, derivation after the 12:00Z load.
