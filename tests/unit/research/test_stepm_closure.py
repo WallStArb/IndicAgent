@@ -390,3 +390,79 @@ def test_a_chained_item_assignment_on_a_listed_name_refuses(tmp_path) -> None:
     with _source(tmp_path, R + "runner", _append('_y = FACTOR_SPECS["vintage_2"] = None')):
         with pytest.raises(closure.ClosureRefused, match="FACTOR_SPECS"):
             closure.narrow_sha256()
+
+
+_SIBLING = "from battery_reuse import reuse_stepm"
+_TESTS = "from tests.unit.research.helpers import fake"
+
+
+def _first_line_of(name: str, line: str):
+    """`line` as the first statement of the driver's or a module's function `name`."""
+
+    def edit(source: str) -> str:
+        tree = ast.parse(source)
+        node = next(n for n in tree.body if getattr(n, "name", None) == name)
+        node.body.insert(0, ast.parse(line).body[0])
+        return ast.unparse(tree)
+
+    return edit
+
+
+def _top_import(line: str, name: str, use: str):
+    anchor = "import numpy as np\n"
+    return _chain(lambda s: s.replace(anchor, f"{anchor}{line}\n", 1), _first_line_of(name, use))
+
+
+@pytest.mark.parametrize(
+    ("module", "edit", "named"),
+    [
+        # in-repo code the walk never hashes (todo 820 review 2)
+        (closure.DRIVER, _first_line_of("summarize", _SIBLING), "battery_reuse"),
+        (closure.DRIVER, _top_import(_SIBLING, "summarize", "str(reuse_stepm)"), "battery_reuse"),
+        (R + "portfolio", _append(_SIBLING), "battery_reuse"),
+        (closure.DRIVER, _first_line_of("summarize", _TESTS), "tests"),
+        (R + "portfolio", _append(_TESTS), "tests"),
+        # an exemption belongs to the reader it was reviewed for
+        (closure.DRIVER, _first_line_of("summarize", "str(_apr_value)"), "_apr_value"),
+        (closure.DRIVER, _first_line_of("simulate_stepm", "str(_apr_value)"), "_apr_value"),
+        (
+            closure.DRIVER,
+            _first_line_of("simulate_stepm", "from services.ic_measure import horizons_for"),
+            "horizons_for",
+        ),
+        (
+            R + "portfolio",
+            _append("from src.intelligence.research.spec import BookSpec"),
+            "BookSpec",
+        ),
+    ],
+    ids=[
+        "sibling-lazy",
+        "sibling-top",
+        "sibling-walked",
+        "tests-definition",
+        "tests-walked",
+        "exempt-local-summarize",
+        "exempt-local-simulate",
+        "exempt-import",
+        "exempt-module",
+    ],
+)
+def test_an_unhashed_import_or_borrowed_exemption_refuses(module, edit, named, tmp_path) -> None:
+    with _source(tmp_path, module, edit):
+        with pytest.raises(closure.ClosureRefused, match=named):
+            closure.narrow_sha256()
+
+
+def test_every_exemption_is_used(monkeypatch) -> None:
+    used: set[tuple[str, str]] = set()
+    real = closure._exempt
+
+    def spy(reader: str, target: str) -> bool:
+        if real(reader, target):
+            used.add((reader, target))
+        return real(reader, target)
+
+    monkeypatch.setattr(closure, "_exempt", spy)
+    closure.narrow_sha256()
+    assert used == {(r, t) for r, targets in closure.UNEXECUTED.items() for t in targets}
