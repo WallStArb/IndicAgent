@@ -29,3 +29,4 @@ extract_member_masks                      # the 442 presence-mask extractor (a f
 combined_features_power_study             # the 442 power study (about 14 GiB a replicate, hours)
 scan_auction_gaps                         # the auction-hold step 1 tape scan (about 13 GB gz a session plus a database read)
 research[./]rehearse_book                 # the book rehearsal (S0 and every member input at full width)
+replay_segment_table                      # the 747 replay: one full-width run of the counted book (ledger 2026-12-25h)

@@ -4,8 +4,7 @@ The run record's own table cuts its terciles over every panel column with a fini
 cuts them over the names that are members on each session, with the same axes, windows, floors and
 standard-error rule. It reads the scored arrays and writes nothing to the run: no statistic, gate or
 record moves. `capture_segment_inputs` takes those arrays from the runner's own segment call, so no
-file on the approved chain changes. Producing that call for an already counted run (a replay) is not
-built here.
+file on the approved chain changes. `replay_segment_table` produces that call for an already counted run.
 """
 
 from __future__ import annotations
@@ -20,9 +19,6 @@ import numpy as np
 from src.intelligence.research import runner
 from src.intelligence.research import segments as seg
 from src.intelligence.research.timing import timing_series
-
-# The replay entry of ledger 2026-12-25h, not yet written, calls these two.
-__all__ = ["capture_segment_inputs", "member_only_record"]
 
 AXES = ("liquidity", "idio_vol")
 
