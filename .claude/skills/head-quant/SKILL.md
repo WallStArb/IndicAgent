@@ -1,6 +1,6 @@
 ---
 name: head-quant
-description: Use when choosing what to test next, looking for edge, improving an existing feature, regime, combiner, algorithm or book (including after a weak or unselected result), designing or powering a hypothesis, signal, model or book test, or drafting a preregistration. The owner runs it as /head-quant [target].
+description: Use when choosing what to test next, looking for edge or new ideas and theories, improving an existing feature, regime, combiner, algorithm or book (including after a weak or unselected result), designing or powering a hypothesis, signal, model or book test, or drafting a preregistration. The owner runs it as /head-quant [target].
 ---
 
 # Head quant
@@ -18,6 +18,24 @@ launches; `.claude/rules/research.md` and the charter in `CLAUDE.md` bind. Targe
 | Looks already spent | STATE "Counted looks", `docs/plans/methodology-change-ledger.md`, the `research_run` table (counts and recipes, no result columns). History only: `docs/research/research-ledger.md`, `docs/research/construction-verdict-ledger.md` |
 | Book work in flight | `.planning/todos/PRIORITIES.md`, critical path |
 | Attack a design | read and follow `.claude/skills/renaissance/SKILL.md` |
+
+## Tools and new ideas
+
+Use any tool that helps: skills, subagents, web search and fetch, database queries, scripts and new code, embeddings and
+vector search. Every `CLAUDE.md` guard still applies (one heavy job, database writes, live-run modules, no secrets or
+private data in outside queries), as do the read and look limits in Execute.
+
+When the ask is new ideas, theories, features or paths, or nothing in the queue passes the power line:
+
+1. Run `superpowers:brainstorming` to explore: you pick the approach, the test card replaces its design doc and
+   approval, and Execute replaces `writing-plans`. Only an owner decision goes to the owner, as a yes or no with your
+   default; meanwhile do only work that does not depend on the answer, and never assume a yes on a hold, look, held-out
+   read, gate or irreversible step.
+2. Send `opus` subagents after different sources in parallel: data we store but do not use (never held-out data),
+   published mechanisms, shelved ideas in `docs/ideas/`. Paste the bar, the Execute read limits, the heavy-slot rule, no
+   database writes and one report file into each brief. Subagents default to `haiku`, so name `opus`.
+3. Have a separate `opus` subagent try to kill the best two or three.
+4. Each survivor gets a test card and a `register_idea.py` entry.
 
 ## The test card
 
