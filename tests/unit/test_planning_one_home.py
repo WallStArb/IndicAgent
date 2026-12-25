@@ -31,13 +31,14 @@ def _blocked_by_cells(table: str) -> str:
     return "\n".join(r[column] for r in rows if len(r) > column)
 
 
-def test_nothing_waits_on_a_completed_todo():
-    done = _files("completed") - _files("pending", "deferred")
+def test_nothing_waits_on_a_closed_todo():
+    # a closed todo is in completed/ or deleted (the removal rule), so "open" is the test
     waiting = " ; ".join(
         m[0] for name in ("STATE.md", "ROADMAP.md") for m in _WAITING.finditer(_text(name))
     )
-    stale = (_ids(waiting) | _ids(_blocked_by_cells(_text("ROADMAP.md")))) & done
-    assert not stale, f"STATE or ROADMAP still waits on completed todos {sorted(stale)}"
+    named = _ids(waiting) | _ids(_blocked_by_cells(_text("ROADMAP.md")))
+    stale = named - _files("pending", "deferred")
+    assert not stale, f"STATE or ROADMAP still waits on closed todos {sorted(stale)}"
 
 
 def test_every_todo_roadmap_names_has_a_file():
@@ -52,4 +53,5 @@ def test_state_stays_within_its_line_budget():
 
 def test_the_patterns_see_what_they_guard():
     assert _ids("todos 830, 836 and 843; todo 650") == {"830", "836", "843", "650"}
-    assert _ids(_WAITING.search("plan 13 waits on todo 482 (branch)")[0]) == {"482"}
+    waited = _ids(_WAITING.search("plan 13 waits on todo 482 (branch)")[0])
+    assert waited == {"482"} and not waited & _files("pending", "deferred")  # closed, deleted
