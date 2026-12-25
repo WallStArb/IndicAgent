@@ -1188,6 +1188,18 @@ def test_raw_rows_for_a_flagged_name_with_no_recorded_load_are_not_derived(loads
     assert not conn.executemany_calls
 
 
+def test_a_stored_bar_with_no_massive_row_is_not_removed_without_a_recorded_load():
+    conn = FakeConn(
+        observations={"TEST": [_obs(_NEW[0], 10.0)]},  # Alpaca answered; no Massive row at all
+        stored={"TEST": {_NEW[0]: _row(10.0)}},
+        policy=_SWITCHED,
+        loads=[],
+    )
+    result, _ = _run(conn)
+    assert result["totals"]["held"] == 1
+    assert not conn.executemany_calls
+
+
 def test_a_recorded_load_that_resolved_the_name_derives_its_massive_sessions():
     conn = _switched([_load(_NEW)])
     result, _ = _run(conn)

@@ -1717,15 +1717,6 @@ class BarDerivation(BaseBatch):
         observations = apply_kind_gate(observations, cutover_from)
         if not observations:
             return _DailyResult(symbol, "no_observations")
-        if unvouched := unrecorded_days(
-            observations, params.policy, symbol, params.archive_end, params.massive_loads
-        ):
-            cause = (
-                f"{len(unvouched)} Massive sessions after the archive end in no recorded, "
-                f"identity-checked load, from {unvouched[0]}"
-            )
-            self.logger.warning("bar_derivation.daily_unvouched", symbol=symbol, cause=cause)
-            return _DailyResult(symbol, "held", held=cause)
         derived = derive_daily(
             observations,
             params.policy,
@@ -1754,6 +1745,15 @@ class BarDerivation(BaseBatch):
             )
             for r in stored_rows
         }
+        if unvouched := unrecorded_days(
+            observations, stored, params.policy, symbol, params.archive_end, params.massive_loads
+        ):
+            cause = (
+                f"{len(unvouched)} Massive sessions after the archive end in no recorded, "
+                f"identity-checked load, from {unvouched[0]}"
+            )
+            self.logger.warning("bar_derivation.daily_unvouched", symbol=symbol, cause=cause)
+            return _DailyResult(symbol, "held", held=cause)
         # base is NULL on every 1d row today; the write carries the stored value if one exists.
         base = next((r["base"] for r in stored_rows if r["base"] is not None), None)
         incoming: dict[date, BarValues] = {

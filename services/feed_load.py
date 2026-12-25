@@ -18,7 +18,7 @@ from typing import Any, NamedTuple
 
 from psycopg.types.json import Jsonb
 
-from src.intelligence.bars.daily_rule import ROUTE_MASSIVE, PolicyRow, resolve_policy
+from src.intelligence.bars.daily_rule import PolicyRow, resolve_policy
 from src.intelligence.bars.derivation import Observation
 
 VENDOR = "massive"
@@ -86,21 +86,21 @@ def _names(unresolved: Any) -> Iterable[str]:
 
 def unrecorded_days(
     observations: Iterable[Observation],
+    stored_days: Iterable[date],
     policy_rows: Sequence[PolicyRow],
     symbol: str,
     archive_end: date,
     loads: Mapping[tuple[int, int], FeedLoad],
 ) -> list[date]:
-    """The sessions where the policy would take `symbol`'s Massive answer after the archive end
-    but no recorded load vouches for it: the day was in no recorded load, or the load could not
-    resolve the name's identity (R1, todo 650). A raw row is no evidence: a load that was never
-    recorded, or that ran before the name was held, leaves rows too."""
+    """The sessions after the archive end that the policy gives to Massive but no recorded load
+    vouches for: the day was in no recorded load, or the load could not resolve the name's identity
+    (R1, todo 650). Every session with any answer or stored bar is asked, not only those with a
+    Massive row: deriving one Massive did not answer removes its stored bar. A raw row is no
+    evidence either: an unrecorded load leaves rows too."""
     days = {
-        o.bar_date
-        for o in observations
-        if o.route == ROUTE_MASSIVE
-        and o.bar_date >= archive_end
-        and resolve_policy(policy_rows, symbol, o.bar_date).primary_source == VENDOR
+        day
+        for day in {o.bar_date for o in observations} | set(stored_days)
+        if day >= archive_end and resolve_policy(policy_rows, symbol, day).primary_source == VENDOR
     }
     out = []
     for day in sorted(days):
