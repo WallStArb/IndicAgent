@@ -30,6 +30,10 @@ place) gives Alpaca symbol rows over each span clipped to [2016-01-04, archive e
 2016-01-04 a gap span is a gap (no source). The list is pinned by path and sha256 in the
 evidence.
 
+Forward feed (--forward, todo 650 T5, 1d only): Massive is the 1d default for every date, both
+live defaults retired by id, and every live symbol row kept with a reason (none is retired or
+added). Before the archive end selection does not change (the Massive default already served it).
+
 Rollback (runbook A9 and every abort rule after C2): --snapshot writes a timeframe's live rows
 to JSON before the switch; --restore SNAPSHOT builds the plan that puts the policy back (the
 snapshot's defaults, its symbol rows kept or re-inserted, the switch's rows retired).
@@ -223,6 +227,56 @@ def build_plan(
     }
 
 
+def build_forward_plan(*, live: Sequence[LiveRow], archive_end: date) -> dict[str, Any]:
+    """The 1d forward-feed plan (module docstring), without the raw fingerprint (the caller adds it
+    through the archive end: with no new symbol row, through_needed would fall back to the 1990
+    seam and fingerprint nothing)."""
+    defaults = [r for r in live if r.symbol is None]
+    if not defaults:
+        raise ValueError("1d: no live default to retire")
+    ibkr = [r.symbol for r in live if r.symbol and IBKR in (r.primary, r.fallback)]
+    if ibkr:
+        raise ValueError(f"1d: live IBKR symbol rows cannot be kept: {ibkr}")
+    return {
+        "timeframe": "1d",
+        "seam": FAR_PAST.isoformat(),
+        "reason": "Massive is the only daily feed (todo 650 T5, owner 2026-12-23)",
+        "evidence": {
+            "ruling": "owner 2026-12-23: Massive is the only data feed for now (todo 650)",
+            "archive_end": archive_end.isoformat(),
+            "design": "docs/plans/2026-12-23-massive-forward-feed-plan.md",
+        },
+        "retire_defaults": True,
+        "retire_default_ids": sorted(r.policy_id for r in defaults),
+        "defaults": [{"valid_from": FAR_PAST.isoformat(), "valid_to": None, "primary": MASSIVE}],
+        "symbol_rows": [],
+        "retire_symbol_rows": [],
+        "keep_symbol_rows": [
+            {
+                "policy_id": r.policy_id,
+                "symbol": r.symbol,
+                "reason": f"kept: its own ruling stands ({r.primary}; {r.reason})",
+                "valid_from": r.valid_from.isoformat(),
+                "valid_to": _iso(r.valid_to),
+            }
+            for r in live
+            if r.symbol is not None
+        ],
+    }
+
+
+def kept_off_massive(live: Sequence[LiveRow], archive_end: date) -> list[LiveRow]:
+    """Symbol rows that still name another primary on or after the archive end: those names do not
+    move to Massive with the forward default."""
+    return [
+        r
+        for r in live
+        if r.symbol is not None
+        and r.primary != MASSIVE
+        and (r.valid_to is None or r.valid_to > archive_end)
+    ]
+
+
 def ibkr_rows(plan: Mapping[str, Any]) -> list[Mapping[str, Any]]:
     """Every row the plan would leave or make live with IBKR as primary or fallback: empty for
     a switch plan (the failure mode the tests pin)."""
@@ -389,6 +443,15 @@ async def _main(args: argparse.Namespace) -> int:
                 live=live,
                 source=f"{source} (sha256 {file_sha256(source)})",
             )
+        elif args.forward:
+            end = resolve_archive_end(args.archive_end)
+            plan = build_forward_plan(live=live, archive_end=end)
+            if args.archive_end is not None:
+                plan["evidence"]["archive_end_source"] = "override"  # refused by --apply
+            off = kept_off_massive(live, end)
+            print(f"kept rows off Massive after {end}: {len(off)}")
+            for r in off:
+                print(f"  {r.symbol} {r.primary} {r.valid_from}..{_iso(r.valid_to) or 'open'}")
         else:
             gap_path, manifest = Path(args.gap_list), Path(args.manifest)
             manifest_bytes = manifest.read_bytes()
@@ -407,14 +470,18 @@ async def _main(args: argparse.Namespace) -> int:
             if ibkr_rows(plan):
                 raise ValueError(f"the plan leaves IBKR rows live: {ibkr_rows(plan)}")
         if args.timeframe == "1d":
-            plan["raw_fingerprint"] = await read_raw_fingerprint(conn, through_needed(plan))
+            through = (
+                resolve_archive_end(args.archive_end) if args.forward else through_needed(plan)
+            )
+            plan["raw_fingerprint"] = await read_raw_fingerprint(conn, through)
     finally:
         await conn.close()
     parse_plan(plan)  # the writer's own validation, before anyone reviews the file
     out.write_text(json.dumps(plan, indent=2, sort_keys=True) + "\n")
     spans = ", ".join(f"{r['valid_from']} {r['primary']}" for r in plan["defaults"])
     print(
-        f"{'restore' if args.restore else 'switch'} {args.timeframe}: "
+        f"{'restore' if args.restore else 'forward' if args.forward else 'switch'} "
+        f"{args.timeframe}: "
         f"{len(plan['defaults'])} defaults ({spans}), "
         f"retire {len(plan['retire_default_ids'])} defaults and "
         f"{len(plan['retire_symbol_rows'])} symbol rows, keep {len(plan['keep_symbol_rows'])}; "
@@ -431,6 +498,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--snapshot", action="store_true", help="write the live rows (rollback input)"
     )
     mode.add_argument("--restore", metavar="SNAPSHOT", help="build the plan back to a snapshot")
+    mode.add_argument(
+        "--forward", action="store_true", help="build the 1d Massive forward-feed plan (T5)"
+    )
     parser.add_argument("--timeframe", choices=TIMEFRAMES, required=True)
     parser.add_argument(
         "--gap-list",
@@ -447,6 +517,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.switch and not args.gap_list:
         parser.error("--switch needs --gap-list")
+    if args.forward and args.timeframe != "1d":
+        parser.error("--forward is 1d only")
     return asyncio.run(_main(args))
 
 

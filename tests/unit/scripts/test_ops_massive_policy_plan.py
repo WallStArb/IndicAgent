@@ -9,9 +9,11 @@ import pytest
 from scripts.ops.bars.ops_massive_policy_plan import (
     GapRow,
     LiveRow,
+    build_forward_plan,
     build_plan,
     build_restore_plan,
     ibkr_rows,
+    kept_off_massive,
     read_gap_list,
     read_snapshot,
     snapshot_rows,
@@ -218,3 +220,33 @@ def test_restore_refuses_a_snapshot_without_an_open_default():
     closed = [LiveRow("d", None, date(1990, 1, 1), date(2016, 1, 4), "ibkr", None, "x", {})]
     with pytest.raises(ValueError, match="open-ended default"):
         build_restore_plan(timeframe="5m", snapshot=closed, live=_live(), source="s")
+
+
+def test_forward_plan_makes_massive_the_default_and_keeps_every_symbol_row():
+    end = date(2026, 11, 16)
+    live = [
+        LiveRow("d1", None, date(1990, 1, 1), end, "massive", None, "seam", {}),
+        LiveRow("d2", None, end, None, "alpaca", None, "seam", {}),
+        LiveRow("s1", "AAA", date(2016, 1, 4), end, "alpaca", None, "gap", {}),
+        LiveRow("s2", "BBB", date(2020, 1, 2), None, "alpaca", None, "ruled", {}),
+    ]
+    plan = build_forward_plan(live=live, archive_end=end)
+    plan["raw_fingerprint"] = {"through": end.isoformat(), "series": {"massive/sip_flat": {}}}
+    parsed = parse_plan(plan)  # the writer's own validation
+    assert [(d["valid_from"], d["valid_to"], d["primary_source"]) for d in parsed.defaults] == [
+        (date(1990, 1, 1), None, "massive")
+    ]
+    assert parsed.retire_default_ids == ("d1", "d2")
+    assert parsed.retire_symbol_rows == () and parsed.symbol_rows == ()
+    assert [k["policy_id"] for k in parsed.keep_symbol_rows] == ["s1", "s2"]
+    assert all(k["reason"] for k in parsed.keep_symbol_rows)
+    assert [r.symbol for r in kept_off_massive(live, end)] == ["BBB"]
+
+
+def test_forward_plan_refuses_a_live_ibkr_symbol_row():
+    live = [
+        LiveRow("d1", None, date(1990, 1, 1), None, "massive", None, "x", {}),
+        LiveRow("s1", "AAA", date(2016, 1, 4), None, "ibkr", None, "x", {}),
+    ]
+    with pytest.raises(ValueError, match="IBKR"):
+        build_forward_plan(live=live, archive_end=date(2026, 11, 16))
