@@ -42,8 +42,8 @@ _HOLDS_SQL = (
     "WHERE timeframe = '1d'"
 )
 _POLICY_SQL = (
-    "SELECT symbol, valid_from, valid_to FROM bar_source_policy WHERE timeframe = '1d' "
-    "AND symbol IS NOT NULL AND primary_source <> 'massive' AND retired_at IS NULL"
+    "SELECT symbol, valid_from, valid_to FROM bar_source_policy_current WHERE timeframe = '1d' "
+    "AND symbol IS NOT NULL AND primary_source <> 'massive'"
 )
 _QUARANTINE_SQL = (
     "SELECT (timestamp AT TIME ZONE 'UTC')::date AS day, array_agg(DISTINCT symbol) "
