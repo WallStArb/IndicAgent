@@ -42,11 +42,15 @@ removes ones credited to the wrong company, undone from the saved copy, does not
 hold is unchanged. Lead ruling: load by company (rule v2) with no zero-coverage claims, without step 4.
 
 Read-only diff before any write: the full v2 load would remove 9,919 stored events (8,744 of undecided owner, not proven
-wrong) and add 3,040, cutting dividends applied to members from 134,759 to 130,470 sessions. That is not the step the
-owner approved. Proposed instead (waiting for the lead): delete the 195 rows of the reviewed old holders, replace 117
-halved amounts, insert the recovered events and open claims on their days only; 136,550 applied sessions. Undecided rows
-stay. Saved rows and analysis: `data/dividend_load_20261225/` (restore proven into temp tables).
+wrong) and cut dividends applied to members from 134,759 to 130,470 sessions, so it was not run.
 
+Owner ruling 2026-12-25 06:46 EST, relayed by the chief through the lead, exact: "yes and no", answering (1) "Load the
+corrected dividends before 442?" (yes: 117 halved amounts and about 3,000 missing dividends, no other deletes, old
+amounts saved, does not start the test) and (2) "Also delete 195 records that may belong to the wrong company?" (no: they
+stay, and 442's record notes them). Ledger 2026-12-25c.
+
+- [ ] Apply the narrow load (migration 696 first), second pass changes nothing, restore files verified.
+- [ ] Opus re-review of the tool and result before 442's final dry S0.
 - [ ] Stored feature `dividend_yield` stays on the old events until plan step 6.
 
 ## After the 442 read

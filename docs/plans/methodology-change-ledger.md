@@ -3430,3 +3430,15 @@ hash at `87e8f46a3` is also `4a9c3d44b4af`, so the narrowly hashed code has not 
 voids that attestation and declares Part C again, and this entry keeps that: the re-attestation clause of the 12-23 draft
 and its code are removed. Using the old records to skip the rerun would be a separate ruling that loosens 21b; the code
 for it is on `wip/820-narrow-stepm` 1c80ffaf2.
+
+## 2026-12-25c: the narrow Massive dividend load before 442, without the deletes (owner ruling relayed; todo 846)
+
+Owner ruling 2026-12-25 06:46 EST, relayed by the chief through the lead, exact: "yes and no", answering in order (1) "Load the corrected dividends before 442?" described as "fixes 117 halved amounts and adds about 3,000 missing dividends. No other records are deleted. The old amounts are saved, so it can be undone. It doesn't start the test." and (2) "Also delete 195 records that may belong to the wrong company?" described as "they stay, and 442's record notes them." An earlier ruling the same day (05:25 EST, exact "1 yes": replace the wrong records with the corrected ones, the wrong and halved rows saved first, then deleted) covered the full v2 load as then described. A read-only diff showed that load removes 9,919 stored events, 8,744 of them of undecided owner rather than proven wrong, so it was not run. No hold lift.
+
+Change to stored data (`scripts/ops/ops_dividend_narrow_load.py`, migration 696): 117 Massive events take the higher v2 amount (a same-size second payment was dropped), 3,040 events v2 finds are inserted, and the Massive claim is opened on the inserted days v2 knows (3,027), with `unproven_group` holes between. No zero is claimed and no other row is deleted or changed. Dividends applied to universe-member sessions 2004 to 2025-12-23 go from 134,759 to 136,696 (+1,937, none lost), through `research.dividends.dividend_grid`.
+
+Known defects on 442's record, replacing 2026-12-25a's list: 195 stored rows on eight old holders (`CB~20171`, `SR~93456`, `GEN~00Q4FY01`, `SAFE~0GFK4M37`, `FNF~809398`, `CAL~319687`, `T~5907`, `JEF~1084580`) may belong to another company (146 are applied to members; the evidence is the 2026-12-24 review's Yahoo check by name, and the v2 mapping assigns their records to no company); undecided-owner rows stay; 13 inserted events fall on days v2 does not know and are not applied; a spec without `unknown_dividends: price` splits more segments on the isolated opened days (re-entries 208 to 2,556 over 182 members). The stored `dividend_yield` feature stays on the old events until the plan's step 6.
+
+The option A bound of 25a is not re-run: it reads the v2 mapping of the capture, not the stored rows, and it already counted the recovered and undecided events as present. It now matches the stored data better than before the load. The 195 rows are not in it. Undo: `--restore` from the exports in `data/dividend_load_20261225/`, hashes in `massive_rows.sha256`.
+
+Keys: the persistent StepM and E17 pins are untouched (the writer and the tool are outside them). Looks charged: none.
