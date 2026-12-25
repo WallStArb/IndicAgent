@@ -65,6 +65,14 @@ def _no_stage_lock(monkeypatch):
     monkeypatch.setattr("services.bar_derivation.acquire_stage_lock", _lock)
 
 
+@pytest.fixture(autouse=True)
+def split_doubts(monkeypatch):
+    """No splits capture or database behind these fake pools; a test fills the two maps."""
+    doubts = bar_derivation_module.SplitDoubts({}, {})
+    monkeypatch.setattr(bar_derivation_module, "read_split_doubts", lambda *_: doubts)
+    return doubts
+
+
 def _ts(day: date) -> datetime:
     return datetime(day.year, day.month, day.day, tzinfo=UTC)
 
@@ -1245,3 +1253,37 @@ def test_a_load_hold_is_released_and_derived_once_a_load_vouches():
     assert result["totals"]["derived"] == 1
     ((args),) = conn.executed("INSERT INTO bar_hold")
     assert args[3] == "release"
+
+
+# -- F6 (todo 650): the splits list is judged again at derivation, not only at the load -----------
+
+
+@pytest.mark.parametrize("policy", [None, [dict(_DEFAULT_POLICY)]], ids=["massive", "alpaca"])
+def test_a_second_split_row_holds_the_name_whatever_the_source(split_doubts, policy):
+    split_doubts.duplicated["TEST"] = "duplicate_split 2026-11-18"
+    conn = _switched([_load(_NEW)], policy=policy)
+    result, _ = _run(conn, apply=True)
+    assert result["totals"]["held"] == 1 and not conn.executemany_calls
+
+
+@pytest.mark.parametrize(
+    ("policy", "held"),
+    [(None, 1), ([dict(_DEFAULT_POLICY)], 0)],
+    ids=["massive", "alpaca"],
+)
+def test_an_unsettled_split_holds_only_where_massive_supplies_the_new_sessions(
+    split_doubts, policy, held
+):
+    split_doubts.unsettled["TEST"] = "unrecorded_split 2026-11-18"
+    conn = _switched([_load(_NEW)], policy=policy)
+    assert _run(conn)[0]["totals"]["held"] == held
+
+
+def test_an_old_splits_capture_refuses(monkeypatch):
+    capture = bar_derivation_module.massive_reference.ListCapture("20000101", date(2000, 1, 1), ())
+    monkeypatch.undo()  # the real reader, on a stubbed capture
+    monkeypatch.setattr(
+        bar_derivation_module.massive_reference, "newest_list_capture", lambda *_: capture
+    )
+    with pytest.raises(bar_derivation_module.massive_reference.CaptureError, match="days old"):
+        bar_derivation_module.read_split_doubts("unused", date(2026, 11, 16), 1)
