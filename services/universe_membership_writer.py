@@ -18,9 +18,11 @@ closed list, rule id `stage2-closed-list`, amendment 2026-11-18): its snapshot c
 at L, and a name `security_type` does not hold (one no list through L typed) is never a member.
 Such a month is refused until every eligible candidate has its answer on every session since the
 previous month-end on which its span is live: a canonical 1d bar, or no raw bar of a selected
-series together with a complete ask of the policy vendor covering the day or that vendor's loaded
-recorded day file (it did not trade), or an open 1d hold (logged). A day file does not answer for a name whose
-identity was unresolved when its month was loaded (`ohlcv_feed_load.unresolved`). A session never answered, or with a raw
+series together with a complete ask of the policy vendor covering the day or that
+vendor's day file in a recorded whole load (it did not trade), or an open 1d hold (logged). A day file
+does not answer for a name whose identity was unresolved when its month was loaded
+(`ohlcv_feed_load.unresolved`), and a hold for identity doubt refuses the month whatever bars the name
+has. A session never answered, or with a raw
 bar not yet derived, would drop the name or move its liquidity window without evidence
 (`capture_gap_problem`, todo 650, preregistration amendment 2026-11-29). The run fails loudly, writing nothing, on: a month-end whose snapshot capture is not
 complete (both lists, contiguous pages, last page without next_url, status OK); no inactive name
@@ -59,6 +61,7 @@ from typing import Any, NamedTuple
 import asyncpg
 import numpy as np
 
+from services.bar_hold import REASON_IDENTITY_DOUBT
 from src.config.settings import Settings
 from src.core.agent.base_batch import BaseBatch
 from src.intelligence.bars.corporate_actions import is_market_split
@@ -157,7 +160,7 @@ _DAILY_FILE_VENDORS: tuple[str, ...] = ("massive",)
 # York, the same UTC date).
 # $1 symbols, $2 session days, $3 first day 00:00 UTC, $4 the day after the last 00:00 UTC,
 # $5/$6 the daily rule's (vendor, kind) series zipped, $7/$8 _DAILY_ASK_ROUTES zipped,
-# $9 _DAILY_FILE_VENDORS.
+# $9 _DAILY_FILE_VENDORS, $10 REASON_IDENTITY_DOUBT (that hold excuses nothing: _DOUBTED_SQL).
 _CAPTURE_GAP_SQL = """
 WITH g AS (SELECT DISTINCT unnest($1::text[]) AS symbol),
 d AS (SELECT unnest($2::date[]) AS day),
@@ -223,12 +226,20 @@ SELECT judged.symbol,
        count(*) FILTER (WHERE NOT raw_bar AND NOT answered AND NOT unresolved) AS unasked_days,
        count(*) FILTER (WHERE raw_bar) AS underived_days,
        EXISTS (SELECT 1 FROM bar_hold_current h
-                WHERE h.symbol = judged.symbol AND h.timeframe = '1d') AS held,
+                WHERE h.symbol = judged.symbol AND h.timeframe = '1d'
+                  AND h.reason <> $10) AS held,
        count(*) FILTER (WHERE NOT raw_bar AND unresolved) AS unresolved_days
   FROM judged
  GROUP BY judged.symbol
 HAVING bool_or(raw_bar OR unresolved OR NOT answered)
  ORDER BY judged.symbol
+"""
+# Candidates whose ticker may be another security's. Asked apart from the gaps: a name whose bars were
+# all derived before the doubt has no gap, and those bars are the ones in doubt.
+_DOUBTED_SQL = """
+SELECT DISTINCT symbol FROM bar_hold_current
+ WHERE timeframe = '1d' AND symbol = ANY($1) AND reason = $2
+ ORDER BY symbol
 """
 _MEMBERS_AT_SQL = "SELECT symbol, tier_5m FROM universe_membership WHERE as_of = $1"
 # Every page of the month-end's two snapshot lists (`<date>@active` and `<date>@inactive`).
@@ -615,12 +626,22 @@ class UniverseMembershipWriter(BaseBatch):
             list(ask_vendors),
             list(ask_routes),
             list(_DAILY_FILE_VENDORS),
+            REASON_IDENTITY_DOUBT,
         )
+        doubted = [
+            r["symbol"] for r in await conn.fetch(_DOUBTED_SQL, guarded, REASON_IDENTITY_DOUBT)
+        ]
         held = [
             gap.symbol for gap in (CaptureGap(*r) for r in gaps) if gap.underived_days and gap.held
         ]
         if held:  # disclosed, not refused: a hold is a recorded decision to keep canonical off
             self.logger.info("universe_membership.held_candidates", as_of=str(month_end), held=held)
+        if doubted:
+            raise RuntimeError(
+                f"month-end {month_end}: {len(doubted)} candidate(s) are held for identity doubt, "
+                f"e.g. {', '.join(doubted[:_GAP_SAMPLE])}: rule each, release its hold and load the "
+                "month again; nothing written"
+            )
         if problem := capture_gap_problem(month_end, gaps):
             raise RuntimeError(f"{problem}; nothing written")
 

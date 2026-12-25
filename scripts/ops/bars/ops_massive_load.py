@@ -49,7 +49,8 @@ liquidity tier, its own gate; design note 2026-12-03, the tier load of the names
 ``ohlcv_feed_load`` row records the month's day files and the names whose identity was unresolved.
 A load that could not be recorded truthfully is refused before it starts (`_feed_load_plan`): it must
 be one month, whole in scope (1d ``--all-tickers``; 5m every tier name but the flagged ones), with
-every flagged name excluded. Without the file nothing is recorded, and the month is asked again.
+every flagged name excluded. Each flagged name is first held on 1d (``bar_hold`` reason
+identity_doubt), so its raw rows of earlier nights are not derived. Without the file nothing is recorded, and the month is asked again.
 """
 
 from __future__ import annotations
@@ -69,6 +70,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import asyncpg
 import numpy as np
 import psycopg
 import pyarrow.csv as pacsv
@@ -76,6 +78,7 @@ import structlog
 
 from scripts.ops.bars import ops_massive_identity_check as identity
 from services import feed_load
+from services.bar_hold import hold_identity_doubts
 from services.bar_load import (
     CHUNK_ROWS,
     LoadResult,
@@ -502,6 +505,22 @@ def read_tier() -> set[str]:
         return {row[0] for row in rows}
 
 
+def _hold_doubted(flagged: Mapping[str, str]) -> None:
+    """Hold every flagged name on 1d, so raw rows already loaded under it are not derived."""
+
+    async def hold() -> tuple[list[str], list[str]]:
+        conn = await asyncpg.connect(get_settings().database_url)
+        try:
+            return await hold_identity_doubts(conn, flagged, "ops_massive_load")
+        finally:
+            await conn.close()
+
+    new, cleared = asyncio.run(hold())
+    print(f"held for identity doubt: {len(new)} new {new[:20]}")
+    if cleared:
+        print(f"still held, no longer flagged: {cleared}; release by hand after the ruling")
+
+
 def _feed_load_plan(args: argparse.Namespace, check: identity.IdentityCheck) -> dict[str, Any]:
     """What a completed load may record; ValueError when it would not be a whole load of a month."""
     if len(args.years) != 1 or args.month is None:
@@ -538,10 +557,12 @@ def run(args: argparse.Namespace) -> int:
     if identity_file is None or not args.apply:
         return _load_years(args)
     try:
-        plan = _feed_load_plan(args, identity.read_check(identity_file, datetime.now(UTC)))
+        check = identity.read_check(identity_file, datetime.now(UTC))
+        plan = _feed_load_plan(args, check)
     except ValueError as error:
         print(f"FAIL: {error}")
         return 2
+    _hold_doubted(check.flagged)
     status = _load_years(args)
     if status == 0:
         with _connect() as conn:

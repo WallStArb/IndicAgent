@@ -149,6 +149,7 @@ class _Conn:
         stale=(),
         placed_at_l=None,
         gaps=None,
+        doubted=(),
     ):
         self.ledger = list(ledger)
         self.pages = pages if pages is not None else {m: _pages(m) for m in month_ends}
@@ -163,6 +164,7 @@ class _Conn:
         self.snapshot_reads: list[date] = []
         # (symbol, unasked_days, underived_days, held) per month-end after L; none by default
         self.gaps, self.gap_asks = gaps or {}, []
+        self.doubted = set(doubted)  # names under an open identity_doubt hold
         self.executemany = AsyncMock()
         self.copy_records_to_table = AsyncMock()
 
@@ -192,6 +194,9 @@ class _Conn:
         if sql == w._CAPTURE_GAP_SQL:
             self.gap_asks.append(args)
             return self.gaps.get(args[1][-1], [])  # keyed by the month-end, the last session
+        if sql == w._DOUBTED_SQL:
+            assert args[1] == "identity_doubt"
+            return [{"symbol": s} for s in args[0] if s in self.doubted]
         raise AssertionError(sql)
 
     async def fetchval(self, sql, *args):
@@ -552,6 +557,16 @@ async def test_a_held_name_with_raw_bars_is_judged_by_the_rule(tmp_path, monkeyp
     assert await _writer(DEC30, tmp_path)._build_and_write(conn) is True
 
 
+async def test_a_name_held_for_identity_doubt_refuses_the_month_even_with_every_bar(
+    tmp_path, monkeypatch
+):
+    _pin_candidates(monkeypatch, {"AAA": "CS", "PFDLATER": "PFD"})
+    conn = _closed_conn(doubted=["AAA"])  # no gap: its bars were derived before the doubt
+    with pytest.raises(RuntimeError, match="1 candidate\\(s\\) are held for identity doubt.*AAA"):
+        await _writer(DEC30, tmp_path)._build_and_write(conn)
+    conn.copy_records_to_table.assert_not_called()
+
+
 async def test_the_guard_reads_every_session_of_each_month_after_L(tmp_path, monkeypatch):
     _pin_candidates(monkeypatch, {"AAA": "CS", "PFDLATER": "PFD"})
     conn = _closed_conn()
@@ -561,7 +576,9 @@ async def test_the_guard_reads_every_session_of_each_month_after_L(tmp_path, mon
     assert nov[1] == list(nyse_sessions(date(2026, 10, 31), NOV30))
     # December starts the session after the November month-end it follows
     assert dec[1] == list(nyse_sessions(date(2026, 12, 1), DEC30))
-    symbols, days, start, stop, series_vendors, series_kinds, ask_vendors, ask_routes, files = dec
+    symbols, days, start, stop, series_vendors, series_kinds, ask_vendors, ask_routes, files = dec[
+        :9
+    ]
     assert symbols == ["AAA"]  # eligible types only: PFDLATER is a PFD
     assert (start, stop) == (datetime(2026, 12, 1, tzinfo=UTC), datetime(2027, 1, 1, tzinfo=UTC))
     assert list(zip(series_vendors, series_kinds, strict=True)) == list(w.RAW_DAILY_SERIES)

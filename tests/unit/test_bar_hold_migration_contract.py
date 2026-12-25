@@ -97,3 +97,13 @@ def test_the_recognition_keys_are_seeded_as_initial_estimates_and_not_ml_targets
         assert f"('{key}', '{value}', 1)" in _FLAT
     assert "ON CONFLICT (config_key) DO NOTHING" in _FLAT
     assert "'migration_461'" in _FLAT
+
+
+def test_migration_703_adds_identity_doubt_and_keeps_every_reason():
+    raw = read_source("production", "migrations", "703_bar_hold_identity_doubt.sql")
+    flat = re.sub(r"\s+", " ", re.sub(r"--[^\n]*", "", raw))
+    assert flat.strip().startswith("BEGIN;") and flat.rstrip().endswith("COMMIT;")
+    assert (
+        "CHECK (reason IN ('unclassified_rescale', 'slot_coverage_gap', 'identity_doubt', "
+        "'release'))" in flat
+    )
