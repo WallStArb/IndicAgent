@@ -327,5 +327,5 @@ def test_the_unit_step_takes_the_worker_count_and_defaults_to_auto() -> None:
     plan = gate.Plan(False, ())
     (default,) = [s for s in _steps(plan) if s.name == "unit"]
     (four,) = [s for s in _steps(plan, workers="4") if s.name == "unit"]
-    assert default.argv[default.argv.index("-n") + 1] == "auto"
-    assert four.argv[four.argv.index("-n") + 1] == "4"
+    assert default.argv[-2] == "auto"
+    assert four.argv[-2] == "4"

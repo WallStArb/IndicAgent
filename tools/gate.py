@@ -325,7 +325,7 @@ def build_steps(
     steps += [
         Step(
             "unit",
-            (python, "-m", "pytest", "tests/unit/", "-n", workers, "-q", "-p", "no:cacheprovider"),
+            ("env", f"PYTHON={python}", "bash", "tools/run_suite.sh", "gate", workers, "-q"),
         )
     ]
     if plan.needs_repro:
