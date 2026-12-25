@@ -194,3 +194,10 @@ the promote script.
 
 Every name a book or the forward runner can read has canonical bars each session, splits included; a flagged or
 unmapped name is refused loudly, never read as "did not trade"; and the flags follow the newest built month.
+
+## Owner 2026-12-25 about 15:1x EST: both feeds
+
+Relayed by the chief to the lead, exact: "we need to use both" and "yes massive raw data shpuld be pulled daily as well
+files etc". Supersedes the 2026-12-23 ruling "we shoudl only be using fast Massive data for now": the Alpaca nightly is
+re-enabled, and `indicagent-massive-nightly` (with the reference capture an hour before it) is to run daily. Raw load
+only; no canonical write and no policy change.
