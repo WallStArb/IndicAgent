@@ -99,6 +99,8 @@ number had been seen. The launch hold on this question is lifted (not the charge
 
 Owner 2026-12-24, typed in the lead window, to "Should we aim for a tradeable daily book before any intraday work?": "yes". A daily book comes before intraday.
 
+Owner 2026-12-25, typed in the edge session about 14:45 EST: "am gaps and buying pressure based on fund or market mechaincs can be a demonstable edge if data proves we can predict (maybe its based on market regime?) we should.  I dont want canon to rule out new ideas - we are refining our mandate and north star is learn/adapt like Renaissance and Simons". It changes no rule yet and lifts no hold; what a count of such an idea needs is in `docs/ideas/2026-12-25-price-time-ideas.md`.
+
 Owner 2026-12-24 about 06:00 EST, relayed by the chief, exact: "ok keep pushing", to the chief's recommendation to move the whole security window (port binds, SSH key-only, Grafana password, Cloudflare check) until after the 442 counted result is read. Deferred until after the read; the charged-attempt hold is unchanged.
 
 Owner 2026-12-24 about 07:00 EST, relayed by the chief, exact: "yes fix and refine as jim simons would demand", to: add a second bug fix on top of the certified code and one row to the live database (migration 695) before the book run. Covers that fix and 695 only; the hold on charged attempts stays. Ledger 2026-12-24c: fix head `0470dc76e`, rule commit `9b10f74c6`, Part C re-declared at persistent StepM `ee5244e9dc8a...`.
