@@ -3597,8 +3597,12 @@ refuses a given snapshot and builds its own from the database. Replaced by this,
 - On a match it prints only the member-only table. On a mismatch it prints only the refusal, with no table or
   statistic. A refusal is final without a new ledger entry.
 
-The rest of 25f stands. The driver, the stand-in ledger and the replay entry are landed and tested before the counted
-run, and join the replay's worktree at the bind commit as added files that change no file of that commit. The driver is
-written; the other two are not.
+The rest of 25f stands. The driver, the stand-in ledger and the replay entry
+(`scripts/research/replay_segment_table.py`) are landed and tested before the counted run, and join the replay's
+worktree at the bind commit as added files that change no file of that commit.
+
+Lead reading, 2026-12-25, before any run: a crash before the comparison is made prints and records nothing about the
+result, so it is not a refusal and the replay may be started again; only a refusal is final. A refusal may also print
+whether the snapshot hash is the same or differs.
 
 Looks charged: none.
