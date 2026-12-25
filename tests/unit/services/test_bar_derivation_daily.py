@@ -76,6 +76,7 @@ _ROUTE_SERIES = {
     "ARCA": ("ibkr", "venue_arca"),
     "ALPACA": ("alpaca", "sip_rth"),
     "IEX": ("alpaca", "iex_rth"),
+    "MASSIVE": ("massive", "sip_flat"),
 }
 
 
@@ -156,7 +157,9 @@ class FakeConn:
         waived: bool = False,
         apr: dict[str, str] | None = None,
         held: dict[str, list[dict]] | None = None,
+        loads: list[dict] | None = None,
     ) -> None:
+        self.loads = loads  # None: migration 702 not applied
         self.held = held or {}
         self.observations = observations
         self.stored = stored or {}
@@ -209,6 +212,8 @@ class FakeConn:
 
     async def fetch(self, sql: str, *args: object) -> list[object]:
         self.calls.append(("fetch", sql))
+        if "ohlcv_feed_load_current" in sql:
+            return self.loads or []
         if "bar_hold_current" in sql:
             assert args == ("1d",)
             return [row for rows in self.held.values() for row in rows]
@@ -276,6 +281,8 @@ class FakeConn:
             return self.waived
         if "bar_kind_cutover" in sql:
             return False  # migration 687 not reached: no cutover, the pre-gate behaviour
+        if "to_regclass('ohlcv_feed_load')" in sql:
+            return self.loads is not None
         assert "bar_derivation_batch" in sql, f"unexpected fetchval: {sql}"
         return _BATCH_ID
 
@@ -1142,3 +1149,52 @@ def test_stored_group_names_the_canonical_vendors_only():
     assert _stored_group({"massive"}) == "massive_only"
     assert _stored_group({"alpaca"}) == "alpaca_only"
     assert _stored_group({"alpaca", "massive"}) == "mixed"
+
+
+# -- R1 (todo 650): Massive after the archive end needs a recorded, identity-checked load -------
+
+_NEW = [date(2026, 11, 17), date(2026, 11, 18)]  # after the archive end pin
+_SWITCHED = [
+    {**_DEFAULT_POLICY, "primary_source": "massive", "fallback_source": None},
+]
+
+
+def _switched(loads: list[dict] | None, policy: list[dict] | None = None) -> FakeConn:
+    return FakeConn(
+        observations={"TEST": [_obs(d, 10.0, route="MASSIVE") for d in _NEW]},
+        policy=_SWITCHED if policy is None else policy,
+        loads=loads,
+    )
+
+
+def _load(file_days: list[date], unresolved: dict[str, str] | None = None) -> dict:
+    return {"month": date(2026, 11, 1), "file_days": file_days, "unresolved": unresolved or {}}
+
+
+@pytest.mark.parametrize(
+    "loads",
+    [
+        None,  # migration 702 not applied
+        [],  # the month was never recorded: a flagged name's raw rows, no load
+        [_load(_NEW, {"TEST": "identity doubt"})],
+        [_load(_NEW[:1])],  # the second session is in no recorded load
+    ],
+    ids=["no_table", "no_record", "unresolved", "day_not_loaded"],
+)
+def test_raw_rows_for_a_flagged_name_with_no_recorded_load_are_not_derived(loads):
+    conn = _switched(loads)
+    result, _ = _run(conn)
+    assert result["totals"]["held"] == 1 and result["totals"]["derived"] == 0
+    assert not conn.executemany_calls
+
+
+def test_a_recorded_load_that_resolved_the_name_derives_its_massive_sessions():
+    conn = _switched([_load(_NEW)])
+    result, _ = _run(conn)
+    assert result["totals"]["derived"] == 1
+
+
+def test_massive_raw_the_policy_does_not_take_needs_no_record():
+    conn = _switched([], policy=[dict(_DEFAULT_POLICY)])
+    result, _ = _run(conn)
+    assert result["totals"]["held"] == 0

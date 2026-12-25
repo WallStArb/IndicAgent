@@ -3,18 +3,23 @@
 A row says a load of the month's whole scope exited 0, which day files it read and which names had
 no resolved identity at that load. ``ohlcv_raw`` cannot say this: a load that stopped part way
 leaves rows, and a renamed or excluded name leaves none, which reads as "did not trade". One writer,
-``record_feed_load``, called by the loader. Two readers of ``ohlcv_feed_load_current``: the Massive
+``record_feed_load``, called by the loader. Three readers of ``ohlcv_feed_load_current``: the Massive
 nightly asks again for every month without one (``completed_days``), and the month-end guard of
-``services/universe_membership_writer.py`` takes a day file as an answer only on a recorded day.
+``services/universe_membership_writer.py`` takes a day file as an answer only on a recorded day, and
+the 1d derivation reads Massive after the archive end only on such a day (``unrecorded_days``).
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+import json
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import date
-from typing import Any
+from typing import Any, NamedTuple
 
 from psycopg.types.json import Jsonb
+
+from src.intelligence.bars.daily_rule import ROUTE_MASSIVE, PolicyRow, resolve_policy
+from src.intelligence.bars.derivation import Observation
 
 VENDOR = "massive"
 
@@ -46,3 +51,60 @@ def completed_days(conn: Any, timeframe: str) -> dict[tuple[int, int], frozenset
         (VENDOR, timeframe),
     )
     return {(month.year, month.month): frozenset(days) for month, days in rows}
+
+
+class FeedLoad(NamedTuple):
+    """What the newest whole load of one month vouches for."""
+
+    file_days: frozenset[date]
+    unresolved: frozenset[str]
+
+
+async def read_loads(conn: Any, timeframe: str) -> dict[tuple[int, int], FeedLoad]:
+    """{(year, month): its newest recorded load}, over asyncpg; none on a database migration 702
+    has not reached, so nothing after the archive end is vouched for there."""
+    if not await conn.fetchval("SELECT to_regclass('ohlcv_feed_load') IS NOT NULL"):
+        return {}
+    rows = await conn.fetch(
+        "SELECT month, file_days, unresolved FROM ohlcv_feed_load_current "
+        "WHERE vendor = $1 AND timeframe = $2",
+        VENDOR,
+        timeframe,
+    )
+    return {
+        (r["month"].year, r["month"].month): FeedLoad(
+            frozenset(r["file_days"]), frozenset(_names(r["unresolved"]))
+        )
+        for r in rows
+    }
+
+
+def _names(unresolved: Any) -> Iterable[str]:
+    """The jsonb column: a dict on a connection with the codec, else its text."""
+    return json.loads(unresolved) if isinstance(unresolved, str) else unresolved
+
+
+def unrecorded_days(
+    observations: Iterable[Observation],
+    policy_rows: Sequence[PolicyRow],
+    symbol: str,
+    archive_end: date,
+    loads: Mapping[tuple[int, int], FeedLoad],
+) -> list[date]:
+    """The sessions where the policy would take `symbol`'s Massive answer after the archive end
+    but no recorded load vouches for it: the day was in no recorded load, or the load could not
+    resolve the name's identity (R1, todo 650). A raw row is no evidence: a load that was never
+    recorded, or that ran before the name was held, leaves rows too."""
+    days = {
+        o.bar_date
+        for o in observations
+        if o.route == ROUTE_MASSIVE
+        and o.bar_date >= archive_end
+        and resolve_policy(policy_rows, symbol, o.bar_date).primary_source == VENDOR
+    }
+    out = []
+    for day in sorted(days):
+        load = loads.get((day.year, day.month))
+        if load is None or day not in load.file_days or symbol in load.unresolved:
+            out.append(day)
+    return out

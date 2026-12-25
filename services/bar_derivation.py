@@ -94,8 +94,10 @@ from services.bar_hold import identity_doubted
 from services.bar_scrub import FlagRow, scrub_symbols, write_flags
 from services.batch_support.config import cfg as _cfg
 from services.batch_support.db import load_apr_dict_async
+from services.feed_load import FeedLoad, read_loads, unrecorded_days
 from src.config.settings import Settings, dimension_where_clause
 from src.core.agent.base_batch import BaseBatch
+from src.intelligence.bars.archive_end import resolve_archive_end
 from src.intelligence.bars.corporate_actions import (
     MARKET_REFERENCE_SOURCES,
     RESTATEMENT_SOURCES,
@@ -1715,6 +1717,15 @@ class BarDerivation(BaseBatch):
         observations = apply_kind_gate(observations, cutover_from)
         if not observations:
             return _DailyResult(symbol, "no_observations")
+        if unvouched := unrecorded_days(
+            observations, params.policy, symbol, params.archive_end, params.massive_loads
+        ):
+            cause = (
+                f"{len(unvouched)} Massive sessions after the archive end in no recorded, "
+                f"identity-checked load, from {unvouched[0]}"
+            )
+            self.logger.warning("bar_derivation.daily_unvouched", symbol=symbol, cause=cause)
+            return _DailyResult(symbol, "held", held=cause)
         derived = derive_daily(
             observations,
             params.policy,
@@ -2009,13 +2020,16 @@ async def _apply_1d_delta(
 
 
 class _DailyParams(NamedTuple):
-    """The daily stage's per-run inputs: APR thresholds and the 1d policy rows."""
+    """The daily stage's per-run inputs: APR thresholds, the 1d policy rows and the recorded
+    Massive loads that vouch for its sessions after the archive end."""
 
     window: int
     tolerance_bp: float
     limits: _RevisionLimits
     quarantine_rules: frozenset[str]
     policy: tuple[PolicyRow, ...]
+    archive_end: date
+    massive_loads: Mapping[tuple[int, int], FeedLoad]
 
 
 async def read_daily_params(conn: Any, apr: dict) -> _DailyParams:
@@ -2064,6 +2078,8 @@ async def read_daily_params(conn: Any, apr: dict) -> _DailyParams:
             )
             for r in await conn.fetch(_SELECT_POLICY_1D_SQL)
         ),
+        archive_end=resolve_archive_end(),
+        massive_loads=await read_loads(conn, "1d"),
     )
 
 
