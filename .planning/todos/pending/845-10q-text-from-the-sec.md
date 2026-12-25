@@ -1,7 +1,7 @@
 ---
 objective: O2
 status: pending
-priority: P1
+priority: P2
 filed: 2026-12-24
 source: owner 2026-12-24, relayed by the chief of staff ("we need 10q"), SEC approval typed via the chief about 14:40
 claimable: false
@@ -53,3 +53,6 @@ the full submission adds mostly duplicate renderings and binary copies. Exhibits
 ## Owner 2026-12-25: capture for all securities
 
 Owner 2026-12-25 about 10:59 EST, relayed by the chief, exact (as typed): "we shpuld be getting prices for all securuties which are not just our active compute - we will want all sec data and all financials etc as well so we can use thatvdata across securities down the riad"
+
+## Owner 2026-12-25: price and time first
+Typed in the edge lane's window, relayed by that session: "we should concentrate strategies and data that is primarily time/price related (quantitative) initially and as we look to expand into fundamental or regulatory filings we want solid strategies already generating alpha". Lead: priority P2. Raw capture due by 01-09 is unaffected (843).

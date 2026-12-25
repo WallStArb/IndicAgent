@@ -38,13 +38,13 @@ A daily book comes before intraday (owner 2026-12-24). One heavy job at a time. 
 | [839](pending/839-sharpe-ignores-hold-overlap-and-power-bar-is-not-the-selection-bar.md) | Stored Sharpe ignores the hold overlap; plan no test date from it. |
 | [842](pending/842-stale-arbitration-quarantine-flags-drop-good-massive-bars.md) | Stale flags drop good daily bars; re-judge before the window closes if it fits. |
 | [852](pending/852-edge-seat-skill-and-lane.md) | Senior quant edge lane and its skill; Opus pass over the session skills. |
-| [845](pending/845-10q-text-from-the-sec.md) | 10-Q text from the SEC; contact email received, size one quarter and report format and space first. |
 | [848](pending/848-names-with-no-ticker-span-are-outside-the-universe.md) | 13 names, CRH and WBD among them, are in no universe month; disclose for 442, fix after the read. |
 
 ## P2
 
 | Todo | Why |
 |---|---|
+| [845](pending/845-10q-text-from-the-sec.md) | 10-Q text from the SEC; after price and time strategies make alpha (owner 2026-12-25). No plan deadline. |
 | [457](pending/457-family1-slot-subsets-through-the-runner.md) | Count the family 1 slot subsets; built, needs a re-check and the owner's pass rule. |
 | [516](pending/516-spin-off-action-type-as-a-research-layer-distribution.md) | Spin-offs read as losses; timing is decided when the count arrives. |
 | [536](pending/536-forward-span-read-guard-for-ad-hoc-queries.md) | Owner installs the forward-span read hook. |
