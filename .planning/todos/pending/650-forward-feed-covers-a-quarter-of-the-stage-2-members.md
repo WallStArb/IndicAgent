@@ -144,6 +144,29 @@ WFRD cleared (lead ruling 2026-12-25): Irish plc to Delaware redomestication 202
 share for one, same symbol and CIK, continuous closes. It needs a month reload of November and December, as SYY does of
 December.
 
+## Opus review 2026-12-25 of the feed safety code and flag writer (not safe to switch or apply yet)
+
+T5 blockers:
+- [ ] R1 Nothing places identity holds before the first Massive derivation (`ops_massive_load.py:556-565` is the only
+  caller; `bar_derivation.py:1580` reads what exists). 46 flagged names have Massive 1d raw since 11-16, six of them
+  members. Fix: hold step before derivation, and refuse the Massive 1d policy without a recorded current check.
+- [ ] R2 "No comparable identifier" reads as same security (`ops_massive_identity_check.py:107-114,165`): 123 open
+  spans, 106 members (BN among them). Compare CIK; record not comparable as unresolved.
+- [ ] R3 Mis-stamped rows are dropped and the day still counts as loaded (`massive_flat.py:271`,
+  `ops_massive_load.py:549,662-667`). Fail above a small excluded count.
+- [ ] R4 A capture taken before the session can clear that session's file
+  (`massive_reference_capture.py:696-713`). Require the capture to be newer than the newest file day.
+- [ ] R5 No step refuses an unrecorded or misdated split; `ops_massive_split_gap.py:30,63` accepts any row within 10
+  days (SNDK, VIXM, SITM are misdated). List a misdated row.
+- [ ] R6 An identity hold can be released with no ruling (`bar_hold.py:266`).
+
+Flag `--apply` blockers (with R5's date matching):
+- [ ] R7 An identity hold does not stop a flag grant (`instrument_flags_writer.py:317`).
+
+Before the units are installed:
+- [ ] R8 A truncated active listing loads unlisted names (`massive_reference_capture.py:672` skips `full_last_page`);
+  nightly refusal statuses raise no alert (`alertmanager-rules.yml:160`).
+
 ## Before `--apply` of the flags
 
 Built on `wip/650-flags`, not applied: `services/instrument_flags_writer.py` (dry run by default, migration 699) replaces
