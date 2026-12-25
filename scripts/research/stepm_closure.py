@@ -11,7 +11,8 @@ source:
 
 A definition that reaches a name neither hashed nor listed in UNEXECUTED, or a hashed module that
 imports an unlisted name from an OPAQUE module, raises: a new call path is reviewed, never silent.
-So does any shape the walk cannot hash: a listed or read name bound more than once or other than by
+So does any import of this repo's code from outside the walked packages (a
+sibling script, `scripts`, `tools`, `tests`), and any shape the walk cannot hash: a listed or read name bound more than once or other than by
 its definition or a top-level import, `import *`, a dotted `import a.b`, a first-party package taken
 as an object, and `globals`/`vars`/`eval`/`exec` in a module hashed by definition. None is followed.
 """
@@ -21,6 +22,7 @@ from __future__ import annotations
 import ast
 import hashlib
 from collections import Counter
+from pathlib import Path
 
 from src.core import code_identity
 
@@ -60,28 +62,36 @@ STATISTIC_DEFINITIONS: dict[str, tuple[str, ...]] = {
     ),
 }
 
-# Names a hashed definition or module reads that are deliberately outside the hash, none of which
-# computes a simulated number: the hashing itself, the cell files, the worker pool and APR reads
-# (the record carries the values read, and select_books checks them), and spec types that a
-# simulation never constructs. The wide hash did not cover the driver's imports either.
-UNEXECUTED: frozenset[str] = frozenset(
-    {
-        f"{DRIVER}.stepm_source_sha256",
-        f"{DRIVER}.cell_code_identity",
-        f"{DRIVER}._apr_value",
-        "scripts.research.e17_null_battery._check_cell_file",
-        "scripts.research.e17_null_battery._lock_cell_dir",
-        "scripts.research.e17_null_battery._write_atomic",
-        "services.batch_support.pool.make_worker_pool",
-        "services.ic_measure.HORIZONS_KEY",
-        "services.ic_measure.horizons_for",
-        _R + "spec.BookSpec",
-        _R + "spec.FamilySpec",
-    }
-)
+# What a hashed definition (`module.name`) or whole-hashed module reads that is deliberately outside
+# the hash, keyed by that reader so that no other reader may take it: none computes a simulated
+# number. They are the hashing itself, the cell files, the worker pool and APR reads (the record
+# carries the values read, and select_books checks them), and spec types that a simulation never
+# constructs. The wide hash did not cover the driver's imports either.
+UNEXECUTED: dict[str, frozenset[str]] = {
+    f"{DRIVER}.main": frozenset(
+        {
+            f"{DRIVER}.stepm_source_sha256",
+            f"{DRIVER}.cell_code_identity",
+            f"{DRIVER}._apr_value",
+            "scripts.research.e17_null_battery._lock_cell_dir",
+            "services.batch_support.pool.make_worker_pool",
+        }
+    ),
+    f"{DRIVER}.cell_result": frozenset(
+        {
+            "scripts.research.e17_null_battery._check_cell_file",
+            "scripts.research.e17_null_battery._write_atomic",
+        }
+    ),
+    f"{DRIVER}.with_plain_horizons": frozenset(
+        {"services.ic_measure.HORIZONS_KEY", "services.ic_measure.horizons_for"}
+    ),
+    _R + "construction": frozenset({_R + "spec.BookSpec", _R + "spec.FamilySpec"}),
+}
 
-# the walk follows only code_identity.FIRST_PARTY_PACKAGES: the rest is ours and never walked
-_FIRST_PARTY = (*code_identity.FIRST_PARTY_PACKAGES, "scripts", "tools")
+# where an import of this repo's own code can resolve from: the root, and beside the driver
+_REPO = Path(__file__).resolve().parents[2]
+_IMPORT_DIRS = (_REPO, _REPO / "scripts" / "research")
 _MAIN_GUARD = "if __name__ == '__main__':\n    raise SystemExit(main())"
 # builtins that bind or read module names the walk cannot see
 _DYNAMIC = frozenset({"eval", "exec", "globals", "vars"})
@@ -89,6 +99,14 @@ _DYNAMIC = frozenset({"eval", "exec", "globals", "vars"})
 
 class ClosureRefused(RuntimeError):
     """The inventory no longer describes the code."""
+
+
+def _in_repo(target: str) -> bool:
+    """Whether an import names this repo's own code. Decided by the name on disk, not by what
+    resolves here: a sibling script is importable only when the driver runs as a script. The walk
+    follows code_identity.FIRST_PARTY_PACKAGES only, so any other such root is never walked."""
+    root = target.partition(".")[0]
+    return any((d / root).is_dir() or (d / f"{root}.py").is_file() for d in _IMPORT_DIRS)
 
 
 def _boundary() -> tuple[str, ...]:
@@ -128,7 +146,7 @@ def _imports(tree: ast.AST, module: str) -> list[tuple[str, str]]:
         elif isinstance(node, ast.Import):
             for alias in node.names:
                 top = alias.name.partition(".")[0]
-                if alias.asname is None and top != alias.name and top in _FIRST_PARTY:
+                if alias.asname is None and top != alias.name and _in_repo(top):
                     raise ClosureRefused(f"{module}: `import {alias.name}` cannot be hashed")
                 out.append((alias.asname or top, alias.name))
     return out
@@ -164,9 +182,13 @@ def _module_bindings(tree: ast.Module) -> Counter[str]:
     return bound
 
 
-def _covered(target: str, walked: tuple[str, ...]) -> bool:
-    """Whether an imported name is in the hash (or deliberately outside it)."""
-    if target.partition(".")[0] not in _FIRST_PARTY or target in UNEXECUTED:
+def _exempt(reader: str, target: str) -> bool:
+    return target in UNEXECUTED.get(reader, ())
+
+
+def _covered(reader: str, target: str, walked: tuple[str, ...]) -> bool:
+    """Whether a name `reader` imports is in the hash (or deliberately outside it)."""
+    if not _in_repo(target) or _exempt(reader, target):
         return True
     if code_identity._is_package(target):  # as an object it reaches any submodule
         return False
@@ -221,15 +243,17 @@ def _definitions_digest(module: str, walked: tuple[str, ...]) -> bytes:
         if name not in definitions:
             raise ClosureRefused(f"{module} has no top-level definition {name!r}")
         node = definitions[name]
+        reader = f"{module}.{name}"
+        imported: set[str] = set()  # the top-level imports this definition reads
         if bound[name] != 1:
             raise ClosureRefused(f"{module} binds {name} more than once")
         for used in {n.id for n in ast.walk(node) if isinstance(n, ast.Name)}:
-            if not bound[used] or f"{module}.{used}" in UNEXECUTED:
+            if not bound[used] or _exempt(reader, f"{module}.{used}"):
                 continue
             if bound[used] > 1:
                 raise ClosureRefused(f"{module}.{name} reads {used}, bound more than once")
             if used in top:
-                read.add(used)
+                imported.add(used)
             elif used not in definitions:
                 raise ClosureRefused(
                     f"{module}.{name} reads {used}, bound by neither a definition nor an import"
@@ -237,9 +261,10 @@ def _definitions_digest(module: str, walked: tuple[str, ...]) -> bytes:
             elif used not in listed:
                 raise ClosureRefused(f"{module}.{name} reads {used}, which is not hashed")
         lazy = [target for _, target in _imports(node, module)]
-        for target in [*lazy, *(top[n] for n in read)]:
-            if not _covered(target, walked):
+        for target in [*lazy, *(top[n] for n in sorted(imported))]:
+            if not _covered(reader, target, walked):
                 raise ClosureRefused(f"{module}.{name} reaches {target}, which is not hashed")
+        read |= imported
         # normalized the same way as a whole module: docstrings blanked, comments absent
         source = ast.unparse(node).encode()
         digest.update(name.encode() + b"\x00" + code_identity.normalized_source_for_hash(source))
@@ -253,7 +278,7 @@ def _check_walked(walked: tuple[str, ...]) -> None:
         tree = ast.parse(code_identity.source_path(module).read_bytes())
         for local, target in _imports(tree, module):
             root = target.partition(".")[0]
-            if root in _FIRST_PARTY and root not in code_identity.FIRST_PARTY_PACKAGES:
+            if _in_repo(target) and root not in code_identity.FIRST_PARTY_PACKAGES:
                 raise ClosureRefused(f"{module} imports {target}, which is not hashed")
             if target in OPAQUE:  # `from pkg import runner`: every attribute it takes
                 taken = [
@@ -262,13 +287,13 @@ def _check_walked(walked: tuple[str, ...]) -> None:
                     if isinstance(n, ast.Attribute) and getattr(n.value, "id", None) == local
                 ]
                 for node in taken:
-                    if not _covered(f"{target}.{node.attr}", walked):
+                    if not _covered(module, f"{target}.{node.attr}", walked):
                         raise ClosureRefused(f"{module} reads {target}.{node.attr}, not hashed")
                 uses = sum(isinstance(n, ast.Name) and n.id == local for n in ast.walk(tree))
                 if uses != len(taken):
                     raise ClosureRefused(f"{module} passes the module {target} around")
-            elif (target.rpartition(".")[0] in OPAQUE and not _covered(target, walked)) or (
-                target.partition(".")[0] in _FIRST_PARTY and code_identity._is_package(target)
+            elif (target.rpartition(".")[0] in OPAQUE and not _covered(module, target, walked)) or (
+                _in_repo(target) and code_identity._is_package(target)
             ):
                 raise ClosureRefused(f"{module} imports {target}, which is not hashed")
 
