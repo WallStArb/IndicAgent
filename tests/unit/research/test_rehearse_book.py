@@ -455,6 +455,41 @@ def test_the_full_step_reports_every_shortfall_and_broken_input_then_fails(
     assert step.info["split_columns"] == 1
 
 
+def test_the_full_step_skips_a_blanked_member_and_names_it(loaded, monkeypatch) -> None:
+    """Todo 846 option A: it reads nothing on purpose, so no finite cell is not a failure."""
+    fam = loaded.families[0].model
+    first, *others = fam.members
+    fam = fam.model_copy(update={"members": [first.model_copy(update={"blanked": True}), *others]})
+    book = dataclasses.replace(
+        loaded, families=(dataclasses.replace(loaded.families[0], model=fam),)
+    )
+    panel = SimpleNamespace(
+        close=np.ones((5, 3)), timestamps=np.arange(5), symbols=("A", "B", "C"), manifest={}
+    )
+    read = []
+
+    async def load(spec, ctx):
+        return panel, "d" * 64, "e" * 64, None
+
+    async def fits(book, spec, ctx):
+        return {"refused": False}
+
+    def index(spec, m, panel_):
+        read.append(m.name)
+        rows = np.zeros((5, 3), dtype=np.int32)
+        return runner.MemberIndex(np.ones((1, 3)), rows, rows, None)
+
+    monkeypatch.setattr(rb, "preflight_memory", fits)
+    monkeypatch.setattr(runner, "_load_panel", load)
+    monkeypatch.setattr(runner, "member_index", index)
+    monkeypatch.setattr(runner, "_evict_member_index", lambda *a: None)
+    step = asyncio.run(rb.full_step(book, SimpleNamespace()))
+    assert step.failures == []
+    assert read == [m.name for m in others]
+    assert step.info["members_read"] == len(others)
+    assert step.info["members_blanked"] == [first.name]
+
+
 def test_a_book_that_does_not_fit_at_the_runs_workers_fails_before_s0(loaded, monkeypatch) -> None:
     """The run's own shape bound and budget, at full width and the launcher's worker key."""
 
