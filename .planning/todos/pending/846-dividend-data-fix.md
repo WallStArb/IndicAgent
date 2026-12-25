@@ -50,15 +50,11 @@ amounts saved, does not start the test) and (2) "Also delete 195 records that ma
 stay, and 442's record notes them). Ledger 2026-12-25c.
 
 - [x] Narrow load applied 2026-12-25 (476,052 events, second pass no change, export hashes verified).
-- [ ] Opus re-review of the tool and result before 442's final dry S0, with a check of the inserts at or below 0.10 for
-  wrong-owner records (the `MCHB` shape: a ticker reused, or a renamed company).
+- [x] Opus re-review of the tool and result (2026-12-25): found the 130 below.
 - [x] 23 wrong inserts (`MCHB`, `GOLD~05ZVDK48`) withdrawn; undecided ones disclosed (ledger 2026-12-25c).
-- [ ] Opus review 2026-12-25: not safe for the final dry S0. 130 inserted events on 13 names belong to other companies
-  (102 applied to members, all at or below 0.10): `TCB` 49, `BBT` 29, `ASD` 12, `MSML` 11, `SKH` 7, `ROV` 5, `FLG` 5,
-  `AHRT` 4, `WLP~1156039` 2, `ETD` 2, `HLS` 1, `CHAI` 1, `GKK` 1, `TCP~0JS03C34` 1. Cause:
-  `massive_dividends_v2.py:249-254` raises no doubt when nobody holds the ticker that day. Lead ruling 2026-12-25 (as
-  for the 23): withdraw them (our own inserts; no pre-existing row), after the running rehearsal exits, then correct
-  ledger 25c, and rehearse again before the counted run. Rows: `logs/lead/846-opus-review-1225/` on ubuntu1.
+- [x] 130 wrong-owner inserts on 14 names withdrawn 2026-12-25 15:34Z (ledger 2026-12-25c; cause
+  `massive_dividends_v2.py:249-254`, no doubt raised when nobody holds the ticker that day). Rehearse again before
+  the counted run.
 - [ ] Rule `BN~00C9KL89` 2007-07-30 (1.00 special with no price drop) and `CAMT` 2024-04-03 (likely counted twice).
 - [ ] Disclose pre-existing rows too: `TNL` 13, `GCI` 4, `TCF~814184` 8; 4,673 undecided-owner rows applied to members.
 - [ ] Fix the v2 rule before plan step 5, or a later load re-inserts these rows.
