@@ -44,6 +44,12 @@ load and the completeness check to the listed instruments: only their spans map 
 Every instrument with a Massive span is mapped otherwise, so a 5m ``--apply`` requires the file
 and every listed symbol must hold a ``tier_5m`` row in ``universe_membership`` (5m is the
 liquidity tier, its own gate; design note 2026-12-03, the tier load of the names with no 5m).
+
+``--identity-file PATH`` (today's ``identity_check.json``) makes the load count: on exit 0 one
+``ohlcv_feed_load`` row records the month's day files and the names whose identity was unresolved.
+A load that could not be recorded truthfully is refused before it starts (`_feed_load_plan`): it must
+be one month, whole in scope (1d ``--all-tickers``; 5m every tier name but the flagged ones), with
+every flagged name excluded. Without the file nothing is recorded, and the month is asked again.
 """
 
 from __future__ import annotations
@@ -68,6 +74,8 @@ import psycopg
 import pyarrow.csv as pacsv
 import structlog
 
+from scripts.ops.bars import ops_massive_identity_check as identity
+from services import feed_load
 from services.bar_load import (
     CHUNK_ROWS,
     LoadResult,
@@ -484,7 +492,68 @@ def year_gate_failure(loaded: LoadResult, post_seam_expected: int = 0) -> str | 
     return "; ".join(reasons) or None
 
 
+def _connect() -> Any:
+    return psycopg.connect(get_settings().database_url, autocommit=True)
+
+
+def read_tier() -> set[str]:
+    with _connect() as conn:
+        rows = conn.execute("SELECT DISTINCT symbol FROM universe_membership WHERE tier_5m")
+        return {row[0] for row in rows}
+
+
+def _feed_load_plan(args: argparse.Namespace, check: identity.IdentityCheck) -> dict[str, Any]:
+    """What a completed load may record; ValueError when it would not be a whole load of a month."""
+    if len(args.years) != 1 or args.month is None:
+        raise ValueError("a recorded load is one month: give one --years and --month")
+    exclude_file = getattr(args, "exclude_file", None)
+    excluded = read_exclude_file(exclude_file) if exclude_file else set()
+    if left := sorted(set(check.flagged) - excluded):
+        raise ValueError(f"flagged names not excluded: {left[:20]}")
+    if args.timeframe == "1d" and not args.all_tickers:
+        raise ValueError("a recorded 1d load needs --all-tickers")
+    if args.timeframe == "5m":
+        symbols_file = getattr(args, "symbols_file", None)
+        listed = set(read_symbols_file(symbols_file)) if symbols_file else set()
+        if left := sorted(read_tier() - listed - set(check.flagged)):
+            raise ValueError(f"{len(left)} tier names not listed: {left[:20]}")
+    # Read before the load: a file that lands while it runs is not claimed.
+    files = year_files(args.timeframe, args.years[0], month=args.month)
+    if not files:
+        raise ValueError(f"no day file for {args.years[0]}-{args.month:02d}")
+    with _connect() as conn:
+        if not feed_load.table_exists(conn):
+            raise ValueError("ohlcv_feed_load is missing: apply migration 702 first")
+    return {
+        "timeframe": args.timeframe,
+        "month": date(args.years[0], args.month, 1),
+        "file_days": sorted(file_trading_date(path) for path in files),
+        "unresolved": dict.fromkeys(excluded, "excluded from the load") | check.unresolved,
+    }
+
+
 def run(args: argparse.Namespace) -> int:
+    """The load, and its record when an identity result came with it (module docstring)."""
+    identity_file = getattr(args, "identity_file", None)
+    if identity_file is None or not args.apply:
+        return _load_years(args)
+    try:
+        plan = _feed_load_plan(args, identity.read_check(identity_file, datetime.now(UTC)))
+    except ValueError as error:
+        print(f"FAIL: {error}")
+        return 2
+    status = _load_years(args)
+    if status == 0:
+        with _connect() as conn:
+            feed_load.record_feed_load(conn, **plan)
+        print(
+            f"recorded: {args.timeframe} {plan['month']:%Y-%m}, {len(plan['file_days'])} days, "
+            f"{len(plan['unresolved'])} unresolved names"
+        )
+    return status
+
+
+def _load_years(args: argparse.Namespace) -> int:
     symbols_file = getattr(args, "symbols_file", None)
     if args.timeframe == "5m" and args.apply and symbols_file is None:
         # every instrument with a Massive span is mapped: a bare 5m write loads 5m for all of them
@@ -498,7 +567,7 @@ def run(args: argparse.Namespace) -> int:
     gap_symbols = read_gap_symbols(gap_path)
     listed = read_symbols_file(symbols_file) if symbols_file else None
     floor_apr = asyncio.run(_read_floor_apr()) if args.apply else (_FLOOR_DEFAULT, _GRACE_DEFAULT)
-    conn = psycopg.connect(get_settings().database_url, autocommit=True)
+    conn = _connect()
     try:
         with conn.cursor() as cur:
             spans = read_spans(cur)
@@ -977,6 +1046,12 @@ def main(argv: list[str] | None = None) -> int:
         type=Path,
         default=None,
         help="never load these instruments (identity doubt: ops_massive_identity_check)",
+    )
+    parser.add_argument(
+        "--identity-file",
+        type=Path,
+        default=None,
+        help="today's identity_check.json: record the month as loaded when this load exits 0",
     )
     args = parser.parse_args(argv)
     if args.years != sorted(args.years, reverse=True):

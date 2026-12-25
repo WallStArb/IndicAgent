@@ -10,8 +10,11 @@ bars under our symbol without an error. Two read-only checks over every open spa
 
 A flag is a doubt, not a finding: a reorganisation flags too. A reviewed reorganisation is cleared
 in ``config/bars/identity_cleared.csv``, for the exact listing identifiers reviewed and for the
-first check only. Writes
-``<manifest dir>/identity_excluded.txt`` (``SYMBOL  # reason``), the loader's ``--exclude-file``.
+first check only. An open span whose ticker the active listing does not hold is ``unlisted``: it may be
+renamed or gone, so it is loaded (its earlier days are real) and an absent day is not "did not trade".
+
+Writes, in the manifest dir, ``identity_excluded.txt`` (``SYMBOL  # reason``), the loader's
+``--exclude-file``, and ``identity_check.json`` (both lists and the time), its ``--identity-file``.
 
     python -m scripts.ops.bars.ops_massive_identity_check --data-root data/massive
 """
@@ -25,16 +28,19 @@ import json
 import sys
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
-from datetime import date, timedelta
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import psycopg
 
 from scripts.infrastructure.massive import massive_download as md
 from src.config.settings import get_settings
+from src.core.service_utils import format_iso_ts, parse_iso_ts
 from src.intelligence.bars.archive_end import resolve_archive_end
 
 EXCLUDE_NAME = "identity_excluded.txt"
+CHECK_NAME = "identity_check.json"
 CLEARED_PATH = md.REPO_ROOT / "config" / "bars" / "identity_cleared.csv"
 GAP_SESSIONS = 5
 PRICE_JUMP = 1.5
@@ -47,6 +53,37 @@ _ID_FIELDS = (
     ("composite_figi", "composite_figi"),
     ("cik_ticker", "cik"),
 )
+
+
+@dataclass(frozen=True)
+class IdentityCheck:
+    """One run's answer: {symbol: reason} for the doubted names and for the unlisted ones."""
+
+    checked_at: datetime
+    flagged: dict[str, str]
+    unlisted: dict[str, str]
+
+    @property
+    def unresolved(self) -> dict[str, str]:
+        return self.unlisted | self.flagged
+
+
+def write_check(path: Path, check: IdentityCheck) -> None:
+    body = {
+        "checked_at": format_iso_ts(check.checked_at),
+        "flagged": check.flagged,
+        "unlisted": check.unlisted,
+    }
+    path.write_text(json.dumps(body, indent=1, sort_keys=True) + "\n")
+
+
+def read_check(path: Path, now: datetime) -> IdentityCheck:
+    """The result of a check run today (UTC); identity is resolved as of the night a name loads."""
+    body = json.loads(path.read_text())
+    check = IdentityCheck(parse_iso_ts(body["checked_at"]), body["flagged"], body["unlisted"])
+    if check.checked_at.date() != now.date():
+        raise ValueError(f"{path} is of {check.checked_at.date()}: run the identity check again")
+    return check
 
 
 def _norm(scheme: str, value: str) -> str:
@@ -113,6 +150,17 @@ def doubtful(
     return found
 
 
+def unlisted(
+    spans: Iterable[tuple[str, str]], listing: Mapping[str, Mapping[str, str]]
+) -> dict[str, str]:
+    """{symbol: reason} over the open (symbol, ticker) spans whose ticker is not listed as active."""
+    return {
+        symbol: f"{ticker}: not in the active listing"
+        for symbol, ticker in spans
+        if ticker not in listing
+    }
+
+
 def read_listing(reference_root: Path) -> dict[str, dict]:
     captures = sorted(
         (p for p in (reference_root / "tickers_active").glob("*") if p.is_dir()),
@@ -141,8 +189,8 @@ def read_day_closes(files_root: Path, since: date) -> list[dict[str, float]]:
     return days
 
 
-def write_exclusions(data_root: Path, manifest_dir: Path) -> tuple[Path, dict[str, str]]:
-    """Run both checks and write the exclude file; returns its path and {symbol: reason}."""
+def write_exclusions(data_root: Path, manifest_dir: Path) -> tuple[Path, Path, IdentityCheck]:
+    """Run the checks and write both files; returns the exclude file, the check file, the result."""
     with psycopg.connect(get_settings().database_url, autocommit=True) as conn:
         spans = conn.execute(
             "SELECT symbol, ticker FROM ticker_event "
@@ -154,10 +202,11 @@ def write_exclusions(data_root: Path, manifest_dir: Path) -> tuple[Path, dict[st
             "WHERE retired_at IS NULL AND valid_to IS NULL"
         ):
             ids.setdefault(symbol, {}).setdefault(scheme, set()).add(value)
+    listing = read_listing(data_root / "reference")
     found = doubtful(
         spans,
         ids,
-        read_listing(data_root / "reference"),
+        listing,
         read_day_closes(data_root / "files", resolve_archive_end() - _LOOKBACK),
         read_cleared(CLEARED_PATH),
     )
@@ -169,7 +218,9 @@ def write_exclusions(data_root: Path, manifest_dir: Path) -> tuple[Path, dict[st
     lines = [f"{symbol}  # {reason}" for symbol, reason in sorted(found.items())]
     header = f"# {len(found)} of {len(spans)} open spans excluded (identity doubt)"
     path.write_text("\n".join([header, *lines]) + "\n")
-    return path, found
+    check = IdentityCheck(datetime.now(UTC), found, unlisted(spans, listing))
+    write_check(manifest_dir / CHECK_NAME, check)
+    return path, manifest_dir / CHECK_NAME, check
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -177,9 +228,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--data-root", type=Path, default=md.REPO_ROOT / "data" / "massive")
     parser.add_argument("--out-dir", type=Path, default=None, help="default: <data root>/manifest")
     args = parser.parse_args(argv)
-    path, found = write_exclusions(args.data_root, args.out_dir or args.data_root / "manifest")
-    kinds = Counter(reason.split(": ", 1)[1] for reason in found.values())
-    print(f"{len(found)} excluded {dict(kinds)}; {path}")
+    manifest_dir = args.out_dir or args.data_root / "manifest"
+    path, check_path, check = write_exclusions(args.data_root, manifest_dir)
+    kinds = Counter(reason.split(": ", 1)[1] for reason in check.flagged.values())
+    print(f"{len(check.flagged)} excluded {dict(kinds)}; {path}")
+    print(f"{len(check.unlisted)} loaded but not in the active listing; {check_path}")
     return 0
 
 
