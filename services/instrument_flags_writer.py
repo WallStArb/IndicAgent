@@ -11,8 +11,8 @@ waived: `--accept-month` names the latest built month-end when it is not the las
 is recorded with the change. Names on APR `alpha.universe.flags_excluded_names` are granted nothing.
 
 A run refuses on a membership build that is not the last completed month-end or not whole, on a
-target set whose bars are behind, on an unset APR key, and without a fresh
-`ops_massive_split_gap` file: `split_continuity` judges recorded splits only, so an unrecorded one
+target set whose bars are behind or holed since the month-end or whose verdicts are missing or
+stale, on an unset APR key, and without a fresh `ops_massive_split_gap` file: `split_continuity` judges recorded splits only, so an unrecorded one
 would pass the verdicts, and the names the file lists are held.
 
     python -m services.instrument_flags_writer [--split-gap CSV] [--activation-set tier_5m|members]
@@ -39,10 +39,12 @@ from typing import Any
 import psycopg
 import structlog
 
+from scripts.ops.bars.ops_massive_split_gap import read_gap
 from src.config.apr_read import read_apr
 from src.config.instrument_onboarding import COMPUTE_TIMEFRAMES_APR_KEY, parse_compute_timeframes
 from src.config.settings import Settings
 from src.core.service_utils import setup_service_logging
+from src.intelligence.bars.archive_end import read_archive_end_pin
 from src.intelligence.bars.capture_freshness import completed_sessions
 from src.intelligence.bars.verdict_gate import REPORT_MAX_AGE_APR_KEY, fetch_verdict_scan
 from src.intelligence.instrument_flags import (
@@ -55,8 +57,11 @@ from src.intelligence.instrument_flags import (
     in_activation_set,
     last_completed_month_end,
     membership_problems,
+    missing_session_reasons,
+    sessions_since,
     stale_reasons,
     target_flags,
+    verdict_share_problems,
 )
 from src.intelligence.universe_membership import LEDGER_ROWS_SQL
 from src.observability.metrics import JOB_COMPLETED_TOTAL, flush_and_shutdown_metrics
@@ -87,6 +92,26 @@ CROSS JOIN LATERAL (
     ORDER BY b.timestamp DESC LIMIT 1
 ) last
 """
+# (symbol, tf, session) of each asked session the name holds a bar in: one index probe each. A 1d bar
+# is stamped 00:00 UTC of its session date, an intraday bar lies inside its New York day
+# (`bar_session`). The last two bounds are constants so the planner excludes chunks; without them
+# this ran for minutes.
+_HELD_SESSIONS_SQL = """
+SELECT s.symbol, t.tf, d.day
+FROM unnest(%s::text[]) AS s(symbol)
+CROSS JOIN unnest(%s::text[]) AS t(tf)
+CROSS JOIN unnest(%s::date[]) AS d(day)
+CROSS JOIN LATERAL (
+    SELECT CASE t.tf WHEN '1d' THEN 'UTC' ELSE 'America/New_York' END AS zone
+) z
+WHERE EXISTS (
+    SELECT 1 FROM market_data_ohlcv_tradeable b
+    WHERE b.symbol = s.symbol AND b.timeframe = t.tf
+      AND b.timestamp >= d.day::timestamp AT TIME ZONE z.zone
+      AND b.timestamp < (d.day + 1)::timestamp AT TIME ZONE z.zone
+      AND b.timestamp >= %s AND b.timestamp < %s
+)
+"""
 _RECORD_SQL = """
 INSERT INTO instrument_flag_change (
     run_id, symbol, membership_as_of, accepted_month, reason,
@@ -104,9 +129,11 @@ WHERE i.symbol = n.symbol
 """
 _RECORDED_SQL = """
 SELECT symbol, old_is_active, old_compute_eligible, old_compute_eligible_1d,
-       new_is_active, new_compute_eligible, new_compute_eligible_1d, membership_as_of
+       new_is_active, new_compute_eligible, new_compute_eligible_1d, membership_as_of, reason
 FROM instrument_flag_change WHERE run_id = %s
 """
+
+_ROLLBACK_PREFIX = "rollback of "
 
 Changes = dict[str, tuple[FlagState, FlagState]]
 
@@ -119,6 +146,7 @@ class Plan:
     gated: FlagDecision
     changes: Changes  # what the gates let through
     refusals: list[str]
+    unmapped_splits: int  # splits on tickers no span covers: no name can be held for them
 
 
 def load_current(conn: psycopg.Connection) -> dict[str, FlagState]:
@@ -140,26 +168,29 @@ def _load_params(conn: psycopg.Connection) -> tuple[dict[str, Any], list[str]]:
 
 def _load_split_gap(
     path: Path | None, now: datetime, max_age: timedelta
-) -> tuple[dict[str, list[str]], list[str]]:
-    """({symbol: hold reasons}, refusals) from an `ops_massive_split_gap` file."""
+) -> tuple[dict[str, list[str]], list[str], int]:
+    """({symbol: hold reasons}, refusals, splits on tickers no span covers) from a gap file."""
     if path is None:
-        return {}, [
-            "no split gap file: run scripts.ops.bars.ops_massive_split_gap, then --split-gap"
-        ]
-    written = datetime.fromtimestamp(path.stat().st_mtime, UTC)
+        return (
+            {},
+            ["no split gap file: run scripts.ops.bars.ops_massive_split_gap, then --split-gap"],
+            0,
+        )
+    since, generated_at, unmapped, rows = read_gap(path)
     refusals = []
-    if now - written > max_age:
-        refusals.append(f"split gap file {path} is stale: written {written:%Y-%m-%d %H:%M}Z")
+    if now - generated_at > max_age:
+        refusals.append(f"split gap file {path} is stale: made {generated_at:%Y-%m-%d %H:%M}Z")
+    if generated_at > now:
+        refusals.append(f"split gap file {path} is from the future: {generated_at.isoformat()}")
+    if since > (archive_end := read_archive_end_pin().archive_end):
+        refusals.append(
+            f"split gap file {path} starts {since}, after the archive end {archive_end}: "
+            "splits between are not listed"
+        )
     holds: dict[str, list[str]] = {}
-    with path.open(newline="") as handle:
-        reader = csv.DictReader(handle)
-        if not {"symbol", "execution_date"} <= set(reader.fieldnames or ()):
-            raise ValueError(f"{path} is not an ops_massive_split_gap file: {reader.fieldnames}")
-        for row in reader:
-            holds.setdefault(row["symbol"], []).append(
-                f"1d:unrecorded_split {row['execution_date']}"
-            )
-    return holds, refusals
+    for row in rows:
+        holds.setdefault(row["symbol"], []).append(f"1d:unrecorded_split {row['execution_date']}")
+    return holds, refusals, unmapped
 
 
 def _exclusion_holds(
@@ -207,26 +238,48 @@ def build_plan(
     daily = sorted(s for s in members if targets[s].is_active)
     compute = sorted(s for s in members if targets[s].compute_eligible)
 
+    # each (names, timeframes) read once: compute names are daily names too, so 1d is theirs already
+    feeds = ((daily, ["1d"]), (compute, [tf for tf in timeframes if tf != "1d"]))
     last_bar = {}
-    for names, tfs in ((daily, ["1d"]), (compute, [tf for tf in timeframes if tf != "1d"])):
+    for names, tfs in feeds:
         for symbol, tf, stamp in conn.execute(_LAST_BARS_SQL, (names, tfs)):
             last_bar[symbol, tf] = stamp
     sessions, max_lag = completed_sessions(now), int(apr[MAX_LAG_KEY])
-    stale_1d = stale_reasons(last_bar, daily, ["1d"], sessions, max_lag)
-    stale_compute = stale_reasons(last_bar, compute, timeframes, sessions, max_lag)
+    since_month_end = sessions_since(as_of, now)
+    held_sessions: dict[tuple[str, str], list[date]] = {}
+    if since_month_end:
+        first = datetime.combine(since_month_end[0], datetime.min.time(), UTC)
+        beyond = datetime.combine(since_month_end[-1] + timedelta(days=2), datetime.min.time(), UTC)
+        for names, tfs in feeds:
+            for symbol, tf, day in conn.execute(
+                _HELD_SESSIONS_SQL, (names, tfs, since_month_end, first, beyond)
+            ):
+                held_sessions.setdefault((symbol, tf), []).append(day)
+    stale_1d, stale_compute = (
+        _merged(
+            names,
+            stale_reasons(last_bar, names, tfs, sessions, max_lag),
+            missing_session_reasons(held_sessions, names, tfs, since_month_end),
+        )
+        for names, tfs in ((daily, ["1d"]), (compute, timeframes))
+    )
     # The feed is judged on the names membership activates; a name already active outside that set
     # is judged by its own gate.
     activated = [s for s in daily if in_activation_set(members[s], chosen)]
     share_targets = {"1d": activated} | {tf: compute for tf in timeframes if tf != "1d"}
+    min_share = float(apr[MIN_CURRENT_SHARE_KEY])
     refusals += current_share_problems(
-        share_targets, _merged(daily, stale_1d, stale_compute), float(apr[MIN_CURRENT_SHARE_KEY])
+        share_targets, _merged(daily, stale_1d, stale_compute), min_share
     )
 
-    splits, problems = _load_split_gap(split_gap, now, timedelta(hours=max_age_hours))
+    splits, problems, unmapped = _load_split_gap(split_gap, now, timedelta(hours=max_age_hours))
     refusals += problems
     excluded = _exclusion_holds(apr.get(EXCLUDED_NAMES_KEY), current)
     verdicts_1d = fetch_verdict_scan(conn, daily, ["1d"], max_age_hours, now=now).failures
     verdicts = fetch_verdict_scan(conn, compute, timeframes, max_age_hours, now=now).failures
+    refusals += verdict_share_problems(
+        share_targets, _merged(daily, verdicts_1d, verdicts), min_share
+    )
     gated = gate_flags(
         current,
         targets,
@@ -234,7 +287,13 @@ def build_plan(
         _merged(compute, excluded, stale_compute, splits, verdicts),
     )
     return Plan(
-        as_of, chosen, changed(current, targets), gated, changed(current, gated.desired), refusals
+        as_of,
+        chosen,
+        changed(current, targets),
+        gated,
+        changed(current, gated.desired),
+        refusals,
+        unmapped,
     )
 
 
@@ -280,15 +339,24 @@ def recorded_as_of(conn: psycopg.Connection, run_id: uuid.UUID) -> date:
     row = conn.execute(_RECORDED_SQL + " LIMIT 1", (run_id,)).fetchone()
     if row is None:
         raise RuntimeError(f"no recorded change for run {run_id}")
-    return row[-1]
+    return row[7]
+
+
+def rollback_reason(run_id: uuid.UUID) -> str:
+    return f"{_ROLLBACK_PREFIX}{run_id}"
 
 
 def rollback_changes(conn: psycopg.Connection, run_id: uuid.UUID) -> Changes:
-    """The changes that undo a run. Raises when a flag it set has moved since."""
-    recorded_as_of(conn, run_id)
+    """The changes that undo a run. Raises when a flag it set has moved since, and on a rollback
+    run: undoing one would grant again with no gate."""
+    recorded = conn.execute(_RECORDED_SQL, (run_id,)).fetchall()
+    if not recorded:
+        raise RuntimeError(f"no recorded change for run {run_id}")
+    if recorded[0][8].startswith(_ROLLBACK_PREFIX):
+        raise RuntimeError(f"run {run_id} is itself a rollback: apply a new run instead")
     current = load_current(conn)
     undo = {}
-    for row in conn.execute(_RECORDED_SQL, (run_id,)):
+    for row in recorded:
         old, new = FlagState(*row[1:4]), FlagState(*row[4:7])
         undo[row[0]] = (new, old)
     if moved := sorted(s for s, (now_set, _) in undo.items() if current[s] != now_set):
@@ -344,6 +412,7 @@ def _report(plan: Plan) -> None:
         f"kept although a gate fails: {len(plan.gated.kept_unready)} names "
         f"{_reason_counts(plan.gated.kept_unready)}"
     )
+    print(f"splits on tickers no span covers: {plan.unmapped_splits}")
     for refusal in plan.refusals:
         print(f"REFUSED: {refusal}")
 
@@ -356,7 +425,7 @@ def _run(conn: psycopg.Connection, args: argparse.Namespace) -> int:
         raise RuntimeError("another instrument flags run holds the lock")
     if args.rollback:
         as_of = recorded_as_of(conn, args.rollback)
-        changes, reason = rollback_changes(conn, args.rollback), f"rollback of {args.rollback}"
+        changes, reason = rollback_changes(conn, args.rollback), rollback_reason(args.rollback)
         print(f"{reason}: {len(changes)} rows {diff_counts(changes)}")
     else:
         plan = build_plan(

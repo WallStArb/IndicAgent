@@ -151,8 +151,8 @@ Read-only checks. Record the results in the README entry. `:batch` is the list o
 ```
 
 The flags follow the latest `universe_membership` month-end; the activation set (the 5m tier or every
-member) is APR `alpha.universe.flags_activation_set`. A grant needs current bars, passed and fresh
-verdicts and no unrecorded split; a name that leaves the membership or the tier loses the compute flags
+member) is APR `alpha.universe.flags_activation_set`. A grant needs current bars (one on every session since the
+month-end), passed and fresh verdicts and no unrecorded split; a name that leaves the membership or the tier loses the compute flags
 and stays active. Names on APR
 `alpha.universe.flags_excluded_names` are granted nothing. The run refuses on a stale membership build
 or a feed that is behind; `--accept-month` waives the first for one named month-end and is recorded. Every change

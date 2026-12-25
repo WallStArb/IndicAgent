@@ -11,13 +11,14 @@ Targets, for a name with a row in `instruments`:
 
 Granting a flag needs current bars and passed, fresh verdicts: 1d for the first two, the whole
 compute stack for the third. Both are needed: the promotion verdicts carry no freshness check (a
-series that stopped a month ago passes them). A failing gate holds a grant and never takes a flag
+series that stopped a month ago passes them). Current bars also means a bar on every session since
+the membership month-end. A failing gate holds a grant and never takes a flag
 away, or one missed audit night would empty the universe; leaving the membership or the tier does.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from enum import StrEnum
@@ -27,6 +28,7 @@ from src.intelligence.bars.sessions import nyse_sessions, session_complete_at
 from src.intelligence.universe_membership import ledger_rule_problem, month_end_sessions
 
 BARS_CURRENT = "bars_current"
+BARS_COMPLETE = "bars_complete"
 
 
 class ActivationSet(StrEnum):
@@ -140,6 +142,38 @@ def stale_reasons(
     return reasons
 
 
+def sessions_since(month_end: date, now: datetime) -> list[date]:
+    """NYSE sessions after `month_end` that have closed at `now`, ascending; no window, so an
+    accepted old month reaches all the way back."""
+    if month_end >= now.date():
+        return []
+    sessions = nyse_sessions(month_end + timedelta(days=1), now.date())
+    return sorted(d for d in sessions if session_complete_at(d, now, sessions))
+
+
+def missing_session_reasons(
+    held: Mapping[tuple[str, str], Iterable[date]],
+    symbols: Iterable[str],
+    timeframes: Sequence[str],
+    sessions: Sequence[date],
+) -> dict[str, list[str]]:
+    """Names with a session of `sessions` missing on a timeframe, with a reason for each. Judged up
+    to the newest session the name holds (the trailing lag is `stale_reasons`'), or all of them
+    when it holds none: a last bar that is current can hide a hole behind it."""
+    reasons: dict[str, list[str]] = {}
+    for symbol in symbols:
+        for tf in timeframes:
+            have = set(held.get((symbol, tf), ()))
+            last = max(have, default=date.max)
+            holes = [d for d in sessions if d <= last and d not in have]
+            if holes:
+                reasons.setdefault(symbol, []).append(
+                    f"{tf}:{BARS_COMPLETE} no bar on {len(holes)} of {len(sessions)} sessions "
+                    f"since the month-end, first {holes[0]}"
+                )
+    return reasons
+
+
 def last_completed_month_end(now: datetime) -> date:
     """The latest NYSE month-end session that has closed at `now`."""
     month_end = (now.date().replace(day=1) + timedelta(days=32)).replace(day=1) - timedelta(days=1)
@@ -177,18 +211,55 @@ def membership_problems(
     return problems
 
 
+def _share_below(
+    names: Sequence[str],
+    reasons: Mapping[str, Sequence[str]],
+    disqualifies: Callable[[str], bool],
+    min_share: float,
+) -> int | None:
+    """How many of `names` pass, when that share is below `min_share` (or there are no names)."""
+    n_pass = sum(not any(map(disqualifies, reasons.get(s, ()))) for s in names)
+    return n_pass if not names or n_pass / len(names) < min_share else None
+
+
 def current_share_problems(
     targets: Mapping[str, Sequence[str]], stale: Mapping[str, Sequence[str]], min_share: float
 ) -> list[str]:
-    """A timeframe on which fewer than `min_share` of its target names have current bars: the feed
-    is behind, not the names, so the whole run refuses instead of holding them one by one."""
+    """A timeframe on which fewer than `min_share` of its target names have current, unholed bars:
+    the feed is behind, not the names, so the whole run refuses instead of holding them one by one.
+    """
     problems = []
     for tf, names in targets.items():
-        prefix = f"{tf}:{BARS_CURRENT} "
-        n_current = sum(not any(r.startswith(prefix) for r in stale.get(s, ())) for s in names)
-        if not names or n_current / len(names) < min_share:
+        prefixes = (f"{tf}:{BARS_CURRENT} ", f"{tf}:{BARS_COMPLETE} ")
+
+        def behind(reason: str, prefixes: tuple[str, str] = prefixes) -> bool:
+            return reason.startswith(prefixes)
+
+        n = _share_below(names, stale, behind, min_share)
+        if n is not None:
             problems.append(
-                f"stale {tf} bars: {n_current} of {len(names)} target names are current, below the "
+                f"stale {tf} bars: {n} of {len(names)} target names are current, below the "
                 f"{min_share:g} floor"
+            )
+    return problems
+
+
+def verdict_share_problems(
+    targets: Mapping[str, Sequence[str]], verdicts: Mapping[str, Sequence[str]], min_share: float
+) -> list[str]:
+    """The same floor for verdicts that are missing or stale: the audit did not run. A failed
+    verdict is a finding about the name and holds only that name."""
+    problems = []
+    for tf, names in targets.items():
+
+        def unjudged(reason: str, tf: str = tf) -> bool:
+            check, _, state = reason.partition(" ")
+            return check.startswith(f"{tf}:") and state.startswith(("missing", "stale"))
+
+        n = _share_below(names, verdicts, unjudged, min_share)
+        if n is not None:
+            problems.append(
+                f"missing or stale {tf} verdicts: {n} of {len(names)} target names are judged, "
+                f"below the {min_share:g} floor"
             )
     return problems

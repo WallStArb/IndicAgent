@@ -69,6 +69,39 @@ def unrecorded(
     return gap, unmapped
 
 
+def write_gap(
+    path: Path, rows: Sequence[Mapping], *, since: date, generated_at: datetime, unmapped: int
+) -> None:
+    """The gap CSV under one `# {json}` line saying what it covers and how old its split list is."""
+    meta = {
+        "since": since.isoformat(),
+        "generated_at": generated_at.isoformat(),
+        "unmapped": unmapped,
+    }
+    with path.open("w", newline="") as handle:
+        handle.write(f"# {json.dumps(meta)}\n")
+        writer = csv.DictWriter(handle, FIELDS)
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def read_gap(path: Path) -> tuple[date, datetime, int, list[dict]]:
+    """(since, generated_at, unmapped, rows) of a `write_gap` file; anything else raises."""
+    with path.open(newline="") as handle:
+        first = handle.readline()
+        try:
+            meta = json.loads(first.removeprefix("# "))
+            since = date.fromisoformat(meta["since"])
+            generated_at = datetime.fromisoformat(meta["generated_at"])
+            unmapped = int(meta["unmapped"])
+        except (ValueError, KeyError, TypeError) as error:
+            raise ValueError(f"{path} is not an ops_massive_split_gap file: {first!r}") from error
+        reader = csv.DictReader(handle)
+        if list(reader.fieldnames or ()) != list(FIELDS):
+            raise ValueError(f"{path} is not an ops_massive_split_gap file: {reader.fieldnames}")
+        return since, generated_at, unmapped, list(reader)
+
+
 def fetch_splits(cfg: rc.RestConfig, since: date) -> list[dict]:
     url: str | None = (
         f"{cfg.base_url.rstrip('/')}/stocks/v1/splits?execution_date.gte={since}&limit=5000"
@@ -90,7 +123,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--env-file", type=Path, default=md.REPO_ROOT / ".env")
     args = parser.parse_args(argv)
     cfg = rc.RestConfig(_env_file=args.env_file)  # type: ignore[call-arg]
-    splits = fetch_splits(cfg, args.since or resolve_archive_end())
+    since = args.since or resolve_archive_end()
+    generated_at = datetime.now(UTC)  # before the fetch: the age of the split list, not of the file
+    splits = fetch_splits(cfg, since)
     with psycopg.connect(get_settings().database_url, autocommit=True) as conn:
         spans = conn.execute(
             "SELECT symbol, ticker, valid_from, valid_to FROM ticker_event "
@@ -104,10 +139,7 @@ def main(argv: list[str] | None = None) -> int:
             recorded.setdefault(symbol, []).append((effective, float(factor)))
         active = {r[0] for r in conn.execute("SELECT symbol FROM instruments WHERE is_active")}
     gap, unmapped = unrecorded(splits, spans, recorded, active, datetime.now(UTC).date())
-    with args.out.open("w", newline="") as handle:
-        writer = csv.DictWriter(handle, FIELDS)
-        writer.writeheader()
-        writer.writerows(gap)
+    write_gap(args.out, gap, since=since, generated_at=generated_at, unmapped=len(unmapped))
     print(
         f"{len(splits)} splits listed; {len(gap)} unrecorded ({sum(r['active'] for r in gap)} on "
         f"active names); {len(unmapped)} on tickers no span covers; {args.out}"

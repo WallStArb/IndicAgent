@@ -1,4 +1,5 @@
-from datetime import date
+import json
+from datetime import UTC, date, datetime
 
 from scripts.ops.bars import ops_massive_identity_check as identity
 from scripts.ops.bars import ops_massive_load as loader
@@ -48,6 +49,19 @@ def test_split_gap_matches_on_factor_near_the_execution_date():
     assert len(gap({"AAA~1": [(D("2024-11-13"), 8.0)]})[0]) == 1
     assert gap({}, ticker="ZZZ")[1] and not gap({}, ticker="ZZZ")[0]
     assert gap({}, execution_date="2027-01-04") == ([], [])
+
+
+def test_the_gap_file_says_what_it_covers_and_when_it_was_made(tmp_path):
+    path = tmp_path / "gap.csv"
+    made = datetime(2026, 12, 24, 12, tzinfo=UTC)
+    split_gap.write_gap(path, [], since=D("2026-11-16"), generated_at=made, unmapped=74)
+    first, header = path.read_text().splitlines()
+    assert first.startswith("# ") and json.loads(first[2:]) == {
+        "since": "2026-11-16",
+        "generated_at": "2026-12-24T12:00:00+00:00",
+        "unmapped": 74,
+    }
+    assert header == ",".join(split_gap.FIELDS)
 
 
 def test_read_exclude_file_accepts_an_empty_list(tmp_path):

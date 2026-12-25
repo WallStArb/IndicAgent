@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import csv
 import json
-import os
 import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -12,11 +11,17 @@ from pathlib import Path
 import psycopg
 import pytest
 
+from scripts.ops.bars import ops_massive_split_gap as split_gap
 from services import instrument_flags_writer as writer
 from src.config.apr_read import read_apr_value
-from src.intelligence.bars.capture_freshness import completed_sessions
+from src.intelligence.bars.archive_end import read_archive_end_pin
 from src.intelligence.bars.verdict_gate import MONITOR_TYPE, REQUIRED_CHECKS
-from src.intelligence.instrument_flags import ActivationSet, FlagState, last_completed_month_end
+from src.intelligence.instrument_flags import (
+    ActivationSet,
+    FlagState,
+    last_completed_month_end,
+    sessions_since,
+)
 from src.intelligence.universe_membership import rule_id_for
 from tests.integration.db import TEST_DB_NAME, TEST_DB_URL
 
@@ -37,6 +42,12 @@ def _bars(conn, symbol: str, day) -> None:
             "volume, vendor, kind) VALUES (%s, %s, %s, 10, 11, 9, 10, 1000, 'massive', 'sip_flat')",
             (datetime(day.year, day.month, day.day, hour, tzinfo=UTC), symbol, tf),
         )
+
+
+def _gap_file(path: Path, *splits, since=None, generated_at=NOW, unmapped=0) -> None:
+    rows = [dict.fromkeys(split_gap.FIELDS) | {"symbol": s, "execution_date": d} for s, d in splits]
+    since = since or read_archive_end_pin().archive_end
+    split_gap.write_gap(path, rows, since=since, generated_at=generated_at, unmapped=unmapped)
 
 
 def _verdicts(conn, symbol: str, failing: tuple[str, ...] = ()) -> None:
@@ -75,14 +86,14 @@ def world(tmp_path: Path):
         "INSERT INTO universe_membership_build (as_of, rule_id, n_members) VALUES (%s, %s, 2)",
         (as_of, rule_id_for(as_of)),
     )
-    day = completed_sessions(NOW)[-1]
     for role in ("TIER", "LOW"):
         conn.execute(
             "INSERT INTO universe_membership (as_of, symbol, security_type, median_dollar_volume, "
             "close, sessions, entered, tier_5m) VALUES (%s, %s, 'CS', 1e8, 10, 60, true, %s)",
             (as_of, names[role], role == "TIER"),
         )
-        _bars(conn, names[role], day)
+        for day in [as_of, *sessions_since(as_of, NOW)]:
+            _bars(conn, names[role], day)
         _verdicts(conn, names[role])
     conn.execute(
         "INSERT INTO instruments (symbol, base, is_active, contract_details) "
@@ -92,7 +103,7 @@ def world(tmp_path: Path):
         (writer.EXCLUDED_NAMES_KEY,),
     )
     gap = tmp_path / "gap.csv"
-    gap.write_text("symbol,execution_date\n")
+    _gap_file(gap)
     try:
         yield conn, names, gap
     finally:
@@ -121,7 +132,7 @@ def test_apply_moves_the_flags_records_the_prior_values_and_rolls_back(world):
     assert _changes(writer.build_plan(conn, NOW, gap), names) == {}  # idempotent
 
     undo = writer.rollback_changes(conn, run_id)
-    writer.write_changes(conn, undo, plan.as_of, f"rollback of {run_id}")
+    writer.write_changes(conn, undo, plan.as_of, writer.rollback_reason(run_id))
     assert _flags(conn, names) == {"TIER": OFF, "LOW": OFF, "GONE": FULL}
 
 
@@ -193,10 +204,10 @@ def test_an_accepted_month_is_recorded_and_waives_only_the_membership_staleness(
 
 def test_a_failing_verdict_and_an_unrecorded_split_each_hold_the_name(world):
     conn, names, gap = world
-    gap.write_text(f"symbol,execution_date\n{names['TIER']},2026-12-02\n")
+    _gap_file(gap, (names["TIER"], "2026-12-02"))
     held = writer.build_plan(conn, NOW, gap).gated.held[names["TIER"]]
     assert held == ["1d:unrecorded_split 2026-12-02"]
-    gap.write_text("symbol,execution_date\n")
+    _gap_file(gap)
     conn.execute(
         "UPDATE integrity_monitor SET passed = false WHERE subject = %s AND metric_name = %s",
         (f"{names['TIER']}|1d", "split_continuity"),
@@ -208,7 +219,7 @@ def test_a_failing_verdict_and_an_unrecorded_split_each_hold_the_name(world):
 
 def test_the_names_file_lists_every_asked_or_held_name_with_its_reasons(world, tmp_path):
     conn, names, gap = world
-    gap.write_text(f"symbol,execution_date\n{names['TIER']},2026-12-02\n")
+    _gap_file(gap, (names["TIER"], "2026-12-02"))
     out = tmp_path / "names.csv"
     writer.write_names(writer.build_plan(conn, NOW, gap), out)
     with out.open(newline="") as handle:
@@ -223,12 +234,53 @@ def test_the_names_file_lists_every_asked_or_held_name_with_its_reasons(world, t
     assert gone["granted"] == "-compute_eligible -compute_eligible_1d"
 
 
-def test_a_missing_or_old_split_gap_file_refuses(world):
+def _gap_refusals(conn, gap) -> list[str]:
+    return [r for r in writer.build_plan(conn, NOW, gap).refusals if "split gap" in r]
+
+
+def test_the_split_gap_file_is_judged_on_what_it_says_not_on_its_mtime(world):
     conn, _, gap = world
-    assert any("split gap" in r for r in writer.build_plan(conn, NOW, None).refusals)
-    old = (NOW - timedelta(days=9)).timestamp()
-    os.utime(gap, (old, old))
-    assert any("split gap" in r for r in writer.build_plan(conn, NOW, gap).refusals)
+    end = read_archive_end_pin().archive_end
+    assert _gap_refusals(conn, None)
+    _gap_file(gap, since=end)
+    assert _gap_refusals(conn, gap) == []
+    _gap_file(gap, generated_at=NOW - timedelta(days=9))
+    assert "stale" in _gap_refusals(conn, gap)[0]
+    _gap_file(gap, generated_at=NOW + timedelta(hours=1))
+    assert "future" in _gap_refusals(conn, gap)[0]
+    _gap_file(gap, since=end + timedelta(days=1))
+    assert "archive end" in _gap_refusals(conn, gap)[0]
+
+
+def test_a_split_gap_file_without_its_metadata_raises(world):
+    conn, _, gap = world
+    gap.write_text("symbol,execution_date\n")
+    with pytest.raises(ValueError, match="ops_massive_split_gap"):
+        writer.build_plan(conn, NOW, gap)
+
+
+@pytest.mark.parametrize("timeframe", ["1d", "5m"])
+def test_a_hole_behind_a_current_last_bar_withholds_the_grant(world, timeframe):
+    conn, names, gap = world
+    days = sessions_since(last_completed_month_end(NOW), NOW)
+    if not days:
+        pytest.skip("no completed session since the month-end yet")
+    conn.execute(
+        "DELETE FROM market_data_ohlcv WHERE symbol = %s AND timeframe = %s "
+        "AND timestamp >= %s AND timestamp < %s",
+        (names["TIER"], timeframe, days[0], days[0] + timedelta(days=1)),
+    )
+    plan = writer.build_plan(conn, NOW, gap)
+    assert f"{timeframe}:bars_complete" in plan.gated.held[names["TIER"]][0]
+    new = plan.changes.get(names["TIER"], (OFF, OFF))[1]
+    assert new == (OFF if timeframe == "1d" else DAILY)
+
+
+def test_verdicts_missing_on_most_names_refuse_the_run(world):
+    conn, names, gap = world
+    conn.execute("DELETE FROM integrity_monitor WHERE subject = %s", (f"{names['TIER']}|5m",))
+    refusals = writer.build_plan(conn, NOW, gap).refusals
+    assert [r.split(":")[0] for r in refusals] == ["missing or stale 5m verdicts"]
 
 
 def test_bars_a_month_old_refuse_the_run(world):
@@ -258,3 +310,13 @@ def test_a_rollback_refuses_when_a_flag_moved_since(world):
         writer.rollback_changes(conn, run_id)
     with pytest.raises(RuntimeError, match="no recorded change"):
         writer.rollback_changes(conn, uuid.uuid4())
+
+
+def test_a_rollback_run_is_never_rolled_back(world):
+    conn, _, gap = world
+    plan = writer.build_plan(conn, NOW, gap)
+    run_id = writer.write_changes(conn, plan.changes, plan.as_of, plan.activation_set)
+    undo = writer.rollback_changes(conn, run_id)
+    undo_id = writer.write_changes(conn, undo, plan.as_of, writer.rollback_reason(run_id))
+    with pytest.raises(RuntimeError, match="is itself a rollback"):
+        writer.rollback_changes(conn, undo_id)

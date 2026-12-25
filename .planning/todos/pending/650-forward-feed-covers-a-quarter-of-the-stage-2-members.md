@@ -131,10 +131,14 @@ the promote script.
 - [ ] The Yahoo dividend writer asks for the symbol itself (`yahoo_symbol`), so those 287 fail or answer for nothing, over its 5% failure cap. Map by span first.
 - [ ] The 2026-11-30 month-end cannot be built before the 442 read: use `--accept-month 2026-10-30`, or wait for the build.
 - [ ] The 27 active names without the daily flag (action sheet 6.6) stay excluded through `alpha.universe.flags_excluded_names` until the owner rules.
-- [ ] `ops_member_verdicts_1d` without its clamp of inactive members to the archive end, then `--apply`. Verdicts and the gap file expire after 30 hours, so derivation, member verdicts, gap file and flags run in that order in one window.
+- [ ] `ops_member_verdicts_1d --apply`, then the gap file, then the flags, in one window (the first two expire after 30 hours). The writer does not depend on the T5 "1d acceptance" item above: it requires a bar on every session since the membership month-end itself. That check does not see a partial intraday day.
 - [ ] 139 new tier names (682 for every member) have features and no regime label, none of them short history: the regime auditor fails nightly until they are fixed or registered.
 - [ ] The 28 names that lose the daily flag: CRH and FTAI still trade and have no open span, CTVA and SCCO are off canonical under a hold, OKE restarted its history on 2026-09-01.
 - [ ] Ruling: the 1,471 names have no classification row, and the vendor serves none.
+- [ ] `family1_*` (h2, h4, h8, h26, intraday periodicity) and `family2_overnight_intraday` read `universe: compute_eligible` (233 names at preregistration); after `--apply` a replay resolves about 3,000. Pin their names without moving a spec hash first.
+- [ ] The nightly audit's `_grid_checks` over about 2,700 compute names: up to 5 h (estimate, not measured).
+- [ ] DBB and the other regime-model peers outside the tier get no Massive 5m: add them to the Part C 5m load list.
+- [ ] Opus re-review of the flag writer before the first `--apply` (the landing re-review was sonnet; lead 2026-12-25).
 - [ ] Independent review, migration 699, and the landing window rule (activation widens the nightly 1d derivation and the dividend writer).
 
 ## Done when

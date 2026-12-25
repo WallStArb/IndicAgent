@@ -15,8 +15,11 @@ from src.intelligence.instrument_flags import (
     gate_flags,
     last_completed_month_end,
     membership_problems,
+    missing_session_reasons,
+    sessions_since,
     stale_reasons,
     target_flags,
+    verdict_share_problems,
 )
 from src.intelligence.universe_membership import RULE_ID
 
@@ -193,3 +196,44 @@ def test_the_current_share_counts_only_that_timeframes_reasons():
 
 def test_the_current_share_refuses_an_empty_target():
     assert current_share_problems({"1d": []}, {}, 0.5)
+
+
+def test_the_current_share_counts_a_name_with_a_hole_as_behind():
+    holes = {
+        "A": ["1d:bars_complete no bar on 1 of 3 sessions since the month-end, first 2026-12-04"]
+    }
+    (problem,) = current_share_problems({"1d": ["A", "B"]}, holes, 0.95)
+    assert "1 of 2" in problem
+
+
+def test_sessions_since_reach_past_the_21_day_window_to_the_month_end():
+    days = sessions_since(date(2026, 10, 30), datetime(2026, 12, 24, 12, tzinfo=UTC))
+    assert (days[0], days[-1], len(days)) == (date(2026, 11, 2), date(2026, 12, 23), 37)
+
+
+def test_a_hole_inside_the_span_holds_the_name_on_that_timeframe():
+    days = [date(2026, 12, d) for d in (1, 2, 3)]
+    held = {
+        ("WHOLE", "1d"): days,
+        ("WHOLE", "5m"): days,
+        ("HOLE", "1d"): days,
+        ("HOLE", "5m"): [days[0], days[2]],
+    }
+    reasons = missing_session_reasons(held, ["WHOLE", "HOLE", "NONE"], ["1d", "5m"], days)
+    assert reasons["HOLE"] == [
+        "5m:bars_complete no bar on 1 of 3 sessions since the month-end, first 2026-12-02"
+    ]
+    assert len(reasons["NONE"]) == 2 and "WHOLE" not in reasons
+
+
+@pytest.mark.parametrize("state", ["missing", "stale (verdict 40.0h old, older than 30h)"])
+def test_missing_or_stale_verdicts_below_the_share_refuse_their_timeframe(state):
+    verdicts = {"A": [f"5m:slot_coverage {state}", f"5m:digest_fresh {state}"]}
+    targets = {"1d": ["A", "B"], "5m": ["A", "B"]}
+    (problem,) = verdict_share_problems(targets, verdicts, 0.95)
+    assert problem.startswith("missing or stale 5m verdicts: 1 of 2")
+    assert verdict_share_problems(targets, verdicts, 0.5) == []
+
+
+def test_a_failed_verdict_is_a_finding_and_never_refuses_the_run():
+    assert verdict_share_problems({"1d": ["A"]}, {"A": ["1d:split_continuity failed"]}, 0.95) == []
