@@ -3442,3 +3442,5 @@ Known defects on 442's record, replacing 2026-12-25a's list: 195 stored rows on 
 The option A bound of 25a is not re-run: it reads the v2 mapping of the capture, not the stored rows, and it already counted the recovered and undecided events as present. It now matches the stored data better than before the load. The 195 rows are not in it. Undo: `--restore` from the exports in `data/dividend_load_20261225/`, hashes in `massive_rows.sha256`.
 
 Keys: the persistent StepM and E17 pins are untouched (the writer and the tool are outside them). Looks charged: none.
+
+Applied 2026-12-25 about 06:50 EST: migration 696, then the load without `--delete`. A second pass changes nothing; Massive events 473,012 to 476,052, 117 saved rows changed, none missing; 228 claims now `massive-dividend-coverage-v1+v2-days`, which a v1 writer run refuses to replace.

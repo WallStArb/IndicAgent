@@ -49,7 +49,7 @@ corrected dividends before 442?" (yes: 117 halved amounts and about 3,000 missin
 amounts saved, does not start the test) and (2) "Also delete 195 records that may belong to the wrong company?" (no: they
 stay, and 442's record notes them). Ledger 2026-12-25c.
 
-- [ ] Apply the narrow load (migration 696 first), second pass changes nothing, restore files verified.
+- [x] Narrow load applied 2026-12-25 (476,052 events, second pass no change, export hashes verified).
 - [ ] Opus re-review of the tool and result before 442's final dry S0.
 - [ ] Stored feature `dividend_yield` stays on the old events until plan step 6.
 
