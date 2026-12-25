@@ -45,6 +45,7 @@ from src.intelligence.bars.ticker_entity_map_pit import (
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
+_WHEN_ISSUED = re.compile(r"[A-Z.]+w")
 _PAGE = re.compile(r"(\d{4}-\d\d-\d\d)%40active__p\d+\.json\.gz")
 
 _SPANS_SQL = (
@@ -158,6 +159,9 @@ def plan_dropped(args: argparse.Namespace, month_ends: list[date]) -> int:
     # the map's own snapshots: a month captured since would bound its newest runs
     newest = max(date.fromisoformat(r["valid_to"]) for r in rows)
     month_ends = [m for m in month_ends if m <= newest]
+    # a when-issued line is a different instrument from the regular-way one (lead 2026-12-25)
+    refused = [r for r in runs if _WHEN_ISSUED.fullmatch(r.ticker)]
+    runs = [r for r in runs if r not in refused]
     with connect() as conn:
         rows = conn.execute(_SPANS_SQL).fetchall()
     spans: dict[str, list] = defaultdict(list)
@@ -182,6 +186,11 @@ def plan_dropped(args: argparse.Namespace, month_ends: list[date]) -> int:
         writer.writerow([f.name for f in fields(RunSpan)])
         for s in planned:
             writer.writerow([s.symbol, s.ticker, s.start, s.end or "", s.sessions, s.longest_gap])
+    with (args.out / "refused.csv").open("w", newline="") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(["symbol", "ticker", "first", "last", "reason"])
+        for r in refused:
+            writer.writerow([r.symbol, r.ticker, r.first, r.last, "when_issued"])
     placed = {s.symbol for s in planned}
     summary = {
         "accounting": str(args.dropped_runs),

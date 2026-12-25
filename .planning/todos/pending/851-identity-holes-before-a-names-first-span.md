@@ -75,9 +75,10 @@ After the 442 read (it changes the research universe):
 ## Dry plan of the dropped runs (2026-12-25)
 
 `ops_pit_backfill_plan --dropped-runs` on the 11-21 map's accounting, 39 gap-list members and the 13 names of 848:
-58 spans for 51 names, 106,776 sessions (`data/pit_backfill_plan/20261225f/` on ubuntu1). CFFN gets nothing (its run
+56 spans for 51 names (`data/pit_backfill_plan/20261225g/` on ubuntu1). CFFN gets nothing (its run
 starts after its span). The members the map saw only after their span start add days, not years (ABCB, T, WSBF, IGF,
-SCZ, TUR); their history is the month-end class. ACAw and MSGw are when-issued spans: rule on them before the load.
+SCZ, TUR); their history is the month-end class. The when-issued runs ACAw, MSGw, HPQw, FNFw and HLTw are refused (`refused.csv`, reason `when_issued`; lead
+ruling 2026-12-25). A review is owed before any apply.
 Nothing is written to the database.
 
 ## Done when
