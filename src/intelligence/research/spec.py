@@ -250,6 +250,16 @@ class MemberSpec(BaseModel):
         Literal["close", "volume", "short_interest_level", "short_interest_change"] | None
     ) = None
     orthogonalize: OrthogonalizeSpec | None = None
+    # Todo 846 option A: the member keeps its place in a certified member set and reads nothing.
+    # Every cell is missing, so it has no weight and never counts toward min_members. ridge_multi
+    # only (runner._check_input_members).
+    blanked: Literal[True] | None = None
+
+    @model_validator(mode="after")
+    def _blanked_is_a_stored_feature(self) -> MemberSpec:
+        if self.blanked and (self.input is None or self.input.kind != "feature"):
+            raise ValueError(f"member {self.name}: only a stored feature member can be blanked")
+        return self
 
     @model_validator(mode="after")
     def _slot_history_needs_residual_member(self) -> MemberSpec:
@@ -708,7 +718,13 @@ _OPTIONAL_PANEL_FIELDS = (
 # The same for scoring and the combiner: specs run under E16 keep their hashes.
 _OPTIONAL_SCORING_FIELDS = ("timing_statistic",)
 # Plan 184-06: per-member fields, left out of each member's canonical form while unset.
-_OPTIONAL_MEMBER_FIELDS = ("input", "smoothing_half_life", "panel_source", "orthogonalize")
+_OPTIONAL_MEMBER_FIELDS = (
+    "input",
+    "smoothing_half_life",
+    "panel_source",
+    "orthogonalize",
+    "blanked",
+)
 _OPTIONAL_COMBINER_FIELDS = (
     "kind",
     "window_sessions",

@@ -446,3 +446,16 @@ def test_a_large_lone_massive_event_splits_like_any_one_source_event():
     out = dividends.total_return(raw, grid, SUSPECT)
     assert out.symbols == ("s0", "s0~1")
     assert out.manifest["total_return"]["events_applied"] == 0
+
+
+def test_a_late_declared_event_still_splits_a_panel_that_takes_unknown_as_price():
+    """Todo 846 option A: it is never applied, but above suspect_yield it must not leave a step."""
+    grid = _massive_grid(
+        ["M"],
+        (_day(0), _day(11)),
+        [_massive("M", 3, 0.5, declared=_day(4)), _massive("M", 3, 0.3, declared=_day(5))],
+    )
+    assert not grid.div_covered[3, 0] and grid.div_yield[3, 0] == 0
+    assert grid.div_unconfirmed_yield[3, 0] == pytest.approx(0.5)
+    outside = _massive_grid(["M"], (_day(6), _day(11)), [_massive("M", 3, 0.5, declared=_day(4))])
+    assert outside.div_unconfirmed_yield[3, 0] == 0  # no claim there: nothing recorded

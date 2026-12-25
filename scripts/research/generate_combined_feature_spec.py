@@ -28,6 +28,11 @@ read. The values are plan 2 section 10 (accepted by lead ruling R15):
 - The power fields are pinned; `power_field_reads` names the fields the member plant's code
   reads (an AST scan, not a list), and every other field is written into the header as unread.
 
+- Owner ruling 2026-12-24 (todo 846, option A, this book only): `total_return` takes the price
+  return where no dividend is on record (`unknown_dividends: price`), and `BLANKED_MEMBERS` are
+  written `blanked`: they keep their places in the certified member set and read nothing, so the
+  book runs on fewer informative members than the certificate counts.
+
 The output is a pure function of the inputs: same inputs, same bytes, same spec hash.
 """
 
@@ -288,6 +293,9 @@ _CONSTRUCTION = (
 )
 
 
+BLANKED_MEMBERS = ("dividend_yield",)  # todo 846 option A
+
+
 def _header(lines: Sequence[str]) -> str:
     return "".join(f"# {line}\n" if line else "#\n" for line in lines)
 
@@ -306,7 +314,8 @@ def family_text(member_set: nb.MemberSet, projection_hash: str, rules: Rules) ->
         "    params: {}\n"
         "    slot_history_sessions: 0\n"
         f"    declared_memory_rows: {memory[column]}\n"
-        f"    input: {{kind: feature, column: {column}, tf: 1d, max_age_rows: 1, "
+        + ("    blanked: true  # todo 846 option A\n" if column in BLANKED_MEMBERS else "")
+        + f"    input: {{kind: feature, column: {column}, tf: 1d, max_age_rows: 1, "
         f"config_projection_hash: {projection_hash}, coverage_floor: {MEMBER_COVERAGE_FLOOR}}}\n"
         for column in member_set.columns
     )
@@ -318,7 +327,8 @@ def family_text(member_set: nb.MemberSet, projection_hash: str, rules: Rules) ->
                 f"Pre-registration: {PRIOR_SOURCE}; pinned values: {PLAN} section 10 (R15).",
                 f"Members: {member_set.members}, the member set's sorted columns; "
                 f"declared_memory_rows from its memory_sessions (R14); longest "
-                f"{member_set.max_member_memory}.",
+                f"{member_set.max_member_memory}. Blanked, so not informative (todo 846): "
+                f"{', '.join(c for c in member_set.columns if c in BLANKED_MEMBERS) or 'none'}.",
             ]
         )
         + "kind: family\n"
@@ -333,7 +343,7 @@ def family_text(member_set: nb.MemberSet, projection_hash: str, rules: Rules) ->
         "  fields: [closes_at]  # member inputs align on the session close\n"
         f"  start: {_q(PANEL_START)}\n"
         f"  end_exclusive: {_q(END_EXCLUSIVE)}\n"
-        "  total_return: {suspect_yield: 0.10}\n"
+        "  total_return: {suspect_yield: 0.10, unknown_dividends: price}\n"
         "members:\n" + members + _CONSTRUCTION + _scoring(rules)
     )
 
