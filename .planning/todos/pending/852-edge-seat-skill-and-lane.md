@@ -26,9 +26,16 @@ Ruling (lead 2026-12-25, widens the one above): the edge seat is a senior quant 
 runs them. It runs synthetic and uncharged work (batteries, power checks, rehearsals) in the one heavy slot; a step
 that charges a look or reads a real result stays under the 12-22 hold and the existing ledger rules.
 
-- [ ] Opus pass over the `handoff`, `senior-dev`, `cto`, `chief`, `lead-loop` and `renaissance` skills: proposals in
+- [x] Opus pass over the `handoff`, `senior-dev`, `cto`, `chief`, `lead-loop` and `renaissance` skills: proposals in
       `logs/lead/skills-opus-review-1225.md`; the lead rules; applied with the harness review.
-- [ ] Project skill "take an idea to a counted test", written and tested with `superpowers:writing-skills`, reviewed as
+- [x] Project skill (`.claude/skills/head-quant/`, 2026-12-25, widened to refining existing work) "take an idea to a counted test", written and tested with `superpowers:writing-skills`, reviewed as
       harness. It points to the existing rules (hypothesis queue, ledger prior looks, preregistration checks in
       `.claude/skills/renaissance/SKILL.md` item 6, `.claude/rules/research.md`) and does not restate them.
 - [ ] One session holds the edge lane and delivers one preregistration draft with every look declared.
+
+## Landed 2026-12-25 (lead)
+
+Head quant skill: two baseline runs without it kept the hold and look counting but skipped the other side of the trade,
+prior looks and costs; one run with it filled the card. Opus review, five findings fixed. From the Opus proposals: C1,
+C3, T1, T2, S1, H1, L1-L3, R1 applied (no separate baseline runs for these; each records an incident or removes a
+duplicate). Open: the tool items A1-A3 (suite lock, lead-log scan, relay registration) with S2, C2 and H2.

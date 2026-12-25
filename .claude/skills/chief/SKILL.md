@@ -36,13 +36,15 @@ you measured; say when a finish time is unknown.
 Ask only what is reserved for the owner: irreversible or outward-facing steps, ledger entries that loosen a gate,
 threshold or pass rule, and changes to the relay rule, permissions or hooks (CLAUDE.md "Owner rulings relayed between
 sessions"). If unsure whether a step is reserved, ask. For anything else the lead picks a default, and you tell the
-owner in one line what it is and that they can veto it. Batch the questions, number them, and give each these parts in plain words:
+owner in one line what it is and that they can veto it. Batch the questions, label each with one plain word that no other open question
+uses in any window, and give each these parts in plain words:
 
 - the question, answerable yes or no, and the recommendation;
 - what yes does, what it costs and whether it can be undone;
 - what happens on no.
 
-End with the exact line to type, one answer per number (`1 yes, 2 no`). List a change to the relay rule, permissions or
+End with the exact line to type, one answer per label (`launch442 yes, gaps no`). An answer without a label, while
+more than one question is open in any window, is ambiguous: ask again. List a change to the relay rule, permissions or
 hooks separately, with the session it must be typed in: an answer in another window does not count.
 
 ## Relaying
@@ -69,7 +71,7 @@ the exact step and where to type it. Drop an item once you can see it is done.
   in the acting session: say so to the owner at the time.
 - You record the ruling in memory only; the lead records it in `CLAUDE.md` and STATE.
 - If an action was denied to this session by its permissions, tell the owner. Do not relay it for another session to do.
-- Before this session is cleared, save the owner's open list to memory and tell the lead (`/handoff`, chief branch).
+- Before this session is cleared: `/handoff` (chief branch).
 
 ## Start now
 

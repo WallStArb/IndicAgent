@@ -27,6 +27,8 @@ your role.
 2. `ListAgents`, find the lead, and report in a few lines that you are up, with what you hold.
 3. Take the lead's queue. With none, claim the highest `claimable: true` todo in `.planning/todos/PRIORITIES.md`
    (`.planning/PLANNING-SYSTEM.md`, "Claiming a todo"), unless the lead or owner told you to stay idle.
+4. If your lane is edge finding (new hypotheses, or refining features, regimes or the combiner), invoke the
+   `head-quant` skill.
 
 ## Lane boundaries
 
@@ -39,4 +41,4 @@ Unless the lead's brief says otherwise:
 - Never touch a live run's inputs, `logs/lead/*armed*`, or another session's worktree or uncommitted work.
 - Report with exit codes and ids, and say what you did not check.
 
-Before the session is cleared or closed, save your branches, open items and boundaries to memory and tell the lead.
+Before the session is cleared or closed: `/handoff`.

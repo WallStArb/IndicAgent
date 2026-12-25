@@ -243,3 +243,7 @@ Exception: 650's canonical writes, split rows, policy and timers may land before
 - [ ] The monitor covers `market_regimes`: on 2026-12-25 its newest rows are 2026-08-10 to 08-14 on every timeframe
   and group, with no error raised.
 - [ ] The nightly report shows the bar identity adding up with no remainder.
+
+## Owner 2026-12-25: capture for all securities
+
+Owner 2026-12-25 about 10:59 EST, relayed by the chief, exact (as typed): "we shpuld be getting prices for all securuties which are not just our active compute - we will want all sec data and all financials etc as well so we can use thatvdata across securities down the riad"

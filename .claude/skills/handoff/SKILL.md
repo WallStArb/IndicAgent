@@ -26,7 +26,8 @@ Record only what a fresh session cannot derive from git, STATE.md or the todos. 
 4. Write it down. A chief of staff (`/chief`) does only this: save the owner's open list to memory, tell the lead, and
    answer whether it is safe to clear (then `/chief`). It skips every other step here.
    - Lead: overwrite `logs/lead/handoff-current.md` (running jobs with log paths, lanes and owners, next items in
-     order, what waits on the owner). Record that the cron and monitors must be re-created.
+     order, what waits on the owner). Name the watches a new session
+     must arm; the heartbeat follows `lead-loop`, "Heartbeat".
    - Worker: update your lane's memory file (anything longer than a short note goes in `logs/lead/handoff-<lane>.md`,
      named in that file and in its `MEMORY.md` line), then tell the lead by `SendMessage` what you hold and what is open
      (load it with `ToolSearch("select:SendMessage")`; the lead's name is in `ListAgents`).

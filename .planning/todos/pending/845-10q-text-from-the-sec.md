@@ -50,3 +50,6 @@ about 40 GB gzipped, full submissions 200 to 300 GB. 843's 60 to 150 GB sits bet
 Recommendation: primary documents plus the two bulk files (under 50 GB). The bulk files carry the reported numbers, so
 the full submission adds mostly duplicate renderings and binary copies. Exhibits can be fetched later by link.
 
+## Owner 2026-12-25: capture for all securities
+
+Owner 2026-12-25 about 10:59 EST, relayed by the chief, exact (as typed): "we shpuld be getting prices for all securuties which are not just our active compute - we will want all sec data and all financials etc as well so we can use thatvdata across securities down the riad"
