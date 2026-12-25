@@ -3,6 +3,8 @@ from datetime import UTC, date, datetime
 
 import pytest
 
+import pytest
+
 from scripts.ops.bars import ops_massive_identity_check as identity
 from scripts.ops.bars import ops_massive_load as loader
 from scripts.ops.bars import ops_massive_split_gap as split_gap
@@ -34,8 +36,37 @@ def test_doubtful_names_the_symbol_of_the_flagged_span():
         {"AAA~1": {"composite_figi": {"F1"}}},
         {"AAA": {"composite_figi": "F2"}},
         days,
+        {},
     )
     assert found == {"AAA~1": "AAA: listing differs on composite_figi"}
+
+
+def _doubt(listed, days=({"SYY": 80.0},)):
+    ids = {"SYY": {"share_class_figi": {"OLD"}}}
+    cleared = identity.read_cleared(identity.CLEARED_PATH)
+    return identity.doubtful([("SYY", "SYY")], ids, {"SYY": listed}, list(days), cleared)
+
+
+_SYY = {"share_class_figi": "BBG025NYZ837", "composite_figi": "BBG025NYZ800", "cik": "0002134688"}
+
+
+def test_a_cleared_name_is_cleared_for_the_reviewed_identifiers_only():
+    assert _doubt(_SYY) == {}
+    for field in _SYY:
+        assert "SYY" in _doubt(_SYY | {field: "OTHER"})
+
+
+def test_a_cleared_name_still_flags_a_return_at_another_price():
+    gap = [{}] * identity.GAP_SESSIONS
+    found = _doubt(_SYY, [{"SYY": 80.0}, *gap, {"SYY": 10.0}])
+    assert found == {"SYY": "SYY: back after a gap at another price"}
+
+
+def test_a_cleared_row_without_evidence_refuses(tmp_path):
+    path = tmp_path / "c.csv"
+    path.write_text("symbol,share_class_figi,composite_figi,cik,evidence\nA,S,,,\n")
+    with pytest.raises(ValueError, match="evidence"):
+        identity.read_cleared(path)
 
 
 def test_split_gap_matches_on_factor_near_the_execution_date():

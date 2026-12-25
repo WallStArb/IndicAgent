@@ -8,7 +8,9 @@ bars under our symbol without an error. Two read-only checks over every open spa
 - the day files show the ticker gone for ``GAP_SESSIONS`` or more sessions and back at a price
   ``PRICE_JUMP`` times away.
 
-A flag is a doubt, not a finding: a reorganisation flags too. Writes
+A flag is a doubt, not a finding: a reorganisation flags too. A reviewed reorganisation is cleared
+in ``config/bars/identity_cleared.csv``, for the exact listing identifiers reviewed and for the
+first check only. Writes
 ``<manifest dir>/identity_excluded.txt`` (``SYMBOL  # reason``), the loader's ``--exclude-file``.
 
     python -m scripts.ops.bars.ops_massive_identity_check --data-root data/massive
@@ -33,6 +35,7 @@ from src.config.settings import get_settings
 from src.intelligence.bars.archive_end import resolve_archive_end
 
 EXCLUDE_NAME = "identity_excluded.txt"
+CLEARED_PATH = md.REPO_ROOT / "config" / "bars" / "identity_cleared.csv"
 GAP_SESSIONS = 5
 PRICE_JUMP = 1.5
 MAX_EXCLUDED = 200  # 58 on 2026-12-23; far more means a bad listing, not that many reused tickers
@@ -61,6 +64,19 @@ def listing_mismatch(ids: Mapping[str, set[str]], listed: Mapping[str, str]) -> 
     return None
 
 
+def read_cleared(path: Path) -> dict[str, tuple[str, ...]]:
+    """{symbol: the listing identifiers reviewed as still that security}, one row a name."""
+    fields = [field for _, field in _ID_FIELDS]
+    cleared: dict[str, tuple[str, ...]] = {}
+    with path.open(newline="") as handle:
+        for row in csv.DictReader(handle):
+            symbol = row["symbol"]
+            if symbol in cleared or not row["evidence"] or not any(row[f] for f in fields):
+                raise ValueError(f"{path}: {symbol!r} repeated, without evidence or identifiers")
+            cleared[symbol] = tuple(row[f] for f in fields)
+    return cleared
+
+
 def reappeared(closes: Sequence[float | None]) -> bool:
     """Whether the ticker came back after GAP_SESSIONS or more absent sessions at a jumped price;
     ``closes`` holds one entry a session, None where the ticker was not served."""
@@ -80,12 +96,17 @@ def doubtful(
     ids: Mapping[str, Mapping[str, set[str]]],
     listing: Mapping[str, Mapping[str, str]],
     days: Sequence[Mapping[str, float]],
+    cleared: Mapping[str, tuple[str, ...]],
 ) -> dict[str, str]:
     """{symbol: reason} over the open (symbol, ticker) spans; ``days`` is {ticker: close} a
     session, oldest first."""
     found: dict[str, str] = {}
     for symbol, ticker in spans:
-        if ticker in listing and (scheme := listing_mismatch(ids.get(symbol, {}), listing[ticker])):
+        listed = listing.get(ticker)
+        scheme = listed and listing_mismatch(ids.get(symbol, {}), listed)
+        if scheme and cleared.get(symbol) == tuple(listed.get(f, "") for _, f in _ID_FIELDS):
+            scheme = None
+        if scheme:
             found[symbol] = f"{ticker}: listing differs on {scheme}"
         elif reappeared([day.get(ticker) for day in days]):
             found[symbol] = f"{ticker}: back after a gap at another price"
@@ -138,6 +159,7 @@ def write_exclusions(data_root: Path, manifest_dir: Path) -> tuple[Path, dict[st
         ids,
         read_listing(data_root / "reference"),
         read_day_closes(data_root / "files", resolve_archive_end() - _LOOKBACK),
+        read_cleared(CLEARED_PATH),
     )
     if len(found) > MAX_EXCLUDED:
         raise RuntimeError(
