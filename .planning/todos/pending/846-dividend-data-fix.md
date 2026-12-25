@@ -34,6 +34,21 @@ Landed 2026-12-25 (ledger 2026-12-25a).
 `d748d7092` (the coverage denominator) and its bind-rule patch only rescued `dividend_yield`'s coverage floor, so they are
 not needed once it is dropped.
 
+## T7, 2026-12-25: full v2 load stopped, narrow load proposed
+
+Owner ruling relayed by the chief 2026-12-25 05:25 EST, exact: "1 yes", to "Replace the wrong dividend records with the
+corrected ones before 442? The wrong and halved rows are saved first, then deleted." (about 3 h, recovers about 0.8%,
+removes ones credited to the wrong company, undone from the saved copy, does not start the test). That step only; the
+hold is unchanged. Lead ruling: load by company (rule v2) with no zero-coverage claims, without step 4.
+
+Read-only diff before any write: the full v2 load would remove 9,919 stored events (8,744 of undecided owner, not proven
+wrong) and add 3,040, cutting dividends applied to members from 134,759 to 130,470 sessions. That is not the step the
+owner approved. Proposed instead (waiting for the lead): delete the 195 rows of the reviewed old holders, replace 117
+halved amounts, insert the recovered events and open claims on their days only; 136,550 applied sessions. Undecided rows
+stay. Saved rows and analysis: `data/dividend_load_20261225/` (restore proven into temp tables).
+
+- [ ] Stored feature `dividend_yield` stays on the old events until plan step 6.
+
 ## After the 442 read
 
 - [ ] Steps 4 to 7 of the plan, thresholds unchanged. Before the held-out read: the frozen rule with its sources, and the
