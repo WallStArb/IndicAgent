@@ -974,7 +974,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "split_feed_auditor_splits{class}: the counts of the last successful judge of the split feed auditor (todo 683). recorded and spin_off need no action, held (inactive names) waits for part C, pending and review warn, overdue fails the run. A run that fails before judging draws nothing here; liveness and failures are job_completed_total{job_name=\"split-feed-auditor\"} in the panel beside it. last_over_time over 26h (the SplitFeedAuditorMissed window) keeps the latest run visible between daily fires.",
+      "description": "split_feed_auditor_splits{class}: the counts of the last successful judge of the split feed auditor (todo 683). recorded and spin_off need no action, held (inactive names) waits for part C, held_member (universe members among them) and unmapped (no span) are for reading, pending and review warn, overdue and unspanned_active fail the run. A run that fails before judging draws nothing here; liveness and failures are job_completed_total{job_name=\"split-feed-auditor\"} in the panel beside it. last_over_time over 26h (the SplitFeedAuditorMissed window) keeps the latest run visible between daily fires.",
       "fieldConfig": {
         "defaults": {
           "unit": "short",

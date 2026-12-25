@@ -80,10 +80,13 @@ def load_split_capture(reference_root: Path) -> SplitCapture:
     found: list[tuple[datetime, Path, dict[int, dict]]] = []
     for manifest in sorted((reference_root / "manifest").glob("*.jsonl")):
         pages: dict[int, dict] = {}
-        for line in manifest.read_text().splitlines():
+        lines = manifest.read_text().splitlines()
+        for number, line in enumerate(lines, 1):
             try:
                 entry = json.loads(line)
             except ValueError as error:
+                if number == len(lines):  # a write cut short, as the capture tool reads it
+                    continue
                 raise CaptureError(f"{manifest.name}: unreadable manifest line") from error
             if entry.get("endpoint") == "splits" and entry.get("key") == "all":
                 pages[int(entry["page"])] = entry  # a retried page: the last answer stands
@@ -115,7 +118,8 @@ def load_split_capture(reference_root: Path) -> SplitCapture:
                 f"{manifest.name}: split page {number} of {len(pages)} is not the end"
             )
         splits.extend(_record(r) for r in document["results"])
-    return SplitCapture(stamp.date(), manifest.name, tuple(splits))
+    taken = min(datetime.fromisoformat(p["fetched_at"]) for p in pages.values())
+    return SplitCapture(taken.date(), manifest.name, tuple(splits))
 
 
 def map_splits(
@@ -151,18 +155,41 @@ def map_splits(
     return mapped, unmapped
 
 
+def row_dates(day: date, archive_end: date, days: int) -> tuple[date, date]:
+    """The effective dates a row may carry and hold a split executed on ``day``. A row is dated at
+    the last session on the old scale, and canonical takes Massive no further than the archive end,
+    so that session can be well before a later ex-date."""
+    return min(day, archive_end) - timedelta(days=days), day + timedelta(days=days)
+
+
+def _distinct_rows(
+    rows: Sequence[tuple[date, float]], days: int, rel_tol: float
+) -> list[tuple[date, float]]:
+    """One entry per recorded split: a second source's row for it (same factor, within ``days``)
+    must not be left over to hold the name's next split."""
+    kept: list[tuple[date, float]] = []
+    for effective, factor in sorted(rows):
+        if not any(
+            (effective - other).days <= days and math.isclose(factor, have, rel_tol=rel_tol)
+            for other, have in kept
+        ):
+            kept.append((effective, factor))
+    return kept
+
+
 def match_recorded(
     mapped: Iterable[MappedSplit],
     recorded: Mapping[str, Sequence[tuple[date, float]]],
     bounds: Callable[[date], tuple[date, date]],
     rel_tol: float,
+    same_row_days: int,
 ) -> tuple[list[MappedSplit], list[MappedSplit]]:
     """(held by a row, not held). ``recorded`` is {symbol: [(effective_date, factor)]} and
     ``bounds`` gives the effective dates that may hold a split of a given execution date. One row
     holds one split, so a second split of the same factor needs its own row; taking the earliest
     free row in execution order matches as many splits as can be. A record the vendor lists twice
     is one split."""
-    free = {symbol: sorted(rows) for symbol, rows in recorded.items()}
+    free = {s: _distinct_rows(rows, same_row_days, rel_tol) for s, rows in recorded.items()}
     unique = {(m.symbol, m.record.execution_date, m.record.factor): m for m in mapped}
     held: list[MappedSplit] = []
     missing: list[MappedSplit] = []
@@ -181,14 +208,17 @@ def match_recorded(
     return held, missing
 
 
+def is_spin_off(symbol: str, day: date, spin_offs: Collection[tuple[str, date]]) -> bool:
+    return any(
+        listed_symbol == symbol and abs((listed - day).days) <= SPIN_OFF_MATCH_DAYS
+        for listed_symbol, listed in spin_offs
+    )
+
+
 def split_kind(
     split: MappedSplit, rule: SplitRatioRule, spin_offs: Collection[tuple[str, date]]
 ) -> str:
-    day = split.record.execution_date
-    if any(
-        symbol == split.symbol and abs((listed - day).days) <= SPIN_OFF_MATCH_DAYS
-        for symbol, listed in spin_offs
-    ):
+    if is_spin_off(split.symbol, split.record.execution_date, spin_offs):
         return SPIN_OFF
     if split.record.adjustment_type == "stock_dividend":
         return SPLIT
