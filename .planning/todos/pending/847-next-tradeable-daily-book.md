@@ -16,11 +16,28 @@ members, one look together, starting from 10-K text change, dividend month and r
 10% power for three members at half their published effects and about seven members for 50%, so the power check comes
 before any build.
 
+## Power screen (2026-12-25)
+
+10-K text change is out: the 2026-12-24 counts put it under the 70% coverage bar and the lead ruled the declared
+2004-2025 span stands. That leaves dividend month and residual momentum. At 1,898 looks (z 4.04) and 15.5 years:
+
+| Member Sharpe (assumed) | Power, 2 members, uncorrelated | Members for 0.5 at correlation 0 / 0.05 / 0.1 / 0.2 |
+|---|---|---|
+| 0.3 | 0.01 | 12 / 27 / never / never |
+| 0.4 | 0.03 | 7 / 10 / 18 / never |
+| 0.6 | 0.24 | 3 / 4 / 4 / 6 |
+
+Ideal weights, so these are upper bounds. Correlation and per-member strength decide the result more than member count.
+Unshrunk weights fitted on 252 sessions lose nearly all the power at Sharpe 0.3 and 0.4, so a book of few members needs
+weights shrunk toward its declared signs. New candidate found: insider open-market purchases (Form 4, captured
+2026-12-25), not yet screened or in any list.
+
 ## Steps
 
-- [ ] Synthetic power check at the real bar (near z 4) for three, five and seven members at halved published effects. No
-      data build. If no believable list reaches 0.5, stop: look for more members (deferred
-      [603](../deferred/603-base-feature-scouting-and-data-adjacency-register.md)) and do not lower the bar.
+- [x] Power screen at the real bar (near z 4). Analytic, 2026-12-25 (`scripts/research/book_power_screen.py`): the list
+      as written fails. No believable list yet reaches 0.5, so the step's rule applies: look for more unlike members
+      (deferred [603](../deferred/603-base-feature-scouting-and-data-adjacency-register.md)); the bar stays. A list that
+      passes the screen is then checked with the real statistic (`src/intelligence/research/power.py`).
 - [ ] No-look counts. Done 2026-12-24 for the 10-K join, dividend-month prediction and momentum coverage
       (`logs/lead/next-signals-counts-1224.md`; dividend figures are provisional until
       [846](846-dividend-data-fix.md), and the 10-K join uses today's company numbers). Open: rank overlap with the
