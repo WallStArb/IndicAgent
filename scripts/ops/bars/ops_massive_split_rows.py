@@ -8,8 +8,8 @@ stored canonical step (``_judge_massive_row``), which does not exist before the 
   proposed_rows.csv  unrecorded splits a stored splits page lists and the Massive day files (or the
                      witnessed list) confirm, in PROPOSED_COLUMNS
   blocked.csv        every other unrecorded split, with its reason
-  misdated.csv       the misdated rows with the current action they would supersede (never
-                     proposed again here)
+  misdated.csv       the misdated and duplicate rows with the current action(s) on their
+                     recorded date (never proposed again here)
 
 Evidence is never filled in: a split no page in reference_raw lists is blocked until a newer splits
 capture is loaded (services/reference_raw_writer.py), and an odd ratio needs a line in
@@ -223,10 +223,10 @@ def recorded_split_dates(conn: Any) -> dict[str, list[date]]:
 
 
 def misdated_rows(conn: Any, rows: Sequence[Mapping[str, str]]) -> list[dict[str, Any]]:
-    """Each misdated gap row beside the current corporate_action row(s) on its recorded date."""
+    """Each misdated or duplicate gap row beside the current corporate_action row(s) on its recorded date."""
     out = []
     for row in rows:
-        if row["status"] != split_gap.MISDATED:
+        if row["status"] not in (split_gap.MISDATED, split_gap.DUPLICATE):
             continue
         current = conn.execute(
             "SELECT action_id::text, inferred_by, effective_date, "
@@ -291,12 +291,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         audit.write_csv(args.out_dir / "misdated.csv", misdated, MISDATED_COLUMNS)
         # the writer's own row, page and existing-row checks, SELECT only
         inserts = record_gap.preview(conn, out, rule, params.reverse_residual_ratio)
-    n_misdated = sum(r["status"] == split_gap.MISDATED for r in rows)
-    if len(proposed) + len(blocked) + n_misdated != len(rows):
-        raise ValueError("gap rows lost: proposed + blocked + misdated is not the gap")
+    n_recorded = sum(r["status"] in (split_gap.MISDATED, split_gap.DUPLICATE) for r in rows)
+    if len(proposed) + len(blocked) + n_recorded != len(rows):
+        raise ValueError("gap rows lost: proposed + blocked + recorded is not the gap")
     print(
         f"{len(rows)} gap rows: {len(proposed)} proposed ({len(inserts)} would insert), "
-        f"{len(blocked)} blocked, {n_misdated} misdated; wrote {args.out_dir}"
+        f"{len(blocked)} blocked, {n_recorded} misdated or duplicate; wrote {args.out_dir}"
     )
     print(dict(Counter(r["reason"] for r in blocked)))
     print("active blocked:", [(r["symbol"], r["reason"]) for r in blocked if r["active"] == "True"])

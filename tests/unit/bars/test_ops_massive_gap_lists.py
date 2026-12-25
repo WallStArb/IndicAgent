@@ -216,3 +216,57 @@ def test_the_identity_result_round_trips_and_an_old_one_is_refused(tmp_path):
     assert check.unresolved == {"BAD": "doubt", "GONE": "gone"}  # the doubt is the reason kept
     with pytest.raises(ValueError, match="run the identity check again"):
         identity.read_check(path, now + timedelta(days=1))
+
+
+def _listed(day):
+    return {"ticker": "AAA", "execution_date": day, "split_from": 1, "split_to": 8}
+
+
+def _statuses(days, rows):
+    found, _ = split_gap.unrecorded(
+        [_listed(day) for day in days],
+        [("AAA", "AAA", D("2020-01-01"), None)],
+        {"AAA": [(D(day), 8.0) for day in rows]},
+        set(),
+        D("2026-12-23"),
+    )
+    return [(r["status"], r["recorded_date"]) for r in found]
+
+
+@pytest.mark.parametrize(
+    ("days", "rows", "expected"),
+    [
+        # the properly dated row added beside the seam-dated one (SNDK)
+        (["2026-11-20"], ["2026-11-13", "2026-11-19"], [(split_gap.DUPLICATE, "2026-11-13")]),
+        (["2026-11-20"], ["2026-11-19", "2026-11-19"], [(split_gap.DUPLICATE, "2026-11-19")]),
+        (
+            ["2026-11-20"],
+            ["2026-11-13", "2026-11-18"],
+            [(split_gap.MISDATED, "2026-11-18"), (split_gap.DUPLICATE, "2026-11-13")],
+        ),
+        (["2026-11-20", "2026-11-25"], ["2026-11-19", "2026-11-24"], []),
+    ],
+)
+def test_a_row_left_over_after_every_listed_split_has_one_is_a_duplicate(days, rows, expected):
+    assert _statuses(days, rows) == [(status, D(day)) for status, day in expected]
+
+
+class _Rows:
+    def __init__(self, rows):
+        self.rows = rows
+
+    def execute(self, sql):
+        return iter(self.rows)
+
+
+def test_only_rows_that_divide_massive_are_market_split_rows():
+    day = D("2026-11-19")
+    conn = _Rows(
+        [
+            ("AAA", day, 8.0, "calendar_market", True),
+            ("AAA", day, 8.0, "calendar_audit", True),  # a route correction
+            ("BBB", day, 2.0, "calendar_audit", True),
+            ("CCC", day, 3.0, "massive_reference", False),
+        ]
+    )
+    assert split_gap.market_split_rows(conn) == {"AAA": [(day, 8.0)], "CCC": [(day, 3.0)]}

@@ -5,7 +5,9 @@ Massive after the archive end. This lists the gap and records nothing: a row res
 whole history. A recorded row is the listed split only with the same factor and an effective date on
 the last session before the execution date, and it answers one listed split (R5, todo 650). The same
 factor within ``MATCH_DAYS`` but dated otherwise is listed as misdated (rows dated for the Alpaca seam
-are), with the recorded date.
+are), with the recorded date. A row left over once every listed split has its own, still within
+``MATCH_DAYS`` and of the same factor, is listed as duplicate: both rows divide the same prices. Only
+rows that divide an unadjusted Massive series count (``is_market_split``), never a route correction.
 
     python -m scripts.ops.bars.ops_massive_split_gap --out logs/massive_split_gap.csv
 """
@@ -28,10 +30,11 @@ from scripts.infrastructure.massive import massive_download as md
 from scripts.infrastructure.massive import massive_reference_capture as rc
 from src.config.settings import get_settings
 from src.intelligence.bars.archive_end import resolve_archive_end
+from src.intelligence.bars.corporate_actions import is_market_split
 from src.intelligence.bars.sessions import nyse_sessions
 
 MATCH_DAYS = 10
-UNRECORDED, MISDATED = "unrecorded_split", "misdated_split"
+UNRECORDED, MISDATED, DUPLICATE = "unrecorded_split", "misdated_split", "duplicate_split"
 FIELDS = (
     "symbol",
     "ticker",
@@ -56,7 +59,8 @@ def unrecorded(
     active: set[str],
     today: date,
 ) -> tuple[list[dict], list[Mapping]]:
-    """(gap rows, splits whose ticker no span covers). A future execution date is ignored."""
+    """(gap rows, splits whose ticker no span covers). A future execution date is ignored.
+    ``recorded`` holds market split rows only."""
     by_ticker: dict[str, list[tuple[str, date, date | None]]] = {}
     for symbol, ticker, first, end in spans:
         by_ticker.setdefault(ticker, []).append((symbol, first, end))
@@ -65,6 +69,30 @@ def unrecorded(
     seen: set[tuple] = set()  # the vendor may list one split twice
     ordered = sorted(splits, key=lambda row: row["execution_date"])
     pending: list[tuple] = []  # listed splits no row dates exactly
+    mapped: list[tuple] = []
+
+    def unused_near(symbol: str, day: date, factor: float) -> list[tuple[int, date]]:
+        return [
+            (i, effective)
+            for i, (effective, have) in enumerate(recorded.get(symbol, []))
+            if (symbol, i) not in used
+            and abs((day - effective).days) <= MATCH_DAYS
+            and math.isclose(factor, have, rel_tol=1e-6)
+        ]
+
+    def add(split: Mapping, symbol: str, day: date, factor: float, status: str, stored) -> None:
+        row = (
+            symbol,
+            split["ticker"],
+            day,
+            factor,
+            split.get("adjustment_type"),
+            symbol in active,
+            status,
+            stored,
+        )
+        gap.append(dict(zip(FIELDS, row, strict=True)))
+
     for split in ordered:
         day = date.fromisoformat(split["execution_date"])
         key = (split["ticker"], day, split["split_from"], split["split_to"])
@@ -83,42 +111,31 @@ def unrecorded(
             unmapped.append(split)
             continue
         factor = split["split_to"] / split["split_from"]
-        near = [
-            (i, effective)
-            for i, (effective, have) in enumerate(recorded.get(symbol, []))
-            if (symbol, i) not in used
-            and abs((day - effective).days) <= MATCH_DAYS
-            and math.isclose(factor, have, rel_tol=1e-6)
-        ]
-        dated = next((i for i, effective in near if effective == last_session_before(day)), None)
+        mapped.append((split, symbol, day, factor))
+        dated = next(
+            (
+                i
+                for i, effective in unused_near(symbol, day, factor)
+                if effective == last_session_before(day)
+            ),
+            None,
+        )
         if dated is not None:
             used.add((symbol, dated))
             continue
         pending.append((split, symbol, day, factor))
     for split, symbol, day, factor in pending:
-        near = [
-            (i, effective)
-            for i, (effective, have) in enumerate(recorded.get(symbol, []))
-            if (symbol, i) not in used
-            and abs((day - effective).days) <= MATCH_DAYS
-            and math.isclose(factor, have, rel_tol=1e-6)
-        ]
         status, stored = UNRECORDED, ""
-        if near:
+        if near := unused_near(symbol, day, factor):
             i, stored = min(near, key=lambda item: abs((day - item[1]).days))
             used.add((symbol, i))
             status = MISDATED
-        row = (
-            symbol,
-            split["ticker"],
-            day,
-            factor,
-            split.get("adjustment_type"),
-            symbol in active,
-            status,
-            stored,
-        )
-        gap.append(dict(zip(FIELDS, row, strict=True)))
+        add(split, symbol, day, factor, status, stored)
+    # only after every listed split has taken its row: a second split's own row is not a leftover
+    for split, symbol, day, factor in mapped:
+        for i, stored in unused_near(symbol, day, factor):
+            used.add((symbol, i))
+            add(split, symbol, day, factor, DUPLICATE, stored)
     return gap, unmapped
 
 
@@ -174,6 +191,18 @@ def fetch_splits(cfg: rc.RestConfig, since: date) -> list[dict]:
     return rows
 
 
+def market_split_rows(conn: psycopg.Connection) -> dict[str, list[tuple[date, float]]]:
+    """{symbol: [(effective date, factor)]} of the current split rows that divide Massive."""
+    out: dict[str, list[tuple[date, float]]] = {}
+    for symbol, effective, factor, inferred_by, rows_file in conn.execute(
+        "SELECT symbol, effective_date, factor, inferred_by, detail ? 'rows_file' "
+        "FROM corporate_action_current WHERE action_type ILIKE '%%split%%'"
+    ):
+        if is_market_split(inferred_by, operator_rows_file=bool(rows_file)):
+            out.setdefault(symbol, []).append((effective, float(factor)))
+    return out
+
+
 def gap_against_database(
     conn: psycopg.Connection, splits: Iterable[Mapping], today: date
 ) -> tuple[list[dict], list[Mapping]]:
@@ -182,14 +211,8 @@ def gap_against_database(
         "SELECT symbol, ticker, valid_from, valid_to FROM ticker_event "
         "WHERE vendor = 'massive' AND retired_at IS NULL"
     ).fetchall()
-    recorded: dict[str, list[tuple[date, float]]] = {}
-    for symbol, effective, factor in conn.execute(
-        "SELECT symbol, effective_date, factor FROM corporate_action_current "
-        "WHERE action_type ILIKE '%%split%%'"
-    ):
-        recorded.setdefault(symbol, []).append((effective, float(factor)))
     active = {r[0] for r in conn.execute("SELECT symbol FROM instruments WHERE is_active")}
-    return unrecorded(splits, spans, recorded, active, today)
+    return unrecorded(splits, spans, market_split_rows(conn), active, today)
 
 
 def captured_splits(reference_root: Path, since: date) -> list[dict]:
@@ -217,8 +240,9 @@ def main(argv: list[str] | None = None) -> int:
         gap, unmapped = gap_against_database(conn, splits, datetime.now(UTC).date())
     write_gap(args.out, gap, since=since, generated_at=generated_at, unmapped=len(unmapped))
     print(
-        f"{len(splits)} splits listed; {len(gap)} unrecorded or misdated "
+        f"{len(splits)} splits listed; {len(gap)} unrecorded, misdated or duplicate "
         f"({sum(r['status'] == MISDATED for r in gap)} misdated, "
+        f"{sum(r['status'] == DUPLICATE for r in gap)} duplicate, "
         f"{sum(r['active'] for r in gap)} on active names); {len(unmapped)} on tickers no span covers; {args.out}"
     )
     return 0
