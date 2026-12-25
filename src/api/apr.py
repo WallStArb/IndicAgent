@@ -45,6 +45,11 @@ async def integrity_window_hours(config: Any) -> int:
     return int(await apr(config, "ui.dashboard.integrity_window_hours", 12))
 
 
+async def integrity_retired_days(config: Any) -> int:
+    """Days a check's newest row may trail its monitor's before the check counts as retired."""
+    return int(await apr(config, "ui.dashboard.integrity_retired_days", 7))
+
+
 async def research_rows(config: Any) -> int:
     """The newest research attempts the Research page lists."""
     return int(await apr(config, "ui.dashboard.research_rows", 500))

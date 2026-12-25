@@ -7,7 +7,9 @@ reconciliation audits), restatement flags (`ohlcv_restatement_flag`, the raw cap
 ends (`listing_end`) and dividend coverage (`dividend_event_coverage`). Integrity is reported as
 each check's current state: every subject's newest result within `ui.dashboard.integrity_window_hours`
 of the check's own newest row (a run commits per row, so it spans many timestamps; a check that
-last ran weeks ago still shows its last run). The page reads one cached summary of all seven
+last ran weeks ago with its whole monitor still shows its last run). A check whose newest row trails
+its monitor's by more than `ui.dashboard.integrity_retired_days` was deleted, and is dropped: its last
+result would otherwise show for ever. The page reads one cached summary of all seven
 sections per refresh interval.
 """
 
@@ -16,7 +18,12 @@ from typing import Any
 from fastapi import APIRouter, Depends
 
 from ...core.database_manager import DatabaseManager
-from ..apr import integrity_window_hours, passport_refresh_seconds, refresh_seconds
+from ..apr import (
+    integrity_retired_days,
+    integrity_window_hours,
+    passport_refresh_seconds,
+    refresh_seconds,
+)
 from ..cache import cached
 from ..dependencies import get_config_service, get_db_manager
 from ..envelope import Envelope, all_ok, envelope, gather_sections, newest
@@ -39,8 +46,13 @@ async def failing(db: DatabaseManager) -> Envelope:
 
 _INTEGRITY_SQL = """
 WITH latest AS (
-    SELECT monitor_type, metric_name, max(evaluated_at) AS evaluated_at
-    FROM integrity_monitor GROUP BY monitor_type, metric_name
+    SELECT monitor_type, metric_name, evaluated_at
+    FROM (
+        SELECT monitor_type, metric_name, max(evaluated_at) AS evaluated_at,
+               max(max(evaluated_at)) OVER (PARTITION BY monitor_type) AS monitor_latest
+        FROM integrity_monitor GROUP BY monitor_type, metric_name
+    ) per_check
+    WHERE evaluated_at >= monitor_latest - make_interval(days => $2)
 ), current AS (
     SELECT DISTINCT ON (m.monitor_type, m.metric_name, m.subject)
            m.monitor_type, m.metric_name, m.passed
@@ -57,9 +69,10 @@ ORDER BY failed DESC, c.monitor_type, c.metric_name
 
 
 async def integrity(db: DatabaseManager, config: Any) -> Envelope:
-    """Each (monitor, metric) check's current state: subjects failing of subjects evaluated."""
+    """Each (monitor, metric) check's current state: subjects failing of subjects evaluated.
+    A check its monitor stopped writing is not listed."""
     hours = await integrity_window_hours(config)
-    rows = await db.execute_query(_INTEGRITY_SQL, hours)
+    rows = await db.execute_query(_INTEGRITY_SQL, hours, await integrity_retired_days(config))
     return envelope("integrity_monitor", rows, newest(rows, "evaluated_at"), window_hours=hours)
 
 

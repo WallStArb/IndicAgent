@@ -1096,7 +1096,7 @@ def _verdict(run, subject, check):
 
 def test_an_agreeing_name_passes_every_intraday_check_and_gets_the_whole_row_set():
     run = _intraday(_IntradayConn({"AAA": _agreeing_name()}))
-    subjects = {(f[1], f[2]) for f in run.facts if f[1] != "intraday|sweep|AAA"}
+    subjects = {(f[1], f[2]) for f in run.facts}
     assert subjects == {
         ("AAA|5m", "slot_coverage"),
         ("AAA|5m", "digest_fresh"),
@@ -1475,7 +1475,7 @@ def test_a_missing_stored_digest_fails_only_its_timeframe():
 
 def _rechecked(run):
     """The names whose full recheck the run recorded, with the recorded run start."""
-    return {f[1]: f[3] for f in run.facts if f[2] == audit.INFO_NAME_FULL_RECHECK}
+    return {f[1]: f[3] for f in run.recheck_facts if f[2] == audit.INFO_NAME_FULL_RECHECK}
 
 
 def test_a_first_run_rechecks_every_name_and_records_each_with_the_run_start():
@@ -1485,16 +1485,15 @@ def test_a_first_run_rechecks_every_name_and_records_each_with_the_run_start():
     assert _rechecked(run) == {"intraday|sweep|AAA": stamp, "intraday|sweep|BBB": stamp}
     # The corpus-wide record is never written again: code from before the spread would read one
     # night's share as a whole sweep.
-    assert not [f for f in run.facts if f[2] == "digest_full_sweep"]
+    assert not [f for f in (*run.facts, *run.recheck_facts) if f[2] == "digest_full_sweep"]
 
 
 def test_the_recheck_record_never_sits_under_a_verdict_subject():
     """research/snapshot.py pins every bar_integrity metric of the subjects SYM|tf, so a record
     there would move a research content hash."""
     run = _intraday(_IntradayConn({"AAA": _agreeing_name()}))
-    assert not [
-        f for f in run.facts if f[1].startswith("AAA|") and f[2] not in audit.CHECKS_INTRADAY
-    ]
+    assert {f[1] for f in run.recheck_facts} == {"intraday|sweep|AAA"}
+    assert audit.INFO_NAME_FULL_RECHECK not in {f[2] for f in run.facts}
 
 
 def _previous(passed=True, at=datetime(2025, 6, 3, 6, tzinfo=UTC)):
@@ -1593,6 +1592,69 @@ def test_the_oldest_names_come_first_and_a_name_without_a_record_is_always_due()
     assert audit.full_recheck_due({k: v for k, v in last.items() if v}, now, 7) == {"C"}
     assert audit.full_recheck_due({"A": None, "B": None}, now, 7) == {"A", "B"}
     assert audit.full_recheck_due({}, now, 7) == frozenset()
+
+
+def test_names_without_a_record_fill_the_share_before_the_aged_ones():
+    last = {"A": _NIGHT, "B": _NIGHT + timedelta(days=6), "X": None, "Y": None}
+    assert audit.full_recheck_due(last, _NIGHT + timedelta(days=7), 7) == {"A", "X", "Y"}
+
+
+class _ReportConn(_IntradayConn):
+    """Stores the rows it is sent, less those `lose` picks, and counts them back like the table."""
+
+    def __init__(self, names, lose=lambda fact: False):
+        super().__init__(names)
+        self.lose = lose
+
+    async def executemany(self, sql, facts):
+        self.facts.extend(f for f in facts if not self.lose(f))
+
+
+def _intraday_report(monkeypatch, conn):
+    import asyncio
+
+    class _Pool:
+        def acquire(self):
+            class _Ctx:
+                async def __aenter__(self):
+                    return conn
+
+                async def __aexit__(self, *exc):
+                    return False
+
+            return _Ctx()
+
+    monkeypatch.setattr(audit, "coverage_cache_drift", lambda dsn, names, **kw: {})
+    step = object.__new__(audit.BarReconciliationAudit)
+    step._db_dsn = "dsn"
+    serial = dataclasses.replace(_I_PARAMS, intraday_workers=1)
+    return asyncio.run(step._intraday_report(_Pool(), serial, _IWindow(), _I_NOW, already=0))
+
+
+def test_a_lost_verdict_row_leaves_no_recheck_record(monkeypatch):
+    """The monitor's writer swallows an insert failure: a name whose verdict never landed must stay
+    due, so the records are written only once every verdict is counted back."""
+    conn = _ReportConn(
+        {"AAA": _agreeing_name(), "BBB": _agreeing_name()},
+        lose=lambda f: f[1:3] == ("BBB|15m", "digest_fresh"),
+    )
+    with pytest.raises(RuntimeError, match="wrote"):
+        _intraday_report(monkeypatch, conn)
+    assert conn.facts and not [f for f in conn.facts if f[2] == audit.INFO_NAME_FULL_RECHECK]
+
+
+def test_the_records_follow_the_verdicts_and_every_later_row_is_counted(monkeypatch):
+    names = {"AAA": _agreeing_name(), "BBB": _agreeing_name()}
+    conn = _ReportConn(names)
+    run = _intraday_report(monkeypatch, conn)
+    assert conn.facts == run.facts
+    assert [f[2] for f in conn.facts][-4:] == [audit.INFO_NAME_FULL_RECHECK] * 2 + [
+        "coverage_cache"
+    ] * 2
+    for lost in (audit.INFO_NAME_FULL_RECHECK, "coverage_cache"):
+        short = _ReportConn(names, lose=lambda f, lost=lost: f[2] == lost and "AAA" in f[1])
+        with pytest.raises(RuntimeError, match="wrote"):
+            _intraday_report(monkeypatch, short)
 
 
 def test_a_stale_month_nothing_wrote_to_is_found_when_the_names_turn_comes():

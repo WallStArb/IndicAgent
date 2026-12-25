@@ -58,6 +58,7 @@ A daily book comes before intraday (owner 2026-12-24). One heavy job at a time. 
 | [827](pending/827-project-housekeeping.md) | Housekeeping: dead code, worktrees, logs. |
 | [837](pending/837-5m-tier-floors-to-10m-and-5m-with-a-25m-book-floor.md) | New tier and book floors, after the read. |
 | [841](pending/841-otel-metrics-init-never-fails-loud.md) | A dead collector leaves services silent. |
+| [849](pending/849-empty-history-spans-past-the-first-stored-bar.md) | Empty spans hide holes after a name's first bar and move POWI's proven start. |
 | [844](pending/844-post-442-feature-layer-batch.md) | Feature-layer batch after the read. |
 
 ## P3

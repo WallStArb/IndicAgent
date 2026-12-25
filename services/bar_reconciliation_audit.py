@@ -851,6 +851,7 @@ class _IntradayRun(NamedTuple):
     n_full_recheck: int  # names whose every month was recomputed
     recompute_failing: list[str]  # "SYM|tf|findings=n" of every name failing grid_recompute
     names: tuple[str, ...] = ()
+    recheck_facts: tuple[_Fact, ...] = ()  # written only once `facts` are counted back
 
 
 @dataclass(frozen=True)
@@ -1832,6 +1833,10 @@ class BarReconciliationAudit(BaseBatch):
             )
         async with pool.acquire() as conn:
             await self._write_verdicts(conn, run, run_start, already=already)
+            # Only now: a verdict lost above raised, and its name stays due.
+            records = run._replace(facts=list(run.recheck_facts))
+            await self._write_verdicts(conn, records, run_start, already=already + len(run.facts))
+        run = run._replace(facts=[*run.facts, *run.recheck_facts])
         # Last: the other verdicts are already written and no pool connection is held while the
         # rebuild runs.
         run = await self._coverage_step(
@@ -1855,7 +1860,7 @@ class BarReconciliationAudit(BaseBatch):
         already: int,
         lock_timeout_s: int,
     ) -> _IntradayRun:
-        """The coverage_cache verdicts of all names, written as a second group of rows; the
+        """The coverage_cache verdicts of all names, written as the last group of rows; the
         returned run counts them."""
         names = list(run.names)
         started = perf_counter()
@@ -1954,10 +1959,10 @@ class BarReconciliationAudit(BaseBatch):
                 )
         if workers > 1:
             timings["wall_total"] = monotonic() - started
-        # After every verdict: a run that stops earlier leaves its names due.
         rechecked = [task.symbol for task in tasks if task.scope is None]
+        records = _FactCollector(window.training_window_end)
         for symbol in rechecked:
-            out.info(
+            records.info(
                 f"{SWEEP_SUBJECT}|{symbol}",
                 INFO_NAME_FULL_RECHECK,
                 run_start.timestamp(),
@@ -1972,6 +1977,7 @@ class BarReconciliationAudit(BaseBatch):
             len(rechecked),
             recompute_failing,
             tuple(names),
+            tuple(records.facts),
         )
 
     @staticmethod

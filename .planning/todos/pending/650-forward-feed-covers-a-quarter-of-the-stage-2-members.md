@@ -52,6 +52,8 @@ of the 2,755, while the 5m files are on disk through 12-23 (836). No unit is ins
       The 2 h 34 min run was a full digest sweep (`intraday digest_fresh` 8,018 s), which the audit does only every
       `intraday_full_sweep_days` (7); size the gap against that night (about 4.5 h linear at 2,755 names, an estimate)
       and against a normal one, and cut the sweep night first. The dead-check deletion does not count toward it.
+      Code (2026-12-24): the weekly sweep night is gone, each name is rechecked in full every 7 days on its own turn.
+      Estimate at 3,000 active names: about 3 h 05 min, from small samples. Open until a run at the new size is timed.
 - [ ] A dated amendment to the stage 2 preregistration for the Massive policy.
 - [ ] Flag owner, `wip/650-flags` (in progress). One writer derives the flags from the newest built month and refuses a
       stale one. Its review covers every reader that widens: the Yahoo dividend writer, the reconciliation, regime
@@ -80,9 +82,11 @@ of the 2,755, while the 5m files are on disk through 12-23 (836). No unit is ins
 - [ ] Names that stopped trading have no recorded end (112 with a bar on 11-13 and none since 12-16; 4 have
       `listing_end`): a nightly list, each ruled ended, renamed or not traded through one reviewed writer, never
       automatic. Takes over todo 724, whose 30-Alpaca-night gate cannot be met (sweep 2026-12-24).
-- [ ] Delete the audit checks on dead feeds (`route_disagreement`, `adjusted_vs_trades`, `partial_daily`, `late_heads`,
-      `listing_venue_coverage`, `unconfirmed_empty`; `nightly_skipped` when 843's monitor lands) with their tests; other
-      facts identical on a replay (sweep 2026-12-24).
+- [x] Delete the audit checks on dead feeds (`route_disagreement`, `adjusted_vs_trades`, `partial_daily`, `late_heads`,
+      `listing_venue_coverage`, `unconfirmed_empty`) with their tests (sweep 2026-12-24). Other facts identical old
+      against new on samples (12 names 1d, 15 intraday; the lineage read stubbed in both), not on a whole run.
+- [ ] Apply migration 700 (drops their APR keys) once the main checkout runs the new audit; 701 any time.
+- [ ] Delete `nightly_skipped` when 843's monitor lands.
 
 ## Not needed for the switch, after it
 

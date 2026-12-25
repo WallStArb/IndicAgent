@@ -87,6 +87,15 @@ def test_integrity_takes_each_subjects_newest_result_near_the_checks_newest_run(
     assert body["integrity"]["meta"]["window_hours"] == 12
 
 
+def test_integrity_drops_a_check_its_monitor_stopped_writing(client, mock_db):
+    # The rule itself runs on a real table in tests/integration/test_data_route_integrity.py.
+    _answers(mock_db)
+    client.get("/api/data/summary")
+    call = _call(mock_db, "FROM integrity_monitor")
+    assert "PARTITION BY monitor_type" in call.args[0]
+    assert call.args[2] == 7  # the ui.dashboard.integrity_retired_days default
+
+
 def test_failing_lists_only_names_with_fetch_failures(client, mock_db):
     _answers(mock_db)
     client.get("/api/data/summary")
