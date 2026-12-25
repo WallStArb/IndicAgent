@@ -1,6 +1,7 @@
 ---
 status: pending
 priority: P1
+objective: O1
 filed: 2026-12-24
 source: 7ad43e, 650 identity trace; lead asked for the count
 owner: lead
