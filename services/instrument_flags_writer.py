@@ -46,6 +46,7 @@ from src.config.settings import Settings
 from src.core.service_utils import setup_service_logging
 from src.intelligence.bars.archive_end import read_archive_end_pin
 from src.intelligence.bars.capture_freshness import completed_sessions
+from src.intelligence.bars.sessions import nyse_sessions
 from src.intelligence.bars.verdict_gate import REPORT_MAX_AGE_APR_KEY, fetch_verdict_scan
 from src.intelligence.instrument_flags import (
     ActivationSet,
@@ -64,7 +65,7 @@ from src.intelligence.instrument_flags import (
     verdict_share_problems,
 )
 from src.intelligence.security_type import TYPE_RULE_ID
-from src.intelligence.universe_membership import LEDGER_ROWS_SQL
+from src.intelligence.universe_membership import LEDGER_ROWS_SQL, RULE
 from src.observability.metrics import JOB_COMPLETED_TOTAL, flush_and_shutdown_metrics
 
 _JOB = "instrument-flags-writer"
@@ -88,12 +89,25 @@ SELECT symbol, coalesce(is_active, false), compute_eligible, compute_eligible_1d
 """
 _MEMBERS_SQL = "SELECT symbol, tier_5m FROM universe_membership WHERE as_of = %s"
 _N_MEMBERS_SQL = "SELECT n_members FROM universe_membership_build WHERE as_of = %s"
-# names a build cannot judge: no security type (never eligible) or a held 1d series
+# names a build cannot judge: no security type (never eligible), a held 1d series, or an identity
+# span too young for the history rule while canonical holds earlier bars (a restarted span: the build
+# counts only in-span bars). The parameters are the type rule and the first in-span session that
+# still gives a name enough history at the month-end.
 _UNJUDGED_SQL = """
 SELECT symbol FROM instruments i
 WHERE NOT EXISTS (SELECT 1 FROM security_type t WHERE t.symbol = i.symbol AND t.rule_id = %s)
 UNION
 SELECT symbol FROM bar_hold_current WHERE timeframe = '1d'
+UNION
+SELECT s.symbol FROM (
+    SELECT symbol, min(valid_from) AS first_day FROM ticker_event
+    WHERE retired_at IS NULL GROUP BY symbol
+) s
+WHERE s.first_day > %s AND EXISTS (
+    SELECT 1 FROM market_data_ohlcv_tradeable b
+    WHERE b.symbol = s.symbol AND b.timeframe = '1d'
+      AND b.timestamp < s.first_day::timestamp AT TIME ZONE 'UTC'
+)
 """
 _LAST_BARS_SQL = """
 SELECT s.symbol, t.tf, last.timestamp
@@ -248,7 +262,9 @@ def build_plan(
     )
 
     current = load_current(conn)
-    unjudged = {row[0] for row in conn.execute(_UNJUDGED_SQL, (TYPE_RULE_ID,))}
+    history = RULE.min_history_sessions
+    enough_from = list(nyse_sessions(as_of - timedelta(days=history * 2), as_of))[-history]
+    unjudged = {row[0] for row in conn.execute(_UNJUDGED_SQL, (TYPE_RULE_ID, enough_from))}
     targets = target_flags(current, members, chosen, unjudged)
     unjudged_kept = sorted(
         s for s in unjudged - set(members) if s in current and any(astuple(current[s]))
