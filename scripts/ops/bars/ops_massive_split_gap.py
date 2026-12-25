@@ -203,6 +203,18 @@ def market_split_rows(conn: psycopg.Connection) -> dict[str, list[tuple[date, fl
     return out
 
 
+def duplicate_rows(recorded: Mapping[str, Sequence[tuple[date, float]]]) -> dict[str, str]:
+    """{symbol: why} for the names with two market rows of one factor within ``MATCH_DAYS``: needs
+    no splits list, so it covers the whole history."""
+    out = {}
+    for symbol, rows in recorded.items():
+        ordered = sorted(rows, key=lambda row: row[1:] + row[:1])  # by factor, then date
+        for (first, have), (second, other) in zip(ordered, ordered[1:], strict=False):
+            if math.isclose(have, other, rel_tol=1e-6) and (second - first).days <= MATCH_DAYS:
+                out[symbol] = f"two split rows of factor {have:g}: {first} and {second}"
+    return out
+
+
 def gap_against_database(
     conn: psycopg.Connection, splits: Iterable[Mapping], today: date
 ) -> tuple[list[dict], list[Mapping]]:

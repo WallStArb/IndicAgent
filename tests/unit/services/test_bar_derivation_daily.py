@@ -15,6 +15,7 @@ revision-ratio refusal and its waiver.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import csv
 import json
 import re
@@ -1279,11 +1280,29 @@ def test_an_unsettled_split_holds_only_where_massive_supplies_the_new_sessions(
     assert _run(conn)[0]["totals"]["held"] == held
 
 
-def test_an_old_splits_capture_refuses(monkeypatch):
-    capture = bar_derivation_module.massive_reference.ListCapture("20000101", date(2000, 1, 1), ())
-    monkeypatch.undo()  # the real reader, on a stubbed capture
+@pytest.mark.parametrize(
+    ("policy", "held"),
+    [(None, 1), ([dict(_DEFAULT_POLICY)], 0)],
+    ids=["massive", "alpaca"],
+)
+def test_with_no_usable_splits_capture_only_massive_names_are_held(monkeypatch, policy, held):
     monkeypatch.setattr(
-        bar_derivation_module.massive_reference, "newest_list_capture", lambda *_: capture
+        bar_derivation_module,
+        "read_split_doubts",
+        lambda *_: bar_derivation_module.SplitDoubts({}, None),
     )
-    with pytest.raises(bar_derivation_module.massive_reference.CaptureError, match="days old"):
-        bar_derivation_module.read_split_doubts("unused", date(2026, 11, 16), 1)
+    conn = _switched([_load(_NEW)], policy=policy)
+    assert _run(conn)[0]["totals"]["held"] == held
+
+
+def test_an_old_splits_capture_leaves_the_list_unjudged_and_does_not_raise(monkeypatch):
+    bd = bar_derivation_module
+    capture = bd.massive_reference.ListCapture("20000101", date(2000, 1, 1), ())
+    rows = {"TEST": [(date(2019, 3, 1), 2.0), (date(2019, 3, 8), 2.0)]}
+    monkeypatch.undo()  # the real reader, on a stubbed database and capture
+    monkeypatch.setattr(bd.psycopg, "connect", lambda *_, **__: contextlib.nullcontext())
+    monkeypatch.setattr(bd.split_gap, "market_split_rows", lambda _: rows)
+    monkeypatch.setattr(bd.massive_reference, "newest_list_capture", lambda *_: capture)
+    doubts = bd.read_split_doubts("unused", date(2026, 11, 16), 1)
+    assert doubts.unsettled is None
+    assert list(doubts.duplicated) == ["TEST"]  # before the archive end, and with no capture
