@@ -10,8 +10,9 @@ at a time and stops at the first month where any of these fails:
    values; a step on a recorded split date still stops, counted apart);
 2. no other live span holds the ticker or the symbol, and the month's record carries no
    identifier;
-3. the month's one active record has the type of the record at the span start and an
-   overlapping name. A name that differs goes to a reviewed list, never into the plan.
+3. the month's one active record has an overlapping name and the type of the record at the
+   span start. A name that differs goes to a reviewed list, never into the plan; it is judged
+   before the type, so every name mismatch is listed.
 
 A month the ticker is not in the active list stops the walk: no identity evidence.
 """
@@ -119,12 +120,12 @@ def extend(
         record = rows[0]
         if record.composite_figi or record.cik:
             return done(new, months, KEYED)
+        if not _names_overlap(record.name, anchor.name):
+            return done(new, months, NAME_DIFFERS, record.name or "")
         if not (record.type and anchor.type):
             return done(new, months, TYPE_MISSING)
         if record.type != anchor.type:
             return done(new, months, TYPE_DIFFERS)
-        if not _names_overlap(record.name, anchor.name):
-            return done(new, months, NAME_DIFFERS, record.name or "")
         if month < floor:
             return done(new, months, floor_reason)
         if any(a < new and (b is None or month < b) for a, b in held):
