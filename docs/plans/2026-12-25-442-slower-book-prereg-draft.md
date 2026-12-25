@@ -1,7 +1,7 @@
 # Slower, tradeable variant of the combined-feature book (todo 847)
 
-Status: PARKED 2026-12-25. Nothing is filed, counted or built. No real return, IC, selection or book result was read.
-Written before the 442 read so that the choices below are not fitted to it.
+Status: PARKED 2026-12-25. Nothing is filed, counted or built. No real result was read for this draft; the lane's
+earlier reads are in ledger 2026-12-25e. Written before the 442 read so that the choices below are not fitted to it.
 
 ## Claim
 
@@ -59,13 +59,15 @@ The promoted construction must itself be in the selection set (design 7.3.3). At
 ## Looks
 
 One series on vintage_1, one more counted attempt. `informed_by`: the 442 book and its read, the 1,896 counted 1d
-attempts on the same member recipes, and this screen.
+attempts on the same member recipes, this screen, and ledger 2026-12-25e (this variant trades the closing auction).
 
 ## Revival and abandonment
 
 Revive only if 442 is selected. Then, in order:
 
-1. Rule on close execution, a change to the executable-return rule in `.claude/rules/research.md`, with a ledger entry.
+1. Rule on close execution, a change to the executable-return rule in `.claude/rules/research.md`, with a ledger entry;
+   and rule that five cohorts with kappa unset satisfy unified design 4.4 and 9.1, which run the candidate with its
+   costed kappa (or derive one).
 2. Build the daily close-to-close target with its residual step and total-return handling (`panel.forward_returns` has
    only open entry and exit).
 3. Let a daily panel use the tradeable universe (`spec.py` refuses a tier universe on a daily panel today).
@@ -78,5 +80,5 @@ follows design 7.3.4 and ledger 2026-12-23b.
 ## Not checked
 
 Auction price impact and the closing auction's own cost (the 15:30 to 16:00 quoted spread stands in), borrow cost and
-whether shorting is allowed, book volatility, the forecast's persistence, fewer names in early years (about 1,000 above
+whether shorting is allowed, spreads over time (three quote days in 2026 applied to 15.5 years), book volatility, the forecast's persistence, fewer names in early years (about 1,000 above
 $25M in 2008).

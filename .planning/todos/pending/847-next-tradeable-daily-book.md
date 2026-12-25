@@ -49,7 +49,7 @@ weights shrunk toward its declared signs. New candidate found: insider open-mark
 - [ ] Costed construction and net expectation on simple returns ([437](437-first-cut-cost-model-commission-and-spread.md)).
       A slower version of 442 (no-trade band or partial trading) is written before the 442 read or not at all as a blind
       choice.
-- [x] Tradeable 442 variant fixed blind 2026-12-25 and parked
+- [x] Tradeable 442 variant fixed before the 442 read, 2026-12-25, and parked
       ([draft](../../../docs/plans/2026-12-25-442-slower-book-prereg-draft.md)): five overlapping cohorts, `book_eligible` names,
       close execution.
 - [ ] Fix the member list and signs before the 442 read if the power check allows; if later, disclose that the read was

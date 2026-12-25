@@ -94,6 +94,8 @@ Owner 2026-12-24, typed in the lead window, to "Should we aim for a tradeable da
 
 Owner 2026-12-25, typed in the edge session about 14:45 EST: "am gaps and buying pressure based on fund or market mechaincs can be a demonstable edge if data proves we can predict (maybe its based on market regime?) we should.  I dont want canon to rule out new ideas - we are refining our mandate and north star is learn/adapt like Renaissance and Simons". It changes no rule yet and lifts no hold; what a count of such an idea needs is in `docs/ideas/2026-12-25-price-time-ideas.md`.
 
+847 slower 442 variant parked (2026-12-25): on a synthetic cost screen (volatility and gross return assumed, persistence unmeasured) 442 is hard to promote at the open unless its forecast changes very slowly (at the p75 spread it fails for persistence up to 0.99, at the median it can pay near 0.99). No change to Part C or the read; close execution is ruled only if 442 is selected.
+
 Owner 2026-12-24 about 06:00 EST, relayed by the chief, exact: "ok keep pushing", to the chief's recommendation to move the whole security window (port binds, SSH key-only, Grafana password, Cloudflare check) until after the 442 counted result is read. Deferred until after the read; the charged-attempt hold is unchanged.
 
 Owner 2026-12-24 about 07:00 EST, relayed by the chief, exact: "yes fix and refine as jim simons would demand", to: add a second bug fix on top of the certified code and one row to the live database (migration 695) before the book run. Covers that fix and 695 only; the hold on charged attempts stays. Ledger 2026-12-24c: fix head `0470dc76e`, rule commit `9b10f74c6`, Part C re-declared at persistent StepM `ee5244e9dc8a...`.
@@ -103,7 +105,7 @@ Scope declaration, filed before the launch (lead 2026-12-24, ordered by the owne
 
 Build-ahead lanes land in slot K or after it, never inside a run's hold (owner 2026-12-05): 442 (combined-feature ridge book), 747 (segment disclosure), 748 (daily and intraday clocks), 440 and 603 (hypothesis generation). A proposal is a hypothesis, never evidence: pre-registration and a ledger declaration precede its first real-data read.
 
-Timers: the heavy-slot probe every 5 min (publishes `logs/heavy_slot.state`), Alpaca nightly disabled, derivation 05:20 and 05:45Z, bar audit 06:00Z and again 10, 14, 18 and 22Z, regime coverage auditor 06:00Z, Yahoo dividends 06:30Z, split feed auditor 07:45Z; the ubuntu2 mirror pulls at 04:30Z (no `--delete`). The Massive nightly leaf (`ops_massive_nightly`) stays uninstalled.
+Timers: the heavy-slot probe every 5 min (publishes `logs/heavy_slot.state`), Alpaca nightly, derivation 05:20 and 05:45Z, bar audit 06:00Z and again 10, 14, 18 and 22Z, regime coverage auditor 06:00Z, Yahoo dividends 06:30Z, split feed auditor 07:45Z; the ubuntu2 mirror pulls at 04:30Z (no `--delete`). Massive reference capture 11:00Z and nightly (`ops_massive_nightly`) 12:00Z (todo 854).
 
 Service auditor: `services/service_auditor.py` reports health only and restarts nothing (todo 693); restarts belong to each unit's systemd `Restart=` policy.
 
