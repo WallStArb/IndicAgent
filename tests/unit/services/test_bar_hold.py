@@ -69,6 +69,7 @@ class FakeConn:
 
     async def fetchval(self, sql, *args):
         assert "span_close" in sql and args[1] == _AT, sql
+        assert not any("SET LOCAL ROLE" in s for s, _ in self.executed), "writer role cannot read"
         return self.span_ended
 
     async def fetchrow(self, sql, *args):
@@ -221,11 +222,16 @@ def test_release_of_an_unknown_or_released_hold_raises():
         asyncio.run(bh.release_hold(FakeConn(), hold_id="x", why="w", recorded_by="r"))
 
 
-def _release_doubt(monkeypatch, *, cleared=(), span_ended=False, doubts=(), symbol="CTVA"):
+def _release_doubt(
+    monkeypatch, *, cleared=(), span_ended=False, doubts=(), symbol="CTVA", listed="S"
+):
     from scripts.ops.bars import ops_massive_identity_check as ic
 
-    monkeypatch.setattr(ic, "read_cleared", lambda path: dict.fromkeys(cleared))
-    monkeypatch.setattr(ic, "current_doubts", lambda root: (0, 0, 0, 0, dict.fromkeys(doubts)))
+    rows = {name: ic.Cleared(("S", "", ""), None) for name in cleared}
+    listing = {symbol: {"share_class_figi": listed}} if listed else {}
+    today = ([(symbol, symbol)], {}, listing, rows, dict.fromkeys(doubts))
+    monkeypatch.setattr(ic, "read_cleared", lambda path: rows)
+    monkeypatch.setattr(ic, "current_doubts", lambda root: today)
     row = _hold_row(symbol=symbol, reason=bh.REASON_IDENTITY_DOUBT, factor=None)
     conn = FakeConn(existing=[row], span_ended=span_ended)
     release = bh.release_hold(conn, hold_id=row["hold_id"], why="looked at it", recorded_by="r")
@@ -241,6 +247,12 @@ def test_an_identity_hold_is_not_released_on_text_alone(monkeypatch):
 def test_a_cleared_row_that_does_not_clear_todays_doubt_releases_nothing(monkeypatch):
     with pytest.raises(ValueError, match="no ruling"):
         _release_doubt(monkeypatch, cleared=["CTVA"], doubts=["CTVA"])
+
+
+@pytest.mark.parametrize("listed", ["", "OTHER"], ids=["not_listed", "other_identifiers"])
+def test_a_cleared_row_for_another_listing_releases_nothing(monkeypatch, listed):
+    with pytest.raises(ValueError, match="no ruling"):
+        _release_doubt(monkeypatch, cleared=["CTVA"], listed=listed)
 
 
 @pytest.mark.parametrize(

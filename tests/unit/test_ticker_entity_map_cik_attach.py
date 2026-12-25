@@ -34,6 +34,14 @@ def test_names_without_usable_evidence_are_skipped_with_a_reason():
     assert set(skipped) == set("ABCDE")
 
 
+def test_an_answer_older_than_the_span_is_not_attached():
+    rows, skipped = plan_cik_attach(
+        ["X"], [("X", "X", date(2026, 11, 11))], [], {"X": _answer("5", "X")}
+    )
+    assert rows == []
+    assert "predates the span" in skipped["X"]
+
+
 def test_a_value_another_name_holds_is_not_attached():
     rows, skipped = plan_cik_attach(
         ["X"], [("X", "X", SINCE)], [("Y", "0000000005:X")], {"X": _answer("5", "X")}

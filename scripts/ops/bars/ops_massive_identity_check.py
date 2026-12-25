@@ -161,6 +161,19 @@ def _reviewed(review: Cleared | None, listed: Mapping[str, str] | None) -> bool:
     return bool(review) and review.ids == tuple((listed or {}).get(f, "") for _, f in _ID_FIELDS)
 
 
+def review_stands(
+    symbol: str,
+    spans: Iterable[tuple[str, str]],
+    listing: Mapping[str, Mapping[str, str]],
+    cleared: Mapping[str, Cleared],
+) -> bool:
+    """Whether the name's cleared row still matches the listing for every open span it has."""
+    tickers = [ticker for name, ticker in spans if name == symbol]
+    return bool(tickers) and all(
+        _reviewed(cleared.get(symbol), listing.get(ticker)) for ticker in tickers
+    )
+
+
 def doubtful(
     spans: Iterable[tuple[str, str]],
     ids: Mapping[str, Mapping[str, set[str]]],

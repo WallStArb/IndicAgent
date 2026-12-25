@@ -135,6 +135,23 @@ def test_a_recorded_split_answers_one_listed_split():
     assert [r["execution_date"] for r in rows] == [D("2026-11-25")]
 
 
+def test_an_exact_date_takes_its_row_before_an_earlier_near_split():
+    splits = [
+        {"ticker": "AAA", "execution_date": day, "split_from": 1, "split_to": 8}
+        for day in ("2026-11-19", "2026-11-20")
+    ]
+    rows, _ = split_gap.unrecorded(
+        splits,
+        [("AAA", "AAA", D("2020-01-01"), None)],
+        {"AAA": [(D("2026-11-19"), 8.0)]},
+        set(),
+        D("2026-12-23"),
+    )
+    assert [(r["execution_date"], r["status"]) for r in rows] == [
+        (D("2026-11-19"), split_gap.UNRECORDED)
+    ]
+
+
 def test_the_gap_file_says_what_it_covers_and_when_it_was_made(tmp_path):
     path = tmp_path / "gap.csv"
     made = datetime(2026, 12, 24, 12, tzinfo=UTC)

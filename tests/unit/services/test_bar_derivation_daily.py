@@ -1233,7 +1233,9 @@ def test_massive_raw_the_policy_does_not_take_needs_no_record():
 def test_only_a_recorded_unresolved_name_gets_a_hold_row(loads, held):
     conn = _switched(loads)
     _run(conn, apply=True)
-    assert bool([a for a in conn.executed("INSERT INTO bar_hold") if a[3] != "release"]) is held
+    recorded = [a for a in conn.executed("INSERT INTO bar_hold") if a[3] != "release"]
+    assert bool(recorded) is held
+    assert all(a[5:7] == (_NEW[0], None) for a in recorded)  # open-ended
 
 
 def test_a_load_hold_is_released_and_derived_once_a_load_vouches():

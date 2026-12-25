@@ -293,8 +293,10 @@ async def _identity_ruling(conn: Any, symbol: str, held_since: datetime) -> str:
     if await conn.fetchval(_SPAN_ENDED_SQL, symbol, held_since):
         return "span_ended"
     if symbol in identity.read_cleared(identity.CLEARED_PATH):
-        *_, doubts = await asyncio.to_thread(identity.current_doubts, identity.DATA_ROOT)
-        if symbol not in doubts:
+        spans, _, listing, cleared, doubts = await asyncio.to_thread(
+            identity.current_doubts, identity.DATA_ROOT
+        )
+        if symbol not in doubts and identity.review_stands(symbol, spans, listing, cleared):
             return "identity_cleared"
     raise ValueError(
         f"{symbol}: no ruling to release an {REASON_IDENTITY_DOUBT} hold: add a row to "
@@ -309,7 +311,6 @@ async def release_hold(conn: Any, *, hold_id: str, why: str, recorded_by: str) -
     if not why.strip():
         raise ValueError("a release needs a reason")
     async with conn.transaction():
-        await conn.execute(_WRITER_ROLE_SQL)
         row = await conn.fetchrow(_SELECT_OPEN_HOLD_SQL, hold_id)
         if row is None:
             raise LookupError(f"no open hold {hold_id}")
@@ -317,6 +318,8 @@ async def release_hold(conn: Any, *, hold_id: str, why: str, recorded_by: str) -
         if row["reason"] == REASON_IDENTITY_DOUBT:
             detail["ruling"] = await _identity_ruling(conn, row["symbol"], row["recorded_at"])
         release_id = str(uuid4())
+        # after the ruling: the writer role cannot read the span history
+        await conn.execute(_WRITER_ROLE_SQL)
         await conn.execute(
             _INSERT_SQL,
             release_id,
