@@ -56,7 +56,7 @@ spans for 13 names, 1d features for them (S0 refuses a member without a 1d batch
 
 ## Open
 
-- [ ] Lead rules: disclose or fix before 442.
+- [x] Lead ruling 2026-12-24: disclose for 442, fix after the read.
 - [ ] Spans for CRH (from 2006-03-01, `CRH~1267753` holds the ticker before), FTAI, PSKY and SKYD (650 lane).
 - [ ] Spans for the 10 delisted names: find why the point-in-time build skipped them and fix that rule.
 - [ ] Membership rebuild with them, with the November and December builds after the read.

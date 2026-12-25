@@ -88,7 +88,7 @@ The 442 book, D2, heavy slot:
 
 After the read: migration 691 and the security window (deferred 833); 457 and 824 on top of 820; the November and
 December membership builds, the dividend repair, then one 1d rebuild that covers the new names (846); post-read
-migrations (780); feature-layer batch (844) and small key-moving edits (614); the next daily book (847) with
+migrations (780); spans and membership for the 13 spanless names (848); feature-layer batch (844) and small key-moving edits (614); the next daily book (847) with
 `book_eligible` (837); then intraday (584). Any membership rebuild comes before an intraday pin, or the intraday run
 uses a universe about to be replaced.
 

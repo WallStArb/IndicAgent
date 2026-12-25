@@ -57,6 +57,9 @@ Lanes and estimates: T1, T2 and T10 to T13 of [the sequence](../../../docs/plans
       test) is in the ledger.
 - [ ] The owner has lifted the hold on charged attempts.
 - [ ] The registration entry and the result state the 0.5% to 1.9% a year option A tilt against dead names (846).
+- [ ] The registration entry and the result state that 13 names are in no universe month (848, lead ruling 2026-12-24):
+  1,212 name-months 2016 to 2026-10, 146 in 2025 (about 12 names a month of 5,576, 0.2%); the 1d run 9e302e3b omits the
+  same 13.
 - [ ] `tools/check_apr_guard.py --live` from the bind tree exits 0, right after migration 692 is applied and again just
       before launch (`--check book-run` skips this audit).
 - [ ] `infra.research_runner.workers.book_run` is 1 and MemAvailable is at least 28 GiB (`--check book-run` skips the
