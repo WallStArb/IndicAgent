@@ -57,6 +57,11 @@ of the 2,755, while the 5m files are on disk through 12-23 (836). No unit is ins
       and against a normal one, and cut the sweep night first. The dead-check deletion does not count toward it.
       Code (2026-12-24): the weekly sweep night is gone, each name is rechecked in full every 7 days on its own turn.
       Estimate at 3,000 active names: about 3 h 05 min, from small samples. Open until a run at the new size is timed.
+      Measured 2026-12-25 (journal, first full run on the rotating recheck, 1,529 active names, 4 intraday workers):
+      1 h 47 min wall, 2 h 49 min CPU, 2.3 GB peak. D7 checks and the 1d report 41 min (of it 1d verdicts about
+      11 min by its own seconds column), intraday report 65 min. Linear to 2,755 names is about 3 h 10 min, inside
+      the gap; that assumes every part scales with names, not measured. Next: log seconds per D7 check (the 30 min
+      with no breakdown), then cut the largest.
 - [ ] A dated amendment to the stage 2 preregistration for the Massive policy.
 - [ ] Flag owner, `wip/650-flags` (in progress). One writer derives the flags from the newest built month and refuses a
       stale one. Its review covers every reader that widens: the Yahoo dividend writer, the reconciliation, regime
