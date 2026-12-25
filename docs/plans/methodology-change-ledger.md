@@ -3589,13 +3589,13 @@ Looks charged: none.
 2026-12-25f says the run's snapshot and worktree are kept for the table. That does not work: a real `ridge_multi` book
 refuses a given snapshot and builds its own from the database. Replaced by this, declared before the counted run.
 
-- The counted run is replayed at the bind commit with a stand-in ledger, right after the read, while bars and dividends
+- The counted run is replayed once, at the bind commit with a stand-in ledger, right after the read, while bars and dividends
   are unchanged: no T5 or other data write comes in between.
 - The replay writes no ledger row and no config.
 - It refuses unless its pooled series matches the stored one, session for session, and its arrays rebuild the run
   record's own segment table (`scripts/research/segment_member_only.py`).
 - On a match it prints only the member-only table. On a mismatch it prints only the refusal, with no table or
-  statistic.
+  statistic. A refusal is final without a new ledger entry.
 
 The rest of 25f stands. The driver, the stand-in ledger and the replay entry are landed and tested before the counted
 run, and join the replay's worktree at the bind commit as added files that change no file of that commit. The driver is
