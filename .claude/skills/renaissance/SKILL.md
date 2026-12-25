@@ -47,12 +47,14 @@ Trigger: a todo in the `.planning/todos/PRIORITIES.md` critical path closes, or 
 subagent (`model: opus`) to follow this section, one sweep at a time, with two inputs: the goal line, and the output of
 `git log origin/main --grep='^renaissance-sweep'` (earlier rounds and dropped findings).
 
-Goal line: `<todo or objective id>: <end state>, proven by <command or file>`. Default: the end state of the first open
-critical-path todo; the owner or lead may name another todo or an objective in `.planning/OBJECTIVES.md`.
+Goal line: `<todo or objective id>: <end state>, proven by <command or file>`. Default: the first open critical-path todo with fewer than three rounds in the log; if it states no end state and
+proof, the lead writes them into the todo first. If none has rounds left, there is no sweep. A todo filed by a sweep is
+neither a trigger nor a goal. The owner or lead may name another todo or an objective in `.planning/OBJECTIVES.md`.
 
-Review (the subagent): read only, so no edits, jobs or database writes, and no read of returns or test results that would
-be a look. Start from what the goal's remaining steps touch, run each candidate through the pass above, and search
-`pending/` and `deferred/` for it first. In place of the output above, return whether the goal line is proven, then zero
+Review (the subagent): read only: no edits, jobs, database writes or large database reads, and no read of returns, IC, selection or book
+results, a held-out sample or a forward span. Judge the goal line from output already recorded; if its proof needs a
+job or a counted read, it is unproven until that output exists. Start from what the goal's remaining steps touch, run each candidate through the pass above, and search `pending/` and `deferred/` for it first, and run `.venv/bin/python tools/todo_claims.py --built <n>` on the
+goal's todo, since work on an `origin/wip/*` branch counts as filed. In place of the output above, return whether the goal line is proven, then zero
 to five findings, ranked by how directly each shortens the path to a counted test or protects its integrity. Each has:
 
 - the file and line evidence;
@@ -63,15 +65,18 @@ to five findings, ranked by how directly each shortens the path to a counted tes
 Leave out a finding that does not move the goal line, is already filed, or loosens a guard, gate, hold or threshold.
 
 Record (the lead): keep or drop each finding. A kept one follows the filing rule in `.planning/PLANNING-SYSTEM.md` (a
-line in an open todo before a new one). The commit body (`--allow-empty` if no file changed) carries these lines, and
+line in an open todo before a new one). The commit body (`git commit --only --allow-empty` if no file changed; without `--only` it also commits
+whatever a peer has staged) carries these lines, and
 nothing else tracks the sweep:
 
     renaissance-sweep: <goal id> round <n>/3, <kept> kept, <dropped> dropped
+    renaissance-sweep-kept: <todo id or path>: <finding>
     renaissance-sweep-dropped: <path>: <finding>; <reason>
 
 A dropped finding is raised again only with evidence its reason did not consider.
 
-Loop: devs fix under the Done-Coding SOP; when the round's fixes have landed, the lead runs the next round. Stop at the
+Loop: devs fix under the Done-Coding SOP; when the round's fixes have landed, or at the next trigger if that comes first, the lead runs
+the next round. An unlanded fix stays an ordinary todo and never holds a sweep open. Stop at the
 first of:
 
 1. the goal line is proven;

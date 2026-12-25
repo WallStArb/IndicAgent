@@ -2711,6 +2711,14 @@ The lead's scheduled review of the harness signals (daily and after any owner in
 **Status:** active (owner 2026-11-27); signals from todo 685
 **Code surface:** `docs/foundation/harness-improvement-sop.md`
 
+### `renaissance sweep`
+
+A read-only review by one opus subagent, briefed by the lead when a critical-path todo or a phase closes, that returns zero to five delete, merge or rewrite findings against one goal line; the lead keeps or drops each, for at most three rounds per goal. Recorded only in commit bodies (`renaissance-sweep:` lines). It reads no result and adds no `look`. **Not:** the counted IC sweep or a sweep record (`services/ic_sweep_recorder.py`), the A3 strict sweep (a data-integrity gate), or the weekly todo triage.
+**Banned:** (none)
+**Avoid:** bare "sweep" for it outside the skill
+**Status:** active (owner 2026-12-24)
+**Code surface:** `.claude/skills/renaissance/SKILL.md`, `.claude/skills/lead-loop/SKILL.md`
+
 ---
 
 ## See Also
