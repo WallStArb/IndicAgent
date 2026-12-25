@@ -56,5 +56,6 @@ After the 442 read (it changes the research universe):
 
 ## Done when
 
+The standing unloaded-days check of [843](843-whole-market-capture-and-one-freshness-monitor.md) runs and reports these names as filled.
 The HPQ-type names hold canonical 1d from their first traded session or carry a written reason, and the month-end and
 rename classes have a fix or a recorded decision.

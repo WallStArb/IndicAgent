@@ -230,6 +230,11 @@ Exception: 650's canonical writes, split rows, policy and timers may land before
 - [ ] The quarterly statement gap is split into our matching faults and vendor gaps, with counts.
 - [ ] Every row in the "Saved" table has a schedule and a passing check, or a written reason it has none.
 - [ ] A session with a missing file, and a stopped capture timer, each raise an alert in a test.
+- [ ] Standing unloaded-days check: count, per name, sessions that traded in the vendor day files and have no canonical
+  bar, and fail loudly on a rise. Nothing compares files with what got loaded today (the 851 holes went unseen).
+  Owner 2026-12-25 09:48 EST, relayed by the chief: "add it and use opus to refine". A first version lands without
+  Opus; an Opus pass refines it after 2026-12-28 20:00 ET. The 2026-12-25 count script is
+  `logs/lead/identity-hole-1225.py`.
 - [ ] The monitor covers `market_regimes`: on 2026-12-25 its newest rows are 2026-08-10 to 08-14 on every timeframe
   and group, with no error raised.
 - [ ] The nightly report shows the bar identity adding up with no remainder.
