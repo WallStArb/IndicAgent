@@ -233,8 +233,9 @@ Exception: 650's canonical writes, split rows, policy and timers may land before
 - [ ] Standing unloaded-days check: count, per name, sessions that traded in the vendor day files and have no canonical
   bar, and fail loudly on a rise. Nothing compares files with what got loaded today (the 851 holes went unseen).
   Owner 2026-12-25 09:48 EST, relayed by the chief: "add it and use opus to refine". A first version lands without
-  Opus; an Opus pass refines it after 2026-12-28 20:00 ET. The 2026-12-25 count script is
-  `logs/lead/identity-hole-1225.py`.
+  Opus; an Opus pass refines it after 2026-12-28 20:00 ET. First version landed 2026-12-25
+  (`scripts/ops/bars/ops_unloaded_days.py`, no timer yet; exits 1 while unexplained sessions remain, about 297k of 303k
+  after the archive end where only the 1,510 active names get bars). The one-off count script is deleted.
   Shape (chief review 2026-12-25, adopted by the lead): start from the files, not the map, so every (ticker, day)
   traded in the day files is a canonical bar or counted under a written reason (no span, held, excluded), and any
   unexplained day fails; cover days before the first span, between spans, and tickers with no span (848); first confirm
