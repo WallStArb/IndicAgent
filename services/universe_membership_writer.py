@@ -219,7 +219,7 @@ judged AS (
            asked.symbol IS NOT NULL OR file_day.day IS NOT NULL AS answered,
            asked.symbol IS NULL AND coalesce(file_day.unresolved ? gap.symbol, false) AS unresolved,
            raw.symbol IS NOT NULL
-               AND NOT coalesce(position('_split ' in file_day.unresolved ->> gap.symbol) = 0, false)
+               AND NOT coalesce(starts_with(file_day.unresolved ->> gap.symbol, 'identity: '), false)
                AS uncovered
       FROM gap
       LEFT JOIN raw ON raw.symbol = gap.symbol AND raw.vendor = gap.vendor AND raw.day = gap.day

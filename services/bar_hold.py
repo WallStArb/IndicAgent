@@ -36,6 +36,7 @@ reports every hold and names it beside a failing freshness_1d).
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -284,17 +285,21 @@ def identity_doubted(holds: Mapping[str, list[Hold]]) -> set[str]:
 
 
 async def _identity_ruling(conn: Any, symbol: str, held_since: datetime) -> str:
-    """What ruled an identity doubt (R6, todo 650): a reviewed row in identity_cleared.csv, or a
-    span of the name ended since the hold. The text of a release is no ruling."""
-    from scripts.ops.bars.ops_massive_identity_check import CLEARED_PATH, read_cleared
+    """What ruled an identity doubt (R6, todo 650): a span of the name ended since the hold, or a
+    reviewed row in identity_cleared.csv with which today's check no longer doubts the name (an old
+    row for other identifiers or an earlier gap rules nothing). A release's text is no ruling."""
+    from scripts.ops.bars import ops_massive_identity_check as identity
 
-    if symbol in read_cleared(CLEARED_PATH):
-        return "identity_cleared"
     if await conn.fetchval(_SPAN_ENDED_SQL, symbol, held_since):
         return "span_ended"
+    if symbol in identity.read_cleared(identity.CLEARED_PATH):
+        *_, doubts = await asyncio.to_thread(identity.current_doubts, identity.DATA_ROOT)
+        if symbol not in doubts:
+            return "identity_cleared"
     raise ValueError(
-        f"{symbol}: no ruling to release an {REASON_IDENTITY_DOUBT} hold: add its reviewed row to "
-        f"{CLEARED_PATH.name} or end the span (ticker_entity_map_writer --end-span) first"
+        f"{symbol}: no ruling to release an {REASON_IDENTITY_DOUBT} hold: add a row to "
+        f"{identity.CLEARED_PATH.name} that clears today's doubt, or end the span "
+        "(ticker_entity_map_writer --end-span) first"
     )
 
 

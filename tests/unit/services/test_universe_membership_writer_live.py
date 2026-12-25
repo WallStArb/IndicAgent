@@ -120,12 +120,13 @@ async def test_an_identity_hold_never_excuses_a_raw_bar_that_is_not_canonical(re
 @pytest.mark.parametrize(
     ("unresolved", "file_days", "excused"),
     [
-        ('{"THIN": "THIN: no identifier"}', "'2026-12-01', '2026-12-02'", True),
-        ('{"THIN": "THIN: no identifier"}', "'2026-12-02'", False),  # an interrupted load
+        ('{"THIN": "identity: no identifier"}', "'2026-12-01', '2026-12-02'", True),
+        ('{"THIN": "identity: no identifier"}', "'2026-12-02'", False),  # an interrupted load
         ('{"THIN": "unrecorded_split 2026-12-01"}', "'2026-12-01', '2026-12-02'", False),
+        ('{"THIN": "excluded from the load"}', "'2026-12-01', '2026-12-02'", False),
         ("{}", "'2026-12-01', '2026-12-02'", False),  # a stale hold
     ],
-    ids=["unresolved", "interrupted", "split", "stale"],
+    ids=["unresolved", "interrupted", "split", "excluded", "stale"],
 )
 async def test_an_unresolved_load_hold_excuses_only_days_such_a_load_covers(
     unresolved, file_days, excused

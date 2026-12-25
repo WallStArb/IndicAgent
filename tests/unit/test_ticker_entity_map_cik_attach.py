@@ -6,6 +6,7 @@ from scripts.ops.bars import ops_massive_identity_check as ic
 from services.ticker_entity_map_writer import plan_cik_attach
 
 SERVED = date(2026, 11, 10)
+SINCE = date(2020, 1, 1)
 
 
 def _answer(cik: str | None, ticker: str) -> dict:
@@ -14,14 +15,14 @@ def _answer(cik: str | None, ticker: str) -> dict:
 
 def test_attaches_from_the_overview_answer():
     rows, skipped = plan_cik_attach(
-        ["ACGL"], [("ACGL", "ACGL")], [], {"ACGL": _answer("947484", "ACGL")}
+        ["ACGL"], [("ACGL", "ACGL", SINCE)], [], {"ACGL": _answer("947484", "ACGL")}
     )
     assert rows == [("ACGL", "0000947484:ACGL", SERVED, "r1")]
     assert skipped == {}
 
 
 def test_names_without_usable_evidence_are_skipped_with_a_reason():
-    spans = [("A", "A"), ("B", "B"), ("C", "C"), ("D", "D"), ("D", "D2"), ("E", "E")]
+    spans = [(s, t, SINCE) for s, t in ("AA", "BB", "CC", "DD", ("D", "D2"), "EE")]
     answers = {
         "B": _answer(None, "B"),
         "C": _answer("1", "OTHER"),
@@ -35,14 +36,16 @@ def test_names_without_usable_evidence_are_skipped_with_a_reason():
 
 def test_a_value_another_name_holds_is_not_attached():
     rows, skipped = plan_cik_attach(
-        ["X"], [("X", "X")], [("Y", "0000000005:X")], {"X": _answer("5", "X")}
+        ["X"], [("X", "X", SINCE)], [("Y", "0000000005:X")], {"X": _answer("5", "X")}
     )
     assert rows == []
     assert "another name" in skipped["X"]
 
 
 def test_a_listing_with_a_different_cik_still_flags_the_name():
-    rows, _ = plan_cik_attach(["ACGL"], [("ACGL", "ACGL")], [], {"ACGL": _answer("947484", "ACGL")})
+    rows, _ = plan_cik_attach(
+        ["ACGL"], [("ACGL", "ACGL", SINCE)], [], {"ACGL": _answer("947484", "ACGL")}
+    )
     ids = {"ACGL": {"cik_ticker": {rows[0][1]}}}
     same = {"ACGL": {"cik": "0000947484"}}
     other = {"ACGL": {"cik": "0000000001"}}

@@ -567,10 +567,10 @@ def _feed_load_plan(args: argparse.Namespace, check: identity.IdentityCheck) -> 
         "timeframe": args.timeframe,
         "month": date(args.years[0], args.month, 1),
         "file_days": sorted(file_trading_date(path) for path in files),
-        # a split not recorded at its date leaves the name's scale unvouched (R5, todo 650)
-        "unresolved": _split_doubts()
-        | dict.fromkeys(excluded, "excluded from the load")
-        | check.unresolved,
+        # later wins: a split not recorded at its date (R5, todo 650) outranks an identity reason
+        "unresolved": dict.fromkeys(excluded, "excluded from the load")
+        | {s: feed_load.IDENTITY_REASON_MARK + why for s, why in check.unresolved.items()}
+        | _split_doubts(),
     }
 
 

@@ -1776,8 +1776,7 @@ class BarDerivation(BaseBatch):
                     reason=REASON_UNRESOLVED_LOAD,
                     detail={"cause": cause},
                     recorded_by=_JOB,
-                    first_affected_date=unvouched[0],
-                    last_affected_date=unvouched[-1],
+                    first_affected_date=unvouched[0],  # open-ended until released
                 )
             return _DailyResult(symbol, "held", held=cause)
         if self._apply:

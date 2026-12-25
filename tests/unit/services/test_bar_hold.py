@@ -221,10 +221,11 @@ def test_release_of_an_unknown_or_released_hold_raises():
         asyncio.run(bh.release_hold(FakeConn(), hold_id="x", why="w", recorded_by="r"))
 
 
-def _release_doubt(monkeypatch, *, cleared=(), span_ended=False, symbol="CTVA"):
+def _release_doubt(monkeypatch, *, cleared=(), span_ended=False, doubts=(), symbol="CTVA"):
     from scripts.ops.bars import ops_massive_identity_check as ic
 
     monkeypatch.setattr(ic, "read_cleared", lambda path: dict.fromkeys(cleared))
+    monkeypatch.setattr(ic, "current_doubts", lambda root: (0, 0, 0, 0, dict.fromkeys(doubts)))
     row = _hold_row(symbol=symbol, reason=bh.REASON_IDENTITY_DOUBT, factor=None)
     conn = FakeConn(existing=[row], span_ended=span_ended)
     release = bh.release_hold(conn, hold_id=row["hold_id"], why="looked at it", recorded_by="r")
@@ -235,6 +236,11 @@ def _release_doubt(monkeypatch, *, cleared=(), span_ended=False, symbol="CTVA"):
 def test_an_identity_hold_is_not_released_on_text_alone(monkeypatch):
     with pytest.raises(ValueError, match="no ruling"):
         _release_doubt(monkeypatch, cleared=["OTHER"])
+
+
+def test_a_cleared_row_that_does_not_clear_todays_doubt_releases_nothing(monkeypatch):
+    with pytest.raises(ValueError, match="no ruling"):
+        _release_doubt(monkeypatch, cleared=["CTVA"], doubts=["CTVA"])
 
 
 @pytest.mark.parametrize(

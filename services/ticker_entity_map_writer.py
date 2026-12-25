@@ -2135,7 +2135,7 @@ class TickerEntityMapSpanEnd(BaseBatch):
 # end, so the listing under test cannot vouch for itself.
 
 _CIK_SPANS_SQL = """
-SELECT symbol, ticker FROM ticker_event_current
+SELECT symbol, ticker, valid_from FROM ticker_event_current
  WHERE vendor = 'massive' AND valid_to IS NULL AND symbol = ANY($1::text[])
 """
 _CIK_HELD_SQL = """
@@ -2157,15 +2157,17 @@ SELECT DISTINCT ON (split_part(request_key, '@', 1))
 
 def plan_cik_attach(
     names: Collection[str],
-    spans: Collection[tuple[str, str]],
+    spans: Collection[tuple[str, str, date]],
     held: Collection[tuple[str, str]],
     answers: Mapping[str, Mapping[str, Any]],
 ) -> tuple[list[tuple[str, str, date, Any]], dict[str, str]]:
     """(rows as (symbol, value, valid_from, reference_raw_id), {skipped symbol: why}). ``held`` is
     the open (symbol, cik_ticker value) rows; ``answers`` the newest overview answer per symbol."""
     tickers: dict[str, set[str]] = {}
-    for symbol, ticker in spans:
+    since: dict[str, date] = {}
+    for symbol, ticker, first in spans:
         tickers.setdefault(symbol, set()).add(ticker)
+        since[symbol] = first
     has_cik = {symbol for symbol, _ in held}
     taken = {value for _, value in held}
     rows: list[tuple[str, str, date, Any]] = []
@@ -2181,6 +2183,8 @@ def plan_cik_attach(
             skipped[symbol] = "no overview answer with a CIK before the archive end"
         elif answer["ticker"] not in open_tickers:
             skipped[symbol] = f"overview answered for {answer['ticker']}, not the span's ticker"
+        elif answer["served"] < since[symbol]:
+            skipped[symbol] = "the overview answer predates the span"
         else:
             value = f"{int(answer['cik']):010d}:{answer['ticker']}"
             if value in taken:
@@ -2199,7 +2203,10 @@ async def attach_cik_in_transaction(
     wanted = sorted(set(names))
     rows, skipped = plan_cik_attach(
         wanted,
-        [(r["symbol"], r["ticker"]) for r in await conn.fetch(_CIK_SPANS_SQL, wanted)],
+        [
+            (r["symbol"], r["ticker"], r["valid_from"])
+            for r in await conn.fetch(_CIK_SPANS_SQL, wanted)
+        ],
         [(r["symbol"], r["value"]) for r in await conn.fetch(_CIK_HELD_SQL)],
         {r["symbol"]: r for r in await conn.fetch(_CIK_ANSWERS_SQL, wanted, archive_end)},
     )

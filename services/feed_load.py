@@ -22,9 +22,9 @@ from src.intelligence.bars.daily_rule import PolicyRow, resolve_policy
 from src.intelligence.bars.derivation import Observation
 
 VENDOR = "massive"
-# In the reason of a name a load left unresolved for an unrecorded or misdated split
-# (scripts/ops/bars/ops_massive_split_gap status, then the date).
-SPLIT_REASON_MARK = "_split "
+# Starts the reason of a name a load left unresolved for its identity alone. A hand exclusion or a
+# split not recorded at its date carries no mark: nothing may hold or excuse it.
+IDENTITY_REASON_MARK = "identity: "
 
 
 def table_exists(conn: Any) -> bool:
@@ -117,13 +117,12 @@ def left_unresolved(
     days: Iterable[date], symbol: str, loads: Mapping[tuple[int, int], FeedLoad]
 ) -> bool:
     """Whether every one of ``days`` is in a recorded load that left the name's identity
-    unresolved: the one unvouched state a hold records. A day in no recorded load, or a split
-    not recorded, is not that."""
+    unresolved: the one unvouched state a hold records. A day in no recorded load, a hand
+    exclusion or a split not recorded is not that."""
     for day in days:
         load = loads.get((day.year, day.month))
         if load is None or day not in load.file_days:
             return False
-        reason = load.unresolved.get(symbol)
-        if reason is None or SPLIT_REASON_MARK in reason:
+        if not load.unresolved.get(symbol, "").startswith(IDENTITY_REASON_MARK):
             return False
     return True

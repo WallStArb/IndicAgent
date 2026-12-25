@@ -7,7 +7,8 @@
 -- releases the hold once a later load vouches for the days. An unrecorded split is never held this
 -- way.
 --
--- Idempotent: the constraint is dropped and re-added.
+-- Apply after 703 (703 re-run afterwards would drop this reason). Idempotent: the constraint is
+-- dropped and re-added.
 
 BEGIN;
 

@@ -53,6 +53,7 @@ from src.intelligence.bars.archive_end import resolve_archive_end
 EXCLUDE_NAME = "identity_excluded.txt"
 CHECK_NAME = "identity_check.json"
 CLEARED_PATH = md.REPO_ROOT / "config" / "bars" / "identity_cleared.csv"
+DATA_ROOT = md.REPO_ROOT / "data" / "massive"
 MAX_CAPTURE_AGE_KEY = "infra.massive_reference.max_capture_age_days"
 MAX_CAPTURE_AGE_DEFAULT = 1
 GAP_SESSIONS = 5
@@ -251,8 +252,9 @@ def require_fresh_captures(data_root: Path) -> None:
     )
 
 
-def write_exclusions(data_root: Path, manifest_dir: Path) -> tuple[Path, Path, IdentityCheck]:
-    """Run the checks and write both files; returns the exclude file, the check file, the result."""
+def current_doubts(data_root: Path) -> tuple:
+    """(open spans, identifiers, listing, cleared rows, {symbol: doubt}) as the captures and day
+    files stand. Refuses stale captures; writes nothing."""
     require_fresh_captures(data_root)
     with psycopg.connect(get_settings().database_url, autocommit=True) as conn:
         spans = conn.execute(
@@ -274,6 +276,12 @@ def write_exclusions(data_root: Path, manifest_dir: Path) -> tuple[Path, Path, I
         read_day_closes(data_root / "files", resolve_archive_end() - _LOOKBACK),
         cleared,
     )
+    return spans, ids, listing, cleared, found
+
+
+def write_exclusions(data_root: Path, manifest_dir: Path) -> tuple[Path, Path, IdentityCheck]:
+    """Run the checks and write both files; returns the exclude file, the check file, the result."""
+    spans, ids, listing, cleared, found = current_doubts(data_root)
     if len(found) > MAX_EXCLUDED:
         raise RuntimeError(
             f"{len(found)} open spans flagged, over {MAX_EXCLUDED}: check the listing capture"

@@ -1222,12 +1222,13 @@ def test_massive_raw_the_policy_does_not_take_needs_no_record():
 @pytest.mark.parametrize(
     ("loads", "held"),
     [
-        ([_load(_NEW, {"TEST": "TEST: no identifier"})], True),
+        ([_load(_NEW, {"TEST": "identity: TEST: no identifier"})], True),
         ([], False),  # no recorded load: stays a refusal
-        ([_load(_NEW[:1], {"TEST": "TEST: no identifier"})], False),  # interrupted
+        ([_load(_NEW[:1], {"TEST": "identity: TEST: no identifier"})], False),  # interrupted
         ([_load(_NEW, {"TEST": "unrecorded_split 2026-11-18"})], False),
+        ([_load(_NEW, {"TEST": "excluded from the load"})], False),
     ],
-    ids=["unresolved", "no_record", "interrupted", "split"],
+    ids=["unresolved", "no_record", "interrupted", "split", "excluded"],
 )
 def test_only_a_recorded_unresolved_name_gets_a_hold_row(loads, held):
     conn = _switched(loads)

@@ -63,7 +63,9 @@ def unrecorded(
     gap, unmapped = [], []
     used: set[tuple[str, int]] = set()  # (symbol, index into recorded[symbol])
     seen: set[tuple] = set()  # the vendor may list one split twice
-    for split in sorted(splits, key=lambda row: row["execution_date"]):
+    ordered = sorted(splits, key=lambda row: row["execution_date"])
+    pending: list[tuple] = []  # listed splits no row dates exactly
+    for split in ordered:
         day = date.fromisoformat(split["execution_date"])
         key = (split["ticker"], day, split["split_from"], split["split_to"])
         if day > today or key in seen:
@@ -92,6 +94,15 @@ def unrecorded(
         if dated is not None:
             used.add((symbol, dated))
             continue
+        pending.append((split, symbol, day, factor))
+    for split, symbol, day, factor in pending:
+        near = [
+            (i, effective)
+            for i, (effective, have) in enumerate(recorded.get(symbol, []))
+            if (symbol, i) not in used
+            and abs((day - effective).days) <= MATCH_DAYS
+            and math.isclose(factor, have, rel_tol=1e-6)
+        ]
         status, stored = UNRECORDED, ""
         if near:
             i, stored = min(near, key=lambda item: abs((day - item[1]).days))

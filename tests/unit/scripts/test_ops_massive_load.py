@@ -650,7 +650,7 @@ def test_a_whole_load_that_exits_0_is_recorded_with_its_days_and_unresolved_name
             "timeframe": "1d",
             "month": date(2026, 12, 1),
             "file_days": [date(2026, 12, 1), date(2026, 12, 2)],
-            "unresolved": {"BAD": "doubt", "GONE": "not listed"},
+            "unresolved": {"BAD": "identity: doubt", "GONE": "identity: not listed"},
         },
     ]
 
@@ -660,10 +660,11 @@ def test_a_name_excluded_by_hand_is_unresolved_too(monkeypatch, tmp_path):
     assert set(written[1]["unresolved"]) == {"BAD", "GONE"}  # BAD: excluded, never flagged
 
 
-def test_a_name_with_an_unrecorded_split_is_unresolved(monkeypatch, tmp_path):
-    splits = {"AAPL": "unrecorded_split 2026-12-07"}
+def test_an_unrecorded_split_outranks_the_identity_reason(monkeypatch, tmp_path):
+    splits = {"GONE": "unrecorded_split 2026-12-07"}
     _, written = _recorded_run(monkeypatch, tmp_path, days=DEC, splits=splits)
-    assert written[1]["unresolved"]["AAPL"] == "unrecorded_split 2026-12-07"
+    assert written[1]["unresolved"]["GONE"] == "unrecorded_split 2026-12-07"
+    assert written[1]["unresolved"]["BAD"] == "excluded from the load"
 
 
 @pytest.mark.parametrize("code", [2, 3, 4])
