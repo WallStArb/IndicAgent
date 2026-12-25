@@ -84,7 +84,7 @@ PYTHONPATH=. .venv/bin/python services/bar_derivation.py --stage daily --symbols
 
 ## Development & Testing
 ```bash
-.venv/bin/pytest tests/unit/ -n auto   # Unit tests, parallel (-n 0 for pdb)
+tools/run_suite.sh <label>              # Unit tests, parallel, one suite at a time (.venv/bin/pytest -n 0 for pdb)
 .venv/bin/pytest tests/integration/ -v # Integration, on the disposable cluster: docker compose -f production/docker-compose.testdb.yml -p indicagent-testdb up -d --wait
 .venv/bin/ruff check . --fix           # Linting
 .venv/bin/black .                      # Formatting
