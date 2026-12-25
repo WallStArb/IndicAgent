@@ -88,6 +88,7 @@ from uuid import uuid4
 import asyncpg
 import numpy as np
 import psycopg
+import structlog
 
 from scripts.infrastructure.massive import massive_download
 from scripts.infrastructure.massive import massive_reference_capture as massive_reference
@@ -1792,7 +1793,9 @@ class BarDerivation(BaseBatch):
                 )
             return _DailyResult(symbol, "held", held=cause)
         doubt = params.split_doubts.duplicated.get(symbol)
-        if doubt is None and (listed := params.split_doubts.unsettled.get(symbol)):
+        unsettled = params.split_doubts.unsettled
+        listed = "no usable splits capture" if unsettled is None else unsettled.get(symbol)
+        if doubt is None and listed:
             if any(
                 day >= params.archive_end
                 and resolve_policy(params.policy, symbol, day).primary_source == FEED_VENDOR
@@ -1800,7 +1803,7 @@ class BarDerivation(BaseBatch):
             ):
                 doubt = listed
         if doubt:
-            cause = f"the splits list disagrees with the recorded rows: {doubt}"
+            cause = f"split doubt: {doubt}"
             self.logger.warning("bar_derivation.daily_split_doubt", symbol=symbol, cause=cause)
             return _DailyResult(symbol, "held", held=cause)
         if self._apply:
@@ -2090,34 +2093,44 @@ class _DailyParams(NamedTuple):
     split_doubts: SplitDoubts
 
 
+_LOGGER = structlog.get_logger("BarDerivation")
+
+
 class SplitDoubts(NamedTuple):
-    """What today's splits list says of the recorded split rows ({symbol: why}). A load judges this
-    only when it runs, and derivation reads the rows live (F6, todo 650). ``duplicated``: two rows
-    divide the same prices, whatever the source; ``unsettled``: unrecorded or misdated, which
-    moves only sessions Massive supplies after the archive end."""
+    """The split doubts of one daily run ({symbol: why}). A load judges them only when it runs, and
+    derivation reads the rows live (F6, todo 650). ``duplicated``: two rows divide the same prices,
+    whatever the source. ``unsettled``: a listed split unrecorded or misdated, held only where
+    Massive supplies sessions after the archive end; None when the splits list cannot be read, and
+    then every such name is held. An unrecorded split also steps the Alpaca series (CBSH
+    2026-12-01), which this does not judge."""
 
     duplicated: Mapping[str, str]
-    unsettled: Mapping[str, str]
+    unsettled: Mapping[str, str] | None
 
 
 def read_split_doubts(dsn: str, archive_end: date, max_age_days: int) -> SplitDoubts:
-    """The doubts of the newest whole splits capture against the recorded rows; a missing, broken or
-    old capture raises, since a split listed after it would go unchecked."""
+    """The recorded rows' duplicates, and the newest splits capture against them. A missing, broken
+    or old capture leaves ``unsettled`` None and never stops the run: it feeds Massive only."""
     root = massive_download.REPO_ROOT / "data" / "massive" / "reference"
     today = datetime.now(UTC).date()
-    capture = massive_reference.newest_list_capture(root, "splits")
-    if (age := (today - capture.fetched_on).days) > max_age_days:
-        raise massive_reference.CaptureError(
-            f"splits capture {capture.name} is {age} days old (limit {max_age_days}): "
-            "run massive_reference_capture --only splits"
-        )
-    splits = split_gap.captured_splits(root, archive_end)
     with psycopg.connect(dsn, autocommit=True) as conn:
+        duplicated = split_gap.duplicate_rows(split_gap.market_split_rows(conn))
+        try:
+            capture = massive_reference.newest_list_capture(root, "splits")
+            if (age := (today - capture.fetched_on).days) > max_age_days:
+                raise massive_reference.CaptureError(
+                    f"splits capture {capture.name} is {age} days old (limit {max_age_days})"
+                )
+            splits = split_gap.captured_splits(root, archive_end)
+        except massive_reference.CaptureError as error:
+            _LOGGER.error("bar_derivation.splits_capture_unusable", error=str(error))
+            return SplitDoubts(duplicated, None)
         rows, _ = split_gap.gap_against_database(conn, splits, today)
-    duplicated, unsettled = {}, {}
-    for row in rows:
-        into = duplicated if row["status"] == split_gap.DUPLICATE else unsettled
-        into[row["symbol"]] = f"{row['status']} {row['execution_date']}"
+    unsettled = {
+        row["symbol"]: f"{row['status']} {row['execution_date']}"
+        for row in rows
+        if row["status"] != split_gap.DUPLICATE  # the rows alone say that
+    }
     return SplitDoubts(duplicated, unsettled)
 
 

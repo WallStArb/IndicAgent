@@ -285,3 +285,11 @@ def test_one_split_listed_in_two_terms_is_one_split():
         D("2026-12-23"),
     )
     assert rows == []
+
+
+def test_two_rows_of_one_factor_close_together_are_a_duplicate_without_any_list():
+    day = D("2019-03-01")
+    near, far = day + timedelta(days=10), day + timedelta(days=11)
+    assert split_gap.duplicate_rows({"A": [(near, 2.0), (day, 2.0)]}).keys() == {"A"}
+    assert split_gap.duplicate_rows({"A": [(day, 2.0), (day, 3.0), (day, 2.0)]}).keys() == {"A"}
+    assert not split_gap.duplicate_rows({"A": [(day, 2.0), (far, 2.0), (near, 3.0)]})
