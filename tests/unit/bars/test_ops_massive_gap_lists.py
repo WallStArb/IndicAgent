@@ -149,8 +149,24 @@ def test_read_exclude_file_accepts_an_empty_list(tmp_path):
 def test_an_open_span_whose_ticker_is_not_listed_is_unlisted_and_never_flagged():
     spans = [("GONE~1", "GONE"), ("AAA", "AAA")]
     listing = {"AAA": {"cik": "1"}}
-    assert identity.unlisted(spans, listing) == {"GONE~1": "GONE: not in the active listing"}
+    ids = {"AAA": {"cik_ticker": {"1:AAA"}}}
+    assert identity.unlisted(spans, listing, ids, {}) == {
+        "GONE~1": "GONE: not in the active listing"
+    }
     assert identity.doubtful(spans, {}, listing, {date(2026, 12, 1): {"AAA": 1.0}}, {}) == {}
+
+
+def test_a_listed_name_with_nothing_to_compare_is_unresolved_not_the_same_security():
+    # BN: the listing gives a CIK and we hold only FIGIs and an ISIN the listing does not carry
+    spans = [("BN", "BN")]
+    listing = {"BN": {"cik": "0002161815"}}
+    ids = {"BN": {"isin": {"CA11271J1075"}, "share_class_figi": {"BBG001S5N8T1"}}}
+    assert identity.unlisted(spans, listing, ids, {}) == {
+        "BN": "BN: no identifier to compare with the listing"
+    }
+    assert identity.doubtful(spans, ids, listing, {}, {}) == {}  # loaded, not excluded
+    reviewed = {"BN": identity.Cleared(("", "", "0002161815"), None)}
+    assert identity.unlisted(spans, listing, ids, reviewed) == {}
 
 
 def test_the_identity_result_round_trips_and_an_old_one_is_refused(tmp_path):

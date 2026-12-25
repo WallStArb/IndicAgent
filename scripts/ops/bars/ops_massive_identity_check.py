@@ -70,7 +70,8 @@ _ID_FIELDS = (
 
 @dataclass(frozen=True)
 class IdentityCheck:
-    """One run's answer: {symbol: reason} for the doubted names and for the unlisted ones."""
+    """One run's answer: {symbol: reason} for the doubted names and for the unresolved ones the
+    listing cannot vouch for (``unlisted``)."""
 
     checked_at: datetime
     flagged: dict[str, str]
@@ -102,6 +103,11 @@ def read_check(path: Path, now: datetime) -> IdentityCheck:
 def _norm(scheme: str, value: str) -> str:
     """A cik_ticker value is stored as ``cik:ticker``; the listing gives the CIK alone."""
     return value.split(":")[0].lstrip("0") if scheme == "cik_ticker" else value
+
+
+def comparable(ids: Mapping[str, set[str]], listed: Mapping[str, str]) -> bool:
+    """Whether any identifier scheme is on both sides, so the listing says something."""
+    return any(ids.get(scheme) and listed.get(field) for scheme, field in _ID_FIELDS)
 
 
 def listing_mismatch(ids: Mapping[str, set[str]], listed: Mapping[str, str]) -> str | None:
@@ -149,6 +155,11 @@ def reappeared(closes: Sequence[float | None]) -> int | None:
     return found
 
 
+def _reviewed(review: Cleared | None, listed: Mapping[str, str] | None) -> bool:
+    """A review holds only while the listing still gives the identifiers it cleared."""
+    return bool(review) and review.ids == tuple((listed or {}).get(f, "") for _, f in _ID_FIELDS)
+
+
 def doubtful(
     spans: Iterable[tuple[str, str]],
     ids: Mapping[str, Mapping[str, set[str]]],
@@ -164,7 +175,7 @@ def doubtful(
         listed = listing.get(ticker)
         scheme = listed and listing_mismatch(ids.get(symbol, {}), listed)
         review = cleared.get(symbol)
-        if review and review.ids != tuple((listed or {}).get(f, "") for _, f in _ID_FIELDS):
+        if not _reviewed(review, listed):
             review = None
         if scheme and not review:
             found[symbol] = f"{ticker}: listing differs on {scheme}"
@@ -178,14 +189,24 @@ def doubtful(
 
 
 def unlisted(
-    spans: Iterable[tuple[str, str]], listing: Mapping[str, Mapping[str, str]]
+    spans: Iterable[tuple[str, str]],
+    listing: Mapping[str, Mapping[str, str]],
+    ids: Mapping[str, Mapping[str, set[str]]],
+    cleared: Mapping[str, Cleared],
 ) -> dict[str, str]:
-    """{symbol: reason} over the open (symbol, ticker) spans whose ticker is not listed as active."""
-    return {
-        symbol: f"{ticker}: not in the active listing"
-        for symbol, ticker in spans
-        if ticker not in listing
-    }
+    """{symbol: reason} over the open (symbol, ticker) spans the listing cannot vouch for: the
+    ticker is not listed as active, or no identifier is on both sides to compare (R2, todo 650)
+    and no review cleared the listing's. Loaded, but unresolved."""
+    found: dict[str, str] = {}
+    for symbol, ticker in spans:
+        listed = listing.get(ticker)
+        if listed is None:
+            found[symbol] = f"{ticker}: not in the active listing"
+        elif not comparable(ids.get(symbol, {}), listed) and not _reviewed(
+            cleared.get(symbol), listed
+        ):
+            found[symbol] = f"{ticker}: no identifier to compare with the listing"
+    return found
 
 
 def read_listing(reference_root: Path) -> dict[str, dict]:
@@ -238,12 +259,13 @@ def write_exclusions(data_root: Path, manifest_dir: Path) -> tuple[Path, Path, I
         ):
             ids.setdefault(symbol, {}).setdefault(scheme, set()).add(value)
     listing = read_listing(data_root / "reference")
+    cleared = read_cleared(CLEARED_PATH)
     found = doubtful(
         spans,
         ids,
         listing,
         read_day_closes(data_root / "files", resolve_archive_end() - _LOOKBACK),
-        read_cleared(CLEARED_PATH),
+        cleared,
     )
     if len(found) > MAX_EXCLUDED:
         raise RuntimeError(
@@ -253,7 +275,7 @@ def write_exclusions(data_root: Path, manifest_dir: Path) -> tuple[Path, Path, I
     lines = [f"{symbol}  # {reason}" for symbol, reason in sorted(found.items())]
     header = f"# {len(found)} of {len(spans)} open spans excluded (identity doubt)"
     path.write_text("\n".join([header, *lines]) + "\n")
-    check = IdentityCheck(datetime.now(UTC), found, unlisted(spans, listing))
+    check = IdentityCheck(datetime.now(UTC), found, unlisted(spans, listing, ids, cleared))
     write_check(manifest_dir / CHECK_NAME, check)
     return path, manifest_dir / CHECK_NAME, check
 
@@ -271,7 +293,9 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     kinds = Counter(reason.split(": ", 1)[1].split(" on 2")[0] for reason in check.flagged.values())
     print(f"{len(check.flagged)} excluded {dict(kinds)}; {path}")
-    print(f"{len(check.unlisted)} loaded but not in the active listing; {check_path}")
+    print(
+        f"{len(check.unlisted)} loaded but unresolved (not listed, or nothing to compare); {check_path}"
+    )
     return 0
 
 
