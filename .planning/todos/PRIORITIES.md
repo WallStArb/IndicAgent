@@ -67,6 +67,7 @@ A daily book comes before intraday (owner 2026-12-24). One heavy job at a time. 
 | [397](pending/397-universe-dimension-views-and-instruments-boundary-test.md) | CI boundary test on raw `instruments` reads. |
 | [512](pending/512-exclude-or-replace-names-whose-data-defect-is-not-worth-fixing.md) | Exclusion rule; closing needs the owner's `CLAUDE.md` edit. |
 | [685](pending/685-harness-signals-logger-and-the-lead-retro.md) | Harness signals; closing needs the owner's `OBJECTIVES.md` edit. |
+| [850](pending/850-database-space-left-after-the-2026-12-25-cleanup.md) | Space left after the cleanup: orphan database files, narrow tapes after 830. |
 | [733](pending/733-ohlcv-load-lineage-file-manifest.md) | Compact load lineage; disk only. |
 | [780](pending/780-retire-the-frozen-unread-apr-keys-and-tables.md) | Retire unread APR keys after the read; one missing key with a hardcoded fallback. |
 | [787](pending/787-gate-show-added-research-lines-run.md) | Gate should show that added research lines run. |
