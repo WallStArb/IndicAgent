@@ -17,19 +17,20 @@ all-timeframe condition). Design and preregistration: `docs/plans/2026-12-06-com
 The certificate (E17, at cd838941f) and the book smoke passed (2026-12-24). The split-segment and recipe fixes and the
 bind rule are on main. Part C has not run. No `research/rehearsals/` record exists.
 
-Dividends follow option A (owner 2026-12-24, [846](846-dividend-data-fix.md)): no dividend rebuild comes first. The
-charged-attempt hold of 2026-12-22 stands: the owner's bar is the read script fixed and reviewed, the 442 path rehearsed uncharged, Part C passing,
-and a question to him first.
+Dividends follow option A (owner 2026-12-24, [846](846-dividend-data-fix.md)): no feature rebuild comes first. The
+charged-attempt hold of 2026-12-22 stands: the owner's bar is the read script fixed and reviewed, the 442 path rehearsed
+uncharged, Part C passing, and a question to him first.
 
 ## Order
 
-Lanes and estimates: T1, T2 and T9 to T12 of [the sequence](../../../docs/plans/2026-12-05-path-to-first-frozen-book.md).
+Lanes and estimates: T1, T2 and T10 to T13 of [the sequence](../../../docs/plans/2026-12-05-path-to-first-frozen-book.md).
 
 1. Option A (846) and [820](820-narrow-the-persistent-stepm-closure-to-named-functions.md) merge (820's owner yes pending).
 2. Rehearsal at that head (ledger 2026-12-24e; its full tier builds S0 at full width), then Part C, both blocks,
    re-declared. Never launch Part C at `0470dc76e`.
-3. Final full dry S0 of the book's exact panel (snapshot and memory only), after any [650](650-forward-feed-covers-a-quarter-of-the-stage-2-members.md)
-   canonical write or membership build. The landing window closes here.
+3. Final full dry S0 of the book's exact panel (snapshot and memory only), after any
+   [650](650-forward-feed-covers-a-quarter-of-the-stage-2-members.md) canonical write. No membership month is built
+   before the read: S0 would refuse the new names. The landing window closes here.
 4. Bind commit, registration entry, migration 692 and the live guard audit, the owner lifts the hold, one run, one
    `select_books` read, then migration 691.
 

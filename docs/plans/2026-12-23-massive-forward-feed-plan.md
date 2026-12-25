@@ -1,8 +1,8 @@
 # Massive daily files as the forward feed: design
 
-Owner 2026-12-23: Massive is the only data feed for now. Open work and state: todo 650. Order, lanes and gates: T3 to T8 of
-`docs/plans/2026-12-05-path-to-first-frozen-book.md`. Parts A (nightly, identity check, split gap tool) and B (1d raw
-catch-up) are done; their numbers are in this file's git history.
+Owner 2026-12-23: Massive is the only data feed for now. Scope and rulings: lead cbcddc. Open work and state: todo 650.
+Order, lanes and gates: T3 to T9 of `docs/plans/2026-12-05-path-to-first-frozen-book.md`. Parts A (nightly, identity
+check, split gap tool) and B (1d raw catch-up) are done; their numbers are in this file's git history.
 
 Rulings: Massive from 11-16 for every name; 5m stays `tier_5m` only; splits come from Massive's splits REST and are
 recorded only in part C; a name under a doubtful span is never loaded; no canonical write before the 442 read unless
@@ -33,7 +33,7 @@ The timing clause above ("no canonical write before the 442 read unless") is rep
    names; dry run, then apply. About 2.5 h a night at 11,400 names (scaled from 19 minutes for about 1,500).
 5. 5m catch-up, grid, then install the units: derivation and dependent audits after the 12:00Z load.
 
-1d (steps 1 to 4) and 5m are separate applies: members, the November build and the 1d flag need only 1d.
+1d (steps 1 to 4) and 5m are separate applies: the November build and the 1d flag need only 1d.
 
 Gate: S0's verdict query takes each symbol's latest verdict with no date bound, so the before/after comparison covers
 bars, digests and verdicts.

@@ -216,7 +216,7 @@ After the 442 counted run is read:
 ## Waits for the 442 read
 
 Exception: 650's canonical writes, split rows, policy and timers may land before 442's final dry S0 (landing window rule in
-`PRIORITIES.md`). Dividend writes belong to [846](846-dividend-data-fix.md), after the read.
+`PRIORITIES.md`). Dividend writes belong to [846](846-dividend-data-fix.md).
 
 - Every canonical `market_data_ohlcv` write, the source policy, split rows, and the timer changes around derivation.
 - `ticker_event`, `reference_raw`, `dividend_events` and `dividend_event_coverage` writes. Whether the pinned run reads
