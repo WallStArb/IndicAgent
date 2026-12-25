@@ -44,8 +44,12 @@ write nothing on any gate failure.
 first day the ticker is no longer that name's: the ruling on a confirmed reassigned ticker (todo
 650), which no witness region can express. ``--valid-to open`` reopens a span this command ended.
 The row is retired and copied with the new end, its evidence kept and ``span_close`` added.
-Rehearsal unless ``--apply``. Raw rows already loaded from DAY on are counted, not moved: they
-need a source-policy row, then ``ops_split_detect --release-hold`` of the name's holds.
+DAY is after the archive end and not after today; ``--rollback`` of an install refuses while one
+of its spans is ended. Rehearsal unless ``--apply``. Raw rows of every vendor and canonical bars
+from DAY on are counted, not moved: they need a source-policy row, then
+``ops_split_detect --release-hold`` of both holds. Afterwards rerun the identity check before a
+hand load (an earlier check file would hold the name again) and load the closed months again (the
+name was left out while flagged; the nightly does not reload them).
 """
 
 from __future__ import annotations
@@ -1601,6 +1605,12 @@ def plan_rollback(install_id: str, rows: Sequence[HistoryRow]) -> RollbackPlan:
             f"{install_id} inserted are live: it was already rolled back, or a later change retired them "
             "(roll that back first)"
         )
+    ended = sorted(r.symbol for r in live_inserted if "span_close" in r.evidence)
+    if ended:
+        raise InstallRefused(
+            f"install {install_id}: {ended} have a span ended by --end-span; rolling back would "
+            "undo that ruling unsaid, so reopen those spans first (--valid-to open)"
+        )
     return RollbackPlan(
         install_id,
         tuple(r.ticker_event_id for r in live_inserted),
@@ -1929,10 +1939,15 @@ async def rollback_in_transaction(
         for r in await conn.fetch(_INSTALL_ROWS_SQL, install_id, f"{INSTALL_REASON} {install_id} ")
     ]  # fmt: skip
     plan = plan_rollback(install_id, rows)
+    # every row the install inserted, the ones an end and reopen replaced included
     loaded = await loads_citing(
         conn,
-        [(r.symbol, r.ticker_event_id) for r in rows if r.ticker_event_id in plan.retire_ids],
-    )  # fmt: skip
+        [
+            (r.symbol, r.ticker_event_id)
+            for r in rows
+            if r.evidence.get("map_install", {}).get("install_id") == install_id
+        ],
+    )
     if loaded and not accept_loaded_rows:
         raise InstallRefused(
             f"Massive load rows cite spans this install inserted: {loaded}; "
@@ -1989,13 +2004,19 @@ SELECT ticker_event_id::text AS id, security_identifier_id, symbol, ticker, vali
  WHERE vendor = 'massive' AND symbol = $1 AND ticker = $2
  ORDER BY valid_from
 """
+# every vendor: after the span ends, a vendor asked by ticker may also have served the other security
 _RAW_FROM_SQL = """
-SELECT timeframe, count(*)::int AS bars,
+SELECT vendor, timeframe, count(*)::int AS bars,
        min(("timestamp" AT TIME ZONE 'UTC')::date) AS first,
        max(("timestamp" AT TIME ZONE 'UTC')::date) AS last
   FROM ohlcv_raw
- WHERE vendor = 'massive' AND symbol = $1
-   AND "timestamp" >= ($2::date::timestamp AT TIME ZONE 'UTC')
+ WHERE symbol = $1 AND "timestamp" >= ($2::date::timestamp AT TIME ZONE 'UTC')
+ GROUP BY vendor, timeframe ORDER BY vendor, timeframe
+"""
+_CANONICAL_FROM_SQL = """
+SELECT timeframe, count(*)::int AS bars
+  FROM market_data_ohlcv_tradeable
+ WHERE symbol = $1 AND "timestamp" >= ($2::date::timestamp AT TIME ZONE 'UTC')
  GROUP BY timeframe ORDER BY timeframe
 """
 
@@ -2005,6 +2026,15 @@ async def end_span_in_transaction(
 ) -> dict[str, Any]:
     """The body of ``--end-span``, inside the caller's transaction: retire the one span it names and
     insert its copy ending at ``valid_to`` (None reopens a span an earlier run ended)."""
+    if valid_to is not None:
+        archive_end, today = resolve_archive_end(), datetime.now(UTC).date()
+        # An end inside the archive moves the pinned closed-list candidates, so every later
+        # month-end would refuse: that is a dated map amendment, not a reassigned ticker.
+        if not archive_end < valid_to <= today:
+            raise InstallRefused(
+                f"--valid-to {valid_to} must be after the archive end {archive_end} and not "
+                f"after today {today}"
+            )
     await conn.execute(_LOCK_SQL)
     await require_massive_quiet(conn)
     rows = await conn.fetch(_SPAN_ROWS_SQL, symbol, ticker)
@@ -2023,7 +2053,10 @@ async def end_span_in_transaction(
             f"{symbol} {ticker}: --valid-to {valid_to} is not after the span start "
             f"{row['valid_from']}; a span that was never the name's is a map correction"
         )
-    closed = {"reason": reason, "replaces": row["id"], "valid_to": _iso(valid_to or _OPEN)}
+    # a reopen takes the mark off, so the row hashes as before the end (rollback and map pins)
+    evidence = {k: v for k, v in row["evidence"].items() if k != "span_close"}
+    if valid_to is not None:
+        evidence["span_close"] = {"reason": reason, "replaces": row["id"]}
     await _retire(conn, [row["id"]], [f"{SPAN_END_REASON}: {reason}"])
     await conn.execute(
         _INSERT_SPANS_SQL,
@@ -2033,9 +2066,12 @@ async def end_span_in_transaction(
         [row["valid_from"]],
         [valid_to],
         [row["reference_raw_id"]],
-        [canonical_json({**row["evidence"], "span_close": closed})],
+        [canonical_json(evidence)],
     )
-    raw = [] if valid_to is None else await conn.fetch(_RAW_FROM_SQL, symbol, valid_to)
+    raw = canonical = []
+    if valid_to is not None:
+        raw = await conn.fetch(_RAW_FROM_SQL, symbol, valid_to)
+        canonical = await conn.fetch(_CANONICAL_FROM_SQL, symbol, valid_to)
     return {
         "symbol": symbol,
         "ticker": ticker,
@@ -2045,8 +2081,10 @@ async def end_span_in_transaction(
         "replaced_ticker_event_id": row["id"],
         "loads_citing_replaced": await loads_citing(conn, [(symbol, row["id"])]),
         "raw_from_valid_to": [
-            [r["timeframe"], r["bars"], r["first"].isoformat(), r["last"].isoformat()] for r in raw
+            [r["vendor"], r["timeframe"], r["bars"], r["first"].isoformat(), r["last"].isoformat()]
+            for r in raw
         ],
+        "canonical_from_valid_to": [[r["timeframe"], r["bars"]] for r in canonical],
     }
 
 

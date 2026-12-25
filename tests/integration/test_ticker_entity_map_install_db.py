@@ -502,6 +502,10 @@ async def test_a_pit_rollback_refuses_and_writes_nothing_when_a_retired_identifi
 
 # -- --end-span -----------------------------------------------------------------------------------
 
+_END_SPAN_TABLES = """
+CREATE TABLE ohlcv_raw (vendor text, symbol text, timeframe text, "timestamp" timestamptz);
+CREATE TABLE market_data_ohlcv_tradeable (symbol text, timeframe text, "timestamp" timestamptz)
+"""
 _ZZZ_SQL = """
 SELECT valid_from, valid_to, evidence FROM ticker_event_current
  WHERE vendor = 'massive' AND symbol = 'ZZZ'
@@ -523,13 +527,18 @@ def quiet(monkeypatch):
 
 
 async def test_end_span_closes_the_open_span_and_reopens_it(db, quiet):
+    _exec(_END_SPAN_TABLES)
     _exec(
-        'CREATE TABLE ohlcv_raw (vendor text, symbol text, timeframe text, "timestamp" timestamptz);'
+        "INSERT INTO market_data_ohlcv_tradeable VALUES ('ZZZ', '1d', '2026-12-01');"
         "INSERT INTO ohlcv_raw VALUES ('massive', 'ZZZ', '1d', '2026-11-30'),"
-        " ('massive', 'ZZZ', '1d', '2026-12-01'), ('massive', 'ZZZ', '1d', '2026-12-02')"
+        " ('massive', 'ZZZ', '1d', '2026-12-01'), ('alpaca', 'ZZZ', '1d', '2026-12-02')"
     )
     report = await _end_span("ZZZ", "ZZZ", D("2026-12-01"), "reassigned ticker")
-    assert report["raw_from_valid_to"] == [["1d", 2, "2026-12-01", "2026-12-02"]]
+    assert report["raw_from_valid_to"] == [
+        ["alpaca", "1d", 1, "2026-12-02", "2026-12-02"],
+        ["massive", "1d", 1, "2026-12-01", "2026-12-01"],
+    ]
+    assert report["canonical_from_valid_to"] == [["1d", 1]]
     (row,) = await _fetch(_ZZZ_SQL)
     assert (row["valid_from"], row["valid_to"]) == (D("2010-01-04"), D("2026-12-01"))
     assert row["evidence"]["seed"] == 1
@@ -538,13 +547,24 @@ async def test_end_span_closes_the_open_span_and_reopens_it(db, quiet):
 
     await _end_span("ZZZ", "ZZZ", None, "the ruling was wrong")
     (row,) = await _fetch(_ZZZ_SQL)
-    assert row["valid_to"] is None
+    assert row["valid_to"] is None and row["evidence"] == {"seed": 1}
+
+
+async def test_rollback_refuses_while_a_span_is_ended_and_succeeds_after_the_reopen(run, quiet):
+    _exec(_END_SPAN_TABLES)
+    install_id = (await run.install())["install_id"]
+    await _end_span("LUMN", "LUMN", D("2026-12-01"), "r")
+    with pytest.raises(InstallRefused, match="not the rows before the install"):
+        await run.rollback(install_id)
+    await _end_span("LUMN", "LUMN", None, "r")
+    assert (await run.rollback(install_id))["outcome"] == "rolled_back_install"
 
 
 @pytest.mark.parametrize(
     ("symbol", "valid_to", "message"),
     [
-        ("ZZZ", D("2010-01-04"), "not after the span start"),
+        ("ZZZ", D("2020-01-02"), "after the archive end"),
+        ("ZZZ", D("2099-01-01"), "not after today"),
         ("RGA", D("2026-12-01"), "0 spans to end"),
         ("ZZZ", None, "0 spans to reopen"),
     ],

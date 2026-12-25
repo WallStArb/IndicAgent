@@ -270,6 +270,16 @@ def test_a_rollback_refuses_an_install_that_is_gone_rolled_back_or_built_upon():
         plan_rollback("i1", _history(n_retired=1)[1:] + _history()[1:2])
 
 
+def test_a_rollback_refuses_while_an_inserted_span_is_ended():
+    rows = _history()
+    ended = rows[-1]
+    rows[-1] = HistoryRow(ended.ticker_event_id, ended.security_identifier_id, ended.symbol,
+                          ended.ticker, ended.start, D("2026-12-01"), ended.reference_raw_id,
+                          {**ended.evidence, "span_close": {"reason": "r"}}, None)  # fmt: skip
+    with pytest.raises(InstallRefused, match="LUMN.*reopen"):
+        plan_rollback("i1", rows)
+
+
 LOST_1D = (
     b"symbol,session,file_ticker,class\nLUMN,2010-01-04,CTL,map_gap\nLUMN,2010-01-05,X,other\n"
 )
