@@ -150,8 +150,6 @@ from src.intelligence.features.macro_basket import read_macro_basket
 from src.observability.metrics import JOB_COMPLETED_TOTAL, flush_and_shutdown_metrics
 from src.observability.otel import OTelInitError, init_otel_providers
 
-setup_service_logging("logs/backfill_feature_factory.log")
-
 _logger = structlog.get_logger(__name__)
 
 # ---------------------------------------------------------------------------
@@ -2260,6 +2258,8 @@ def _parse_args() -> argparse.Namespace:
 
 
 def main() -> None:
+    # Here, not at import: the first call wins, so an import-time call takes every importer's log.
+    setup_service_logging("logs/backfill_feature_factory.log")
     args = _parse_args()
 
     symbols: list[str] | None = None
