@@ -11,7 +11,6 @@ from src.intelligence.bars.verdict_gate import (
     REQUIRED_CHECKS,
     VerdictRow,
     gate_symbols,
-    ready_predicate_sql,
 )
 
 NOW = datetime(2026, 10, 7, 14, 0, tzinfo=UTC)
@@ -177,30 +176,6 @@ def test_symbols_are_reported_in_sorted_order_with_only_the_failing_ones():
     result = _gate(rows, symbols=["CCC", "BBB", "AAA"])
     assert list(result) == ["BBB", "CCC"]
     assert result["CCC"] == ["1d:digest_fresh failed"]
-
-
-def test_sql_rendering_is_generated_from_required_checks():
-    sql = ready_predicate_sql()
-    for tf, checks in REQUIRED_CHECKS.items():
-        for check in checks:
-            assert f"('{tf}', '{check}')" in sql
-    assert "stray_vendor_rows" not in sql
-    assert "backfill_status" not in sql
-    assert "%(timeframes)s" in sql and "%(max_age_hours)s" in sql
-    assert "integrity_monitor" in sql and "bar_integrity" in sql and "ohlcv_load" in sql
-
-
-def test_sql_rendering_for_one_timeframe_has_no_timeframe_binding():
-    sql = ready_predicate_sql(("1d",))
-    assert "%(timeframes)s" not in sql
-    assert "('1d', 'session_coverage')" in sql
-    assert "('5m'" not in sql
-    assert "%(max_age_hours)s" in sql
-
-
-def test_sql_rendering_refuses_an_unknown_timeframe():
-    with pytest.raises(ValueError, match="4h"):
-        ready_predicate_sql(("4h",))
 
 
 def test_freshness_1d_gates_the_1d_rebuild_only_when_asked():

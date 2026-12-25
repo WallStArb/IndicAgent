@@ -3,8 +3,8 @@
 Reports every active instrument without a current `indicagent_v1` assignment. D-09 has
 three enforcement points for "every active instrument is classified": the seed migration's
 guard (one moment in time), the `onboard_instrument()` gate (one write path), and this
-audit. Only this one catches a raw `UPDATE instruments SET is_active = true` or a row added
-outside onboarding after the seed ran. GitHub CI cannot see the live DB, which is why this
+audit. Only this one catches a name activated by `services/instrument_flags_writer.py` (it reads no
+classification) or a row added outside onboarding after the seed ran. GitHub CI cannot see the live DB, which is why this
 check runs against it nightly instead of living in a unit test.
 
 Observability-only, same contract as `VocabularyDriftAuditor`: a gap is reported loudly

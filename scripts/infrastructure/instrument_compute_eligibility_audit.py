@@ -22,24 +22,7 @@ SUMMARY.md), and pull min/max timestamps via a LATERAL `ORDER BY timestamp ASC/D
 LIMIT 1` per (symbol, timeframe) so TimescaleDB's ChunkAppend can early-stop once the
 newest/oldest matching chunk is found, instead of aggregating the full partition.
 
-Also exports COMPUTE_READY_PREDICATE_SQL, the canonical all-timeframes promotion
-predicate reused verbatim by the promote script so the gate cannot drift between the
-places it is enforced; it is rendered from verdict_gate.REQUIRED_CHECKS.
-
-Also exports COMPUTE_READY_1D_PREDICATE_SQL (Phase 174, plan 174-13, D-09), the
-1d-only sibling of COMPUTE_READY_PREDICATE_SQL, scoped to the '1d' timeframe alone
-rather than parameterized over all four -- a 1d-only symbol (e.g. the D-09 down-cap
-cohort, which carries no 5m/15m/1h history at all) satisfies this predicate and
-deliberately fails COMPUTE_READY_PREDICATE_SQL. The two constants sit beside each other
-in this module so the two cannot drift apart. (Migration 341 used the older
-bookkeeping-and-rows text inline in its backfill UPDATE; it is applied and immutable.)
-
-Moved from `scripts/analysis/` to `scripts/infrastructure/` in phase 186 (plan 186-04,
-R-05) so the onboarding SOP's stage-8 promote step
-(`universe_expansion_promote_compute_eligible.py`, same directory) keeps a live import
-when 186-16 deletes `scripts/analysis/`. The code below this docstring is byte-identical
-to the original. Migrations 337 and 341 cite the old `scripts/analysis/` path in their
-comments; those are applied and immutable, so they stay as historical citations.
+The flags themselves are derived and written by `services/instrument_flags_writer.py`.
 """
 
 from __future__ import annotations
@@ -64,24 +47,12 @@ from src.intelligence.bars.verdict_gate import (  # noqa: E402
     REQUIRED_CHECKS,
     fetch_verdict_scan,
     load_report_max_age_hours,
-    ready_predicate_sql,
 )
 
 setup_service_logging("logs/instrument_compute_eligibility_audit.log")
 _logger = structlog.get_logger(__name__)
 
 _SYMBOL_BATCH_SIZE = 25
-
-# Compute-readiness predicates over the latest bar_integrity verdicts (plan 185-41). `i` is the
-# expected alias for the `instruments` row being tested by the caller's outer query. Both are
-# rendered from verdict_gate.REQUIRED_CHECKS, so the checks they require and the pure gate's
-# cannot drift. The all-timeframes form binds %(timeframes)s (APR
-# `feature.factory.target_timeframes`, via load_compute_timeframes()) and %(max_age_hours)s
-# (APR `threshold.bar_integrity.report_max_age_hours`, via verdict_gate.load_report_max_age_hours()); a bound
-# timeframe without required checks cannot pass (RESEARCH.md threat T-174-41). The 1d form has
-# '1d' rendered in and binds only %(max_age_hours)s.
-COMPUTE_READY_PREDICATE_SQL = ready_predicate_sql()
-COMPUTE_READY_1D_PREDICATE_SQL = ready_predicate_sql(("1d",))
 
 
 def load_compute_timeframes(conn: psycopg.Connection) -> list[str]:

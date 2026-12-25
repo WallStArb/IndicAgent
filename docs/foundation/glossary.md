@@ -2306,7 +2306,8 @@ cohort on `instruments`); the table is the stage 2 universe, the onboarding reco
 The `5m tier` is its subset (`tier_5m` true) of members whose trailing 60-session median dollar
 volume is at or above the tier entry floor, kept at or above the tier exit floor, for which 5m bars are
 loaded and 5m features computed; 1d covers the whole stage 2 universe. **Not:** the `compute_1d` or
-`compute_eligible` flags of `instruments` (the pre-stage-2 universe), and not a screen on returns.
+`compute_eligible` flags of `instruments` (derived from its latest month by
+`services/instrument_flags_writer.py`), and not a screen on returns.
 **Banned:** (none)
 **Status:** built, not applied (migration 597, todo 609)
 **Code surface:** `src/intelligence/universe_membership.py` (the rule),

@@ -36,6 +36,7 @@ What an instrument is and how it is classified, point in time. Onboarding follow
 | Table | Writer | Notes |
 |---|---|---|
 | `instrument_metadata` | `src/config/instrument_onboarding.py` | never hand-written |
+| `instrument_flag_change` | `services/instrument_flags_writer.py` | prior and new value of every flag change; append-only |
 | `instrument_classification` | `src/config/instrument_onboarding.py`, `src/config/classification_seed.py` | append-only, reclassify by close and insert |
 | `classification_node` | `src/config/classification_seed.py` | scheme `indicagent_v1` |
 | `classification_scheme` | `src/config/classification_seed.py` | |

@@ -4,10 +4,8 @@ Author: Claude Opus 5.5, 2026-09-26, at Brandon's request. Informed by the 2026-
 (273 -> 932 names), `docs/plans/archive/2026-09-26-daily-data-foundation.md` (phase 185) and
 `docs/plans/2026-09-26-unified-research-to-production-design.md` (E18).
 
-How a security enters the universe, from a source file to a name research can read. Scope is the
-1d path, the one that is built and proven. The intraday path (`compute_eligible`) is out of scope
-until the phase 186 `feature_vectors` rebuild defines it; do not promote a name to `compute` in
-the meantime.
+How a security enters the universe, from a source file to a name research can read. The compute flags
+of both paths, 1d and intraday, are derived from membership (stage 9), never set by hand.
 
 ## Principles
 
@@ -30,8 +28,8 @@ test can find. Six rules follow from that.
    answers of every vendor: the ingress write contract (`ohlcv_raw`, `ohlcv_load`,
    `ohlcv_revision`). Canonical 1d bars: the daily derivation (`services/bar_derivation.py`), the one
    writer, choosing each date's source by `bar_source_policy` (rule in force and sources:
-   `docs/foundation/canonical-truth-registry.md`, provider matrix). Verdicts: the D7 audit. Eligibility flags: the promote
-   script only. No hand `INSERT` or `UPDATE` on any of them.
+   `docs/foundation/canonical-truth-registry.md`, provider matrix). Verdicts: the D7 audit. Flags of an
+   existing row: `services/instrument_flags_writer.py` only. No hand `INSERT` or `UPDATE` on any of them.
 4. **Stages are a DAG over persisted state.** Each stage reads what the previous one wrote and
    nothing else, is dry-run by default, and is safe to rerun. A stage that fails leaves the
    database as it was, or in a state the same command resumes from.
@@ -51,9 +49,8 @@ test can find. Six rules follow from that.
 `is_active` alone conflates three scopes, so eligibility is three columns (migration 337, phase 174;
 read through `get_active_contracts(dimension=)`):
 
-- `compute_eligible_1d`: the name enters 1d research. Set by stage 9's promote once its 1d
-  verdicts pass ("Promote" below).
-- `compute_eligible`: the name carries the intraday stack (233 names). Out of scope for this SOP.
+- `compute_eligible_1d`: the name enters 1d compute: active and a member at the latest built month-end.
+- `compute_eligible`: the name carries the intraday stack: active and in the 5m tier at that month-end.
 - `live_tradeable`: the name may receive capital. False for every name today; no rule sets it yet
   (a note on todo 437).
 
@@ -111,13 +108,14 @@ serves. 5m answers are selected into canonical in the same transaction.
 
 Read-only checks. Record the results in the README entry. `:batch` is the list of new symbols.
 
-1. **Held names.** The promote dry run lists every name whose gate fails:
+1. **Held names.** The flags dry run counts the held names by failing check and lists each with its reasons:
    ```
-   .venv/bin/python scripts/infrastructure/universe_expansion_promote_compute_eligible.py --dimension compute_1d
+   .venv/bin/python -m services.instrument_flags_writer --split-gap <csv> --names-out <held.csv>
    ```
    Each held name gets the failing verdict as its reason in the README. A held name stays
    onboarded and unpromoted; it is never removed. D7 judges every active name (todo 502), so the
-   dry run reports pass or a named failing check, never "missing".
+   dry run reports pass or a named failing check. An inactive member is judged by
+   `ops_member_verdicts_1d --apply` only, and reads "missing" until that has run.
 2. **History heads.** Names whose first bar is after the request window's start are either real
    late listings or truncated history:
    ```sql
@@ -144,15 +142,23 @@ Read-only checks. Record the results in the README entry. `:batch` is the list o
    ```
    Must be 0.
 
-## Promote (stage 9)
+## Derive the flags (stage 9)
 
 ```
-.venv/bin/python scripts/infrastructure/universe_expansion_promote_compute_eligible.py --dimension compute_1d --commit
+.venv/bin/python -m scripts.ops.bars.ops_massive_split_gap --out <csv>
+.venv/bin/python -m services.instrument_flags_writer --split-gap <csv>            # dry run
+.venv/bin/python -m services.instrument_flags_writer --split-gap <csv> --apply
 ```
 
-Promotes every active name whose required 1d `bar_integrity` verdicts are passed and fresh;
-holds the rest with the failing check named. Promotion is the moment the name enters research,
-so it happens after the verify checks, never before.
+The flags follow the latest `universe_membership` month-end; the activation set (the 5m tier or every
+member) is APR `alpha.universe.flags_activation_set`. A grant needs current bars, passed and fresh
+verdicts and no unrecorded split; a name that leaves the membership or the tier loses the compute flags
+and stays active. Names on APR
+`alpha.universe.flags_excluded_names` are granted nothing. The run refuses on a stale membership build
+or a feed that is behind; `--accept-month` waives the first for one named month-end and is recorded. Every change
+is recorded in `instrument_flag_change`, and `--rollback RUN_ID` undoes a run. It changes what the
+derivation, the audit and research specs on a flag universe read, so it follows the landing window
+rule in `.planning/todos/PRIORITIES.md`.
 
 ## Record
 
@@ -164,7 +170,7 @@ new counts.
 
 | Failure | Guard |
 |---|---|
-| Name with no data passes "clean" | Verdict gate (session_coverage) at promotion |
+| Name with no data passes "clean" | Bar currency and verdict gate (session_coverage) when the flags are derived |
 | Selection biased by data availability | Rule 1; no screens on history |
 | Corrupt prints reach research | D2a scrub in the daily derivation; quarantine hides the bar |
 | Dead name deactivated, history erased from panels | Rule 6 (no automated guard; 185 D8 descoped) |
@@ -173,6 +179,5 @@ new counts.
 ## Gaps
 
 1. **No delisting guard** (185 D8 descoped 2026-09-26; D-03). A delisted name is never
-   soft-deleted or deactivated: not through the API (`DELETE /instruments/{symbol}` sets
-   `is_active = false`), not by hand. Its bars stop and it stays in every panel; rule 6 is the
+   soft-deleted or deactivated. The flags writer never clears `is_active`; its bars stop and it stays in every panel; rule 6 is the
    only protection.

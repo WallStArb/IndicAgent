@@ -22,7 +22,7 @@ Source holdings snapshots and drawn lists sit beside the manifests with their da
 
 546 equity instruments onboarded at 1d only on 2026-09-26 04:04 UTC, all with
 `compute_eligible_1d = false` until their 1d backfill lands and
-`universe_expansion_promote_compute_eligible.py --dimension compute_1d` promotes them.
+the promote script (since replaced by `services/instrument_flags_writer.py`) promotes them.
 `expansion_2026_09_26.csv` is the manifest that was onboarded, row for row. Its 16
 `spread_leg` tags went in without the reciprocal `pair` evidence that tag requires; migration
 371 added the pairs. A manifest row cannot express a pair, so any future `spread_leg` tag needs
