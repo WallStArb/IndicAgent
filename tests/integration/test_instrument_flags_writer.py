@@ -22,6 +22,7 @@ from src.intelligence.instrument_flags import (
     last_completed_month_end,
     sessions_since,
 )
+from src.intelligence.security_type import TYPE_RULE_ID
 from src.intelligence.universe_membership import rule_id_for
 from tests.integration.db import TEST_DB_NAME, TEST_DB_URL
 
@@ -66,6 +67,14 @@ def _verdicts(conn, symbol: str, failing: tuple[str, ...] = ()) -> None:
             )
 
 
+def _typed(conn, symbol: str) -> None:
+    conn.execute(
+        "INSERT INTO security_type (symbol, rule_id, security_type, class_conflict, evidence, "
+        "source) VALUES (%s, %s, 'CS', false, '{}'::jsonb, 'test')",
+        (symbol, TYPE_RULE_ID),
+    )
+
+
 @pytest.fixture()
 def world(tmp_path: Path):
     """TIER and LOW are current, judged members (TIER in the 5m tier); GONE is active and left.
@@ -81,6 +90,7 @@ def world(tmp_path: Path):
             'contract_details) VALUES (%s, %s, %s, %s, %s, \'{"asset_class": "equity"}\'::jsonb)',
             (symbol, symbol, on, on, on),
         )
+        _typed(conn, symbol)
     as_of = last_completed_month_end(NOW)
     conn.execute(
         "INSERT INTO universe_membership_build (as_of, rule_id, n_members) VALUES (%s, %s, 2)",
@@ -134,6 +144,29 @@ def test_apply_moves_the_flags_records_the_prior_values_and_rolls_back(world):
     undo = writer.rollback_changes(conn, run_id)
     writer.write_changes(conn, undo, plan.as_of, writer.rollback_reason(run_id))
     assert _flags(conn, names) == {"TIER": OFF, "LOW": OFF, "GONE": FULL}
+
+
+def test_a_non_member_the_build_could_not_judge_keeps_its_flags(world):
+    conn, names, gap = world
+    untyped = f"ZZUNT{uuid.uuid4().hex[:6].upper()}"
+    conn.execute(
+        "INSERT INTO instruments (symbol, base, is_active, compute_eligible, compute_eligible_1d, "
+        'contract_details) VALUES (%s, %s, true, true, true, \'{"asset_class": "equity"}\'::jsonb)',
+        (untyped, untyped),
+    )
+    plan = writer.build_plan(conn, NOW, gap)
+    assert untyped not in plan.changes and untyped in plan.unjudged_kept
+    assert names["GONE"] in plan.changes  # a typed name that left is still cleared
+
+
+def test_more_clears_than_the_limit_refuse(world):
+    # the key comes from migration 705: an absent row would leave the default and fail here
+    conn, _, gap = world
+    conn.execute(
+        "UPDATE config_state SET config_value = '0' WHERE config_key = %s",
+        (writer.MAX_CLEARED_KEY,),
+    )
+    assert any("would lose a flag" in r for r in writer.build_plan(conn, NOW, gap).refusals)
 
 
 def test_the_members_choice_activates_the_low_member_for_daily_only(world):

@@ -14,11 +14,13 @@ compute stack for the third. Both are needed: the promotion verdicts carry no fr
 series that stopped a month ago passes them). Current bars also means a bar on every session since
 the membership month-end. A failing gate holds a grant and never takes a flag
 away, or one missed audit night would empty the universe; leaving the membership or the tier does.
+Leaving needs a judgement: a name the build could not judge (untyped, so never eligible, or its 1d
+series held) is absent for a data reason and keeps its flags.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from enum import StrEnum
@@ -55,14 +57,21 @@ def in_activation_set(tier_5m: bool, activation_set: ActivationSet) -> bool:
 
 
 def target_flags(
-    current: Mapping[str, FlagState], members: Mapping[str, bool], activation_set: ActivationSet
+    current: Mapping[str, FlagState],
+    members: Mapping[str, bool],
+    activation_set: ActivationSet,
+    unjudged: Collection[str] = (),
 ) -> dict[str, FlagState]:
-    """The flags membership asks for, before any gate. `members` maps each member to its tier_5m."""
+    """The flags membership asks for, before any gate. `members` maps each member to its tier_5m.
+    A non-member in `unjudged` (the build could not judge it) keeps its flags."""
     if missing := sorted(set(members) - set(current)):
         raise ValueError(f"{len(missing)} members have no instruments row: {missing[:10]}")
     targets = {}
     for symbol, flags in current.items():
         member, tier = symbol in members, members.get(symbol, False)
+        if not member and symbol in unjudged:
+            targets[symbol] = flags
+            continue
         active = flags.is_active or (member and in_activation_set(tier, activation_set))
         targets[symbol] = FlagState(active, active and tier, active and member)
     return targets
