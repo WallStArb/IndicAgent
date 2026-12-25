@@ -235,6 +235,11 @@ Exception: 650's canonical writes, split rows, policy and timers may land before
   Owner 2026-12-25 09:48 EST, relayed by the chief: "add it and use opus to refine". A first version lands without
   Opus; an Opus pass refines it after 2026-12-28 20:00 ET. The 2026-12-25 count script is
   `logs/lead/identity-hole-1225.py`.
+  Shape (chief review 2026-12-25, adopted by the lead): start from the files, not the map, so every (ticker, day)
+  traded in the day files is a canonical bar or counted under a written reason (no span, held, excluded), and any
+  unexplained day fails; cover days before the first span, between spans, and tickers with no span (848); first confirm
+  no existing check does this; reuse the count script's logic here or in the D7 audit, then delete the script; nightly
+  checks the new day only, with the full pass on a slower cadence so the 650 audit stays inside its timer gap.
 - [ ] The monitor covers `market_regimes`: on 2026-12-25 its newest rows are 2026-08-10 to 08-14 on every timeframe
   and group, with no error raised.
 - [ ] The nightly report shows the bar identity adding up with no remainder.
