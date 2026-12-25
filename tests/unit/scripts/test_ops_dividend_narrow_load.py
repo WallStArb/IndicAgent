@@ -53,3 +53,11 @@ def test_only_a_stored_row_is_deleted_and_never_a_planned_one():
     assert plan.delete == [("A", d(2))]
     with pytest.raises(ValueError, match="both deleted and planned"):
         load.plan_narrow(stored, {("A", d(2)): event(1.0)}, {("A", d(2))}, {}, {})
+
+
+def test_a_deleted_day_v2_does_not_know_becomes_unknown():
+    stored = {("A", d(2)): event(1.0), ("A", d(8)): event(1.0)}
+    claims = {"A": (d(1), d(20), ())}
+    v2 = {"A": (d(1), d(20), ((d(2), d(2), U),))}
+    plan = load.plan_narrow(stored, {}, set(stored), claims, v2)
+    assert plan.claims == {"A": (d(1), d(20), ((d(2), d(2), ("ambiguous_owner",)),))}

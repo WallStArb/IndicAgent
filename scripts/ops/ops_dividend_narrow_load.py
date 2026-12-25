@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import json
 import pickle
 import sys
@@ -114,6 +115,18 @@ def open_days(claim: Claim | None, days: Iterable[date]) -> Claim:
     return first, last, tuple(sorted(gaps))
 
 
+def close_days(claim: Claim, days: Iterable[date]) -> Claim:
+    """`claim` with each known day of `days` made an `ambiguous_owner` hole: a deleted row must
+    leave its day unknown, never a known day without a dividend."""
+    first, last, gaps = claim
+    added = tuple(
+        (day, day, (massive_dividends_v2.GAP_AMBIGUOUS,))
+        for day in sorted(set(days))
+        if knows(claim, day)
+    )
+    return first, last, tuple(sorted(gaps + added))
+
+
 def plan_narrow(
     stored: Mapping[Key, Event],
     planned: Mapping[Key, Event],
@@ -136,12 +149,16 @@ def plan_narrow(
     for symbol, day in insert:
         if knows(v2_claims.get(symbol), day) and not knows(claims.get(symbol), day):
             opened.setdefault(symbol, []).append(day)
-    return NarrowPlan(
-        delete=sorted(set(delete) & set(stored)),
-        replace=replace,
-        insert=insert,
-        claims={s: open_days(claims.get(s), days) for s, days in opened.items()},
-    )
+    deleted = sorted(set(delete) & set(stored))
+    changed = {s: open_days(claims.get(s), days) for s, days in opened.items()}
+    closed: dict[str, list[date]] = {}
+    for symbol, day in deleted:
+        claim = changed.get(symbol, claims.get(symbol))
+        if knows(claim, day) and not knows(v2_claims.get(symbol), day):
+            closed.setdefault(symbol, []).append(day)
+    for symbol, days in closed.items():
+        changed[symbol] = close_days(changed.get(symbol, claims[symbol]), days)
+    return NarrowPlan(delete=deleted, replace=replace, insert=insert, claims=changed)
 
 
 def read_delete(path: Path | None) -> set[Key]:
@@ -200,6 +217,18 @@ def record_pages(conn: psycopg.Connection) -> tuple[str, dict[str, object]]:
         for record in massive_dividends.parse_page(body, page):
             pages[record.record_id] = raw_id
     return capture.manifest_path, pages
+
+
+def verify_saved(work: Path) -> None:
+    """The exports are the bytes `massive_rows.sha256` recorded, or nothing is touched: a file cut
+    short would otherwise restore as a smaller table and check out against itself."""
+    recorded = dict(
+        reversed(line.split()) for line in (work / "massive_rows.sha256").read_text().splitlines()
+    )
+    for table in TABLES:
+        name = f"{table}.massive.csv"
+        if hashlib.sha256((work / name).read_bytes()).hexdigest() != recorded.get(name):
+            raise RuntimeError(f"{work / name} does not match massive_rows.sha256")
 
 
 def differences_from_saved(conn: psycopg.Connection, work: Path) -> dict[str, int]:
@@ -281,7 +310,9 @@ def write(
 
 
 def restore(conn: psycopg.Connection, work: Path) -> None:
-    """Put the saved massive rows back, in the caller's transaction."""
+    """Put the saved massive rows back, in the caller's transaction. Anything written to them
+    since the save is dropped."""
+    verify_saved(work)
     # gap rows go with their claim (ON DELETE CASCADE)
     conn.execute("DELETE FROM dividend_events WHERE source = 'massive'")
     conn.execute("DELETE FROM dividend_event_coverage WHERE source = 'massive'")
@@ -330,8 +361,12 @@ def main(argv: list[str] | None = None) -> int:
         if not args.apply:
             print("dry run: nothing written")
             return 0
+        verify_saved(args.work)
         if any(diff := differences_from_saved(conn, args.work).values()):
-            raise RuntimeError(f"tables differ from the saved export, save again first: {diff}")
+            raise RuntimeError(
+                f"tables differ from the saved export: {diff}. Find out why; never overwrite the "
+                "saved files after an apply, they are the restore point"
+            )
         write(conn, plan, planned, *record_pages(conn))
         stored, claims = read_stored(conn)
         after = plan_narrow(stored, planned, read_delete(args.delete), claims, v2_claims)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import uuid
 from datetime import date
 from pathlib import Path
@@ -22,6 +23,12 @@ def _save(conn, work: Path) -> None:
         )
         with conn.cursor().copy(sql) as copy:
             (work / f"{table}.massive.csv").write_bytes(b"".join(bytes(c) for c in copy))
+    (work / "massive_rows.sha256").write_text(
+        "".join(
+            f"{hashlib.sha256((work / name).read_bytes()).hexdigest()}  {name}\n"
+            for name in (f"{t}.massive.csv" for t in load.TABLES)
+        )
+    )
 
 
 def test_apply_then_restore(tmp_path):
@@ -59,6 +66,11 @@ def test_apply_then_restore(tmp_path):
         again = load.plan_narrow(stored, planned, set(), claims, {symbol: (first, later, ())})
         assert (again.insert, again.claims) == ([], {})
         assert any(load.differences_from_saved(conn, tmp_path).values())
+        saved = (tmp_path / "dividend_events.massive.csv").read_bytes()
+        (tmp_path / "dividend_events.massive.csv").write_bytes(saved.splitlines(keepends=True)[0])
+        with pytest.raises(RuntimeError, match="sha256"):
+            load.restore(conn, tmp_path)
+        (tmp_path / "dividend_events.massive.csv").write_bytes(saved)
         load.restore(conn, tmp_path)
         stored, claims = load.read_stored(conn)
         assert (symbol, later) not in stored and claims[symbol] == (first, last, ())
