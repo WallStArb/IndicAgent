@@ -44,10 +44,12 @@ One recommendation, not a menu. "It is already right" is a valid verdict; do not
 Finds what to delete, merge or rewrite in code and plans, in rounds, until a goal is met. Not the counted IC sweep.
 
 Trigger: a todo in the `.planning/todos/PRIORITIES.md` critical path closes, or a phase completes. The lead briefs one
-subagent (`model: opus`) to follow this section, one sweep at a time, with two inputs: the goal line, and the output of
+subagent (`model: opus`) to follow this section, one sweep at a time, with three inputs: the goal line, the hotspot list from `.venv/bin/python tools/code_health.py`, and the output of
 `git log origin/main --grep='^renaissance-sweep'` (earlier rounds and dropped findings).
 
-Goal line: `<todo or objective id>: <end state>, proven by <command or file>`. Default: the first open critical-path todo with fewer than three rounds in the log; if it states no end state and
+Goal line: `<todo or objective id>: <end state>, proven by <command or file>`. A todo close takes the first open critical-path todo with fewer than three rounds in the log; a phase close takes
+the highest-priority active objective in `.planning/OBJECTIVES.md` with fewer than three, so architecture gets looked
+at. For either, if it states no end state and
 proof, the lead writes them into the todo first. If none has rounds left, there is no sweep. A todo filed by a sweep is
 neither a trigger nor a goal. The owner or lead may name another todo or an objective in `.planning/OBJECTIVES.md`.
 
