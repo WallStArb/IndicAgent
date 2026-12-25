@@ -15,7 +15,8 @@ import re
 import sys
 from collections import Counter, defaultdict
 from dataclasses import asdict, fields
-from datetime import date
+from datetime import date, timedelta
+from itertools import pairwise
 from pathlib import Path
 
 import psycopg
@@ -28,7 +29,12 @@ from src.intelligence.bars.ticker_entity_map_backfill import (
     extend,
     trading_floor,
 )
-from src.intelligence.bars.ticker_entity_map_pit import pit_record
+from src.intelligence.bars.ticker_entity_map_pit import (
+    MASSIVE_ARCHIVE_START,
+    MAX_SNAPSHOT_GAP_DAYS,
+    PitPlanError,
+    pit_record,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 _PAGE = re.compile(r"(\d{4}-\d\d-\d\d)%40active__p\d+\.json\.gz")
@@ -41,20 +47,33 @@ _SPLITS_SQL = "SELECT symbol, ex_date FROM corporate_action WHERE action_type = 
 _MEMBERS_SQL = "SELECT DISTINCT symbol FROM universe_membership"
 
 
-def read_snapshots(capture: Path, tickers: set[str]) -> tuple[list[date], dict]:
-    """``(month_ends, {ticker: {month_end: [active records]}})`` for the wanted tickers."""
-    months: set[date] = set()
+def snapshot_pages(root: Path) -> dict[date, list[Path]]:
+    """Each month-end's active pages from the newest capture that holds it: a later capture holds
+    only the months added since. Refuses a hole between months (``PitPlanError``)."""
+    months: dict[date, list[Path]] = {}
+    for capture in sorted(root.glob("*/")):
+        found: dict[date, list[Path]] = defaultdict(list)
+        for page in sorted(capture.glob("*.json.gz")):
+            if match := _PAGE.fullmatch(page.name):
+                found[date.fromisoformat(match[1])].append(page)
+        months.update(found)
+    ordered = sorted(months)
+    for older, newer in pairwise(ordered):
+        if (newer - older).days > MAX_SNAPSHOT_GAP_DAYS:
+            raise PitPlanError(f"a month-end is missing between {older} and {newer}")
+    return {month: months[month] for month in ordered}
+
+
+def read_snapshots(pages: dict[date, list[Path]], tickers: set[str]) -> dict:
+    """``{ticker: {month_end: [active records]}}`` for the wanted tickers."""
     records: dict[str, dict] = defaultdict(lambda: defaultdict(list))
-    for page in sorted(capture.glob("*.json.gz")):
-        if not (found := _PAGE.fullmatch(page.name)):
-            continue
-        month = date.fromisoformat(found[1])
-        months.add(month)
-        with gzip.open(page, "rt") as handle:
-            for result in json.load(handle)["results"]:
-                if result.get("ticker") in tickers:
-                    records[result["ticker"]][month].append(pit_record(result, ""))
-    return sorted(months), records
+    for month, paths in pages.items():
+        for page in paths:
+            with gzip.open(page, "rt") as handle:
+                for result in json.load(handle)["results"]:
+                    if result.get("ticker") in tickers:
+                        records[result["ticker"]][month].append(pit_record(result, ""))
+    return records
 
 
 def read_closes(files_root: Path, tickers: set[str]) -> tuple[list[date], dict]:
@@ -109,9 +128,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.out.exists():
         print(f"REFUSING: {args.out} exists; a plan is never overwritten", file=sys.stderr)
         return 2
-    captures = sorted((args.data_root / "reference" / "pit_snapshots").glob("*/"))
-    if not captures:
-        print(f"REFUSING: no pit snapshot capture under {args.data_root}", file=sys.stderr)
+    pages = snapshot_pages(args.data_root / "reference" / "pit_snapshots")
+    if not pages or min(pages) > MASSIVE_ARCHIVE_START + timedelta(days=MAX_SNAPSHOT_GAP_DAYS):
+        print(f"REFUSING: the pit snapshots under {args.data_root} do not start at the archive")
         return 2
     dsn = Settings().database_url.replace("postgresql+asyncpg://", "postgresql://")
     with psycopg.connect(
@@ -124,10 +143,11 @@ def main(argv: list[str] | None = None) -> int:
         members = {r[0] for r in conn.execute(_MEMBERS_SQL).fetchall()}
 
     tickers = {ticker for _, ticker, _, _, anchor in spans if anchor == "pit_snapshots"}
-    month_ends, records = read_snapshots(captures[-1], tickers)
+    month_ends = list(pages)
+    records = read_snapshots(pages, tickers)
     sessions, closes = read_closes(args.data_root / "files" / "day_aggs_v1", tickers)
-    if not month_ends or not sessions:
-        print("REFUSING: no snapshot month or no day file read", file=sys.stderr)
+    if not sessions:
+        print("REFUSING: no day file read", file=sys.stderr)
         return 2
 
     by_ticker: dict[str, list] = defaultdict(list)

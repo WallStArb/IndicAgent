@@ -6,6 +6,7 @@ from datetime import date, timedelta
 
 import pytest
 
+from scripts.ops.bars.ops_pit_backfill_plan import snapshot_pages
 from src.intelligence.bars.ticker_entity_map_backfill import (
     ABSENT,
     FIRST_SNAPSHOT,
@@ -21,7 +22,7 @@ from src.intelligence.bars.ticker_entity_map_backfill import (
     extend,
     trading_floor,
 )
-from src.intelligence.bars.ticker_entity_map_pit import pit_record
+from src.intelligence.bars.ticker_entity_map_pit import PitPlanError, pit_record
 
 MONTHS = [date(2010, 1, 29), date(2010, 2, 26), date(2010, 3, 31)]
 START = MONTHS[-1]
@@ -63,7 +64,8 @@ def test_unkeyed_months_with_the_same_name_and_type_extend_to_the_first_trade() 
     ],
 )
 def test_a_holders_trust_under_the_same_ticker_is_refused(ticker, anchor, old) -> None:
-    got = _extend({MONTHS[1]: _record(old)}, anchor=anchor)
+    # the old record's type differs too: the name is what gets it onto the reviewed list
+    got = _extend({MONTHS[1]: _record(old, kind="SP")}, anchor=anchor)
     assert (got.months, got.stop, got.other_name) == (0, NAME_DIFFERS, old), ticker
 
 
@@ -112,3 +114,13 @@ def test_the_floor_stops_at_a_gap_or_a_price_step() -> None:
     assert _floor(stepped, split_days={SESSIONS[8]}) == (SESSIONS[8], SPLIT_STEP)
     # a break at the span's own first day leaves nothing to add
     assert _floor({9: 40.0, 10: 10.0}) == (None, STEP)
+
+
+def test_every_capture_is_read_and_a_missing_month_refuses(tmp_path) -> None:
+    for capture, month in (("20261113", "2010-01-29"), ("20261202", "2010-02-26")):
+        (tmp_path / capture).mkdir()
+        (tmp_path / capture / f"{month}%40active__p0001.json.gz").touch()
+    assert list(snapshot_pages(tmp_path)) == MONTHS[:2]
+    (tmp_path / "20261202" / "2010-05-28%40active__p0001.json.gz").touch()
+    with pytest.raises(PitPlanError):
+        snapshot_pages(tmp_path)
