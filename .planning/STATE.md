@@ -3,7 +3,7 @@ gsd_state_version: 1.0
 milestone: v3.5
 milestone_name: Unified Research Pipeline
 status: in_progress
-last_updated: "2026-12-24T01:49:57.996Z"
+last_updated: "2026-12-25T18:00:00.000Z"
 progress:
   total_phases: 9
   completed_phases: 1
@@ -14,9 +14,9 @@ progress:
 
 # Project State
 
-Current position only. History: git, `.planning/MILESTONES.md`, and the archived state at v3.4
-close (`.planning/milestones/v3.4-STATE.md`). Earlier handoff text is in git (`git log -p .planning/STATE.md`).
-Replace stale bullets with current facts; no dated narrative.
+Current position and standing rulings only. Milestones: `ROADMAP.md`. Goals: `OBJECTIVES.md`. Todo order:
+`todos/PRIORITIES.md`. A todo holds its own scope (ownership table: `PLANNING-SYSTEM.md`). History: git,
+`MILESTONES.md`, `milestones/v3.4-STATE.md`. Replace stale bullets; no dated narrative.
 
 ## Strategic plan (read first)
 
@@ -24,13 +24,6 @@ Replace stale bullets with current facts; no dated narrative.
   sequence). One pipeline from data to a frozen book; costs never enter a test statistic but promotion needs
   positive net expectation; every look is counted and selection is Romano-Wolf StepM; each book gets its own
   forward span; raw data is permanent, derived data is cache. Evidence rules E15-E18 (E21 adopted 2026-11-13).
-
-- Milestone v3.5 Unified Research Pipeline, phases 183-188 (ROADMAP.md). Goal: test families on features,
-  factors and regimes as soon as the data is complete. Order: data gate (Massive admission, step 7) -> 186
-  rebuild and the 584 pin -> 184 on the rebuilt table -> 187 selection core -> feature and regime families ->
-  188 on a candidate book. Operative sequence: `docs/plans/2026-12-05-path-to-first-frozen-book.md`.
-  Since the owner's 2026-12-03 order the first target is the counted answer at every timeframe:
-  `docs/plans/2026-12-04-post-alltf-ic-sequence.md`.
 
 - Research record: `docs/research/construction-verdict-ledger.md` (frozen 2026-10-28; later attempts are in `research_run`); check both before recommending a candidate.
 - Owner rule (2026-10-30, 2026-11-04): no real-data hypothesis test and no corpus compute until the data gate passes.
@@ -56,8 +49,7 @@ Owner 2026-12-24, relayed by the chief at 21:35 EST ("yes to both and use opus t
 done-criterion is replaced (`OBJECTIVES.md`), and todo 650 activates only the `tier_5m` members (about 3,000 active).
 The flags apply after 650 part C, on a current membership month.
 
-Now (mechanics in `docs/foundation/corpus-run-lifecycle.md` and `docs/foundation/counted-answer-runbook.md`; this block
-holds only the state):
+## Holds and rulings on the first counted book (442)
 
 Owner ruling 2026-12-24 about 17:02 EST, relayed by the chief, exact: "id do A", answering "Go with A?" after this step
 was described: where no dividend is on record, 442 uses the price change alone and keeps the company, and the dividend
@@ -69,8 +61,6 @@ goes back to the owner before anything counted runs. The ledger entry is filed w
   1,864 candidates, 62 selected (h1 36, h5 20, h21 3, h63 3), controls as expected (ledger 2026-12-16a, on the passing 0.05
   battery of ledger 2026-12-15c). Selection is not a claim of edge. The read is not repeated without a new ledger entry.
 
-- Unlanded, reviewed or drafted: `wip/184-batch-prebuilt` (holds 184-13), `wip/187-18-design-draft` (with the 723 re-pin),
-  `wip/187-17-replan-1216`, 678 is applied (ledger 2026-12-23a; `listing_end` 3,150 rows) and its slot_coverage refresh is done (ledger 2026-12-23c: 5,170 pass, 170 fail).
 Hold (owner 2026-12-22, typed in the lead window: "no attempts count against us until we dial this in"): no step that charges a
 look runs until the owner lifts it. Bar (owner, relayed by the chief before 23:32Z): "yes, lift the hold only after the read script is fixed
 and reviewed, the 442 path is rehearsed uncharged, and Part C passes, and after you ask me". Rerun rule (owner, relayed by the chief before 23:34Z): "yes, allow one declared
@@ -79,16 +69,9 @@ relayed by the chief before 23:58Z): "yes, waive the all-timeframe condition for
 the 1d attempts only, and later intraday tests do not re-judge it; quote it in the registration entry. 2026 stays unseen
 (owner, relayed before 00:07Z 12-23: "yes keep it unseen if jimnsimons and renaisance would"): the 33-session auction
 restatement is parked, rechecks use older days, confirmation reads 2026 once. Synthetic batteries (E17, Part C) charge none and continue.
-Queue (one heavy job at a time, none 01:00 to 05:00Z):
 
-442 runs on option A for dividends (ruling above, todo 846). Owner, typed in the lead window 2026-12-24 before it: "We
-also need to fix/correct our dividend data if you are planning to use it as a feature". The feature rebuild
-(`docs/plans/2026-12-24-dividend-data-fix.md`) follows the 442 read; an earlier load of the mapped events is open. E17
-and the book smoke passed; the split-segment and recipe fixes are on main. The dry S0 at `0470dc76e` refused:
-`dividend_yield` covers 5656 of 11327 names with rows (0.49934, floor 0.5). The unmerged fix `d748d7092`
-(`wip/442-coverage-denominator`) counts only names `total_return` keeps (0.858) and is not needed once `dividend_yield`
-is dropped. Part C has not run; never launch it at `0470dc76e`. A rehearsal must pass at the final head before Part C
-(ledger 2026-12-24e). Todo 820 is merged (ledger 2026-12-25b); Part C is re-declared at the final head.
+Where 442 stands: todo 442 and `docs/plans/2026-12-05-path-to-first-frozen-book.md`. Unlanded:
+`wip/184-batch-prebuilt` (holds 184-13), `wip/187-18-design-draft` (with the 723 re-pin), `wip/187-17-replan-1216`. Ranked family queue: `logs/lead/family-queue-1222.md`.
 
 Ridge floor (2026-12-24): split columns raise the column count in the ridge's `min_obs_fraction` floor (`combiner_multi`). Measured on
 the real panel at `d89af426a`: 25 of 194 scored refits (late 2009 to 2011) lose their cross-validation and take lambda 100,
@@ -107,23 +90,6 @@ Owner 2026-12-24 about 07:00 EST, relayed by the chief, exact: "yes fix and refi
 
 Before the 442 bind (lead 2026-12-23): a dry S0 build of the book's exact panel at the bind commit (snapshot only, no position or statistic; todo 442), because an S0 refusal at the counted run is charged.
 Scope declaration, filed before the launch (lead 2026-12-24, ordered by the owner's "push in most effective way", relayed about 05:46 EST): dry S0 build of the 442 book's panel at `d89af426a`, repeated at `0470dc76e` (same S0 code): `runner._load_panel` on `combined_features_book_h5`'s one family, then every member read through `runner.member_input` (the S2b input alignment, inputs only, no member signal or guard). It reads membership, 1d bars, the 199 stored feature columns, dividend facts and S0's configs, and applies S0's refusals. No S1, weight, statistic, ledger row or look; only hashes, shape, time, memory and the snapshot manifest are printed. A second build is compared by per-file hash. Order after E17: pass check, book smoke, admission exercised uncharged with the real certificate (moved ahead of Part C, since a runner fix after Part C starts voids it), dry S0, Part C. The security window is off this path.
-
-1. `docs/plans/2026-12-05-path-to-first-frozen-book.md`, T1 to T13: the Massive switch and first flags (650) go before
-   442's final dry S0, the November membership build after the read. 442: option A (846) and 820, rehearsal at the final
-   head, Part C (two blocks, about 35 h), final dry S0, bind commit, registration entry (owner confirmation), migration
-   692, hold lift (asked after Part C passes), the book's one run and one `select_books` read. Migration 691 follows the
-   read. Beside it: 745 build, 847, and the Massive captures due by 2027-01-09 (830, 843, 836).
-
-2. Intraday pin, after the daily book: todo 584 lists the preconditions.
-
-3. Arm 1 replay passed at the batch head (1,896 of 1,896, 0 mismatches); the next landing that needs the determinism proof re-runs it.
-4. 747 (bucket definitions into the ledger before the 442 run), 603 ladder design, 753, 733 backfill on the lead's go.
-5. Hygiene: todo 571 and 669 items, 670 full run (needs a full-width RSS smoke and a ledger line).
-6. Auction hold: the step 1 scan is read (cell C: the stored 15m open sits 5.5 bp on average from the opening cross, the open-gap tail
-   is broad; the median gaps sum to 1.80 bp, under the 2.0 bp stop). The counted restatement at the cross (looks 4 plus 2, exit on
-   the 1d close, 32 sessions) is drafted and waits for todo 457 (slot-subset mask, keep gate, per-session weights).
-   Earlier opening-slot figures are not tradeable numbers until restated. The earnings premium (742) is parked: underpowered at 36
-   quarterly clusters; its date-cluster measurement runs in the first heavy slot after Part C. Ranked family queue: `logs/lead/family-queue-1222.md`.
 
 Build-ahead lanes land in slot K or after it, never inside a run's hold (owner 2026-12-05): 442 (combined-feature ridge book), 747 (segment disclosure), 748 (daily and intraday clocks), 440 and 603 (hypothesis generation). A proposal is a hypothesis, never evidence: pre-registration and a ledger declaration precede its first real-data read.
 
@@ -172,7 +138,6 @@ Everything under `data/` and `logs/` is git-ignored. Never delete `logs/research
 - `.planning/todos/PRIORITIES.md` is the sole todo priority source; the research ledger is the sole verdict source.
 - Methodology changes go through `docs/plans/methodology-change-ledger.md`.
 - Data dictionary (todo 806a, closed 2026-12-19): feature definitions live in UCR; `tools/check_data_dictionary.py --live` (baseline 0, snapshot staleness check) at every landing that touches UCR feature rows or kernels; page `docs/reference/data-dictionary.md`; migration 688 applied live; label outputs `regime` and `regime_volatility` have no row by decision.
-- Derived grid COMPLETE (measured 2026-12-19, read-only): the derived 15m and 1h bars exist for the same 1,511 symbols as 5m on the 2026-12-18 session (5m 113,269 rows, 15m 38,855, 1h 10,561), the latest bars are 5m 20:55Z, 15m 20:45Z and 1h 20:30Z, and the same symbol parity holds on 2016-06-15 (3,006), 2021-06-15 (3,343) and 2025-06-16 (3,477 symbols in 5m, 15m and 1h). This line carries the string `services/rebuild_preconditions.py` reads (`GRID_MARKER_NEEDLE`); the measured check (todo 803, landed) replaced that string gate.
 - CLAUDE.md edit 2026-12-19 (Version 5.64.12): the "Determinism proof" paragraph names `tools/gate.py`'s capture replay, not `repro_frozen`. Owner confirmation 2026-12-19 09:37Z via the chief, quoted: "ues", read by the chief as "yes" to a question about exactly this step; lead 81bcd1 ruled it counts under the relay rule.
 - CLAUDE.md edit 2026-12-22 (Version 5.64.13): dedupe of the lead session paragraph and the guard sentence in Role and ownership (draft `logs/lead/claude-md-dedupe-DRAFT-1219.md`, no rule removed: the timer and step 7 window clause stays). Owner confirmation typed in the lead window 2026-12-22 shortly before 09:18Z (exact time not read): "dedup claude.md".
 - Migration 689 (APR guarded-key table and `config_history` trigger, todo 812) applied live 2026-12-19. Owner replies relayed by the chief, exact: "yes if its what jim simons would demand" and, after the chief described the step plainly, "yes fix it as jim.simkns and renaissance weould demand" (no clock time given; the chief's turn ended 17:27 host time). Applied as built; hardening is todo 818.

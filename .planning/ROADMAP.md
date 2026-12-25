@@ -40,7 +40,7 @@ Plans 01-10 complete.
 
 - [ ] 184-11-PLAN.md - IC term structure by lag as a record nothing reads; `term_structure_lag.py` exists, unwired
 - [ ] 184-12-PLAN.md - dry S0 on the rebuilt table; folded into the 442 S0 grid, intraday half follows todo 584
-- [ ] 184-13-PLAN.md - economic block in S0; waits on todo 482 (branch `wip/184-batch-prebuilt`)
+- [ ] 184-13-PLAN.md - economic block in S0 (branch `wip/184-batch-prebuilt`); the ALFRED reload it waited on closed 2026-12-16
 - [ ] 184-14-PLAN.md - economic members and the one-session shift test; after 184-11 and 184-13
 
 ### Phase 186: Old ensemble chain retirement and ic_engine re-scope
@@ -53,10 +53,10 @@ Plans 01-10 complete.
 ### Phase 187: Research core: recipe book, selection, construction
 
 **Goal:** every look at the vintage is recorded and priced, and every book tests the construction. Plans 01-16
-complete; 17 and 18 wait on the first feature family. The block-126 StepM rerun is todo 698.
+complete; 17 and 18 wait on the first feature family. The StepM battery the counted read needed passed (ledger 2026-12-15c).
 
 - [ ] 187-17-PLAN.md - single_writer enforced by per-writer database roles (`wip/187-17-replan-1216`)
-- [ ] 187-18-PLAN.md - research package split and renames, todo 430 step 4 (`wip/187-18-design-draft`)
+- [ ] 187-18-PLAN.md - research package split and the terminology renames of design section 15 (`wip/187-18-design-draft`)
 
 ### Phase 188: Forward runner and capital tier
 

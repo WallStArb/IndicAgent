@@ -16,6 +16,24 @@ The owner gives the system objectives; the lead turns each into todos and phases
 
 ---
 
+## One fact, one home
+
+Each kind of fact is written in one file; the others link to it and never restate it (owner 2026-12-25, asking whether
+the planning docs would drift).
+
+| Fact | Home |
+|---|---|
+| Goals, done-criteria and key results | `OBJECTIVES.md` |
+| Milestone order, done-when and blockers | `ROADMAP.md` |
+| Todo order | `todos/PRIORITIES.md` |
+| Current position and standing rulings | `STATE.md` |
+| A piece of work: its scope, steps and boxes | its todo |
+
+`tests/unit/test_planning_one_home.py` holds that STATE and ROADMAP do not wait on a completed todo, that every todo
+ROADMAP names has a file, and that STATE stays within its line budget: a new position replaces an old one.
+
+---
+
 ## The Five Layers
 
 ```
