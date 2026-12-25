@@ -18,7 +18,8 @@ The preregistration draft is `docs/plans/2026-12-19-auction-to-auction-hold-prer
 Read (2026-12): in cell C the stored 15m open sits 5.5 bp on average from the opening cross, the open-gap tail is
 broad, and the median gaps sum to 1.80 bp, under the 2.0 bp stop. The counted restatement at the cross (looks 4 plus 2,
 exit on the 1d close, 32 sessions) is drafted and waits for todo 457 (slot-subset mask, keep gate, per-session
-weights). Earlier opening-slot figures are not tradeable numbers until restated.
+weights). Earlier opening-slot figures are not tradeable numbers until restated. The restatement is parked and 2026
+stays unseen (owner 2026-12-22, `STATE.md`): no look on 2026 data.
 
 ## Steps
 

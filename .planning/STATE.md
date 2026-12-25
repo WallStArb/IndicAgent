@@ -77,6 +77,8 @@ also need to fix/correct our dividend data if you are planning to use it as a fe
 (`docs/plans/2026-12-24-dividend-data-fix.md`) follows the 442 read. Part C has not run; never launch it at
 `0470dc76e`. A rehearsal must pass at the final head before Part C (ledger 2026-12-24e).
 
+Todo 820 is merged (ledger 2026-12-25b); Part C is re-declared at the final head.
+
 Where 442 stands: todo 442 and `docs/plans/2026-12-05-path-to-first-frozen-book.md`. Unlanded:
 `wip/184-batch-prebuilt` (holds 184-13), `wip/187-18-design-draft` (with the 723 re-pin), `wip/187-17-replan-1216`. Ranked family queue: `logs/lead/family-queue-1222.md`.
 
