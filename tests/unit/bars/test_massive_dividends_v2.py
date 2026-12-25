@@ -558,4 +558,8 @@ def test_only_the_writer_imports_the_module():
             if "massive_dividends_v2" in text and path.name != "massive_dividends_v2.py":
                 ast.parse(text)
                 users.append(str(path.relative_to(ROOT)))
-    assert users == ["services/dividend_event_writer.py"]
+    # the narrow load (todo 846) takes the rule id and gap reasons; it is outside every pin
+    assert sorted(users) == [
+        "scripts/ops/ops_dividend_narrow_load.py",
+        "services/dividend_event_writer.py",
+    ]

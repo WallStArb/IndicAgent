@@ -50,7 +50,8 @@ amounts saved, does not start the test) and (2) "Also delete 195 records that ma
 stay, and 442's record notes them). Ledger 2026-12-25c.
 
 - [x] Narrow load applied 2026-12-25 (476,052 events, second pass no change, export hashes verified).
-- [ ] Opus re-review of the tool and result before 442's final dry S0.
+- [ ] Opus re-review of the tool and result before 442's final dry S0, with a check of the inserts at or below 0.10 for
+  wrong-owner records (the `MCHB` shape: a ticker reused, or a renamed company).
 - [x] 23 wrong inserts (`MCHB`, `GOLD~05ZVDK48`) withdrawn; undecided ones disclosed (ledger 2026-12-25c).
 - [ ] Stored feature `dividend_yield` stays on the old events until plan step 6.
 
