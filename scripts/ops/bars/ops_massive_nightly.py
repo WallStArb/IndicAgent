@@ -499,6 +499,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     started, status, code = time.monotonic(), "failure", 1
     try:
         code, status = run_night(build_steps(args), apply=args.apply)
+        if status in REFUSAL_STATUSES:
+            log.error("night.refused", status=status)
     except Exception:
         log.exception("night.crashed")
         raise
