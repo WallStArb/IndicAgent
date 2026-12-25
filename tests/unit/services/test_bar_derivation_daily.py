@@ -1306,3 +1306,18 @@ def test_an_old_splits_capture_leaves_the_list_unjudged_and_does_not_raise(monke
     doubts = bd.read_split_doubts("unused", date(2026, 11, 16), 1)
     assert doubts.unsettled is None
     assert list(doubts.duplicated) == ["TEST"]  # before the archive end, and with no capture
+
+
+def test_a_duplicate_only_the_list_can_see_still_holds_whatever_the_source(monkeypatch):
+    bd = bar_derivation_module
+    today = datetime.now(UTC).date()
+    capture = bd.massive_reference.ListCapture("x", today, ())
+    row = {"symbol": "TEST", "status": bd.split_gap.DUPLICATE, "execution_date": date(2026, 12, 1)}
+    monkeypatch.undo()
+    monkeypatch.setattr(bd.psycopg, "connect", lambda *_, **__: contextlib.nullcontext())
+    monkeypatch.setattr(bd.split_gap, "market_split_rows", lambda _: {})
+    monkeypatch.setattr(bd.massive_reference, "newest_list_capture", lambda *_: capture)
+    monkeypatch.setattr(bd.split_gap, "captured_splits", lambda *_: [])
+    monkeypatch.setattr(bd.split_gap, "gap_against_database", lambda *_: ([row], []))
+    doubts = bd.read_split_doubts("unused", date(2026, 11, 16), 1)
+    assert (list(doubts.duplicated), doubts.unsettled) == (["TEST"], {})
