@@ -3515,3 +3515,13 @@ Rehearsal (24e): passed at `578452d18`, finished 2026-12-25T18:56:12Z, `research
 read and full, peak 26.4 GiB, started after the 25c load. Not rehearsed: the E17 static-size verdict at full width.
 
 Looks charged: none.
+
+## 2026-12-25e: disclosure of reads by the edge lane's research agents (no look charged; no rule changed)
+
+Lead ruling 2026-12-25 that these reads get a ledger line. The edge-lane session had briefed the agents to read no real return, IC, selection or book result; one agent's brief also barred anything at or after `oos_start`, and it breached that.
+
+Read at or after `alpha.validation.oos_start` (2025-12-24). Two agents summarized `logs/lead/step1-full-1221b/step1_rows.csv`, the auction step 1 scan's rows: 33 sessions of 2026, 233 names. One computed unsigned gaps between the stored daily open and close, the listing venue's official prints and the first quote midpoint (open: exact match on 62% of rows, mean 5.5 bp, 90th percentile 18.8 bp; close: exact). The other summarized official print sizes in dollars by liquidity group and restated the median and 90th percentile open gap. Both also computed unsigned gaps between official prints and quote midpoints at open and close, one by liquidity group and one by stored vendor; the figures exclude rows over 100 bp. No signal, weight, position, return or P&L was computed. The scan's 15m open gap was already recorded in `.planning/todos/pending/457-family1-slot-subsets-through-the-runner.md`. Separately, one agent parsed the captured Form 4 files, 2026 included, writing transaction prices and values to a scratch file, and sampled November 2026 13F filings; no return was formed. 2026 stays unseen for returns and signals.
+
+Recorded results seen. A text search over `docs/research/research-ledger.md` printed test statistics and p-values for about 20 recorded runs, including `overnight_gap` and `overnight_gap_z`; they were not copied and no verdict uses them. That file is a render of 2026-12-04, after the 2026-12-03b reset and before the 2026-12-14c reset. The queue's one-line outcome of family F2 was printed. The agents and the session also read voided results printed in repo documents: family 1, TSMOM, `range_pct_fast_xs_ls_h5` and other ideas in the construction verdict ledger and the timing draft, and the November runs quoted in the next-signals plan. No `sweep_selection` file was opened.
+
+Effect. Looks charged: none; the counted attempts are unchanged. A preregistration of a family that uses overnight or intraday legs, the opening or closing print, or neighbour lead-lag lists this entry under `informed_by`. Ideas: `docs/ideas/2026-12-25-price-time-ideas.md`.
