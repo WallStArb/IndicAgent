@@ -80,3 +80,5 @@ Full text of the Alpaca design (batched asks, G0 to G4, dropped with that feed) 
 record in `git show 940b5d2fa:.planning/todos/pending/649-splits-after-the-massive-seam-need-a-detector.md`.
 
 - [ ] The active flag and the compute universe follow current membership, not the old Alpaca set (owner 2026-12-24, relayed: "our activevshould be near 3000"; no new filter ruled). The chief measured 6,013 members at 2026-10-30 with 1,500 on active instruments. It also limits the tag calibrator. A flag change is a canonical write, so it follows the landing window rule.
+  Ruled 2026-12-24 (owner, relayed by the chief at 21:35 EST: "yes to both ..." to "Activate only the members with 5-minute
+  data, about 3,000 names?"): the activation set is the `tier_5m` members.
