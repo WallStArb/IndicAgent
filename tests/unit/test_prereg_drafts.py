@@ -14,7 +14,14 @@ from pathlib import Path
 import pytest
 
 _PLANS = Path(__file__).resolve().parents[2] / "docs" / "plans"
-_DRAFTS = sorted(_PLANS.glob("*prereg*draft*.md"))
+# parked drafts live in archive/ and may still be registered, so they stay under the same rules
+# archived before this check reached archive/, and it has no status line
+_LEGACY = {"2026-11-27-hb-low-risk-prereg-draft.md"}
+_DRAFTS = sorted(
+    p
+    for p in [*_PLANS.glob("*prereg*draft*.md"), *_PLANS.glob("archive/*prereg*draft*.md")]
+    if p.name not in _LEGACY
+)
 _STATUS = re.compile(r"^\**Status:?\**:?\s*(\w+)(.*)$", re.MULTILINE)
 _UNFILED = {"draft", "parked", "archived"}
 _FILED = {"adopted", "registered", "counted", "voided"}
