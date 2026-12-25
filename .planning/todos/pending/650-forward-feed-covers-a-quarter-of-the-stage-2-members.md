@@ -198,6 +198,25 @@ check (`_STALE_SPLITS_SQL`) and derivation's `action_since` test can miss a row 
 - [ ] Both compare the time the row was inserted, or the writer stores it; until then re-derive each recorded name
   without `--changed-only`.
 
+## Opus re-review 2026-12-25 of the flags writer and feed safety (do not switch T5 yet)
+
+R1, R2 and R4 to R8 are fixed on main as written; R3 above 50 mis-stamped rows a file.
+
+- [ ] F1, blocks T5 and flag `--apply`: a split can be applied twice with every check green. `unrecorded()` in
+      `ops_massive_split_gap.py` uses up the exact-date row and never reports a leftover near-date row of the same factor
+      (SNDK, VIXM, SITM are exposed). Report it as `duplicate_split`.
+- [ ] F2, blocks the 5m part of T5: 5m selection (`bar_selection.py`) and the grid stop only for `identity_doubt`, not
+      for the month's unresolved names (unrecorded splits, unlisted names).
+- [ ] F3, settle with T5: the month-end guard excuses `unresolved_load` names with a warning and no limit (146 members of
+      2026-10-30, BN among them). Refuse above an APR limit; run `--attach-cik` first.
+- [ ] F4, before the first `--end-span`: releasing the hold on "span ended" alone can derive another security's raw rows.
+      Refuse while Massive raw on or after `valid_to` is still selectable.
+- [ ] F5, before hand loads: `identity_check.json` should store the newest day file, and the load refuse a newer one.
+
+Splits, 2026-12-25 16:50: capture 20261224 loaded into `reference_raw` (splits lines only). Without `--read-tape`, 210 of
+215 unrecorded splits are blocked only as `tape_not_read` (1 active, CBSH; 54 members at 2026-10-30, 21 in `tier_5m`);
+4 have no stored page and 1 several events, all inactive.
+
 ## Done when
 
 Every name a book or the forward runner can read has canonical bars each session, splits included; a flagged or
