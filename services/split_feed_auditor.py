@@ -15,13 +15,14 @@ judges it. There is no lookback: a split stays listed until a row exists.
   a split or add it to config/corporate_actions/spin_off_exclusions.csv.
 - held: an inactive mapped name. Listed in a file that is not for apply before the forward feed's
   part C; exits 0.
-- held_member: the same, for a name in the newest built universe month. Warns, exits 0.
+- held_member: the same, for a name in the newest built universe month, including a member whose
+  ticker no span covers. Logged as a warning, exits 0.
 - spin_off: on the operator's list. Never a split row.
 - unmapped: no span held the ticker on the date. Those whose ticker is an instrument's are listed.
 - unspanned_active: an unmapped ticker that is an active name's (the symbol before any `~`), so
   the name is fed and no span says whose split this is. Fails the job.
 
-One recorded row satisfies one split.
+One recorded split satisfies one vendor record; a second source's row for it does not count again.
 
 A capture that is missing, partial or older than `max_capture_age_days` fails the job; it never
 reads as "no splits". The job never writes `corporate_action`: it writes candidate files in the
@@ -39,6 +40,7 @@ import argparse
 import csv
 import sys
 import time
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -59,9 +61,11 @@ from src.intelligence.bars.massive_splits import (
     SPIN_OFF,
     MappedSplit,
     VendorSplitRecord,
+    is_spin_off,
     load_split_capture,
     map_splits,
     match_recorded,
+    row_dates,
     split_kind,
 )
 from src.observability.metrics import JOB_COMPLETED_TOTAL, flush_and_shutdown_metrics, point_gauge
@@ -144,6 +148,7 @@ class Judgement:
     unmapped: list[VendorSplitRecord]
     unmapped_named: list[VendorSplitRecord]
     unspanned_active: list[VendorSplitRecord]
+    unspanned_member: list[VendorSplitRecord]
 
     @property
     def failed(self) -> bool:
@@ -151,7 +156,7 @@ class Judgement:
 
     @property
     def warns(self) -> bool:
-        return bool(self.pending or self.review or self.held_member)
+        return bool(self.pending or self.review)
 
     def counts(self) -> dict[str, int]:
         """Records per class, the one source of the judged log line and the gauge (todo 683)."""
@@ -161,7 +166,7 @@ class Judgement:
             "overdue": len(self.overdue),
             "review": len(self.review),
             "held": len(self.held),
-            "held_member": len(self.held_member),
+            "held_member": len(self.held_member) + len(self.unspanned_member),
             "spin_off": len(self.spin_off),
             "unmapped": len(self.unmapped),
             "unspanned_active": len(self.unspanned_active),
@@ -182,6 +187,7 @@ def judge_splits(
     record_lookback_days: int,
     row_grace_days: int,
     rel_tol: float,
+    archive_end: date,
 ) -> Judgement:
     """Classify the records from `window_start` on. Pure: the caller loads every input. Earlier
     records down to the lookback are matched too, so they take their own rows first."""
@@ -189,10 +195,11 @@ def judge_splits(
     held, missing = match_recorded(
         (s for s in splits if s.record.execution_date >= floor),
         recorded,
-        lambda day: (floor, day + timedelta(days=record_lookback_days)),
+        lambda day: row_dates(day, archive_end, record_lookback_days),
         rel_tol,
+        record_lookback_days,
     )
-    out = Judgement([], [], [], [], [], [], [], [], [], [])
+    out = Judgement([], [], [], [], [], [], [], [], [], [], [])
     out.recorded.extend(s for s in held if s.record.execution_date >= window_start)
     for split in missing:
         day = split.record.execution_date
@@ -221,8 +228,11 @@ def judge_splits(
         if not holders:
             continue
         out.unmapped_named.append(record)
-        if any(instruments[s] and (s, record.execution_date) not in spin_offs for s in holders):
+        listed = [s for s in holders if not is_spin_off(s, record.execution_date, spin_offs)]
+        if any(instruments[s] for s in listed):
             out.unspanned_active.append(record)
+        elif any(s in members for s in listed):
+            out.unspanned_member.append(record)
     return out
 
 
@@ -236,7 +246,10 @@ def check_capture_age(captured_on: date, today: date, max_age_days: int) -> None
 
 
 def candidate_rows(
-    splits: list[MappedSplit], last_old_scale: dict[tuple[str, date], date | None], note: str = ""
+    splits: list[MappedSplit],
+    last_old_scale: dict[tuple[str, date], date | None],
+    note: str = "",
+    odd: Collection[MappedSplit] = (),
 ) -> list[dict[str, str]]:
     """Rows in the calendar_market format. The effective date is the last stored Massive 1d session
     before the ex-date (blank, with the route blank, when the name has none); the witness and the
@@ -258,10 +271,11 @@ def candidate_rows(
                     f"{record.execution_date.isoformat()}"
                 ),
                 "evidence": note
+                + ("RATIO NO BOARD DECLARES, possibly a spin-off; " if split in odd else "")
                 + "vendor list only, witness and level check pending; "
                 + (
                     "effective date is the last stored massive/sip_flat 1d session before the "
-                    "ex-date"
+                    "ex-date or the archive end"
                     if session
                     else "no stored massive 1d session: route unknown"
                 ),
@@ -367,6 +381,7 @@ def audit(conn: psycopg.Connection, reference_root: Path, out_dir: Path, today: 
             record_lookback_days=record_lookback,
             row_grace_days=grace,
             rel_tol=rel_tol,
+            archive_end=resolve_archive_end(),
         )
         proposed = judgement.pending + judgement.overdue + judgement.review
         held_names = judgement.held_member + judgement.held
@@ -378,7 +393,8 @@ def audit(conn: psycopg.Connection, reference_root: Path, out_dir: Path, today: 
     ):
         if splits:
             path = out_dir / f"{name}_{today.isoformat()}.csv"
-            write_candidates(path, candidate_rows(splits, last_old, note))
+            odd = [s for s in splits if split_kind(s, rule, set()) == ODD_RATIO]
+            write_candidates(path, candidate_rows(splits, last_old, note, odd))
             _logger.info("split_feed_auditor.file_written", path=str(path), rows=len(splits))
     return judgement
 
@@ -415,12 +431,17 @@ def main(argv: list[str] | None = None) -> None:
                 "split_feed_auditor.unmapped_instruments",
                 records=_describe_records(judgement.unmapped_named),
             )
+        if judgement.held_member or judgement.unspanned_member:
+            _logger.warning(
+                "split_feed_auditor.held_members",
+                held_member=_describe(judgement.held_member),
+                unspanned_member=_describe_records(judgement.unspanned_member),
+            )
         if judgement.warns:
             _logger.warning(
                 "split_feed_auditor.candidates",
                 pending=_describe(judgement.pending),
                 review=_describe(judgement.review),
-                held_member=_describe(judgement.held_member),
                 note="active names without a corporate_action row; witness, then apply by hand "
                 "or add a spin-off to the exclusions. This job never writes corporate_action.",
             )

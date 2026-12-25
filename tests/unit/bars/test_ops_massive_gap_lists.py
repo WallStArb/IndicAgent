@@ -104,7 +104,14 @@ def test_split_gap_matches_on_factor_near_the_execution_date():
     spans = [("AAA~1", "AAA", D("2020-01-01"), None)]
 
     def gap(recorded, **changes):
-        return split_gap.unrecorded([split | changes], spans, recorded, {"AAA~1"}, D("2026-12-23"))
+        return split_gap.unrecorded(
+            [split | changes],
+            spans,
+            recorded,
+            {"AAA~1"},
+            D("2026-12-23"),
+            archive_end=D("2026-11-13"),
+        )
 
     assert gap({})[0][0]["factor"] == 8 and gap({})[0][0]["active"] is True
     assert gap({"AAA~1": [(D("2026-11-13"), 8.0)]}) == ([], [])  # dated for the seam

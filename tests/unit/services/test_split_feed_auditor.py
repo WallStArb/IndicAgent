@@ -56,6 +56,7 @@ def _judge(splits, active=("AAA",), recorded=None, spin_offs=(), unmapped=(), me
         record_lookback_days=7,
         row_grace_days=2,
         rel_tol=0.02,
+        archive_end=D("2026-11-13"),
     )
 
 
@@ -91,6 +92,8 @@ def test_one_row_satisfies_one_split():
     row = [(D("2026-11-17"), 8.0)]
     judged = _judge([first, second], recorded={"AAA": row})
     assert judged.recorded == [first] and judged.overdue == [second]
+    pair = row + [(D("2026-11-18"), 8.0)]  # the same split from a second source
+    assert _judge([first, second], recorded={"AAA": pair}).overdue == [second]
     both = _judge([first, second], recorded={"AAA": row + [(D("2026-12-09"), 8.0)]})
     assert both.recorded == [first, second] and not both.failed
     assert _judge([first, first], recorded={"AAA": row}).overdue == []  # listed twice
@@ -106,7 +109,10 @@ def test_an_unrecorded_member_is_named_and_warns_without_failing():
     split = _split(ex="2026-11-20")
     judged = _judge([split], active=(), members=("AAA",))
     assert judged.held_member == [split] and not judged.held
-    assert judged.warns and not judged.failed
+    assert not judged.warns and not judged.failed  # its own class and log line
+    record = VendorSplitRecord("AAA", D("2026-12-10"), 1, 2, "forward_split")
+    unspanned = _judge([], active=(), names=("AAA",), members=("AAA",), unmapped=[record])
+    assert unspanned.unspanned_member == [record] and not unspanned.failed
 
 
 def test_an_unmapped_ticker_of_an_active_name_fails():
@@ -116,7 +122,7 @@ def test_an_unmapped_ticker_of_an_active_name_fails():
     quiet = _judge([], active=(), names=("AAA~1",), unmapped=[record])
     assert quiet.unmapped_named == [record] and not quiet.failed
     assert _judge([], active=("AAA~1",), unmapped=[record]).failed  # the `~` name is AAA
-    listed = _judge([], unmapped=[record], spin_offs={("AAA", D("2026-12-10"))})
+    listed = _judge([], unmapped=[record], spin_offs={("AAA", D("2026-12-08"))})
     assert not listed.failed
     other = _judge([], active=("BBB",), unmapped=[record])
     assert other.unmapped == [record] and not other.unmapped_named and not other.failed

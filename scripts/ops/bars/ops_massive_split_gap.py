@@ -16,7 +16,7 @@ import json
 import sys
 import urllib.request
 from collections.abc import Iterable, Mapping, Sequence
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import psycopg
@@ -25,7 +25,12 @@ from scripts.infrastructure.massive import massive_download as md
 from scripts.infrastructure.massive import massive_reference_capture as rc
 from src.config.settings import get_settings
 from src.intelligence.bars.archive_end import resolve_archive_end
-from src.intelligence.bars.massive_splits import VendorSplitRecord, map_splits, match_recorded
+from src.intelligence.bars.massive_splits import (
+    VendorSplitRecord,
+    map_splits,
+    match_recorded,
+    row_dates,
+)
 
 MATCH_DAYS = 10
 FIELDS = ("symbol", "ticker", "execution_date", "factor", "adjustment_type", "active")
@@ -38,6 +43,7 @@ def unrecorded(
     active: set[str],
     today: date,
     last_sessions: Mapping[str, date] | None = None,
+    archive_end: date | None = None,
 ) -> tuple[list[dict], list[VendorSplitRecord]]:
     """(gap rows, splits whose ticker no span covers). A future execution date is ignored."""
     records = [
@@ -53,9 +59,13 @@ def unrecorded(
     mapped, unmapped = map_splits(
         [r for r in records if r.execution_date <= today], spans, last_sessions or {}
     )
-    window = timedelta(days=MATCH_DAYS)
+    cap = archive_end or resolve_archive_end()
     _, missing = match_recorded(
-        mapped, recorded, lambda day: (day - window, day + window), rel_tol=1e-6
+        mapped,
+        recorded,
+        lambda day: row_dates(day, cap, MATCH_DAYS),
+        rel_tol=1e-6,
+        same_row_days=MATCH_DAYS,
     )
     gap = []
     for split in missing:
