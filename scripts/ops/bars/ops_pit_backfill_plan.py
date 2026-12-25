@@ -1,0 +1,173 @@
+"""Write the todo 851 dry plan (``src/intelligence/bars/ticker_entity_map_backfill.py``): which pit
+spans would start earlier, and why each other one stops. Read-only: SELECTs, the captured
+snapshots and day files in; CSV and a summary out. Nothing is written to the database.
+
+    .venv/bin/python -m scripts.ops.bars.ops_pit_backfill_plan --out DIR
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import gzip
+import json
+import re
+import sys
+from collections import Counter, defaultdict
+from dataclasses import asdict, fields
+from datetime import date
+from pathlib import Path
+
+import psycopg
+
+from scripts.ops.bars.ops_massive_identity_check import GAP_SESSIONS, PRICE_JUMP
+from src.config.settings import Settings
+from src.intelligence.bars.ticker_entity_map_backfill import (
+    NAME_DIFFERS,
+    Extension,
+    extend,
+    trading_floor,
+)
+from src.intelligence.bars.ticker_entity_map_pit import pit_record
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+_PAGE = re.compile(r"(\d{4}-\d\d-\d\d)%40active__p\d+\.json\.gz")
+
+_SPANS_SQL = (
+    "SELECT symbol, ticker, valid_from, valid_to, evidence->>'anchor' "
+    "FROM ticker_event_current WHERE vendor = 'massive'"
+)
+_SPLITS_SQL = "SELECT symbol, ex_date FROM corporate_action WHERE action_type = 'split'"
+_MEMBERS_SQL = "SELECT DISTINCT symbol FROM universe_membership"
+
+
+def read_snapshots(capture: Path, tickers: set[str]) -> tuple[list[date], dict]:
+    """``(month_ends, {ticker: {month_end: [active records]}})`` for the wanted tickers."""
+    months: set[date] = set()
+    records: dict[str, dict] = defaultdict(lambda: defaultdict(list))
+    for page in sorted(capture.glob("*.json.gz")):
+        if not (found := _PAGE.fullmatch(page.name)):
+            continue
+        month = date.fromisoformat(found[1])
+        months.add(month)
+        with gzip.open(page, "rt") as handle:
+            for result in json.load(handle)["results"]:
+                if result.get("ticker") in tickers:
+                    records[result["ticker"]][month].append(pit_record(result, ""))
+    return sorted(months), records
+
+
+def read_closes(files_root: Path, tickers: set[str]) -> tuple[list[date], dict]:
+    """``(sessions, {ticker: {session: close}})`` over every day file, traded rows only."""
+    sessions, closes = [], defaultdict(dict)
+    for path in sorted(files_root.rglob("*.csv.gz"), key=lambda p: p.name):
+        day = date.fromisoformat(path.name.removesuffix(".csv.gz"))
+        sessions.append(day)
+        with gzip.open(path, "rt", newline="") as handle:
+            for row in csv.DictReader(handle):
+                if row["ticker"] in tickers and float(row["volume"]) > 0:
+                    closes[row["ticker"]][day] = float(row["close"])
+    return sessions, closes
+
+
+def write(out: Path, plan: list[tuple[Extension, int, bool]]) -> dict:
+    """``plan`` rows are ``(extension, traded sessions it adds, ever a member)``."""
+    out.mkdir(parents=True)
+    names = [f.name for f in fields(Extension)]
+    for filename, keep in (
+        ("plan.csv", lambda e: e.months),
+        ("refused.csv", lambda e: not e.months),
+        ("reviewed_names.csv", lambda e: e.stop == NAME_DIFFERS),
+    ):
+        with (out / filename).open("w", newline="") as handle:
+            writer = csv.writer(handle)
+            writer.writerow([*names, "sessions", "member"])
+            for e, sessions, member in plan:
+                if keep(e):
+                    writer.writerow([*asdict(e).values(), sessions, member])
+    added = [(e, n, m) for e, n, m in plan if e.months]
+    summary = {
+        "gap_sessions": GAP_SESSIONS,
+        "price_jump": PRICE_JUMP,
+        "candidates": len(plan),
+        "extended": len(added),
+        "extended_sessions": sum(n for _, n, _ in added),
+        "extended_members": sum(m for _, _, m in added),
+        "extended_member_sessions": sum(n for _, n, m in added if m),
+        "refused_by_reason": dict(Counter(e.stop for e, _, _ in plan if not e.months)),
+        "stop_after_extension": dict(Counter(e.stop for e, _, _ in added)),
+    }
+    (out / "summary.json").write_text(json.dumps(summary, indent=1) + "\n")
+    return summary
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--data-root", type=Path, default=REPO_ROOT / "data" / "massive")
+    parser.add_argument("--out", type=Path, required=True)
+    args = parser.parse_args(argv)
+    if args.out.exists():
+        print(f"REFUSING: {args.out} exists; a plan is never overwritten", file=sys.stderr)
+        return 2
+    captures = sorted((args.data_root / "reference" / "pit_snapshots").glob("*/"))
+    if not captures:
+        print(f"REFUSING: no pit snapshot capture under {args.data_root}", file=sys.stderr)
+        return 2
+    dsn = Settings().database_url.replace("postgresql+asyncpg://", "postgresql://")
+    with psycopg.connect(
+        dsn, autocommit=True, options="-c default_transaction_read_only=on"
+    ) as conn:
+        spans = conn.execute(_SPANS_SQL).fetchall()
+        splits: dict[str, set[date]] = defaultdict(set)
+        for symbol, day in conn.execute(_SPLITS_SQL).fetchall():
+            splits[symbol].add(day)
+        members = {r[0] for r in conn.execute(_MEMBERS_SQL).fetchall()}
+
+    tickers = {ticker for _, ticker, _, _, anchor in spans if anchor == "pit_snapshots"}
+    month_ends, records = read_snapshots(captures[-1], tickers)
+    sessions, closes = read_closes(args.data_root / "files" / "day_aggs_v1", tickers)
+    if not month_ends or not sessions:
+        print("REFUSING: no snapshot month or no day file read", file=sys.stderr)
+        return 2
+
+    by_ticker: dict[str, list] = defaultdict(list)
+    by_symbol: dict[str, list] = defaultdict(list)
+    for symbol, ticker, start, end, _ in spans:
+        by_ticker[ticker].append((symbol, start, end))
+        by_symbol[symbol].append((ticker, start, end))
+
+    plan = []
+    for symbol, ticker, start, _, anchor in sorted(spans, key=lambda s: (s[0], s[2])):
+        if anchor != "pit_snapshots" or start not in month_ends or start == month_ends[0]:
+            continue
+        floor, why = trading_floor(
+            closes.get(ticker, {}),
+            sessions,
+            start,
+            gap_sessions=GAP_SESSIONS,
+            price_jump=PRICE_JUMP,
+            split_days=splits.get(symbol, ()),
+        )
+        if floor is None and why == "first_trade":
+            continue  # it did not trade before the span: nothing is missing
+        held = [(a, b) for s, a, b in by_ticker[ticker] if (s, a) != (symbol, start)]
+        held += [(a, b) for t, a, b in by_symbol[symbol] if (t, a) != (ticker, start)]
+        e = extend(
+            symbol,
+            ticker,
+            start,
+            month_ends=month_ends,
+            records=records.get(ticker, {}),
+            floor=floor or start,
+            floor_reason=why,
+            held=held,
+        )
+        added = sum(e.new_start <= d < start for d in closes.get(ticker, {}))
+        plan.append((e, added, symbol in members))
+
+    print(json.dumps(write(args.out, plan), indent=1))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
