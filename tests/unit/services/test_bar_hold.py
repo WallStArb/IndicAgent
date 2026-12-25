@@ -211,7 +211,8 @@ def test_release_inserts_a_release_row_for_an_open_hold():
             recorded_by="ops_split_detect",
         )
     )
-    sql, args = [e for e in conn.executed if e[0].startswith("INSERT")][0]
+    role, (sql, args) = conn.executed[-2:]
+    assert role[0] == "SET LOCAL ROLE bar_derivation_writer" and sql.startswith("INSERT")
     assert args[0] == release_id and args[1:4] == ("CTVA", "1d", "release")
     assert args[-1] == "aaaaaaaa-0000-0000-0000-000000000001"  # releases
     assert json.loads(args[8]) == {"why": "spin_off treatment landed"}
