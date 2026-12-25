@@ -5,6 +5,8 @@ from __future__ import annotations
 import subprocess
 from datetime import date
 
+import pytest
+
 from tools import key_results as kr
 
 _TODAY = date(2026, 12, 25)
@@ -33,16 +35,33 @@ def test_every_id_is_printed_and_a_failed_source_is_loud():
     assert "K1.1  FAILED: database down [research_run]" in lines
 
 
-def test_unloaded_days_exit_one_is_a_finding_and_two_is_a_failure():
+def test_unloaded_days_needs_a_baseline_and_a_whole_count(tmp_path, monkeypatch):
+    monkeypatch.setattr(kr, "REPO_ROOT", tmp_path)
+    with pytest.raises(RuntimeError, match="baseline"):
+        kr.unexplained_sessions()
+    record = tmp_path / "data" / "unloaded_days" / "baseline-20261225.json.gz"
+    record.parent.mkdir(parents=True)
+    record.touch()
+
     def run(code: int, out: str):
-        return lambda *a, **k: subprocess.CompletedProcess(a, code, out, "")
+        def fake(argv, **kwargs):
+            assert argv[-2:] == ["--baseline", record]
+            return subprocess.CompletedProcess(argv, code, out, "")
+
+        return fake
 
     text = "unloaded days 2003..2026\n  unexplained: 302913 sessions, 13124 names\n"
     assert kr.unexplained_sessions(run(1, text)).startswith("302913 ")
     assert kr.unexplained_sessions(run(0, "unloaded days 2003..2026\n")).startswith("0 ")
-    try:
-        kr.unexplained_sessions(run(2, ""))
-    except RuntimeError:
-        pass
-    else:
-        raise AssertionError("exit 2 must not read as a count")
+    for code, out in ((2, ""), (1, text + "FAILED: 2 day files hold no traded row: []\n")):
+        with pytest.raises(RuntimeError):
+            kr.unexplained_sessions(run(code, out))
+
+
+def test_a_part_sweep_does_not_count_its_timeframe():
+    done = [
+        f"research/sweeps/1d_h{h}_{s}_x.json" for h in (1, 5, 21, 63) for s in ("long", "short")
+    ]
+    text = kr.describe_sweeps([*done, "research/sweeps/5m_h1_long_x.json"])
+    assert text.startswith("1 of 4 (1d)")
+    assert "5m has 1 of 8 blocks" in text

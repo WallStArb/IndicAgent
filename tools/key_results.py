@@ -28,6 +28,7 @@ if str(REPO_ROOT) not in sys.path:
 
 OBJECTIVES = REPO_ROOT / ".planning" / "OBJECTIVES.md"
 TIMEFRAMES = ("1d", "1h", "15m", "5m")
+SWEEP_BLOCKS = 8  # a timeframe's sweep: horizons 1, 5, 21 and 63, long and short
 
 # key results with no source, and the record each needs (todo 853)
 NEEDS_RECORD = {
@@ -62,9 +63,22 @@ def timeframes_counted() -> str:
             "WHERE kind = 'evidence' AND mode = 'real' AND status = 'completed'"
         )
     ]
-    done = [tf for tf in TIMEFRAMES if any(Path(p).name.startswith(f"{tf}_") for p in paths)]
+    return describe_sweeps(paths)
+
+
+def describe_sweeps(paths: list[str]) -> str:
+    """Timeframes whose whole sweep is recorded; a started one is named with its block count.
+    Recorded is not read: the ledger result entry is the read."""
+    blocks = {tf: sum(Path(p).name.startswith(f"{tf}_") for p in paths) for tf in TIMEFRAMES}
+    done = [tf for tf, n in blocks.items() if n >= SWEEP_BLOCKS]
+    started = "".join(
+        f"; {tf} has {n} of {SWEEP_BLOCKS} blocks"
+        for tf, n in blocks.items()
+        if 0 < n < SWEEP_BLOCKS
+    )
     return (
-        f"{len(done)} of {len(TIMEFRAMES)} ({', '.join(done) or 'none'}) with completed real sweeps"
+        f"{len(done)} of {len(TIMEFRAMES)} ({', '.join(done) or 'none'}) with the whole sweep "
+        f"recorded{started}"
     )
 
 
@@ -90,19 +104,27 @@ def sessions_behind() -> str:
 
 
 def unexplained_sessions(run: Callable[..., Any] = subprocess.run) -> str:
+    recorded = sorted((REPO_ROOT / "data" / "unloaded_days").glob("baseline-*.json.gz"))
+    if not recorded:
+        raise RuntimeError("no data/unloaded_days/baseline-*.json.gz to compare with")
     proc = run(
-        [sys.executable, "-m", "scripts.ops.bars.ops_unloaded_days"],
+        [sys.executable, "-m", "scripts.ops.bars.ops_unloaded_days", "--baseline", recorded[-1]],
         cwd=REPO_ROOT,
         capture_output=True,
         text=True,
     )
-    # exit 1 is a finding (unexplained rows), 2 means it could not judge
-    if proc.returncode not in (0, 1):
+    # exit 1 is a finding (unexplained rows or a rise), 2 means it could not judge
+    if proc.returncode not in (0, 1) or "unloaded days" not in proc.stdout:
         raise RuntimeError(f"ops_unloaded_days exit {proc.returncode}: {proc.stderr[-300:]}")
+    # a missing or empty day file makes the count too low
+    if gap := re.search(r"^FAILED: .*day file.*$", proc.stdout, re.MULTILINE):
+        raise RuntimeError(gap[0])
     found = re.search(r"^\s*unexplained: (\d+) sessions", proc.stdout, re.MULTILINE)
-    if found is None and "unloaded days" not in proc.stdout:
-        raise RuntimeError(f"ops_unloaded_days printed no tally: {proc.stdout[-300:]}")
-    return f"{found[1] if found else 0} unexplained sessions (all names and years)"
+    rose = "; rose over" if " rose over " in proc.stdout else "; no rise over"
+    return (
+        f"{found[1] if found else 0} unexplained sessions (all names and years)"
+        f"{rose} {recorded[-1].name}"
+    )
 
 
 @cache
