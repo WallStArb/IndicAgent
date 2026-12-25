@@ -60,6 +60,22 @@ def test_a_cleared_name_still_flags_a_return_at_another_price():
     assert found == {"SYY": "SYY: back after a gap at another price"}
 
 
+def test_wfrd_redomestication_is_cleared_against_its_irish_identifiers():
+    listed = {
+        "share_class_figi": "BBG026PZ49Z7",
+        "composite_figi": "BBG026PZ49Y8",
+        "cik": "0001603923",
+    }
+    found = identity.doubtful(
+        [("WFRD", "WFRD")],
+        {"WFRD": {"share_class_figi": {"BBG00R4SQJS4"}}},
+        {"WFRD": listed},
+        [{"WFRD": 85.0}],
+        identity.read_cleared(identity.CLEARED_PATH),
+    )
+    assert found == {}
+
+
 def test_a_cleared_row_without_evidence_refuses(tmp_path):
     path = tmp_path / "c.csv"
     path.write_text("symbol,share_class_figi,composite_figi,cik,evidence\nA,S,,,\n")

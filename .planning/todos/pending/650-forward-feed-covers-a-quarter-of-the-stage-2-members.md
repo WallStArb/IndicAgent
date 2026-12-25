@@ -120,6 +120,10 @@ NYSE symbol, new CIK and FIGI, no split, continuous closes. Its identity span is
 clearing needs the allow list (or a new span), then a December reload. Only SYY among the flagged names with 1d raw rows
 from 11-19 is active. Rerun the check for the full list.
 
+WFRD cleared (lead ruling 2026-12-25): Irish plc to Delaware redomestication 2026-11-13 (8-K12B 0001603923-26-000135), one
+share for one, same symbol and CIK, continuous closes. It needs a month reload of November and December, as SYY does of
+December.
+
 ## Before `--apply` of the flags
 
 Built on `wip/650-flags`, not applied: `services/instrument_flags_writer.py` (dry run by default, migration 699) replaces
