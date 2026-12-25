@@ -432,6 +432,8 @@ WHERE c.filed_on IS NOT NULL AND c.amount > coalesce((
 GROUP BY 1, 2
 """
 MASSIVE_RULES = ("v1", "v2")
+# claims edited by scripts/ops/ops_dividend_narrow_load.py (todo 846): a v1 run would undo them
+NARROW_RULE_ID = "massive-dividend-coverage-v1+v2-days"
 # The claims' gap rows go with them (ON DELETE CASCADE, migration 608).
 _MASSIVE_REMOVE_CLAIMS_SQL = (
     f"DELETE FROM dividend_event_coverage WHERE source = '{SOURCE_MASSIVE}' "
@@ -692,7 +694,9 @@ class MassiveDividendWriter(BaseBatch):
             }
 
         v2_claims = sorted(
-            s for s, rule in stored_rules.items() if rule == massive_dividends_v2.RULE_ID
+            s
+            for s, rule in stored_rules.items()
+            if rule in (massive_dividends_v2.RULE_ID, NARROW_RULE_ID)
         )
         if v2_claims and not self._v2 and not self._dry_run:
             # v1 would overwrite v2 claims and insert its wrong-owner rows beside them.
