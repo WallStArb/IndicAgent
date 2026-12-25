@@ -1070,6 +1070,9 @@ class BarDerivation(BaseBatch):
                 for k, v in apr.items()
                 if k.startswith(("infra.bar_derivation.", "threshold.bar_integrity."))
             }
+            # A 5m name in identity doubt may hold another security's rows: derive nothing from
+            # them. Other 5m holds (slot_coverage_gap) do not stop the grid.
+            doubted = identity_doubted(await read_held(conn, "5m"))
             batch_id: str | None = None
             if self._apply:
                 batch_id = await open_batch(
@@ -1079,9 +1082,6 @@ class BarDerivation(BaseBatch):
                     apr_snapshot=apr_snapshot,
                     n_symbols=len(targets),
                 )
-            # A 5m name in identity doubt may hold another security's rows: derive nothing from
-            # them. Other 5m holds (slot_coverage_gap) do not stop the grid.
-            doubted = identity_doubted(await read_held(conn, "5m"))
             totals = dict.fromkeys(_GRID_OUTCOMES, 0)
             rows = dict.fromkeys(_GRID_ROW_COUNTS, 0)
             n_derived_rows = 0

@@ -13,8 +13,9 @@ stay as they are until a decision releases it. Three reasons:
   its threshold and the verdict's evaluated_at are the detail; no factor.
 - ``identity_doubt`` (migration 703, todo 650): a name whose open Massive ticker may now belong
   to another security (scripts/ops/bars/ops_massive_identity_check.py), so raw rows already loaded
-  under it may be that security's. Held on 1d and 5m, so neither the daily nor the grid stage
-  derives from those rows. The month-end guard refuses on the 1d hold, where any other reason
+  under it may be that security's. Held on 1d and 5m: the daily stage derives nothing for the name and
+  the grid stage derives no 15m or 1h (the raw to canonical 5m selection reads no hold yet, todo
+  650). The month-end guard refuses on the 1d hold, where any other reason
   excuses an underived bar. The check's reason is the detail; no factor.
 
 One writer: ``record_hold`` and ``release_hold`` here, under bar_derivation_writer. Callers are
