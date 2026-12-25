@@ -36,6 +36,11 @@ Members missing 63 or more sessions:
 Not measured: gaps between a name's later spans. Membership was built on the truncated bars, so member counts undercount.
 The script and per-name rows are `logs/lead/identity-hole-1225.{py,csv,md}` on ubuntu1.
 
+## Owner 2026-12-25 09:00 EST, relayed by the chief
+
+Exact: "we shpuld be filling these data gaps". The gaps get filled. Timing against the 442 read is not ruled; the chief
+is asking. 848 (13 spanless names) goes in the same batch.
+
 ## Do
 
 After the 442 read (it changes the research universe):
