@@ -120,6 +120,23 @@ NYSE symbol, new CIK and FIGI, no split, continuous closes. Its identity span is
 clearing needs the allow list (or a new span), then a December reload. Only SYY among the flagged names with 1d raw rows
 from 11-19 is active. Rerun the check for the full list.
 
+## Before `--apply` of the flags
+
+Built on `wip/650-flags`, not applied: `services/instrument_flags_writer.py` (dry run by default, migration 699) replaces
+the promote script.
+
+- [ ] Part C: canonical bars stop at 11-13 for inactive members and at 12-22 for active ones, and the 5m bars of the new tier names at 11-30.
+- [ ] The splits missing since 11-16 recorded (215 on 12-24; 54 on members, 21 in the tier). The writer holds the names the gap file lists; it cannot see the 74 on tickers no span covers.
+- [ ] `split_feed_auditor` matches feed tickers to `instruments.symbol`, so a split on one of the 287 `~` names among the 1,471 new tier names is never seen after activation. Map by span first.
+- [ ] The Yahoo dividend writer asks for the symbol itself (`yahoo_symbol`), so those 287 fail or answer for nothing, over its 5% failure cap. Map by span first.
+- [ ] The 2026-11-30 month-end cannot be built before the 442 read: use `--accept-month 2026-10-30`, or wait for the build.
+- [ ] The 27 active names without the daily flag (action sheet 6.6) stay excluded through `alpha.universe.flags_excluded_names` until the owner rules.
+- [ ] `ops_member_verdicts_1d` without its clamp of inactive members to the archive end, then `--apply`. Verdicts and the gap file expire after 30 hours, so derivation, member verdicts, gap file and flags run in that order in one window.
+- [ ] 139 new tier names (682 for every member) have features and no regime label, none of them short history: the regime auditor fails nightly until they are fixed or registered.
+- [ ] The 28 names that lose the daily flag: CRH and FTAI still trade and have no open span, CTVA and SCCO are off canonical under a hold, OKE restarted its history on 2026-09-01.
+- [ ] Ruling: the 1,471 names have no classification row, and the vendor serves none.
+- [ ] Independent review, migration 699, and the landing window rule (activation widens the nightly 1d derivation and the dividend writer).
+
 ## Done when
 
 Every name a book or the forward runner can read has canonical bars each session, splits included; a flagged or

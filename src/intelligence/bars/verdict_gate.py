@@ -6,10 +6,7 @@ One pure function decides both, so the two cannot disagree. A symbol passes a ti
 required check has a verdict that is passed, no older than `max_age`, and no older than the
 series' latest load that changed bars. A missing, failed or stale verdict fails and is named.
 
-`ready_predicate_sql` renders the same rule as a SQL fragment (alias `i` is the instruments row)
-from REQUIRED_CHECKS, so the Python gate and the promotion predicate share one constant.
-
-`gate_symbols` and `ready_predicate_sql` are pure (the age is a parameter). The two edge
+`gate_symbols` is pure (the age is a parameter). The two edge
 functions at the bottom (`load_report_max_age_hours`, `fetch_verdict_scan`) take a psycopg
 connection and only read; promotion and the rebuild preconditions call them so both load the
 same rows the same way.
@@ -178,65 +175,6 @@ def _reason(
     if loaded is not None and row.evaluated_at < loaded:
         return f"stale (newer load at {loaded:%Y-%m-%d %H:%M}Z)"
     return None
-
-
-def ready_predicate_sql(timeframes: Sequence[str] | None = None) -> str:
-    """The promotion predicate over the latest verdicts, rendered from REQUIRED_CHECKS.
-
-    `i` is the instruments row of the caller's outer query. With `timeframes=None` the fragment
-    covers every timeframe in REQUIRED_CHECKS and binds `%(timeframes)s` (the APR compute stack);
-    with a fixed tuple it renders only those and binds nothing for them. Both bind
-    `%(max_age_hours)s` (`threshold.bar_integrity.report_max_age_hours`).
-
-    A bound timeframe with no required checks cannot pass: the count guard compares the number of
-    distinct required timeframes found against the number bound (the 174 T-174-41 rule).
-    """
-    selected = list(REQUIRED_CHECKS) if timeframes is None else list(timeframes)
-    for tf in selected:
-        if tf not in REQUIRED_CHECKS:
-            raise ValueError(f"no required checks for timeframe {tf!r}")
-    pairs = ",\n            ".join(
-        f"('{tf}', '{check}')" for tf in selected for check in sorted(REQUIRED_CHECKS[tf])
-    )
-    tf_filter = "req.tf = ANY(%(timeframes)s)" if timeframes is None else "TRUE"
-    guard = (
-        """
-    AND (
-        SELECT count(DISTINCT g.tf) FROM (VALUES """
-        + ", ".join(f"('{tf}')" for tf in selected)
-        + """) AS g(tf)
-        WHERE g.tf = ANY(%(timeframes)s)
-    ) = cardinality(%(timeframes)s::text[])"""
-        if timeframes is None
-        else ""
-    )
-    return f"""
-    NOT EXISTS (
-        SELECT 1
-        FROM (VALUES
-            {pairs}
-        ) AS req(tf, chk)
-        WHERE {tf_filter}
-          AND NOT EXISTS (
-            SELECT 1 FROM (
-                SELECT v.passed, v.evaluated_at
-                FROM integrity_monitor v
-                WHERE v.monitor_type = '{MONITOR_TYPE}'
-                  AND v.subject = i.symbol || '|' || req.tf
-                  AND v.metric_name = req.chk
-                ORDER BY v.evaluated_at DESC, v.passed ASC
-                LIMIT 1
-            ) latest
-            WHERE latest.passed
-              AND latest.evaluated_at >= now() - %(max_age_hours)s * interval '1 hour'
-              AND latest.evaluated_at >= coalesce((
-                  SELECT max(l.loaded_at) FROM ohlcv_load l
-                  WHERE l.symbol = i.symbol AND l.timeframe = req.tf
-                    AND {CHANGING_LOAD_PREDICATE}
-              ), '-infinity'::timestamptz)
-          )
-    ){guard}
-""".strip()
 
 
 class VerdictScan(NamedTuple):

@@ -122,8 +122,7 @@ def parse_compute_timeframes(value: Any) -> list[str]:
             f"timeframe strings, got {value!r}"
         )
     if len(set(value)) != len(value):
-        # A duplicate makes COMPUTE_READY_PREDICATE_SQL's count(*) = cardinality(...) unsatisfiable,
-        # so promotion would silently report zero candidates forever.
+        # A duplicate is a malformed stack: refuse it rather than judge a timeframe twice.
         raise RuntimeError(
             f"APR key {COMPUTE_TIMEFRAMES_APR_KEY!r} lists a timeframe twice: {value!r}"
         )
