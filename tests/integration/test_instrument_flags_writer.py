@@ -159,6 +159,33 @@ def test_a_non_member_the_build_could_not_judge_keeps_its_flags(world):
     assert names["GONE"] in plan.changes  # a typed name that left is still cleared
 
 
+def test_a_restarted_identity_span_does_not_read_as_leaving(world):
+    conn, names, gap = world
+    symbol = names["GONE"]
+    as_of = last_completed_month_end(NOW)
+    raw, identifier = uuid.uuid4(), uuid.uuid4()
+    conn.execute(
+        "INSERT INTO reference_raw (reference_raw_id, vendor, endpoint, request_key, page, "
+        "http_status, body, served_at, manifest_path, manifest_line, file_path, file_sha256, url) "
+        "VALUES (%s, 'massive', 'events', %s, 1, 200, '{}'::jsonb, now(), 'test', 1, 'test', %s, 'https://test')",
+        (raw, symbol, "0" * 64),
+    )
+    conn.execute(
+        "INSERT INTO security_identifier (security_identifier_id, symbol, scheme, value, "
+        "valid_from, reference_raw_id) VALUES (%s, %s, 'cik_ticker', %s, %s, %s)",
+        (identifier, symbol, f"0000000001:{symbol}", as_of - timedelta(days=30), raw),
+    )
+    conn.execute(
+        "INSERT INTO ticker_event (security_identifier_id, symbol, vendor, ticker, valid_from, "
+        "reference_raw_id, evidence) VALUES (%s, %s, 'massive', %s, %s, %s, '{\"a\": 1}'::jsonb)",
+        (identifier, symbol, symbol, as_of - timedelta(days=30), raw),
+    )
+    assert symbol in writer.build_plan(conn, NOW, gap).changes  # no earlier bar: a new listing
+    _bars(conn, symbol, as_of - timedelta(days=60))
+    plan = writer.build_plan(conn, NOW, gap)
+    assert symbol not in plan.changes and symbol in plan.unjudged_kept
+
+
 def test_more_clears_than_the_limit_refuse(world):
     # the key comes from migration 705: an absent row would leave the default and fail here
     conn, _, gap = world

@@ -14,8 +14,9 @@ compute stack for the third. Both are needed: the promotion verdicts carry no fr
 series that stopped a month ago passes them). Current bars also means a bar on every session since
 the membership month-end. A failing gate holds a grant and never takes a flag
 away, or one missed audit night would empty the universe; leaving the membership or the tier does.
-Leaving needs a judgement: a name the build could not judge (untyped, so never eligible, or its 1d
-series held) is absent for a data reason and keeps its flags.
+Leaving needs a judgement: a name the build could not judge (untyped, so never eligible; its 1d
+series held; or its identity span restarted too recently for the history rule) is absent for a data
+reason and keeps its flags.
 """
 
 from __future__ import annotations
