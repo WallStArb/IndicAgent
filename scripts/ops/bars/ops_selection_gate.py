@@ -72,6 +72,7 @@ sys.path.insert(0, str(project_root))
 
 import psycopg  # noqa: E402
 
+from services.bar_hold import REASON_IDENTITY_DOUBT  # noqa: E402
 from services.bar_selection import (  # noqa: E402
     DIRECT_TIMEFRAMES,
     read_cutovers,
@@ -963,6 +964,9 @@ def compare_window(
     return diff
 
 
+_IDENTITY_HELD_SQL = "SELECT DISTINCT symbol FROM bar_hold_current WHERE reason = %s"
+
+
 def run_compare(conn: psycopg.Connection, args: argparse.Namespace) -> tuple[dict[str, Any], int]:
     diffs: list[SeriesDiff] = []
     horizon = args.horizon or datetime.now(UTC)  # resolved once; --horizon replays a run
@@ -971,7 +975,12 @@ def run_compare(conn: psycopg.Connection, args: argparse.Namespace) -> tuple[dic
         policy = read_policy(cur) + candidate_policy(args.with_spans)
         kind_order = read_kind_order(cur)
         symbols = shard_of(series_symbols(cur, args.symbols), args.shard)
+        # selection leaves these untouched (bar_selection), so canonical differs by design
+        cur.execute(_IDENTITY_HELD_SQL, (REASON_IDENTITY_DOUBT,))
+        doubted = {row[0] for row in cur.fetchall()}
     conn.rollback()
+    held = sorted(doubted.intersection(symbols))
+    symbols = [symbol for symbol in symbols if symbol not in doubted]
     t0 = time.monotonic()
     out = _out_path(args, "selection_gate")
     meta = {
@@ -981,6 +990,7 @@ def run_compare(conn: psycopg.Connection, args: argparse.Namespace) -> tuple[dic
         "shard": args.shard,
         "with_spans": list(args.with_spans),
         "n_symbols": len(symbols),
+        "held_for_identity_doubt": held,
         "started": _stamp(),
         "horizon": horizon.isoformat(),
     }

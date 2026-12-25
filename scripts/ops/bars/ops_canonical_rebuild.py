@@ -157,6 +157,7 @@ _TOTAL_KEYS = (
     "unchanged",
     "skipped_null_volume",
     "unselected",
+    "held",
     "off_grid",
     "sessions_fallback",
     "sessions_incomplete",

@@ -117,7 +117,8 @@ switch.
 - [ ] Apply migrations at the switch (T5), not before (lead 2026-12-25): 702 before the Massive nightly or any
       month-end after 11-10, 703 before any load with `--identity-file` (else the first hold is rejected), 704 optional
       (default 1 day).
-- [ ] Opus re-review of T3 before the 1d switch (after 2026-12-28; the T3 review ran on sonnet, lead 2026-12-25).
+- [ ] Opus re-review of T3 before the 1d switch (after 2026-12-28; the T3 review ran on sonnet, lead 2026-12-25). Include `--end-span` and the selection's
+      skip of doubted series (both sonnet-reviewed, lead 2026-12-25).
 
 The by-hand procedure is in `docs/reference/gotchas.md`.
 

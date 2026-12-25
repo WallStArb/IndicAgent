@@ -298,7 +298,13 @@ async def _correct(conn: Any, args: argparse.Namespace, rule: SplitRatioRule) ->
         return await hold_rescale(
             conn, action_id=args.hold_rescale, reason=args.reason, split_rule=rule, apply=args.apply
         )
-    plan: dict[str, Any] = {"apply": args.apply, "release": args.release_hold}
+    plan: dict[str, Any] = {
+        "apply": args.apply,
+        "release": args.release_hold,
+        "after_release": "an identity_doubt release selects nothing by itself: run "
+        "ops_source_policy --reselect-only (--timeframe 5m, the name, --valid-from the first "
+        "held day) once both its holds are released",
+    }
     if args.apply:
         plan["release_id"] = await bar_hold.release_hold(
             conn, hold_id=args.release_hold, why=args.reason, recorded_by=_RECORDED_BY
