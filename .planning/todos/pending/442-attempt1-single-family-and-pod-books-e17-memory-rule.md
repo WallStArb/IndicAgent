@@ -42,10 +42,12 @@ head on main can be the fix head.
 
 - [ ] A new fix head grown from `0470dc76e` with the option A files: the family spec and its generator; `dividends.py`,
       `runner.py`, `spec.py`, `recipe.py`; their tests (`git diff --name-only` of the branch, planning files left out).
-- [ ] The whole of `rehearse_book.py` and its test go in too (absent at `0470dc76e`). Rule on `select_books.py`, changed
-      since, and on 820's files if it merges first.
+- [ ] The whole of `rehearse_book.py` and its test go in too (absent at `0470dc76e`), with main's `select_books.py` and
+      its three tests (`test_select_books.py`, `test_select_books_book_series.py`, `test_select_books_guard.py`): the
+      rehearsal's read step passes `last_session_attempt`, which `0470dc76e` lacks. Rule on 820's files if it merges
+      first.
 - [ ] One published rule commit on it, touching only `book_launch_check.py` and its test: the new `APPROVED_FIX_HEAD` and
-      `FIX_PATHS` (17 paths before `select_books.py` and 820).
+      `FIX_PATHS` (21 paths before 820).
 - [ ] The rehearsal runs at or after the rule commit, whose file is in the rehearsal's key. Its record fits neither the
       chain nor the bind commit today: commit it on main, or widen the rule.
 - [ ] The bind commit holds only the certificate, its record copy and one added pass record.
