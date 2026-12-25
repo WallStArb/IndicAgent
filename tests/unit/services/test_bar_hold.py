@@ -37,8 +37,9 @@ def _hold_row(symbol="CTVA", factor=39 / 7, **over):
 
 
 class FakeConn:
-    def __init__(self, existing=(), ratios=(), span_ended=False):
-        self.span_ended = span_ended
+    def __init__(self, existing=(), ratios=(), span_ended=False, selectable=0):
+        self.span_ended = date(2026, 12, 1) if span_ended else None
+        self.selectable = selectable
         self.existing = list(existing)
         self.ratios = list(ratios)
         self.executed: list[tuple[str, tuple]] = []
@@ -75,6 +76,9 @@ class FakeConn:
     async def fetchrow(self, sql, *args):
         flat = " ".join(sql.split())
         self.fetched.append((flat, args))
+        if "FROM ohlcv_raw" in flat:
+            assert args[1:] == ("1d", self.span_ended), args
+            return {"bars": self.selectable, "first": args[2], "last": args[2]}
         return next((r for r in self.existing if r["hold_id"] == args[0]), None)
 
 
@@ -224,7 +228,14 @@ def test_release_of_an_unknown_or_released_hold_raises():
 
 
 def _release_doubt(
-    monkeypatch, *, cleared=(), span_ended=False, doubts=(), symbol="CTVA", listed="S"
+    monkeypatch,
+    *,
+    cleared=(),
+    span_ended=False,
+    doubts=(),
+    symbol="CTVA",
+    listed="S",
+    selectable=0,
 ):
     from scripts.ops.bars import ops_massive_identity_check as ic
 
@@ -234,7 +245,7 @@ def _release_doubt(
     monkeypatch.setattr(ic, "read_cleared", lambda path: rows)
     monkeypatch.setattr(ic, "current_doubts", lambda root: today)
     row = _hold_row(symbol=symbol, reason=bh.REASON_IDENTITY_DOUBT, factor=None)
-    conn = FakeConn(existing=[row], span_ended=span_ended)
+    conn = FakeConn(existing=[row], span_ended=span_ended, selectable=selectable)
     release = bh.release_hold(conn, hold_id=row["hold_id"], why="looked at it", recorded_by="r")
     asyncio.run(release)
     return json.loads([a for s, a in conn.executed if s.startswith("INSERT")][0][8])
@@ -262,6 +273,11 @@ def test_a_cleared_row_for_another_listing_releases_nothing(monkeypatch, listed)
 )
 def test_an_identity_hold_is_released_on_a_ruling(monkeypatch, kw, ruling):
     assert _release_doubt(monkeypatch, **kw)["ruling"] == ruling
+
+
+def test_an_ended_span_rules_nothing_while_the_raw_after_it_is_selectable(monkeypatch):
+    with pytest.raises(ValueError, match="3 Massive 1d raw bars .* still selectable"):
+        _release_doubt(monkeypatch, span_ended=True, selectable=3)
 
 
 def test_vendor_ratios_compare_each_routes_latest_answer_with_the_canonical_bar():

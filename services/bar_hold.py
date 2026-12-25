@@ -82,13 +82,32 @@ FROM bar_hold_current
 WHERE hold_id = $1::uuid
 """
 
-# A span of the name ended by ticker_entity_map_writer --end-span after the hold was recorded.
+# The first day no longer the name's, from the spans ticker_entity_map_writer --end-span ended after
+# the hold was recorded; NULL when none.
 _SPAN_ENDED_SQL = """
-SELECT EXISTS (
-    SELECT 1 FROM ticker_event_current
-     WHERE symbol = $1 AND vendor = 'massive' AND valid_to IS NOT NULL
-       AND evidence ? 'span_close' AND recorded_at > $2
-)
+SELECT min(valid_to) FROM ticker_event_current
+ WHERE symbol = $1 AND vendor = 'massive' AND valid_to IS NOT NULL
+   AND evidence ? 'span_close' AND recorded_at > $2
+"""
+
+# Massive raw from that day that a source policy would still select once the hold is off: no
+# current span of the name covers its date (a later ticker of the name does), and no policy row
+# naming the symbol keeps Massive out of it (the timeframe default may name Massive at the switch).
+_SELECTABLE_RAW_SQL = """
+SELECT count(*)::int AS bars, min(r.day) AS first, max(r.day) AS last
+  FROM (SELECT ("timestamp" AT TIME ZONE 'UTC')::date AS day FROM ohlcv_raw
+         WHERE symbol = $1 AND timeframe = $2 AND vendor = 'massive'
+           AND "timestamp" >= ($3::date::timestamp AT TIME ZONE 'UTC')) r
+ WHERE NOT EXISTS (
+           SELECT 1 FROM ticker_event_current s
+            WHERE s.symbol = $1 AND s.vendor = 'massive'
+              AND s.valid_from <= r.day AND (s.valid_to IS NULL OR r.day < s.valid_to))
+   AND NOT EXISTS (
+           SELECT 1 FROM bar_source_policy_current p
+            WHERE p.symbol = $1 AND p.timeframe = $2
+              AND p.valid_from <= r.day AND (p.valid_to IS NULL OR r.day < p.valid_to)
+              AND p.primary_source <> 'massive'
+              AND p.fallback_source IS DISTINCT FROM 'massive')
 """
 
 _INSERT_SQL = """
@@ -284,13 +303,23 @@ def identity_doubted(holds: Mapping[str, list[Hold]]) -> set[str]:
     }
 
 
-async def _identity_ruling(conn: Any, symbol: str, held_since: datetime) -> str:
+async def _identity_ruling(conn: Any, symbol: str, timeframe: str, held_since: datetime) -> str:
     """What ruled an identity doubt (R6, todo 650): a span of the name ended since the hold, or a
     reviewed row in identity_cleared.csv with which today's check no longer doubts the name (an old
-    row for other identifiers or an earlier gap rules nothing). A release's text is no ruling."""
+    row for other identifiers or an earlier gap rules nothing). A release's text is no ruling.
+    An ended span leaves the other security's raw rows stored, so it rules only once a source
+    policy row over them keeps them out of `timeframe`."""
     from scripts.ops.bars import ops_massive_identity_check as identity
 
-    if await conn.fetchval(_SPAN_ENDED_SQL, symbol, held_since):
+    if ended := await conn.fetchval(_SPAN_ENDED_SQL, symbol, held_since):
+        left = await conn.fetchrow(_SELECTABLE_RAW_SQL, symbol, timeframe, ended)
+        if left["bars"]:
+            raise ValueError(
+                f"{symbol}: {left['bars']} Massive {timeframe} raw bars {left['first']}.."
+                f"{left['last']} after the ended span are still selectable: add a source policy "
+                "row for the symbol over them that does not name Massive "
+                "(ops_source_policy.py --add), then release"
+            )
         return "span_ended"
     if symbol in identity.read_cleared(identity.CLEARED_PATH):
         spans, _, listing, cleared, doubts = await asyncio.to_thread(
@@ -316,7 +345,9 @@ async def release_hold(conn: Any, *, hold_id: str, why: str, recorded_by: str) -
             raise LookupError(f"no open hold {hold_id}")
         detail = {"why": why}
         if row["reason"] == REASON_IDENTITY_DOUBT:
-            detail["ruling"] = await _identity_ruling(conn, row["symbol"], row["recorded_at"])
+            detail["ruling"] = await _identity_ruling(
+                conn, row["symbol"], row["timeframe"], row["recorded_at"]
+            )
         release_id = str(uuid4())
         # after the ruling: the writer role cannot read the span history
         await conn.execute(_WRITER_ROLE_SQL)
