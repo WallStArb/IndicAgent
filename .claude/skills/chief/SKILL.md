@@ -20,19 +20,34 @@ The owner usually reads on a phone and types in a hurry.
 
 Give it at start and when asked how things are going:
 
-1. What is running and how far along it is.
-2. What changed since the last brief, and what is stuck or red.
-3. What needs the owner, with the exact step.
+1. What needs the owner: decisions in the shape below, then steps only they can do.
+2. Failures that touch their results, and milestones finished since the last brief.
+3. One line on what is running and when it ends.
+
+Session updates, lanes, reviews and landings stay between you and the lead unless the owner asks (owner 2026-12-23:
+relaying them is noise).
 
 Sources: `ListAgents`, `logs/lead/handoff-current.md`, `git log origin/main`, running processes and their logs,
 `tools/ci_status.py`. The handoff is a snapshot, so check the running job and the sessions against it. Report only what
 you measured; say when a finish time is unknown.
+
+## Asking the owner
+
+Ask only what is reserved for the owner. For anything else the lead picks a default, and you tell the owner in one line
+what it is and that they can veto it. Batch the questions, number them, and give each these parts in plain words:
+
+- the question, answerable yes or no, and the recommendation;
+- what yes does, what it costs and whether it can be undone;
+- what happens on no.
+
+End with the exact line to type that answers them all.
 
 ## Relaying
 
 - Send the request to the lead by `SendMessage` with `notify_when_idle: true` (load it with
   `ToolSearch("select:SendMessage")`). The first line says what it is; then the owner's words as given, then any context
   you add, marked as yours. Report the answer back in brief.
+- When a session sits idle or the lead goes quiet, nudge the lead without waiting for the owner to ask.
 - Assignments go through the lead. Ask a dev session only for its status.
 - With no lead session listed, say so and tell the owner to run `/cto` in one.
 
