@@ -217,7 +217,7 @@ def _load_split_gap(
         )
     holds: dict[str, list[str]] = {}
     for row in rows:
-        holds.setdefault(row["symbol"], []).append(f"1d:unrecorded_split {row['execution_date']}")
+        holds.setdefault(row["symbol"], []).append(f"1d:{row['status']} {row['execution_date']}")
     return holds, refusals, unmapped
 
 

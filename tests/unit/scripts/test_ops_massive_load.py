@@ -599,7 +599,9 @@ def test_floor_breach_needs_the_grace_period_and_a_rate_under_the_floor():
 # --- the record of a whole load (todo 650) -------------------------------------------------
 
 
-def _recorded_run(monkeypatch, tmp_path, *, code=0, table=True, flagged=None, days=None, **changes):
+def _recorded_run(
+    monkeypatch, tmp_path, *, code=0, table=True, flagged=None, days=None, splits=None, **changes
+):
     """run() with the load itself stubbed to `code`: (exit code, the records written)."""
     written = []
     now = datetime.now(UTC)
@@ -613,6 +615,7 @@ def _recorded_run(monkeypatch, tmp_path, *, code=0, table=True, flagged=None, da
         loader, "year_files", lambda *a, **k: [Path(f"{d}.csv.gz") for d in days or ()]
     )
     monkeypatch.setattr(loader, "read_tier", lambda: {"AAPL", "BAD"})
+    monkeypatch.setattr(loader, "_split_doubts", lambda: splits or {})
     monkeypatch.setattr(loader.feed_load, "table_exists", lambda conn: table)
     monkeypatch.setattr(loader.feed_load, "record_feed_load", lambda conn, **kw: written.append(kw))
     monkeypatch.setattr(loader, "_connect", contextlib.nullcontext)
@@ -655,6 +658,12 @@ def test_a_whole_load_that_exits_0_is_recorded_with_its_days_and_unresolved_name
 def test_a_name_excluded_by_hand_is_unresolved_too(monkeypatch, tmp_path):
     _, written = _recorded_run(monkeypatch, tmp_path, days=DEC)
     assert set(written[1]["unresolved"]) == {"BAD", "GONE"}  # BAD: excluded, never flagged
+
+
+def test_a_name_with_an_unrecorded_split_is_unresolved(monkeypatch, tmp_path):
+    splits = {"AAPL": "unrecorded_split 2026-12-07"}
+    _, written = _recorded_run(monkeypatch, tmp_path, days=DEC, splits=splits)
+    assert written[1]["unresolved"]["AAPL"] == "unrecorded_split 2026-12-07"
 
 
 @pytest.mark.parametrize("code", [2, 3, 4])

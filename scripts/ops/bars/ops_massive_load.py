@@ -76,7 +76,10 @@ import psycopg
 import pyarrow.csv as pacsv
 import structlog
 
+from scripts.infrastructure.massive import massive_download as md
+from scripts.infrastructure.massive import massive_reference_capture as rc
 from scripts.ops.bars import ops_massive_identity_check as identity
+from scripts.ops.bars import ops_massive_split_gap as split_gap
 from services import feed_load
 from services.bar_hold import hold_identity_doubts
 from services.bar_load import (
@@ -93,6 +96,7 @@ from services.ohlcv_raw_writer import RawBatch, build_raw_batch, datetime_to_us
 from src.config.config_service import ConfigService
 from src.config.settings import get_settings
 from src.core.service_utils import format_iso_ts, setup_service_logging
+from src.intelligence.bars.archive_end import resolve_archive_end
 from src.intelligence.bars.massive_flat import (
     FlatBars,
     file_trading_date,
@@ -117,6 +121,7 @@ from src.intelligence.bars.vendor_ingress import (
 log = structlog.get_logger("ops_massive_load")
 _INCUMBENT_VENDORS = ("ibkr", "alpaca")
 _MAP_ROOT = Path("data/ticker_entity_map")
+_REFERENCE_ROOT = md.REPO_ROOT / "data" / "massive" / "reference"
 _LOG_DIR = Path("logs")
 # Mis-stamped rows one 1d day file may drop before the load fails. A dropped row reads as "did not
 # trade" once the day is recorded, so more than the one known file's 29 (2019-08-12) is a bad file.
@@ -562,8 +567,24 @@ def _feed_load_plan(args: argparse.Namespace, check: identity.IdentityCheck) -> 
         "timeframe": args.timeframe,
         "month": date(args.years[0], args.month, 1),
         "file_days": sorted(file_trading_date(path) for path in files),
-        "unresolved": dict.fromkeys(excluded, "excluded from the load") | check.unresolved,
+        # a split not recorded at its date leaves the name's scale unvouched (R5, todo 650)
+        "unresolved": _split_doubts()
+        | dict.fromkeys(excluded, "excluded from the load")
+        | check.unresolved,
     }
+
+
+def _split_doubts() -> dict[str, str]:
+    """{symbol: reason} for the names with a listed split after the archive end that is not recorded
+    at its date, from today's splits capture."""
+    since = resolve_archive_end()
+    try:
+        splits = split_gap.captured_splits(_REFERENCE_ROOT, since)
+    except rc.CaptureError as error:
+        raise ValueError(str(error)) from error
+    with _connect() as conn:
+        rows, _ = split_gap.gap_against_database(conn, splits, datetime.now(UTC).date())
+    return {r["symbol"]: f"{r['status']} {r['execution_date']}" for r in rows}
 
 
 def run(args: argparse.Namespace) -> int:

@@ -2,8 +2,10 @@
 
 Massive flat files are unadjusted, so every split of a fed name needs a row before canonical takes
 Massive after the archive end. This lists the gap and records nothing: a row rescales the name's
-whole history. A recorded row matches on the factor within ``MATCH_DAYS`` of the execution date
-(rows dated for the Alpaca seam carry no ex_date).
+whole history. A recorded row is the listed split only with the same factor and an effective date on
+the last session before the execution date, and it answers one listed split (R5, todo 650). The same
+factor within ``MATCH_DAYS`` but dated otherwise is listed as misdated (rows dated for the Alpaca seam
+are), with the recorded date.
 
     python -m scripts.ops.bars.ops_massive_split_gap --out logs/massive_split_gap.csv
 """
@@ -17,7 +19,7 @@ import math
 import sys
 import urllib.request
 from collections.abc import Iterable, Mapping, Sequence
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import psycopg
@@ -26,9 +28,25 @@ from scripts.infrastructure.massive import massive_download as md
 from scripts.infrastructure.massive import massive_reference_capture as rc
 from src.config.settings import get_settings
 from src.intelligence.bars.archive_end import resolve_archive_end
+from src.intelligence.bars.sessions import nyse_sessions
 
 MATCH_DAYS = 10
-FIELDS = ("symbol", "ticker", "execution_date", "factor", "adjustment_type", "active")
+UNRECORDED, MISDATED = "unrecorded_split", "misdated_split"
+FIELDS = (
+    "symbol",
+    "ticker",
+    "execution_date",
+    "factor",
+    "adjustment_type",
+    "active",
+    "status",
+    "recorded_date",
+)
+
+
+def last_session_before(day: date) -> date:
+    """The date a split executing on ``day`` is recorded under: the last session at the old scale."""
+    return max(nyse_sessions(day - timedelta(days=MATCH_DAYS), day - timedelta(days=1)))
 
 
 def unrecorded(
@@ -43,10 +61,14 @@ def unrecorded(
     for symbol, ticker, first, end in spans:
         by_ticker.setdefault(ticker, []).append((symbol, first, end))
     gap, unmapped = [], []
-    for split in splits:
+    used: set[tuple[str, int]] = set()  # (symbol, index into recorded[symbol])
+    seen: set[tuple] = set()  # the vendor may list one split twice
+    for split in sorted(splits, key=lambda row: row["execution_date"]):
         day = date.fromisoformat(split["execution_date"])
-        if day > today:
+        key = (split["ticker"], day, split["split_from"], split["split_to"])
+        if day > today or key in seen:
             continue
+        seen.add(key)
         symbol = next(
             (
                 s
@@ -59,12 +81,32 @@ def unrecorded(
             unmapped.append(split)
             continue
         factor = split["split_to"] / split["split_from"]
-        if any(
-            abs((day - effective).days) <= MATCH_DAYS and math.isclose(factor, have, rel_tol=1e-6)
-            for effective, have in recorded.get(symbol, [])
-        ):
+        near = [
+            (i, effective)
+            for i, (effective, have) in enumerate(recorded.get(symbol, []))
+            if (symbol, i) not in used
+            and abs((day - effective).days) <= MATCH_DAYS
+            and math.isclose(factor, have, rel_tol=1e-6)
+        ]
+        dated = next((i for i, effective in near if effective == last_session_before(day)), None)
+        if dated is not None:
+            used.add((symbol, dated))
             continue
-        row = (symbol, split["ticker"], day, factor, split.get("adjustment_type"), symbol in active)
+        status, stored = UNRECORDED, ""
+        if near:
+            i, stored = min(near, key=lambda item: abs((day - item[1]).days))
+            used.add((symbol, i))
+            status = MISDATED
+        row = (
+            symbol,
+            split["ticker"],
+            day,
+            factor,
+            split.get("adjustment_type"),
+            symbol in active,
+            status,
+            stored,
+        )
         gap.append(dict(zip(FIELDS, row, strict=True)))
     return gap, unmapped
 
@@ -121,6 +163,35 @@ def fetch_splits(cfg: rc.RestConfig, since: date) -> list[dict]:
     return rows
 
 
+def gap_against_database(
+    conn: psycopg.Connection, splits: Iterable[Mapping], today: date
+) -> tuple[list[dict], list[Mapping]]:
+    """``unrecorded`` with the live spans, recorded splits and active names."""
+    spans = conn.execute(
+        "SELECT symbol, ticker, valid_from, valid_to FROM ticker_event "
+        "WHERE vendor = 'massive' AND retired_at IS NULL"
+    ).fetchall()
+    recorded: dict[str, list[tuple[date, float]]] = {}
+    for symbol, effective, factor in conn.execute(
+        "SELECT symbol, effective_date, factor FROM corporate_action_current "
+        "WHERE action_type ILIKE '%%split%%'"
+    ):
+        recorded.setdefault(symbol, []).append((effective, float(factor)))
+    active = {r[0] for r in conn.execute("SELECT symbol FROM instruments WHERE is_active")}
+    return unrecorded(splits, spans, recorded, active, today)
+
+
+def captured_splits(reference_root: Path, since: date) -> list[dict]:
+    """The splits executing from ``since`` on, from the newest whole capture of the list."""
+    capture = rc.newest_list_capture(reference_root, "splits")
+    return [
+        row
+        for page in capture.pages
+        for row in json.loads(rc.read_page(page)).get("results", [])
+        if row["execution_date"] >= since.isoformat()
+    ]
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path, required=True)
@@ -132,22 +203,12 @@ def main(argv: list[str] | None = None) -> int:
     generated_at = datetime.now(UTC)  # before the fetch: the age of the split list, not of the file
     splits = fetch_splits(cfg, since)
     with psycopg.connect(get_settings().database_url, autocommit=True) as conn:
-        spans = conn.execute(
-            "SELECT symbol, ticker, valid_from, valid_to FROM ticker_event "
-            "WHERE vendor = 'massive' AND retired_at IS NULL"
-        ).fetchall()
-        recorded: dict[str, list[tuple[date, float]]] = {}
-        for symbol, effective, factor in conn.execute(
-            "SELECT symbol, effective_date, factor FROM corporate_action_current "
-            "WHERE action_type ILIKE '%%split%%'"
-        ):
-            recorded.setdefault(symbol, []).append((effective, float(factor)))
-        active = {r[0] for r in conn.execute("SELECT symbol FROM instruments WHERE is_active")}
-    gap, unmapped = unrecorded(splits, spans, recorded, active, datetime.now(UTC).date())
+        gap, unmapped = gap_against_database(conn, splits, datetime.now(UTC).date())
     write_gap(args.out, gap, since=since, generated_at=generated_at, unmapped=len(unmapped))
     print(
-        f"{len(splits)} splits listed; {len(gap)} unrecorded ({sum(r['active'] for r in gap)} on "
-        f"active names); {len(unmapped)} on tickers no span covers; {args.out}"
+        f"{len(splits)} splits listed; {len(gap)} unrecorded or misdated "
+        f"({sum(r['status'] == MISDATED for r in gap)} misdated, "
+        f"{sum(r['active'] for r in gap)} on active names); {len(unmapped)} on tickers no span covers; {args.out}"
     )
     return 0
 

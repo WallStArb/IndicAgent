@@ -99,19 +99,40 @@ def test_a_cleared_row_without_evidence_refuses(tmp_path):
         identity.read_cleared(path)
 
 
-def test_split_gap_matches_on_factor_near_the_execution_date():
+def test_split_gap_needs_the_factor_and_the_session_before_execution():
     split = {"ticker": "AAA", "execution_date": "2026-11-20", "split_from": 1, "split_to": 8}
     spans = [("AAA~1", "AAA", D("2020-01-01"), None)]
 
-    def gap(recorded, **changes):
-        return split_gap.unrecorded([split | changes], spans, recorded, {"AAA~1"}, D("2026-12-23"))
+    def gap(recorded, *, splits=None, **changes):
+        listed = splits or [split | changes]
+        return split_gap.unrecorded(listed, spans, recorded, {"AAA~1"}, D("2026-12-23"))
 
-    assert gap({})[0][0]["factor"] == 8 and gap({})[0][0]["active"] is True
-    assert gap({"AAA~1": [(D("2026-11-13"), 8.0)]}) == ([], [])  # dated for the seam
-    assert len(gap({"AAA~1": [(D("2026-11-13"), 2.0)]})[0]) == 1
-    assert len(gap({"AAA~1": [(D("2024-11-13"), 8.0)]})[0]) == 1
+    row = gap({})[0][0]
+    assert (row["factor"], row["active"], row["status"]) == (8, True, split_gap.UNRECORDED)
+    assert gap({"AAA~1": [(D("2026-11-19"), 8.0)]}) == ([], [])
+    misdated = gap({"AAA~1": [(D("2026-11-13"), 8.0)]})[0][0]  # dated for the Alpaca seam (SNDK)
+    assert (misdated["status"], misdated["recorded_date"]) == (split_gap.MISDATED, D("2026-11-13"))
+    on_execution = gap({"AAA~1": [(D("2026-11-20"), 8.0)]})[0]
+    assert on_execution[0]["status"] == split_gap.MISDATED
+    for other in ((D("2026-11-19"), 2.0), (D("2024-11-19"), 8.0)):
+        assert gap({"AAA~1": [other]})[0][0]["status"] == split_gap.UNRECORDED
     assert gap({}, ticker="ZZZ")[1] and not gap({}, ticker="ZZZ")[0]
     assert gap({}, execution_date="2027-01-04") == ([], [])
+
+
+def test_a_recorded_split_answers_one_listed_split():
+    def listed(day):
+        return {"ticker": "AAA", "execution_date": day, "split_from": 1, "split_to": 8}
+
+    spans = [("AAA", "AAA", D("2020-01-01"), None)]
+    rows, _ = split_gap.unrecorded(
+        [listed("2026-11-20"), listed("2026-11-20"), listed("2026-11-25")],
+        spans,
+        {"AAA": [(D("2026-11-19"), 8.0)]},
+        set(),
+        D("2026-12-23"),
+    )
+    assert [r["execution_date"] for r in rows] == [D("2026-11-25")]
 
 
 def test_the_gap_file_says_what_it_covers_and_when_it_was_made(tmp_path):
