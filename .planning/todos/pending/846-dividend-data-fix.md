@@ -7,78 +7,45 @@ source: owner 2026-12-24, typed in the lead window ("We also need to fix/correct
 claimable: false
 ---
 
-# Fix the dividend data before the 442 book runs
+# Dividend data: option A for 442, then the repair
 
 ## Why
 
-Dividends are known for every member-month of live names and 47% of names marked inactive, so the panel is conditioned
-on survival; renamed companies lose dividends and some are given to the wrong company. The dry S0 refused on
-`dividend_yield` coverage. 442 is held until this is done. Specification, validation thresholds (fixed before any test
-read) and the rule: [the plan](../../../docs/plans/2026-12-24-dividend-data-fix.md).
+Dividends are known for every member-month of live names and 47% of names marked inactive; renamed companies lose
+dividends and some are given to the wrong company. The owner ruled out buying a source and chose option A for 442. The
+repair of the stored data waits for the 442 read. Defects, frozen thresholds and remaining steps:
+[the plan](../../../docs/plans/2026-12-24-dividend-data-fix.md).
 
-## Steps
+## Before 442 (T2 of [the sequence](../../../docs/plans/2026-12-05-path-to-first-frozen-book.md))
 
-- [x] 1 and 2. Mapping by company and coverage rule v2 behind `--massive-rule v2`; migration 696 is in the tree (landed
-      886c9ad1f and 40dde481d).
-- [ ] Apply migration 696 before the step 5 load.
-- [ ] 3. Second source and Yahoo pull, files only. Alpaca probed 2026-12-24 (`logs/lead/alpaca-dividend-probe-1224.md`):
-      no cash dividend before 2016, a second source from 2016 for US-dollar payers, 42% of the uncovered
-      member-months are earlier.
-- [ ] Source decision: take the V5 ceiling; under 95% known, put the pre-2016 source question to the owner with priced
-      vendors.
-- [ ] Before the held-out read: the frozen rule including its sources, and the lead's written V4 ruling on the odd-half
-      names already seen (the plan's addendum).
-- [ ] 4. Score V1 to V5 from files on the odd half and the fresh sample, once. Stop if they fail.
-- [ ] 5. Save the old rows, delete the wrong-owner and halved ones, load events, coverage and gaps. The delete needs the
-      owner's yes.
-- [ ] 6. Before any rebuild: add dividend facts to the unit digest, or the rebuild treats every unit as done and keeps
-      the old feature with no error. Give the kernel the panel's 10% rule. Then rebuild the 1d features without
-      running `ic_measure` (a counted read; the hold stands).
-- [ ] 7. V6, V7, dry S0, book smoke, memory check.
+`wip/166a8e-442-option-a` cd3b5c9fd holds the first build. Do not land it as is.
 
-## Around the steps
+- [ ] Keep a split at a dividend declared after its ex-date when it is above `suspect_yield`. Today the branch loses it
+      and takes a false step of about -50%.
+- [ ] Drop `dividend_yield`. The lead's route is a constant zero input, which still counts toward `min_members` 100: blank
+      it where fewer than 100 are real, or disclose it. The certificate covers 199 informative members, so say so.
+- [ ] Opus review, `tools/gate.py`, E17 key `fc1ee3ddb8ed` unchanged, StepM pin re-measured after 820.
+- [ ] Ledger entry with the implementation: the owner's quote, the bound below, and the known defects left in place (ten
+      wrong-owner names, 84 halved dates, dividends lost on rename).
 
-- [ ] Any proof that needs the old corpus (Arm 1 replay) runs before the rebuild; after it Arm 1 should stop matching
-      for `dividend_yield`.
-- [ ] Name a new Arm 1 source from a record made after the rebuild ([746](746-determinism-proof-for-research-edits-after-the-frozen-verdict-void.md)).
-- [ ] Decide whether `d748d7092` (the coverage denominator, `wip/442-coverage-denominator`) stays. Part C waits for this,
-      since dropping it changes the StepM pin.
-- [ ] Re-measure the shares in [442](442-attempt1-single-family-and-pod-books-e17-memory-rule.md) on the corrected panel,
-      with memory and the ridge floor.
+`d748d7092` (the coverage denominator) and its bind-rule patch only rescued `dividend_yield`'s coverage floor, so they are
+not needed once it is dropped.
 
-Changes to the 442 panel or canonical data that should ride this rebuild follow the landing window rule in
-`PRIORITIES.md`. The writer refactor is deferred
+## After the 442 read
+
+- [ ] Steps 4 to 7 of the plan, thresholds unchanged. Before the held-out read: the frozen rule with its sources, and the
+      lead's written V4 ruling on the odd-half names already seen (the plan's addendum).
+- [ ] Before the rebuild, any proof that needs the old corpus; after it, a new Arm 1 source
+      ([746](746-determinism-proof-for-research-edits-after-the-frozen-verdict-void.md)).
+
+The writer refactor is deferred
 [504](../deferred/504-dividend-event-writer-source-registry-and-per-symbol-failure-policy.md), not this.
-
-## Done when
-
-Step 7 passes, or a failed test is recorded and the affected cells stay unknown with the survivor-conditioned label.
-
-## Even-half ceiling, 2026-12-24 (preliminary, review and one recomputation pending)
-
-`wip/dividend-scoring` 7913226aa. No group passes V2 on data held, so the held-out half stays unread. V5 needs 95% known;
-even half, best combination of held sources plus Alpaca 93.5% (dead 80.3%, live 100%; opus review, 2026-12-24). A new source must give each name's tracked span and
-likely covers 2016 on as well. Results: `data/dividend_scoring_20261224/results_even.json`. Sharadar is the first vendor to
-check (published price 39 USD a month, history from 1998).
-
-## Source decision, asked of the owner 2026-12-24
-
-`wip/dividend-scoring` c80e23ddd (its last two commits still owe `/review` and `/simplify`). Sharadar is worth a paid
-test, not yet accepted: tracked dividend dates per name and completeness on dead names are unproven, and the free sample
-cannot test them. Vendor terms as read: personal use; a hosted AI may see limited excerpts only (process with local
-code); files may be kept after cancelling only after an annual plan or twelve monthly payments, else deleted within 30
-days. Ask: one month (39 USD) as a test on even-half names; on a pass, the annual plan (299 USD), so raw files stay.
 
 ## Owner ruling 2026-12-24: no purchase
 
 Relayed by the chief (about 17:05 EST), to "Should we buy dividend data from a company called Sharadar?": "no". Pushback
 quoted before it: "dividend info isnt thatvcritcal", "by the time they are delisted they likely wouldnt have been paying
 dividebds". No loosening of the 95% bar or any pass rule was approved.
-
-Options sent for the owner, none enacted, each changes the written rule: A (lead recommends) price-only return where no
-source shows a dividend, `dividend_yield` dropped, after a no-results bound on the error for dead names; B no dividends
-for anyone; C SEC filings as proof of no payment (2009 on); D names alive today only (advised against). The free mapping
-fix (steps 1 and 2) proceeds under any of them.
 
 ## Owner ruling 2026-12-24: option A for 442
 
@@ -99,3 +66,8 @@ before anything counted.
 Owner 2026-12-24, relayed by the chief, exact: "wevwill nevervrealistically fill the data gap so thats not an option".
 A stands; do not plan on filling the gap (no source, no SEC-filing fill). The 0.5% to 1.9% a year tilt range against
 dead names is written beside the 442 result. No other pass rule changes.
+
+## Done when
+
+The option A entry is filed and 442 runs on it; then step 7 passes, or a failed test is recorded and the affected cells
+stay unknown with the survivor-conditioned label.

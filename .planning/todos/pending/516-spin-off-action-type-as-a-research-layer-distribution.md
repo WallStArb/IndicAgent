@@ -48,4 +48,4 @@ Count (`logs/lead/516-spinoff-count-1224.md`, 2004 to 2025): 94 spin-off events 
 name-sessions: targets 0.002%, longest feature window 0.33% (about 1% allowing for misses). Ruling: disclose in the 442
 registration entry, no fix and no pin move before 442. Also found: 87 unadjusted Massive stock dividends (34 names,
 median -4.7%), and HPQ has no bars before 2015-10-19 (identity hole; other names unchecked). Any feature fix lands
-before the dividend rebuild (846 step 6).
+before the dividend rebuild (846 step 6, now after the 442 read).
