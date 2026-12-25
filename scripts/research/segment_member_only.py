@@ -21,6 +21,9 @@ from src.intelligence.research import runner
 from src.intelligence.research import segments as seg
 from src.intelligence.research.timing import timing_series
 
+# The replay entry of ledger 2026-12-25h, not yet written, calls these two.
+__all__ = ["capture_segment_inputs", "member_only_record"]
+
 AXES = ("liquidity", "idio_vol")
 
 
