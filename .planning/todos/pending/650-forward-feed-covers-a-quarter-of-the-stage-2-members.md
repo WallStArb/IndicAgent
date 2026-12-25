@@ -40,6 +40,11 @@ of the 2,755, while the 5m files are on disk through 12-23 (836). No unit is ins
 - [ ] 13 active names with no open span ruled: ACA ACVA BZH CCO CRH FTAI KVUE LXP MSGS PSKY QRVO ROKU WBD.
 - [ ] Split auditor on Massive and every mapped name: `wip/649-split-auditor-massive` ebeb747a1 (migration 698), full suite
       rerun, review, CBSH's 5% stock dividend recorded. It lands after the splits capture is scheduled.
+- [ ] Split auditor review findings (2026-12-24, `ebeb747a1` does not land as is): one split row satisfies every later
+      same-factor split of the name (consume each effective date and factor once); unmapped names are a count at exit 0
+      (list those that are instrument symbols, fail on an active name with no span); names held by the `is_active` filter
+      stay green (judge by membership and flags at the switch); landing needs the splits capture unit, the CBSH row and
+      migration 698, or it is red at once.
 - [ ] `wip/650-capture-universe` rebased (one conflict, `test_live_db_write_boundary.py`): derivation and the 1d audit
       read the capture set. Do not delete the branch before it lands.
 - [ ] The reconciliation audit fits its 4 h timer gap at the new size (it took 2 h 34 min on 2026-12-24 for 1,529 active
