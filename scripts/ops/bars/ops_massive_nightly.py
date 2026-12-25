@@ -138,6 +138,7 @@ class Steps:
     require_quiet: Callable[[], None]  # raises InstallRefused
     download: Callable[[str, Window], int]  # (dataset, days) -> 0 on success
     load: Callable[[str, int, int], int]  # (timeframe, year, month) -> 0 on success
+    excluded_in_use: Callable[[], list[str]]  # active or tier_5m names the loads left out
 
 
 def _reach(steps: Steps, fetched: list[md.KeyEntry]) -> dict[str, date]:
@@ -170,7 +171,8 @@ def _refused_not_quiet(steps: Steps, out: Callable[[str], None], at: str) -> boo
 
 
 class Night(NamedTuple):
-    """The night's exit code and its metric status (success, drift, manual_load, partial)."""
+    """The night's exit code and its metric status (success, drift, manual_load, excluded_names,
+    partial)."""
 
     code: int
     status: str
@@ -245,6 +247,9 @@ def run_night(steps: Steps, *, apply: bool, out: Callable[[str], None] = print) 
             return Night(1, "partial")
         if fetched_late:
             return Night(1, "manual_load")
+        if held := steps.excluded_in_use():
+            out(f"EXCLUDED: {len(held)} active or tier names not loaded (identity doubt): {held}")
+            return Night(1, "excluded_names")
         return Night(0, status)
     finally:
         # Every exit after a fetch reports the late keys it landed: next night they are in the
@@ -277,6 +282,19 @@ def build_steps(args: argparse.Namespace) -> Steps:
     manifest_path = manifest_dir / md.MANIFEST_NAME
     cfg = md.S3Config(_env_file=args.env_file)
     datasets = list(md.DATASETS)
+    excluded: set[str] = set()  # by any of this night's loads
+
+    def excluded_in_use() -> list[str]:
+        if not excluded:
+            return []
+        with psycopg.connect(get_settings().database_url, autocommit=True) as conn:
+            rows = conn.execute(
+                "SELECT symbol FROM instruments WHERE is_active AND symbol = ANY(%(names)s) "
+                "UNION SELECT symbol FROM universe_membership "
+                "WHERE tier_5m AND symbol = ANY(%(names)s)",
+                {"names": sorted(excluded)},
+            )
+            return sorted(row[0] for row in rows)
 
     def vendor_entries() -> list[md.KeyEntry]:
         if args.apply:
@@ -350,6 +368,7 @@ def build_steps(args: argparse.Namespace) -> Steps:
             print(f"REFUSING: {year}-{month:02d} starts before the archive end; load it by hand")
             return 2
         exclude_file, flagged = identity.write_exclusions(args.data_root, manifest_dir)
+        excluded.update(flagged)
         for symbol, reason in sorted(flagged.items()):
             log.warning("night.name_excluded", symbol=symbol, reason=reason)
         symbols_file = None
@@ -381,6 +400,7 @@ def build_steps(args: argparse.Namespace) -> Steps:
         require_quiet=require_quiet,
         download=download,
         load=load,
+        excluded_in_use=excluded_in_use,
     )
 
 
