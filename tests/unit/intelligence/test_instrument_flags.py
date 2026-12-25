@@ -237,3 +237,10 @@ def test_missing_or_stale_verdicts_below_the_share_refuse_their_timeframe(state)
 
 def test_a_failed_verdict_is_a_finding_and_never_refuses_the_run():
     assert verdict_share_problems({"1d": ["A"]}, {"A": ["1d:split_continuity failed"]}, 0.95) == []
+
+
+def test_a_non_member_that_could_not_be_judged_keeps_its_flags():
+    flagged = FlagState(True, True, True)
+    current = {"UNTYPED": flagged, "LEFT": flagged}
+    targets = target_flags(current, {}, ActivationSet.TIER_5M, unjudged={"UNTYPED"})
+    assert targets == {"UNTYPED": flagged, "LEFT": FlagState(True, False, False)}

@@ -31,7 +31,7 @@ import sys
 import uuid
 from collections import Counter
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import astuple, dataclass
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -63,6 +63,7 @@ from src.intelligence.instrument_flags import (
     target_flags,
     verdict_share_problems,
 )
+from src.intelligence.security_type import TYPE_RULE_ID
 from src.intelligence.universe_membership import LEDGER_ROWS_SQL
 from src.observability.metrics import JOB_COMPLETED_TOTAL, flush_and_shutdown_metrics
 
@@ -73,8 +74,13 @@ _logger = structlog.get_logger(__name__)
 ACTIVATION_SET_KEY = "alpha.universe.flags_activation_set"
 MIN_CURRENT_SHARE_KEY = "threshold.universe_flags.min_current_share"
 EXCLUDED_NAMES_KEY = "alpha.universe.flags_excluded_names"
+MAX_CLEARED_KEY = "threshold.universe_flags.max_cleared_names"
 MAX_LAG_KEY = "threshold.bar_integrity.freshness_max_lag_sessions_1d"
-_DEFAULTS: dict[str, Any] = {ACTIVATION_SET_KEY: ActivationSet.TIER_5M, MIN_CURRENT_SHARE_KEY: 0.95}
+_DEFAULTS: dict[str, Any] = {
+    ACTIVATION_SET_KEY: ActivationSet.TIER_5M,
+    MIN_CURRENT_SHARE_KEY: 0.95,
+    MAX_CLEARED_KEY: 75,
+}
 _REQUIRED_KEYS = (MAX_LAG_KEY, REPORT_MAX_AGE_APR_KEY, COMPUTE_TIMEFRAMES_APR_KEY)
 
 _CURRENT_SQL = """
@@ -82,6 +88,13 @@ SELECT symbol, coalesce(is_active, false), compute_eligible, compute_eligible_1d
 """
 _MEMBERS_SQL = "SELECT symbol, tier_5m FROM universe_membership WHERE as_of = %s"
 _N_MEMBERS_SQL = "SELECT n_members FROM universe_membership_build WHERE as_of = %s"
+# names a build cannot judge: no security type (never eligible) or a held 1d series
+_UNJUDGED_SQL = """
+SELECT symbol FROM instruments i
+WHERE NOT EXISTS (SELECT 1 FROM security_type t WHERE t.symbol = i.symbol AND t.rule_id = %s)
+UNION
+SELECT symbol FROM bar_hold_current WHERE timeframe = '1d'
+"""
 _LAST_BARS_SQL = """
 SELECT s.symbol, t.tf, last.timestamp
 FROM unnest(%s::text[]) AS s(symbol)
@@ -147,6 +160,7 @@ class Plan:
     changes: Changes  # what the gates let through
     refusals: list[str]
     unmapped_splits: int  # splits on tickers no span covers: no name can be held for them
+    unjudged_kept: list[str]  # non-members whose flags stay because the build could not judge them
 
 
 def load_current(conn: psycopg.Connection) -> dict[str, FlagState]:
@@ -159,7 +173,7 @@ def _load_params(conn: psycopg.Connection) -> tuple[dict[str, Any], list[str]]:
     if missing := [key for key in _REQUIRED_KEYS if key not in apr]:
         raise RuntimeError(f"APR keys not set: {missing}")
     unset = [
-        f"APR key {key} is not set (migration 699)"
+        f"APR key {key} is not set (migrations 699 and 705)"
         for key in (*_DEFAULTS, EXCLUDED_NAMES_KEY)
         if key not in apr
     ]
@@ -234,7 +248,11 @@ def build_plan(
     )
 
     current = load_current(conn)
-    targets = target_flags(current, members, chosen)
+    unjudged = {row[0] for row in conn.execute(_UNJUDGED_SQL, (TYPE_RULE_ID,))}
+    targets = target_flags(current, members, chosen, unjudged)
+    unjudged_kept = sorted(
+        s for s in unjudged - set(members) if s in current and any(astuple(current[s]))
+    )
     daily = sorted(s for s in members if targets[s].is_active)
     compute = sorted(s for s in members if targets[s].compute_eligible)
 
@@ -286,14 +304,22 @@ def build_plan(
         _merged(daily, excluded, stale_1d, splits, verdicts_1d),
         _merged(compute, excluded, stale_compute, splits, verdicts),
     )
+    changes = changed(current, gated.desired)
+    cleared = [s for s, change in changes.items() if any(m.startswith("-") for m in _moves(change))]
+    if len(cleared) > (limit := int(apr[MAX_CLEARED_KEY])):
+        refusals.append(
+            f"{len(cleared)} names would lose a flag, more than {limit} ({MAX_CLEARED_KEY}): "
+            "check the membership build before raising it"
+        )
     return Plan(
         as_of,
         chosen,
         changed(current, targets),
         gated,
-        changed(current, gated.desired),
+        changes,
         refusals,
         unmapped,
+        unjudged_kept,
     )
 
 
@@ -413,6 +439,10 @@ def _report(plan: Plan) -> None:
         f"{_reason_counts(plan.gated.kept_unready)}"
     )
     print(f"splits on tickers no span covers: {plan.unmapped_splits}")
+    print(
+        f"non-members keeping their flags, unjudged by the build: {len(plan.unjudged_kept)} "
+        f"{plan.unjudged_kept}"
+    )
     for refusal in plan.refusals:
         print(f"REFUSED: {refusal}")
 
