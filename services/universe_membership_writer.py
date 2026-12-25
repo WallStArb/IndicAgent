@@ -19,7 +19,7 @@ at L, and a name `security_type` does not hold (one no list through L typed) is 
 Such a month is refused until every eligible candidate has its answer on every session since the
 previous month-end on which its span is live: a canonical 1d bar, or no raw bar of a selected
 series together with a complete ask of the policy vendor covering the day or that vendor's loaded
-day file (it did not trade), or an open 1d hold (logged). A day file does not answer for a name whose
+recorded day file (it did not trade), or an open 1d hold (logged). A day file does not answer for a name whose
 identity was unresolved when its month was loaded (`ohlcv_feed_load.unresolved`). A session never answered, or with a raw
 bar not yet derived, would drop the name or move its liquidity window without evidence
 (`capture_gap_problem`, todo 650, preregistration amendment 2026-11-29). The run fails loudly, writing nothing, on: a month-end whose snapshot capture is not
@@ -133,9 +133,9 @@ HAVING d.computed_at IS NULL OR max(ca.recorded_at) > d.computed_at
 # empty answer is no evidence that a name did not trade.
 _DAILY_ASK_ROUTES: tuple[tuple[str, str], ...] = (("alpaca", "SIP"),)
 # The vendors that answer whole-market day files with no per-name ask (Massive's flat files): a
-# day with any selected raw row of theirs is a loaded file, so a name absent from it did not trade.
-# This assumes a completed load; Massive is the 1d policy vendor only through 2026-11-16, and its
-# days after L (2026-11-10 to 13) are loaded. A policy vendor in neither list reads as unasked.
+# day in the record of a whole load (`ohlcv_feed_load_current`, written on exit 0 only) is a loaded
+# file, so a name absent from it did not trade. Raw rows alone say nothing: a load that stopped part
+# way leaves them too. A policy vendor in neither list reads as unasked.
 _DAILY_FILE_VENDORS: tuple[str, ...] = ("massive",)
 # A month-end t after L has no list of its own, so nothing else says its bars have arrived, and the
 # rule reads a candidate's bar on t and its last 60 bars by count: a session without its canonical
@@ -145,7 +145,7 @@ _DAILY_FILE_VENDORS: tuple[str, ...] = ("massive",)
 # was guarded when it was built) on which its span is live and canonical 1d holds no bar, this
 # counts the sessions without an answer (unasked: the vendor the 1d policy names that day neither
 # holds a raw bar of a selected series nor answered a complete ask, without partial bars, whose
-# window covers the day; a file vendor answers by its loaded day file) and the sessions with a selected
+# window covers the day; a file vendor answers by a day of its recorded load) and the sessions with a selected
 # raw bar but no canonical bar (underived), and says whether an open 1d hold keeps the derivation
 # off the name (a recorded decision, not a gap). A name the month's newest recorded load left
 # unresolved (renamed, gone or in doubt: ohlcv_feed_load_current) is counted apart: its day file is
@@ -194,8 +194,10 @@ raw AS (
      WHERE r.timeframe = '1d' AND r."timestamp" >= $3 AND r."timestamp" < $4
 ),
 file_day AS (
-    SELECT DISTINCT raw.vendor, raw.day FROM raw
-     WHERE raw.vendor = ANY($9::text[])
+    SELECT f.vendor, d.day, f.unresolved
+      FROM ohlcv_feed_load_current f
+      JOIN d ON d.day = ANY(f.file_days)
+     WHERE f.timeframe = '1d' AND f.vendor = ANY($9::text[])
 ),
 asked AS (
     SELECT DISTINCT a.symbol, a.source AS vendor, d.day
@@ -210,15 +212,12 @@ judged AS (
     SELECT gap.symbol,
            raw.symbol IS NOT NULL AS raw_bar,
            asked.symbol IS NOT NULL OR file_day.day IS NOT NULL AS answered,
-           asked.symbol IS NULL AND coalesce(feed.unresolved ? gap.symbol, false) AS unresolved
+           asked.symbol IS NULL AND coalesce(file_day.unresolved ? gap.symbol, false) AS unresolved
       FROM gap
       LEFT JOIN raw ON raw.symbol = gap.symbol AND raw.vendor = gap.vendor AND raw.day = gap.day
       LEFT JOIN asked
         ON asked.symbol = gap.symbol AND asked.vendor = gap.vendor AND asked.day = gap.day
       LEFT JOIN file_day ON file_day.vendor = gap.vendor AND file_day.day = gap.day
-      LEFT JOIN ohlcv_feed_load_current feed
-        ON feed.vendor = gap.vendor AND feed.timeframe = '1d'
-       AND feed.month = date_trunc('month', gap.day)::date
 )
 SELECT judged.symbol,
        count(*) FILTER (WHERE NOT raw_bar AND NOT answered AND NOT unresolved) AS unasked_days,
@@ -311,7 +310,7 @@ def capture_gap_problem(as_of: date, gaps: Sequence[Sequence[Any]]) -> str | Non
     if unasked:
         parts.append(
             f"{len(unasked)} candidate(s) have a session with no answer (no canonical bar, no raw "
-            f"bar, no complete ask of the policy vendor), e.g. {', '.join(unasked[:_GAP_SAMPLE])}"
+            f"bar, no complete ask or recorded load of the policy vendor), e.g. {', '.join(unasked[:_GAP_SAMPLE])}"
         )
     if underived:
         parts.append(

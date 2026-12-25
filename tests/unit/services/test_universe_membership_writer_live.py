@@ -22,7 +22,8 @@ asyncpg = pytest.importorskip("asyncpg")
 
 _LIVE_DB_DSN = "postgresql://postgres:postgres@localhost:5432/indicagent"
 # Recorded facts (2026-11-28): AAPL holds canonical bars every session; AACO, an eligible
-# candidate, has no bar on 2026-11-10 to 13, when Massive day files answered the whole market;
+# candidate, has no bar on 2026-11-10 to 13, when Massive day files answered the whole
+# market (their load's record is given here);
 # BIPC's complete Alpaca SIP asks answered no bar after 2026-11-20; CTVA holds Alpaca raw bars
 # under an open 1d hold, so canonical has none. These are facts about the data, not invariants:
 # when CTVA's hold is released or BIPC is asked again, update the names rather than the guard.
@@ -84,11 +85,19 @@ async def _judge(**changes: str) -> dict[str, w.CaptureGap]:
 
 
 async def test_an_absent_name_did_not_trade_unless_its_load_left_it_unresolved():
-    gaps = await _judge(
-        ohlcv_raw=_TABLES["ohlcv_raw"] + " UNION ALL SELECT 'ZZZ', 'massive', 'day_agg', '1d', "
-        "'2026-12-02 05:00+00'"  # the day's file was loaded
-    )
-    assert gaps == {"GONE": w.CaptureGap("GONE", 0, 0, False, 1)}
+    assert await _judge() == {"GONE": w.CaptureGap("GONE", 0, 0, False, 1)}
+
+
+async def test_raw_rows_of_a_load_that_was_never_recorded_answer_for_no_name():
+    # AAA's raw bar on 12-02 shows the load reached that day; nothing says it finished
+    record = _TABLES["ohlcv_feed_load_current"]
+    unrecorded = {
+        "THIN": w.CaptureGap("THIN", 1, 0, False, 0),
+        "GONE": w.CaptureGap("GONE", 1, 0, False, 0),
+    }
+    assert await _judge(ohlcv_feed_load_current=record + " WHERE false") == unrecorded
+    one_day = record.replace("ARRAY['2026-12-01', '2026-12-02']", "ARRAY['2026-12-01']")
+    assert await _judge(ohlcv_feed_load_current=one_day) == unrecorded
 
 
 async def _gaps(first: date, last: date) -> dict[str, tuple]:
@@ -104,9 +113,9 @@ async def _gaps(first: date, last: date) -> dict[str, tuple]:
         ask_vendors, ask_routes = zip(*w._DAILY_ASK_ROUTES, strict=True)
         rows = await conn.fetch(
             "WITH ohlcv_feed_load_current AS ("
-            "SELECT 'massive' AS vendor, '1d' AS timeframe, NULL::date AS month, "
-            "NULL::date[] AS file_days, NULL::jsonb AS unresolved), "
-            + w._CAPTURE_GAP_SQL.lstrip().removeprefix("WITH "),
+            "SELECT 'massive' AS vendor, '1d' AS timeframe, '2026-11-01'::date AS month, "
+            "ARRAY['2026-11-10', '2026-11-11', '2026-11-12', '2026-11-13']::date[] AS file_days, "
+            "'{}'::jsonb AS unresolved), " + w._CAPTURE_GAP_SQL.lstrip().removeprefix("WITH "),
             _NAMES,
             days,
             start,

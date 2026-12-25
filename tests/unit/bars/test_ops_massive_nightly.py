@@ -23,6 +23,8 @@ def both(day: str) -> list[KeyEntry]:
 class Fake:
     """A vendor listing and a manifest; the production ``absent_from_manifest`` runs over them.
 
+    ``raw`` is the newest day of each timeframe a recorded whole load holds: every archived day up to
+    it is recorded, in its month. A load that exits 0 records its month, as the loader does.
     ``absent`` dates are listed but not in the manifest even though older than its newest day;
     ``fail_once`` (dataset, date) pairs fail their first download; ``dl`` fails every download."""
 
@@ -41,6 +43,7 @@ class Fake:
         absent=(),
         fail_once=(),
         load_fail=(),
+        archive_end="2026-10-01",
     ):
         self.listed, self.raw = listed, dict(raw)
         self.manifest = {entry(day, ds).key: {"etag": "e"} for ds, day in _iso(archived).items()}
@@ -54,9 +57,15 @@ class Fake:
         self.fail_once, self.load_fail = set(fail_once), set(load_fail)
         self.held: list[str] = []
         self.calls: list = []
+        self.archive_end = D(archive_end)
+        self.done: dict = {tf: {} for tf in self.raw}
+        for tf, newest in self.raw.items():
+            for day in self.archived(nightly._TIMEFRAME_DATASET[tf]):
+                if newest and day <= newest:
+                    self.done[tf].setdefault((day.year, day.month), set()).add(day)
 
-    def archived_last(self, dataset):
-        return max(D(k.rsplit("/", 1)[1][:10]) for k in self.manifest if f"/{dataset}/" in k)
+    def archived(self, dataset):
+        return {D(k.rsplit("/", 1)[1][:10]): k for k in self.manifest if f"/{dataset}/" in k}
 
     def steps(self) -> nightly.Steps:
         def download(dataset, window):
@@ -70,7 +79,13 @@ class Fake:
 
         def load(tf, year, month):
             self.calls.append(("load", tf, year, month))
-            return 2 if (tf, year, month) in self.load_fail else self.load_code
+            code = 2 if (tf, year, month) in self.load_fail else self.load_code
+            if code == 0:
+                days = self.archived(nightly._TIMEFRAME_DATASET[tf])
+                self.done[tf][(year, month)] = {
+                    d for d in days if (d.year, d.month) == (year, month)
+                }
+            return code
 
         def require_quiet():
             self.calls.append(("quiet",))
@@ -84,12 +99,14 @@ class Fake:
 
         return nightly.Steps(
             vendor_entries=lambda: self.listed,
-            archived_last=self.archived_last,
+            archived=self.archived,
             to_download=lambda es: nightly.absent_from_manifest(es, self.manifest),
             drift=lambda es: self.drift_rows,
             write_report=write_report,
             unverified=lambda es: self.bad,
-            raw_newest=lambda tf: self.raw[tf],
+            has_raw=lambda tf: self.raw[tf] is not None,
+            completed=lambda tf: dict(self.done[tf]),
+            archive_end=self.archive_end,
             require_quiet=require_quiet,
             download=download,
             load=load,
@@ -105,14 +122,33 @@ ARCHIVED = {"day_aggs_v1": D("2026-11-13"), "minute_aggs_v1": D("2026-11-13")}
 RAW = {"1d": D("2026-11-13"), "5m": D("2026-11-13")}
 
 
-def test_months_touched_span_the_year_end_and_skip_a_current_raw():
-    assert nightly.months_to_load(D("2026-12-30"), D("2027-02-02")) == [
-        (2026, 12),
-        (2027, 1),
-        (2027, 2),
-    ]
-    assert nightly.months_to_load(D("2026-11-13"), D("2026-11-13")) == []
-    assert nightly.months_to_load(None, D("2026-11-13")) == []
+def _days(*days):
+    return [D(d) for d in days]
+
+
+def test_a_month_is_asked_until_a_whole_load_of_it_holds_every_archived_day():
+    archived = _days("2026-12-30", "2026-12-31", "2027-02-02")
+    floor = D("2026-12-01")
+    assert nightly.months_to_load(archived, {}, floor) == [(2026, 12), (2027, 2)]
+    december = {(2026, 12): set(archived[:2])}
+    assert nightly.months_to_load(archived, december, floor) == [(2027, 2)]
+    # 12-30 loaded, 12-31 not: December is still open and is asked again
+    assert nightly.months_to_load(archived[:2], {(2026, 12): {archived[0]}}, floor) == [(2026, 12)]
+    # a later month went first by hand: December, never recorded, is still asked
+    assert nightly.months_to_load(archived, {(2027, 2): {archived[2]}}, floor) == [(2026, 12)]
+
+
+def test_a_day_posted_late_into_a_closed_month_is_never_reloaded_by_the_night():
+    archived = _days("2026-12-15", "2026-12-31", "2027-01-04")
+    done = {(2026, 12): {archived[1]}, (2027, 1): {archived[2]}}
+    assert nightly.months_to_load(archived, done, D("2026-12-01")) == []
+    assert nightly.closed_months(done) == {(2026, 12)}
+
+
+def test_the_night_starts_at_the_first_month_after_the_archive_end():
+    assert nightly.first_nightly_day(D("2026-11-16")) == D("2026-12-01")
+    assert nightly.first_nightly_day(D("2026-12-01")) == D("2026-12-01")
+    assert nightly.months_to_load(_days("2026-11-30"), {}, D("2026-12-01")) == []
 
 
 def test_a_current_night_is_a_loud_no_op_with_no_quiet_check(capsys):
@@ -196,7 +232,7 @@ def test_datasets_with_different_archived_days_each_fetch_their_own_gap():
 
 def test_a_download_crossing_a_month_loads_both_months_per_timeframe():
     archived = {"day_aggs_v1": D("2026-10-30"), "minute_aggs_v1": D("2026-10-30")}
-    raw = {"1d": D("2026-10-30"), "5m": D("2026-10-30")}
+    raw = {"1d": D("2026-10-29"), "5m": D("2026-10-29")}
     fake = Fake(both("2026-10-30") + both("2026-11-02"), archived, raw)
     assert nightly.run_night(fake.steps(), apply=True).code == 0
     assert [c for c in fake.calls if c[0] == "load"] == [
@@ -343,12 +379,12 @@ def test_build_steps_to_download_is_absent_keys_and_never_a_changed_etag(tmp_pat
 
 def test_a_partial_multi_day_download_is_finished_the_next_night_and_its_month_loaded():
     archived = {"day_aggs_v1": D("2026-10-30"), "minute_aggs_v1": D("2026-10-30")}
-    raw = {"1d": D("2026-10-30"), "5m": D("2026-10-30")}
+    raw = {"1d": D("2026-10-29"), "5m": D("2026-10-29")}
     listed = both("2026-10-30") + both("2026-11-02") + both("2026-11-03") + both("2026-11-04")
     fake = Fake(listed, archived, raw, fail_once={("day_aggs_v1", "2026-11-03")})
     assert nightly.run_night(fake.steps(), apply=True) == (1, "partial")  # 11-02 landed, 11-03 not
     assert not [c for c in fake.calls if c[0] == "load"]
-    assert fake.archived_last("day_aggs_v1") == D("2026-11-02")
+    assert max(fake.archived("day_aggs_v1")) == D("2026-11-02")
 
     fake.calls.clear()
     assert nightly.run_night(fake.steps(), apply=True) == (0, "success")
@@ -387,7 +423,7 @@ def test_a_late_key_is_reported_even_when_a_load_fails_and_the_night_stays_parti
     archived = {"day_aggs_v1": D("2026-11-13"), "minute_aggs_v1": D("2026-11-13")}
     raw = {"1d": D("2026-10-30"), "5m": D("2026-10-30")}
     listed = both("2026-09-15") + both("2026-11-13")
-    fake = Fake(listed, archived, raw, absent={"2026-09-15"}, load_fail={("1d", 2026, 10)})
+    fake = Fake(listed, archived, raw, absent={"2026-09-15"}, load_fail={("1d", 2026, 11)})
     assert nightly.run_night(fake.steps(), apply=True) == (1, "partial")
     assert ("write_report", "late_keys", 2) in fake.calls
 
@@ -404,9 +440,9 @@ def test_a_late_key_is_reported_when_a_later_download_fails_after_it_landed():
     assert ("write_report", "late_keys", 1) in fake.calls
 
 
-def test_a_failed_month_stops_that_timeframe_so_raw_never_advances_past_it():
+def test_a_failed_month_stops_that_timeframe_so_no_later_month_loads_before_it():
     archived = {"day_aggs_v1": D("2026-10-30"), "minute_aggs_v1": D("2026-10-30")}
-    raw = {"1d": D("2026-10-30"), "5m": D("2026-10-30")}
+    raw = {"1d": D("2026-10-29"), "5m": D("2026-10-29")}
     fake = Fake(
         both("2026-10-30") + both("2026-11-02"), archived, raw, load_fail={("1d", 2026, 10)}
     )
@@ -431,3 +467,39 @@ def test_an_excluded_active_or_tier_name_makes_the_night_exit_1_after_loading(ca
     assert nightly.run_night(fake.steps(), apply=True) == (1, "excluded_names")
     assert [c[1] for c in fake.calls if c[0] == "load"] == ["1d", "5m"]
     assert "SYY" in capsys.readouterr().out
+
+
+def test_a_load_that_failed_part_way_is_asked_again_the_next_night():
+    """The rows it left in raw say nothing: only a load that exited 0 answers for the month."""
+    fake = Fake(
+        both("2026-11-30") + both("2026-12-01"), ARCHIVED, RAW, load_fail={("1d", 2026, 11)}
+    )
+    assert nightly.run_night(fake.steps(), apply=True) == (1, "partial")
+    fake.load_fail, fake.calls = set(), []
+    assert nightly.run_night(fake.steps(), apply=True) == (0, "success")
+    loads = [c for c in fake.calls if c[0] == "load"]
+    assert loads == [("load", "1d", 2026, 11), ("load", "1d", 2026, 12)]
+    fake.calls = []
+    assert nightly.run_night(fake.steps(), apply=True) == (0, "success")
+    assert fake.calls == []
+
+
+def test_a_late_day_stays_manual_load_every_night_until_its_month_is_loaded_by_hand():
+    archived = {"day_aggs_v1": D("2026-12-01"), "minute_aggs_v1": D("2026-12-01")}
+    raw = {"1d": D("2026-12-01"), "5m": D("2026-12-01")}
+    fake = Fake(both("2026-11-13") + both("2026-11-16") + both("2026-12-01"), archived, raw)
+    fake.done["1d"][(2026, 11)] -= {D("2026-11-13")}
+    for _ in range(2):
+        assert nightly.run_night(fake.steps(), apply=True) == (1, "manual_load")
+    assert not [c for c in fake.calls if c[0] == "load"]
+    assert fake.calls.count(("write_report", "late_keys", 1)) == 2
+    fake.done["1d"][(2026, 11)].add(D("2026-11-13"))
+    assert nightly.run_night(fake.steps(), apply=True) == (0, "success")
+
+
+def test_the_archive_end_month_without_a_recorded_load_is_named_not_loaded(capsys):
+    fake = Fake(both("2026-11-13"), ARCHIVED, RAW, archive_end="2026-11-10")
+    fake.done["1d"] = {}
+    assert nightly.run_night(fake.steps(), apply=True) == (0, "success")
+    assert fake.calls == []
+    assert "by hand: 1d 2026-11" in capsys.readouterr().out
