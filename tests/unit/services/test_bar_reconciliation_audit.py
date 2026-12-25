@@ -14,7 +14,6 @@ import pytest
 
 from services import bar_integrity_intraday as intraday
 from services import bar_reconciliation_audit as audit
-from services import bar_reconciliation_checks
 from services.bar_integrity_intraday import session_slots
 from services.bar_reconciliation_audit import (
     stale_unlisted_members,
@@ -22,21 +21,14 @@ from services.bar_reconciliation_audit import (
 )
 from services.bar_reconciliation_checks import (
     bucket_fine_volume,
-    check_adjusted_vs_trades,
     check_completeness,
     check_dividend_freshness,
-    check_late_heads,
-    check_listing_venue_coverage,
     check_masked_slots,
     check_nightly_skipped,
-    check_partial_daily,
-    check_route_disagreement,
     check_stray_sources,
     check_switches,
-    check_unconfirmed_empty,
     check_unexplained_seams,
     completeness_cells,
-    confirmed_spans_from_requests,
     nightly_run_status,
 )
 from services.ohlcv_coverage_writer import _LEDGER_LOCK_EXCLUSIVE_SQL
@@ -47,74 +39,6 @@ from tests.unit._source_grep_helpers import read_source
 
 D0 = date(2026, 9, 21)
 D1 = date(2026, 9, 22)
-
-
-# ---------------------------------------------------------------------------
-# SMART vs venue
-# ---------------------------------------------------------------------------
-
-
-class TestRouteDisagreement:
-    def test_venue_close_within_tolerance_passes_beyond_fails(self):
-        rows = [
-            ("ABC", D0, "SMART", 100.0),
-            ("ABC", D0, "NYSE", 100.03),  # 3 bp
-            ("ABC", D1, "SMART", 100.0),
-            ("ABC", D1, "ARCA", 100.10),  # 10 bp
-        ]
-        result = check_route_disagreement(rows, 0.0005)
-        assert result.n_findings == 1
-        assert result.samples == ("ABC|2026-09-22|ARCA",)
-
-    def test_with_listing_only_the_listing_venue_is_judged(self):
-        rows = [
-            ("ABC", D0, "SMART", 100.0),
-            ("ABC", D0, "NYSE", 101.0),  # listing venue: judged, differs
-            ("ABC", D0, "ARCA", 101.0),  # non-listing: expected to differ, not judged
-            ("XYZ", D0, "SMART", 50.0),
-            ("XYZ", D0, "ISLAND", 51.0),  # ISLAND is the NASDAQ listing route
-        ]
-        result = check_route_disagreement(rows, 0.0005, listing={"ABC": "NYSE", "XYZ": "NASDAQ"})
-        assert result.samples == ("ABC|2026-09-21|NYSE", "XYZ|2026-09-21|ISLAND")
-
-    def test_venue_row_without_a_smart_answer_is_not_judged(self):
-        assert check_route_disagreement([("ABC", D0, "NYSE", 1.0)], 0.0005).n_findings == 0
-
-
-# ---------------------------------------------------------------------------
-# TRADES vs ADJUSTED_LAST
-# ---------------------------------------------------------------------------
-
-
-class TestAdjustedVsTrades:
-    @staticmethod
-    def _pairs(step_on: date):
-        days = [date(2026, 9, d) for d in (14, 15, 16, 17, 18)]
-        # A 3% dividend on step_on: adjusted closes before it are scaled by 0.97.
-        return {
-            "ABC": [(d, 100.0, 100.0 * (0.97 if d < step_on else 1.0)) for d in days],
-        }
-
-    def test_ratio_step_on_a_recorded_dividend_date_passes(self):
-        step = date(2026, 9, 16)
-        assert check_adjusted_vs_trades(self._pairs(step), {("ABC", step)}, 0.02).n_findings == 0
-
-    def test_unexplained_ratio_step_fails(self):
-        step = date(2026, 9, 16)
-        result = check_adjusted_vs_trades(self._pairs(step), set(), 0.02)
-        assert result.n_findings == 1
-        assert result.samples == ("ABC|2026-09-16",)
-
-    def test_split_recorded_on_the_last_old_scale_day_explains_the_next_days_step(self):
-        step = date(2026, 9, 16)
-        old_scale_last = date(2026, 9, 15)
-        pairs = self._pairs(step)
-        assert check_adjusted_vs_trades(pairs, {("ABC", old_scale_last)}, 0.02).n_findings == 0
-
-    def test_step_below_the_threshold_is_not_a_finding(self):
-        days = [date(2026, 9, 14), date(2026, 9, 15)]
-        pairs = {"ABC": [(days[0], 100.0, 99.5), (days[1], 100.0, 100.0)]}
-        assert check_adjusted_vs_trades(pairs, set(), 0.02).n_findings == 0
 
 
 # ---------------------------------------------------------------------------
@@ -183,89 +107,6 @@ class TestUnexplainedSeams:
         closes, jump_day = self._closes(12.0)
         later = jump_day + timedelta(days=1)
         assert check_unexplained_seams(closes, set(), set(), 8.0, judge_from=later).n_findings == 0
-
-
-# ---------------------------------------------------------------------------
-# Heads and empty history
-# ---------------------------------------------------------------------------
-
-
-class TestLateHeads:
-    def test_head_later_than_first_known_trade_fails(self):
-        inventory = {"AMD": date(2006, 10, 2), "PEP": date(2006, 10, 2)}
-        lineage = {"AMD": date(2015, 1, 2), "PEP": date(2006, 10, 2)}
-        result = check_late_heads(inventory, lineage)
-        assert result.n_findings == 1
-        assert result.samples == ("AMD|first_trade=2006-10-02|head=2015-01-02",)
-
-    def test_inventory_name_without_canonical_rows_fails(self):
-        assert check_late_heads({"XYZ": D0}, {}).n_findings == 1
-
-
-class TestListingVenueCoverage:
-    def test_moved_names_without_rows_or_without_a_closed_span_are_findings(self):
-        inventory = ["AMD", "CSX", "TLT", "PEP"]
-        stored = {
-            "AMD": (2, 1),  # closed former span + open current span
-            "CSX": (1, 0),  # one open span: the former venue never got recorded
-            "PEP": (3, 2),
-        }
-        result = check_listing_venue_coverage(inventory, stored)
-        assert result.n_findings == 2
-        assert result.samples == ("CSX|no_closed_span", "TLT|no_rows")
-
-    def test_empty_inventory_is_clean(self):
-        assert check_listing_venue_coverage([], {}).n_findings == 0
-
-
-class TestUnconfirmedEmpty:
-    def test_row_covered_by_a_confirmed_span_passes_uncovered_fails(self):
-        t = datetime(2010, 1, 1, tzinfo=UTC)
-        rows = [("ABC", t, t + timedelta(days=100)), ("XYZ", t, t + timedelta(days=100))]
-        confirmed = {"ABC": [(t - timedelta(days=1), t + timedelta(days=100))]}
-        result = check_unconfirmed_empty(rows, confirmed, slack=timedelta(days=1))
-        assert result.n_findings == 1
-        assert result.samples == ("XYZ|2010-01-01",)
-
-
-class TestConfirmedSpansFromRequests:
-    T = datetime(2010, 1, 1, tzinfo=UTC)
-    SLACK = timedelta(days=2)
-
-    def _rows(self, routes, primary="NYSE"):
-        end = self.T + timedelta(days=100)
-        rows = [("run", "SMART", primary, self.T, end)]
-        rows += [("run", route, None, self.T, end) for route in routes]
-        return rows
-
-    def test_span_confirmed_when_every_non_primary_venue_answered_no_data(self):
-        venues = ["NYSE", "ARCA", "ISLAND"]
-        (span,) = confirmed_spans_from_requests(
-            self._rows(["ARCA", "ISLAND"]), venues, slack=self.SLACK
-        )
-        assert span == (self.T, self.T + timedelta(days=100))
-
-    def test_span_unconfirmed_when_a_required_venue_is_silent(self):
-        venues = ["NYSE", "ARCA", "ISLAND"]
-        assert confirmed_spans_from_requests(self._rows(["ARCA"]), venues, slack=self.SLACK) == []
-
-    def test_island_is_the_nasdaq_primary(self):
-        venues = ["NYSE", "ISLAND"]
-        rows = self._rows(["NYSE"], primary="NASDAQ")
-        assert len(confirmed_spans_from_requests(rows, venues, slack=self.SLACK)) == 1
-
-
-class TestPartialDaily:
-    def test_latest_answer_fetched_before_the_close_is_partial(self):
-        sessions = nyse_sessions(D0, D1)
-        close_d0 = sessions[D0][1]
-        latest = [
-            ("NVR", D0, close_d0 - timedelta(minutes=51)),  # fetched 19:09 UTC: partial
-            ("LLY", D0, close_d0 + timedelta(hours=12)),  # re-fetched next morning: final
-        ]
-        result = check_partial_daily(latest, sessions)
-        assert result.n_findings == 1
-        assert result.samples[0].startswith("NVR|2026-09-21|")
 
 
 # ---------------------------------------------------------------------------
@@ -653,13 +494,7 @@ def test_the_1d_verdict_names_are_the_backfill_dimension(monkeypatch):
         return _Judged(result=SimpleNamespace(samples=[], masked=[], completeness=None), n_judged=0)
 
     for name in (
-        "_route_disagreement",
-        "_adjusted_vs_trades",
         "_seams",
-        "_late_heads",
-        "_listing_venue_coverage",
-        "_unconfirmed_empty",
-        "_partial_daily",
         "_dividend_freshness",
         "_nightly_skipped",
         "_stray_sources",
@@ -726,7 +561,22 @@ def test_the_1d_verdict_names_are_the_backfill_dimension(monkeypatch):
     )
     assert sorted(captured["names"]) == ["CANDIDATE", "PROMOTED"]  # the unpromoted name is judged
     # todo 678: the spread_leg pair check runs in this nightly audit, not in a script nothing calls
-    assert "spread_leg_pairs" in captured["checks"]
+    # todo 650: the six checks on dead IBKR inputs are gone and every other check still runs
+    assert captured["checks"] == [
+        "completeness",
+        "dividend_freshness",
+        "freshness_1d_unlisted",
+        "held_names",
+        "isolated_wick",
+        "masked_slots",
+        "nightly_skipped",
+        "split_effective_date_basis",
+        "spread_leg_pairs",
+        "stray_sources",
+        "switches",
+        "unexplained_seams",
+        "untraced_quarantined_1d",
+    ]
     # the intraday half of todo 502 is already the live SQL: every name holding 5m rows
     assert "market_data_ohlcv" in audit._INTRADAY_NAMES_SQL and "'5m'" in audit._INTRADAY_NAMES_SQL
 
@@ -1088,6 +938,7 @@ class _IntradayConn:
         *,
         previous=None,
         last_sweep=None,
+        full_checks=None,
         loads=(),
         stray=None,
         listing_end=None,
@@ -1099,7 +950,8 @@ class _IntradayConn:
             names  # symbol -> {"rows", "stored_grid": {tf: {ts: BarValues}}, "digests": {tf: {}}}
         )
         self.previous = previous or {}
-        self.last_sweep = last_sweep
+        self.last_sweep = last_sweep  # the corpus-wide sweep record of runs before the spread
+        self.full_checks = full_checks or {}  # symbol -> run start of its last full recheck
         self.loads = list(loads)
         self.stray = stray or {}
         self.recompute_known = True  # a passing grid_recompute record exists for every name
@@ -1122,6 +974,11 @@ class _IntradayConn:
                 for symbol in self.names
                 for tf in ("15m", "1h")
                 if self.recompute_known
+            ]
+        if sql == audit._LAST_FULL_RECHECK_SQL:
+            return [
+                {"subject": f"intraday|sweep|{s}", "run_start_s": at.timestamp()}
+                for s, at in self.full_checks.items()
             ]
         if sql == audit._CHANGING_LOADS_SQL:
             return self.loads
@@ -1239,7 +1096,7 @@ def _verdict(run, subject, check):
 
 def test_an_agreeing_name_passes_every_intraday_check_and_gets_the_whole_row_set():
     run = _intraday(_IntradayConn({"AAA": _agreeing_name()}))
-    subjects = {(f[1], f[2]) for f in run.facts if f[1] != "intraday|sweep"}
+    subjects = {(f[1], f[2]) for f in run.facts if f[1] != "intraday|sweep|AAA"}
     assert subjects == {
         ("AAA|5m", "slot_coverage"),
         ("AAA|5m", "digest_fresh"),
@@ -1577,13 +1434,13 @@ def test_the_stored_grid_is_read_over_the_scoped_months_only():
     conn = _IntradayConn({"AAA": _agreeing_name()})
     _intraday(conn)
     assert conn.grid_reads == [None]  # a first run is a full sweep: every month
-    recent = datetime(2025, 6, 1, 6, tzinfo=UTC)
-    scoped = _IntradayConn({"AAA": _agreeing_name()}, previous=_previous(), last_sweep=recent)
+    done = {"AAA": _I_NOW}
+    scoped = _IntradayConn({"AAA": _agreeing_name()}, previous=_previous(), full_checks=done)
     _intraday(scoped)  # nothing written since the previous report: an empty month scope
     assert scoped.grid_reads == [[]]
     # A name with no passing grid_recompute record of its own is judged over every month, so an
     # empty digest scope can never make the check pass on nothing.
-    fresh = _IntradayConn({"AAA": _agreeing_name()}, previous=_previous(), last_sweep=recent)
+    fresh = _IntradayConn({"AAA": _agreeing_name()}, previous=_previous(), full_checks=done)
     fresh.recompute_known = False
     _intraday(fresh)
     assert fresh.grid_reads == [None]
@@ -1616,11 +1473,28 @@ def test_a_missing_stored_digest_fails_only_its_timeframe():
     assert _verdict(run, "AAA|15m", "digest_fresh")[5] is True
 
 
-def test_first_run_is_a_full_sweep_and_writes_the_sweep_fact_once():
+def _rechecked(run):
+    """The names whose full recheck the run recorded, with the recorded run start."""
+    return {f[1]: f[3] for f in run.facts if f[2] == audit.INFO_NAME_FULL_RECHECK}
+
+
+def test_a_first_run_rechecks_every_name_and_records_each_with_the_run_start():
     run = _intraday(_IntradayConn({"AAA": _agreeing_name(), "BBB": _agreeing_name()}))
-    assert run.full_sweep is True
-    sweep = [f for f in run.facts if f[2] == "digest_full_sweep"]
-    assert len(sweep) == 1 and sweep[0][1] == "intraday|sweep" and sweep[0][3] == 2.0
+    assert run.n_full_recheck == 2
+    stamp = _I_NOW.timestamp()
+    assert _rechecked(run) == {"intraday|sweep|AAA": stamp, "intraday|sweep|BBB": stamp}
+    # The corpus-wide record is never written again: code from before the spread would read one
+    # night's share as a whole sweep.
+    assert not [f for f in run.facts if f[2] == "digest_full_sweep"]
+
+
+def test_the_recheck_record_never_sits_under_a_verdict_subject():
+    """research/snapshot.py pins every bar_integrity metric of the subjects SYM|tf, so a record
+    there would move a research content hash."""
+    run = _intraday(_IntradayConn({"AAA": _agreeing_name()}))
+    assert not [
+        f for f in run.facts if f[1].startswith("AAA|") and f[2] not in audit.CHECKS_INTRADAY
+    ]
 
 
 def _previous(passed=True, at=datetime(2025, 6, 3, 6, tzinfo=UTC)):
@@ -1631,11 +1505,10 @@ def test_digest_scope_skips_months_nothing_was_written_in_since_the_previous_rep
     name = _agreeing_name()
     month = next(iter(name["digests"]["5m"]))
     name["digests"]["5m"][month] = "0" * 64  # stale, but no load touched the month
-    recent = datetime(2025, 6, 1, 6, tzinfo=UTC)
-    run = _intraday(_IntradayConn({"AAA": name}, previous=_previous(), last_sweep=recent))
-    assert run.full_sweep is False
+    run = _intraday(_IntradayConn({"AAA": name}, previous=_previous(), full_checks={"AAA": _I_NOW}))
+    assert run.n_full_recheck == 0
     assert _verdict(run, "AAA|5m", "digest_fresh")[5] is True
-    assert not [f for f in run.facts if f[2] == "digest_full_sweep"]
+    assert not _rechecked(run)
 
 
 def test_a_load_written_since_the_previous_report_brings_its_months_into_scope():
@@ -1652,7 +1525,7 @@ def test_a_load_written_since_the_previous_report_brings_its_months_into_scope()
         _IntradayConn(
             {"AAA": name},
             previous=_previous(),
-            last_sweep=datetime(2025, 6, 1, 6, tzinfo=UTC),
+            full_checks={"AAA": _I_NOW},
             loads=[load],
         )
     )
@@ -1668,8 +1541,105 @@ def test_a_sweep_older_than_the_cadence_rechecks_every_month():
             {"AAA": name}, previous=_previous(), last_sweep=datetime(2025, 5, 20, 6, tzinfo=UTC)
         )
     )
-    assert run.full_sweep is True
+    assert run.n_full_recheck == 1
     assert _verdict(run, "AAA|5m", "digest_fresh")[5] is False
+
+
+_NIGHT = datetime(2026, 1, 1, 6, tzinfo=UTC)
+# The completed audit nights of 2026-12-15..24 (skipped nights included), then an eight-day outage.
+_REAL_NIGHTS = [0, 2, 4, 6, 7, 9, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31]
+
+
+def test_every_name_is_rechecked_within_the_cadence_whatever_nights_are_skipped():
+    """No calendar bucket: a name whose night was skipped is taken by the next run, so no run ever
+    leaves a name at or past the cadence, and no name waits longer than one sweep night did."""
+    cadence = timedelta(days=7)
+    last = {f"N{i:04d}": _NIGHT for i in range(701)}
+    whole_sweep = _NIGHT  # the rule before the spread: everything, once the last sweep is due
+    for offset in _REAL_NIGHTS[1:]:
+        now = _NIGHT + timedelta(days=offset)
+        if offset == 19:
+            last |= {f"NEW{i}": None for i in range(5)}  # names with no record at all
+        due = audit.full_recheck_due(last, now, 7)
+        last = {s: now if s in due else at for s, at in last.items()}
+        if now - whole_sweep >= cadence:
+            whole_sweep = now
+            assert min(last.values()) >= now - cadence
+        assert all(now - at < cadence for at in last.values())
+        assert min(last.values()) >= whole_sweep - cadence
+
+
+def test_regular_nights_share_the_recheck_evenly():
+    last = {f"N{i:04d}": _NIGHT for i in range(700)}
+    sizes = []
+    for night in range(1, 22):
+        now = _NIGHT + timedelta(days=night)
+        due = audit.full_recheck_due(last, now, 7)
+        sizes.append(len(due))
+        last = {s: now if s in due else at for s, at in last.items()}
+    assert set(sizes) == {100}
+
+
+def test_the_oldest_names_come_first_and_a_name_without_a_record_is_always_due():
+    last = {
+        "A": _NIGHT + timedelta(days=5),
+        "B": _NIGHT + timedelta(days=2),
+        "C": _NIGHT + timedelta(days=1),
+        "D": None,
+        "E": _NIGHT + timedelta(days=4),
+    }
+    now = _NIGHT + timedelta(days=6)
+    assert audit.full_recheck_due(last, now, 7) == {"D"}  # one of five names a night
+    assert audit.full_recheck_due({k: v for k, v in last.items() if v}, now, 7) == {"C"}
+    assert audit.full_recheck_due({"A": None, "B": None}, now, 7) == {"A", "B"}
+    assert audit.full_recheck_due({}, now, 7) == frozenset()
+
+
+def test_a_stale_month_nothing_wrote_to_is_found_when_the_names_turn_comes():
+    """Two names, neither with a load: the older one is rechecked over every month tonight, the
+    other keeps its scope and is not recorded."""
+    names = {"AAA": _agreeing_name(), "BBB": _agreeing_name()}
+    for data in names.values():
+        month = next(iter(data["digests"]["5m"]))
+        data["digests"]["5m"][month] = "0" * 64
+    conn = _IntradayConn(
+        names,
+        previous={**_previous(), "BBB|5m": (True, datetime(2025, 6, 3, 6, tzinfo=UTC))},
+        full_checks={
+            "AAA": datetime(2025, 6, 3, 6, tzinfo=UTC),
+            "BBB": datetime(2025, 6, 1, 6, tzinfo=UTC),
+        },
+    )
+    run = _intraday(conn)
+    assert _verdict(run, "BBB|5m", "digest_fresh")[5] is False
+    assert _verdict(run, "AAA|5m", "digest_fresh")[5] is True
+    assert set(_rechecked(run)) == {"intraday|sweep|BBB"}
+
+
+def test_loads_are_read_on_every_run_so_an_unswept_name_keeps_its_scope():
+    """The sweep night used to skip the loads read; now some names keep a load scope every night."""
+    names = {"AAA": _agreeing_name(), "BBB": _agreeing_name()}
+    month = next(iter(names["AAA"]["digests"]["5m"]))
+    names["AAA"]["digests"]["5m"][month] = "0" * 64
+    load = {
+        "symbol": "AAA",
+        "loaded_at": datetime(2025, 6, 3, 12, tzinfo=UTC),
+        "first_bar": date(2025, 6, 2),
+        "last_bar": date(2025, 6, 3),
+    }
+    run = _intraday(
+        _IntradayConn(
+            names,
+            previous={**_previous(), "BBB|5m": (True, datetime(2025, 6, 3, 6, tzinfo=UTC))},
+            full_checks={
+                "AAA": datetime(2025, 6, 3, 6, tzinfo=UTC),
+                "BBB": datetime(2025, 5, 1, 6, tzinfo=UTC),  # overdue
+            },
+            loads=[load],
+        )
+    )
+    assert _verdict(run, "AAA|5m", "digest_fresh")[5] is False
+    assert set(_rechecked(run)) == {"intraday|sweep|BBB"}
 
 
 def test_a_previous_failure_is_rechecked_even_when_nothing_was_written():
@@ -1680,7 +1650,7 @@ def test_a_previous_failure_is_rechecked_even_when_nothing_was_written():
         _IntradayConn(
             {"AAA": name},
             previous=_previous(passed=False),
-            last_sweep=datetime(2025, 6, 1, 6, tzinfo=UTC),
+            full_checks={"AAA": _I_NOW},
         )
     )
     assert _verdict(run, "AAA|5m", "digest_fresh")[5] is False
@@ -2007,99 +1977,7 @@ def test_d7_reads_no_retired_store():
         r"(FROM|JOIN|INTO|COPY)\s+(ohlcv_observation|ohlcv_intraday_raw_archive)\b", source
     )
     assert not hasattr(audit, "_ARCHIVE_ROWS_SQL")  # the IBKR archive comparison is gone
-    assert "q.route = 'SMART'" in audit._SMART_OBS_SQL
-    assert "FROM ohlcv_venue_head" in audit._VENUE_FIRST_SQL
     assert not hasattr(audit, "_SMART_HEAD_SQL")
-
-
-_DAY1, _DAY2, _DAY3 = date(2026, 10, 7), date(2026, 10, 8), date(2026, 10, 9)
-_T_OLD = datetime(2026, 10, 10, 1, tzinfo=UTC)  # an earlier run's serve
-_T_RUN = datetime(2026, 10, 10, 2, tzinfo=UTC)  # the adjusted run's serves
-_T_END = datetime(2026, 10, 10, 2, 5, tzinfo=UTC)  # the adjusted run's last answer
-_T_LATER = datetime(2026, 10, 11, 2, tzinfo=UTC)  # a later serve
-_RUN = audit.AdjustedRun(
-    run_end=_T_END,
-    adjusted_from=datetime(2026, 10, 7, tzinfo=UTC),
-    adjusted_to=datetime(2026, 10, 10, tzinfo=UTC),
-    adjusted_answered=_T_RUN,
-)
-_T, _A = "smart_trades", "smart_adjusted"
-_ADJ = {(_A, d): (9.0, _T_RUN) for d in (_DAY1, _DAY2, _DAY3)}
-
-
-def test_value_as_of_reads_back_through_the_revision_log():
-    # Held then, overwritten later: the displaced value is the one held.
-    assert (
-        bar_reconciliation_checks.value_as_of((20.0, _T_LATER), [(10.0, _T_LATER)], _T_END) == 10.0
-    )
-    # Two overwrites after the time: the earliest one displaced the value held.
-    later2 = _T_LATER + timedelta(days=1)
-    assert (
-        bar_reconciliation_checks.value_as_of(
-            (30.0, later2), [(20.0, later2), (10.0, _T_LATER)], _T_END
-        )
-        == 10.0
-    )
-    # An overwrite before the time does not matter; the current value was held.
-    assert bar_reconciliation_checks.value_as_of((20.0, _T_OLD), [(10.0, _T_OLD)], _T_END) == 20.0
-    # First served after the time: nothing was held.
-    assert bar_reconciliation_checks.value_as_of((20.0, _T_LATER), [], _T_END) is None
-    assert bar_reconciliation_checks.value_as_of(None, [], _T_END) is None
-
-
-def test_d7_trades_restated_after_the_adjusted_run_never_pairs_by_ordering():
-    # DAY2's TRADES value was restated after the run: the value held when the run ended pairs,
-    # the restated one never does.
-    current = {
-        **_ADJ,
-        (_T, _DAY1): (10.0, _T_OLD),
-        (_T, _DAY2): (20.0, _T_LATER),
-        (_T, _DAY3): (10.0, _T_OLD),
-    }
-    displaced = {(_T, _DAY2): [(10.0, _T_LATER)]}
-    rows = audit.adjusted_pairs(_RUN, current, displaced, _DAY1)
-    assert rows == [(_DAY1, 10.0, 9.0), (_DAY2, 10.0, 9.0), (_DAY3, 10.0, 9.0)]
-
-
-def test_the_runs_own_trades_answer_pairs_even_when_restated_later():
-    # The run itself changed DAY2's TRADES value (11.0, displacing 10.0 at the run's serve);
-    # a later serve restated it again (20.0). The run's own answer pairs.
-    current = {**_ADJ, (_T, _DAY2): (20.0, _T_LATER)}
-    displaced = {(_T, _DAY2): [(10.0, _T_RUN), (11.0, _T_LATER)]}
-    assert audit.adjusted_pairs(_RUN, current, displaced, _DAY1) == [(_DAY2, 11.0, 9.0)]
-
-
-def test_d7_trades_unchanged_for_the_date_pairs_although_the_name_split_later():
-    # The name split later (DAY3's TRADES restated after the run); DAY1 and DAY2 kept their
-    # value, served before the run, so they pair; DAY3 pairs its value held at the run.
-    current = {
-        **_ADJ,
-        (_T, _DAY1): (10.0, _T_OLD),
-        (_T, _DAY2): (10.0, _T_OLD),
-        (_T, _DAY3): (5.0, _T_LATER),
-    }
-    displaced = {(_T, _DAY3): [(10.0, _T_LATER)]}
-    assert audit.adjusted_pairs(_RUN, current, displaced, _DAY1) == [
-        (_DAY1, 10.0, 9.0),
-        (_DAY2, 10.0, 9.0),
-        (_DAY3, 10.0, 9.0),
-    ]
-
-
-def test_a_whole_history_ask_pairs_from_pair_from_to_the_day_before_its_answer():
-    run = audit.AdjustedRun(_T_END, None, None, _T_RUN)
-    current = {**_ADJ, **{(_T, d): (10.0, _T_OLD) for d in (_DAY1, _DAY2, _DAY3)}}
-    assert [d for d, _, _ in audit.adjusted_pairs(run, current, {}, _DAY2)] == [_DAY2, _DAY3]
-
-
-def test_pairs_start_at_pair_from_and_stop_before_the_answer_date():
-    current = {**_ADJ, **{(_T, d): (10.0, _T_OLD) for d in (_DAY1, _DAY2, _DAY3)}}
-    current[(_A, date(2026, 10, 10))] = (9.0, _T_RUN)  # forming: answered on its own date
-    current[(_T, date(2026, 10, 10))] = (10.0, _T_RUN)
-    assert audit.adjusted_pairs(_RUN, current, {}, _DAY2) == [
-        (_DAY2, 10.0, 9.0),
-        (_DAY3, 10.0, 9.0),
-    ]
 
 
 class _FakePool:

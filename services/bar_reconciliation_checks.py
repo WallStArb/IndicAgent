@@ -1,6 +1,6 @@
 """The corpus-wide reconciliation checks of the D7 audit (plan 185-40, data layer integrity design
-sections 5 and 6): pure functions over the corpus's inputs across timeframes (route agreement, stray
-sources, switches, completeness and masked grid slots, partial daily bars, confirmed spans).
+sections 5 and 6): pure functions over the corpus's inputs across timeframes (unexplained
+seams, stray sources, switches, freshness, completeness and masked grid slots).
 services/bar_reconciliation_audit.py reads the inputs, loops the names and renders the findings as
 integrity_monitor rows. The per-name cores are `judge_name_1d` (src/intelligence/bars/integrity_checks.py)
 and services/bar_integrity_intraday.py (todo 702 split this file and the intraday core out).
@@ -13,16 +13,14 @@ import statistics
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any, NamedTuple
 
 import numpy as np
 
 from services.bar_hold import Hold
 from src.intelligence.bars.gap_plan import (
-    COVERAGE_ROUTE,
     AnsweredWindows,
-    confirmed_empty_spans,
 )
 from src.intelligence.bars.scrub_rules import SymbolBars
 from src.intelligence.bars.sessions import nyse_sessions
@@ -33,10 +31,6 @@ from src.intelligence.bars.sources import (
 from src.intelligence.bars.vendor_kind import (
     DERIVED_PAIR,
 )
-from src.providers.base import VENUE_ROUTE_ALIASES
-
-KIND_TRADES = "smart_trades"  # raw kind of IBKR SMART TRADES (vendor_kind.BAR_KINDS)
-KIND_ADJUSTED = "smart_adjusted"  # raw kind of IBKR SMART ADJUSTED_LAST
 
 # The (vendor, kind) pairs the derivation may leave in each derivation-owned timeframe (plan 191-13: canonical rows carry the pair). The retired
 # synthetic_fill class is structurally gone: the pair is NOT NULL and no writer produces it.
@@ -62,132 +56,6 @@ class CheckResult(NamedTuple):
 # ---------------------------------------------------------------------------
 # Pure checks
 # ---------------------------------------------------------------------------
-
-
-def check_route_disagreement(
-    rows: Iterable[tuple[str, date, str, float]],
-    rel: float,
-    *,
-    listing: Mapping[str, str] | None = None,
-) -> CheckResult:
-    """Venue-routed closes that differ from the same day's SMART close by more than `rel`.
-
-    rows: (symbol, bar_date, route, close). A venue row with no SMART row for its
-    (symbol, date) has nothing to disagree with and is not judged. With `listing`
-    (symbol -> SMART's primary exchange) only the listing venue is judged: the D3 study
-    found only the listing venue's close matches SMART's (criterion b), so a non-listing
-    venue disagreeing is the expected state, not drift. Venue codes are compared through
-    VENUE_ROUTE_ALIASES (route ISLAND is primary exchange NASDAQ).
-    """
-    rows = list(rows)
-    smart = {(s, d): c for s, d, route, c in rows if route == COVERAGE_ROUTE}
-
-    def judged(symbol: str, day: date, route: str) -> bool:
-        if route == COVERAGE_ROUTE or (symbol, day) not in smart:
-            return False
-        return listing is None or VENUE_ROUTE_ALIASES.get(route, route) == listing.get(symbol)
-
-    samples = sorted(
-        f"{s}|{d.isoformat()}|{route}"
-        for s, d, route, c in rows
-        if judged(s, d, route) and abs(c / smart[(s, d)] - 1.0) > rel
-    )
-    return CheckResult(len(samples), tuple(samples))
-
-
-def check_adjusted_vs_trades(
-    pairs: Mapping[str, Sequence[tuple[date, float, float]]],
-    explained_dates: set[tuple[str, date]],
-    rel: float,
-) -> CheckResult:
-    """Steps in the ADJUSTED_LAST / TRADES ratio no dividend or corporate action explains.
-
-    pairs: symbol -> date-sorted (date, trades_close, adjusted_close). IBKR scales every
-    adjusted close before an ex-date, so a dividend's step lands on the ex-date itself; a
-    recorded split's effective_date is the last day on the old scale (corporate_actions.
-    SplitInference), the day before its step. A date on either side of the step explains it.
-    """
-    samples: list[str] = []
-    for symbol in sorted(pairs):
-        prev: tuple[date, float] | None = None
-        for day, trades, adjusted in pairs[symbol]:
-            if trades <= 0 or adjusted <= 0:
-                prev = None
-                continue
-            ratio = adjusted / trades
-            if (
-                prev is not None
-                and abs(ratio / prev[1] - 1.0) > rel
-                and (symbol, day) not in explained_dates
-                and (symbol, prev[0]) not in explained_dates
-            ):
-                samples.append(f"{symbol}|{day.isoformat()}")
-            prev = (day, ratio)
-    return CheckResult(len(samples), tuple(samples))
-
-
-def value_as_of(
-    current: tuple[float, datetime | None] | None,
-    displaced: Sequence[tuple[float, datetime]],
-    at: datetime,
-) -> float | None:
-    """The close raw held for one bar at `at`, read back through the revision log (D-191-N:
-    raw is last-wins and every overwrite logs the old value under the replacing load).
-
-    `current` is raw's (close, served_at) now; `displaced` the (old close, displacing load's
-    time) of each overwrite. The earliest overwrite after `at` displaced the value held at
-    `at`. With none, the current value was held if it was served by then; a value first served
-    after `at` was not held (None). Pure.
-    """
-    later = [(loaded_at, close) for close, loaded_at in displaced if loaded_at > at]
-    if later:
-        return min(later)[1]
-    if current is None:
-        return None
-    close, served_at = current
-    return close if served_at is None or served_at <= at else None
-
-
-class AdjustedRun(NamedTuple):
-    run_end: datetime  # the run's last answer plus the request-to-load window (persisted by)
-    adjusted_from: datetime | None  # NULL window_start: a whole-history ask
-    adjusted_to: datetime | None
-    adjusted_answered: datetime
-
-
-def adjusted_pairs(
-    run: AdjustedRun,
-    current: Mapping[tuple[str, date], tuple[float, datetime | None]],
-    displaced: Mapping[tuple[str, date], Sequence[tuple[float, datetime]]],
-    pair_from: date,
-) -> list[tuple[date, float, float]]:
-    """(day, TRADES close, ADJUSTED_LAST close) for one symbol's latest run with both series:
-    each day of the run's ADJUSTED_LAST span from `pair_from` on, complete when answered (a bar
-    of the answer's own UTC date may be forming, D-191-J), with both closes as raw held them
-    when the run ended (D-191-D read through the revision log, as plan 191-10's dividend
-    writer does): the run's own TRADES answer pairs; a TRADES value restated after the run
-    never does, its displaced earlier value does. A day missing either close is left out.
-
-    `current` and `displaced` are keyed by (kind, day). Pure.
-    """
-    answered = run.adjusted_answered.astimezone(UTC).date()
-    first = pair_from
-    if run.adjusted_from is not None:
-        first = max(first, run.adjusted_from.astimezone(UTC).date())
-    last = answered - timedelta(days=1)
-    if run.adjusted_to is not None:
-        last = min(last, run.adjusted_to.astimezone(UTC).date())
-    rows: list[tuple[date, float, float]] = []
-    day = first
-    while day <= last:
-        trades, adjusted = (
-            value_as_of(current.get((kind, day)), displaced.get((kind, day), ()), run.run_end)
-            for kind in (KIND_TRADES, KIND_ADJUSTED)
-        )
-        if trades is not None and adjusted is not None:
-            rows.append((day, trades, adjusted))
-        day += timedelta(days=1)
-    return rows
 
 
 def check_unexplained_seams(
@@ -232,63 +100,6 @@ def check_unexplained_seams(
             if any(prev_day <= f <= day for f in flag_days.get(symbol, ())):
                 continue
             samples.append(f"{symbol}|{day.isoformat()}")
-    return CheckResult(len(samples), tuple(samples))
-
-
-def check_late_heads(inventory: Mapping[str, date], lineage: Mapping[str, date]) -> CheckResult:
-    """Names whose canonical 1d head is later than their first known trade.
-
-    inventory: symbol -> first known trade (the earliest venue-routed D1 observation);
-    lineage: symbol -> earliest canonical 1d bar. A moved name without recovery fails.
-    """
-    samples: list[str] = []
-    for symbol in sorted(inventory):
-        first = inventory[symbol]
-        head = lineage.get(symbol)
-        if head is None or head > first:
-            shown = head.isoformat() if head is not None else "none"
-            samples.append(f"{symbol}|first_trade={first.isoformat()}|head={shown}")
-    return CheckResult(len(samples), tuple(samples))
-
-
-def check_listing_venue_coverage(
-    inventory: Iterable[str], stored: Mapping[str, tuple[int, int]]
-) -> CheckResult:
-    """Moved names (the inventory: former-venue spans before the SMART head) that D6's
-    listing_venue does not explain: no rows at all, or no closed former-venue span.
-
-    stored: symbol -> (n_rows, n_closed_spans) in listing_venue (plan 185-24, D-25).
-    """
-    samples: list[str] = []
-    for symbol in sorted(set(inventory)):
-        n_rows, n_closed = stored.get(symbol, (0, 0))
-        if n_rows == 0:
-            samples.append(f"{symbol}|no_rows")
-        elif n_closed == 0:
-            samples.append(f"{symbol}|no_closed_span")
-    return CheckResult(len(samples), tuple(samples))
-
-
-def check_unconfirmed_empty(
-    empty_rows: Iterable[tuple[str, datetime, datetime]],
-    confirmed: Mapping[str, Sequence[tuple[datetime, datetime]]],
-    *,
-    slack: timedelta,
-) -> CheckResult:
-    """ohlcv_empty_history rows no confirmed every-route span covers (D-20).
-
-    empty_rows: (symbol, verified_from, empty_through); confirmed: symbol -> spans every
-    required route answered no_data for. Covered within `slack`, the same rule
-    reconcile_empty_history keeps a row by.
-    """
-    samples: list[str] = []
-    for symbol, verified_from, empty_through in sorted(empty_rows):
-        covered = any(
-            start - slack <= verified_from and end + slack >= empty_through
-            for start, end in confirmed.get(symbol, ())
-        )
-        if not covered:
-            samples.append(f"{symbol}|{verified_from.date().isoformat()}")
     return CheckResult(len(samples), tuple(samples))
 
 
@@ -571,68 +382,3 @@ def check_masked_slots(
         if fine_volume_by_slot[slot] > 0 and coarse_rows.get(slot) not in ("real", "partial")
     )
     return CheckResult(len(samples), samples)
-
-
-# ---------------------------------------------------------------------------
-# Partial daily bars and confirmed spans
-# ---------------------------------------------------------------------------
-
-
-def check_partial_daily(
-    latest: Iterable[tuple[str, date, datetime]],
-    sessions: Mapping[date, tuple[datetime, datetime]],
-) -> CheckResult:
-    """Latest daily observations fetched before their own session closed.
-
-    latest: (symbol, bar_date, fetched_at) of each (symbol, day)'s most recent D1 answer.
-    A fetch made mid-session returns the session so far as that day's bar; if nothing
-    re-fetched the day afterwards, D1's latest view of it is a partial bar.
-    """
-    samples = sorted(
-        f"{symbol}|{day.isoformat()}|fetched_at={fetched_at.isoformat()}"
-        for symbol, day, fetched_at in latest
-        if day in sessions and fetched_at < sessions[day][1]
-    )
-    return CheckResult(len(samples), tuple(samples))
-
-
-def confirmed_spans_from_requests(
-    rows: Iterable[tuple[Any, str, str | None, datetime, datetime]],
-    venues: Sequence[str],
-    *,
-    slack: timedelta,
-) -> list[tuple[datetime, datetime]]:
-    """Spans SMART and every former venue other than the run's primary answered no_data for,
-    within one fetch run, merged across runs (D-20).
-
-    rows: (fetch_run_id, route, primary_exchange, window_start, window_end) of the
-    symbol's TRADES requests that answered no_data, plus SMART's `bars` answers (SMART
-    answers a head with bars from the listing on, so the span before it is implied). Same
-    rule as scripts/infrastructure/backfill/_empty_history.py's _confirmed_spans; services/
-    does not import from scripts/, so the request grouping lives here and the confirmation
-    itself is gap_plan's. The caller drops spans that hold a real bar.
-    """
-    runs: dict[Any, dict[str, list[tuple[datetime, datetime]]]] = defaultdict(
-        lambda: defaultdict(list)
-    )
-    primaries: dict[Any, str] = {}
-    for run, route, primary, window_start, window_end in rows:
-        runs[run][route].append((window_start, window_end))
-        if route == COVERAGE_ROUTE and primary:
-            primaries[run] = primary
-    spans: list[tuple[datetime, datetime]] = []
-    for run, windows in runs.items():
-        primary = primaries.get(run)
-        required = [COVERAGE_ROUTE] + [
-            v for v in venues if VENUE_ROUTE_ALIASES.get(v, v) != primary
-        ]
-        spans.extend(
-            (s.start, s.end) for s in confirmed_empty_spans(windows, required, slack=slack)
-        )
-    merged: list[tuple[datetime, datetime]] = []
-    for start, end in sorted(spans):
-        if merged and start <= merged[-1][1] + slack:
-            merged[-1] = (merged[-1][0], max(merged[-1][1], end))
-        else:
-            merged.append((start, end))
-    return merged

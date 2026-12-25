@@ -23,7 +23,7 @@ evidence: the per-route nearest-close win share and volume behind it.
 
 Venue codes are the IBKR primary-exchange vocabulary (route ISLAND is NASDAQ). A former
 venue equal to the current primary is not a move the data shows, so no closed span is
-invented; D7's listing_venue_coverage check reports the moved name instead.
+invented.
 
 Writes are append-only: identical spans are skipped; a new move closes the open span and
 inserts the next one; any other difference from the stored history is a conflict, logged and

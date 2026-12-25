@@ -136,9 +136,7 @@ Four timers. Sources are chosen per date by `bar_source_policy_current`:
 not installed; the Massive plan is live to 2027-01-09 but the nightly is not installed; canonical bars use Massive to the 2026-11-16 seam and the tapes are under `data/massive/tapes/` (see `docs/reference/data-adjacency-register.md`).
 
 D7 checks (findings go to `integrity_monitor` and OTel, never the exit code):
-`route_disagreement`, `adjusted_vs_trades`, `unexplained_seams`,
-`late_heads`, `listing_venue_coverage`, `unconfirmed_empty`, `partial_daily`,
-`dividend_freshness`, `nightly_skipped`, `stray_sources`, `switches`, `isolated_wick`,
+`unexplained_seams`, `dividend_freshness`, `nightly_skipped`, `stray_sources`, `switches`, `isolated_wick`,
 `spread_leg_pairs` (every current `spread_leg` tag names a real, reciprocal pair other than
 itself; todo 678), `completeness`, `masked_slots`, `held_names`. It also writes the verdict
 report: one `bar_integrity` row per (symbol, timeframe, check) for the 1d checks
@@ -167,6 +165,14 @@ while its stored grid is empty fails (no stored rows is never a pass). `digest_f
 the grid stage writes the digest from the values it derived, not from the rows it stored. The verdict
 metric is the number of differing buckets; the run log lists the failing names under
 `bar_integrity.grid_recompute_findings`.
+
+Both intraday checks recompute every month of a name at least once per
+`infra.bar_integrity.intraday_full_sweep_days` (7), spread over the runs: each run takes every name whose last
+full recheck is that old or unrecorded, plus the oldest names up to the share of the 7 days that passed since
+the last run (`full_recheck_due`), so a skipped night delays no name past the next run. The record is one
+`digest_name_full_recheck` fact per name (subject `intraday|sweep|SYM`, value the run start in epoch seconds).
+A weeknight costs more than the share alone: the grid derivation's loads span each active name's whole history,
+so every name derived that night is rechecked in full as well.
 
 Grafana rules on these gauges: `bar_integrity_failing`, `bar_integrity_report_stale`,
 `bar_freshness_1d` (a name more than `threshold.bar_integrity.freshness_max_lag_sessions_1d`

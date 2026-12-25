@@ -6,15 +6,8 @@ independent view of a bar against the others and surfaces drift, including the f
 modes phase 185 itself introduces (skipped nightlies, stray writers, switches out of sync
 with the venue study):
 
-- route_disagreement: a venue-routed D1 close vs the SMART close for the same day.
-- adjusted_vs_trades: a step in the ADJUSTED_LAST / TRADES ratio on a day with no recorded
-  dividend or corporate action.
 - unexplained_seams: a close-to-close jump beyond the robust-scale threshold with no
   corporate action and no quarantine flag.
-- late_heads: a moved name whose canonical history starts after its first known trade.
-- listing_venue_coverage: a moved 1d-eligible name with no listing_venue rows or no closed
-  former-venue span (D6, plan 185-24).
-- unconfirmed_empty: an ohlcv_empty_history row no set of every-route answers confirms.
 - dividend_freshness: Yahoo dividend coverage trailing the last session.
 - nightly_skipped: the newest Alpaca nightly fetch run (its ohlcv_request rows) holds a failed
   request or ended long ago; a run still answering is unjudged, never a finding (todo 513).
@@ -98,33 +91,22 @@ from services.bar_integrity_intraday import (
 )
 from services.bar_reconciliation_checks import (
     ALLOWED_PAIRS,
-    KIND_ADJUSTED,
-    KIND_TRADES,
     SWITCH_VERDICT_TF,
-    AdjustedRun,
     CheckResult,
     CompletenessCell,
     SplitRow,
-    adjusted_pairs,
     bucket_fine_volume,
-    check_adjusted_vs_trades,
     check_completeness,
     check_dividend_freshness,
     check_held_names,
     check_isolated_wick,
-    check_late_heads,
-    check_listing_venue_coverage,
     check_masked_slots,
     check_nightly_skipped,
-    check_partial_daily,
-    check_route_disagreement,
     check_split_effective_date_basis,
     check_stray_sources,
     check_switches,
-    check_unconfirmed_empty,
     check_unexplained_seams,
     completeness_cells,
-    confirmed_spans_from_requests,
     nightly_run_status,
     wick_window,
 )
@@ -134,16 +116,12 @@ from services.batch_support.pool import make_worker_pool
 from services.ohlcv_coverage_writer import rebuild_from_stored_state, take_ledger_lock
 from src.config.settings import Settings, dimension_where_clause
 from src.core.agent.base_batch import BaseBatch
-from src.core.bar_accumulator import _TF_MINUTES
 from src.core.database_manager import _setup_codecs
 from src.core.integrity_monitor import emit_integrity_fact_async, emit_integrity_facts_async
 from src.core.market_calendar import get_market_calendar
 from src.core.models import AssetClass
 from src.intelligence.bars.daily_rule import PolicyRow, observation_from_raw
 from src.intelligence.bars.derivation import Observation, SplitRecord
-from src.intelligence.bars.gap_plan import (
-    COVERAGE_ROUTE,
-)
 from src.intelligence.bars.integrity_checks import (
     CHECK_FRESHNESS_1D,
     CHECK_GRID_RECOMPUTE,
@@ -172,12 +150,10 @@ from src.intelligence.bars.sources import (
 )
 from src.intelligence.bars.vendor_kind import (
     DERIVED_PAIR,
-    VENDOR_IBKR,
 )
 from src.intelligence.spread_leg_pairs import spread_leg_problems
 from src.observability.metrics import counter, point_gauge
 from src.observability.otel import OTelInitError, init_otel_providers
-from src.providers.base import VENUE_ROUTE_ALIASES
 
 logger = structlog.get_logger(__name__)
 
@@ -270,78 +246,13 @@ SELECT max(evaluated_at) FROM integrity_monitor WHERE monitor_type = $1
 _APR_PATTERNS = [
     "threshold.bar_reconciliation.%",
     "infra.bar_derivation.%",
-    "infra.ibkr.venue_fallback.%",
     "threshold.bar_integrity.%",
     "threshold.split_continuity.rel_tol",
     "infra.bar_integrity.%",
     "infra.selection_gate.request_load_match_s",
 ]
 
-# The stores are ohlcv_raw and ohlcv_revision (plan 191-09): one current row per (bar, vendor,
-# kind), last-wins (D-191-N); a former route is a vendor and kind (SMART TRADES = ibkr
-# smart_trades, SMART ADJUSTED_LAST = ibkr smart_adjusted, a listing venue = ibkr venue_<route>).
-# The stored corpus's LEGACY_IMPORT rows were loaded into
-# smart_trades by their source; reads that judged route SMART alone keep them out through the
-# serving request's route. served_at is the serve of the current value (fetched_at before).
-_SMART_OBS_SQL = """
-SELECT r.symbol, (r."timestamp" AT TIME ZONE 'UTC')::date AS bar_date, r.open, r.close,
-       r.volume, COALESCE(r.served_at, q.answered_at) AS fetched_at
-FROM ohlcv_raw r JOIN ohlcv_request q ON q.request_id = r.request_id
-WHERE r.symbol = ANY($1::text[]) AND r.timeframe = '1d' AND r.vendor = 'ibkr' AND r.kind = $3
-  AND r."timestamp" >= $2::date::timestamp AT TIME ZONE 'UTC' AND q.route = 'SMART'
-ORDER BY r.symbol, r."timestamp"
-"""
-_VENUE_OBS_SQL = """
-SELECT r.symbol, (r."timestamp" AT TIME ZONE 'UTC')::date AS bar_date,
-       upper(substr(r.kind, 7)) AS route, r.close
-FROM ohlcv_raw r
-WHERE r.timeframe = '1d' AND r.vendor = 'ibkr'
-  AND r.kind = ANY(SELECT 'venue_' || lower(v) FROM unnest($2::text[]) AS v)
-  AND r."timestamp" >= $1::date::timestamp AT TIME ZONE 'UTC'
-ORDER BY r.symbol, r."timestamp", r.kind
-"""
-# The latest fetch run per symbol that answered both SMART series, when it ended (its last
-# answer), and the span and answer time of its ADJUSTED_LAST request(s): one run is one
-# ADJUSTED_LAST basis (IBKR re-bases the series with every dividend).
-_ADJUSTED_RUNS_SQL = """
-SELECT DISTINCT ON (symbol) symbol, run_end, adjusted_from, adjusted_to, adjusted_answered
-FROM (
-    SELECT symbol, fetch_run_id, max(answered_at) AS run_end,
-           min(window_start) FILTER (WHERE what_to_show = 'ADJUSTED_LAST') AS adjusted_from,
-           max(window_end) FILTER (WHERE what_to_show = 'ADJUSTED_LAST') AS adjusted_to,
-           min(answered_at) FILTER (WHERE what_to_show = 'ADJUSTED_LAST') AS adjusted_answered
-    FROM ohlcv_request
-    WHERE timeframe = '1d' AND source = 'ibkr' AND route = 'SMART' AND outcome = 'bars'
-      AND what_to_show IN ('TRADES', 'ADJUSTED_LAST') AND caller NOT LIKE 'test-%'
-      AND fetch_run_id IS NOT NULL
-    GROUP BY symbol, fetch_run_id
-    HAVING count(DISTINCT what_to_show) = 2
-) runs
-ORDER BY symbol, run_end DESC
-"""
-# Both SMART series from $1 on, as raw holds them now and as each change displaced them: an
-# ohlcv_revision row holds the value a load replaced, and that load's time bounds it. Offers
-# older than raw when offered (origin superseded) were never stored.
-_PAIR_CURRENT_SQL = """
-SELECT symbol, kind, ("timestamp" AT TIME ZONE 'UTC')::date AS bar_date, close, served_at
-FROM ohlcv_raw
-WHERE timeframe = '1d' AND vendor = $2 AND kind = ANY($3::text[])
-  AND "timestamp" >= $1::date::timestamp AT TIME ZONE 'UTC'
-"""
-_PAIR_DISPLACED_SQL = """
-SELECT v.symbol, v.kind, (v."timestamp" AT TIME ZONE 'UTC')::date AS bar_date, v.old_close,
-       l.loaded_at
-FROM ohlcv_revision v JOIN ohlcv_load l ON l.load_id = v.load_id
-WHERE v.timeframe = '1d' AND v.vendor = $2 AND v.kind = ANY($3::text[])
-  AND v."timestamp" >= $1::date::timestamp AT TIME ZONE 'UTC' AND v.origin <> 'superseded'
-"""
-_LISTING_SQL = """
-SELECT DISTINCT ON (symbol) symbol, primary_exchange FROM ohlcv_request
-WHERE symbol = ANY($1::text[]) AND timeframe = '1d' AND source = 'ibkr' AND route = 'SMART'
-  AND what_to_show = 'TRADES' AND primary_exchange IS NOT NULL AND caller NOT LIKE 'test-%'
-ORDER BY symbol, answered_at DESC
-"""
-# Ex-dates of the two sources this check was calibrated on; massive rows (todo 651) stay out so
+# Ex-dates of the two sources the seam check was calibrated on; massive rows (todo 651) stay out so
 # a newly loaded source never widens what counts as explained.
 _EXPLAINED_DATES_SQL = """
 SELECT symbol, ex_date AS day FROM dividend_events WHERE symbol = ANY($1::text[]) AND ex_date >= $2
@@ -388,49 +299,6 @@ WHERE c.timeframe = $1 AND c.low > 0
 _QUARANTINE_1D_SQL = """
 SELECT symbol, timestamp FROM bar_quality_flag
 WHERE timeframe = '1d' AND quarantine AND timestamp >= $1
-"""
-# Per moved-name candidate: the first venue-routed bar and the SMART head, both from the
-# moved-name inventory (ohlcv_venue_head, over ohlcv_raw since migration 492).
-_VENUE_FIRST_SQL = """
-SELECT symbol, min(first_bar_date) AS first_bar, min(smart_head_date) AS smart_head
-FROM ohlcv_venue_head
-WHERE route = ANY($1::text[])
-GROUP BY symbol
-"""
-# Raw table (allow-listed): the earliest canonical row (the retired synthetic_fill class is
-# structurally gone since the pair columns are NOT NULL; plan 191-13).
-_CANONICAL_HEAD_SQL = """
-SELECT min(timestamp) FROM market_data_ohlcv
-WHERE symbol = $1 AND timeframe = '1d'
-"""
-# The moved-name inventory restricted to the 1d-eligible names D6 writes, and what
-# listing_venue holds for each.
-_LISTING_COVERAGE_SQL = """
-WITH moved AS (
-    SELECT DISTINCT h.symbol FROM ohlcv_venue_head h
-    JOIN instruments i ON i.symbol = h.symbol
-    WHERE {clause} AND h.route = ANY($1::text[]) AND h.pre_move
-      AND h.smart_head_date IS NOT NULL
-)
-SELECT m.symbol, count(lv.symbol) AS n_rows, count(lv.valid_to) AS n_closed
-FROM moved m LEFT JOIN listing_venue lv ON lv.symbol = m.symbol
-GROUP BY m.symbol
-"""
-_EMPTY_HISTORY_SQL = """
-SELECT symbol, timeframe, verified_from, empty_through FROM ohlcv_empty_history
-WHERE provider = 'ibkr'
-"""
-_EMPTY_ANSWERS_SQL = """
-SELECT fetch_run_id, route, primary_exchange, window_start, window_end
-FROM ohlcv_request
-WHERE symbol = $1 AND timeframe = $2 AND what_to_show = 'TRADES' AND window_start IS NOT NULL
-  AND (outcome = 'no_data' OR (route = 'SMART' AND outcome = 'bars'))
-"""
-_HAS_REAL_BAR_SQL = """
-SELECT EXISTS (
-    SELECT 1 FROM market_data_ohlcv_tradeable
-    WHERE symbol = $1 AND timeframe = $2 AND timestamp >= $3 AND timestamp <= $4
-)
 """
 _DIVIDEND_COVERAGE_SQL = """
 SELECT i.symbol, c.covered_to
@@ -770,8 +638,6 @@ class _VerdictRun(NamedTuple):
 
 @dataclass(frozen=True)
 class _Params:
-    venue_close_rel: float
-    adjusted_step_rel: float
     jump_sigma: float
     seam_scale_sessions: int
     dividend_sessions: int
@@ -780,21 +646,16 @@ class _Params:
     completeness_years: int
     nightly_max_age_hours: int
     nightly_running_minutes: int
-    venues: tuple[str, ...]
-    venue_timeframes: tuple[str, ...]
     switches: dict[str, bool]
     # A request's answer is persisted by a load at most this many seconds later (migration
-    # 479's infra.selection_gate.request_load_match_s); the adjusted pairing reads raw as of
-    # the run's last answer plus this window.
+    # 479's infra.selection_gate.request_load_match_s): completeness' answered-window read.
     load_match_s: float = 5.0
 
     @classmethod
     def from_apr(cls, apr: Mapping[str, Any]) -> _Params:
-        """Fallbacks are the migration 407 seeds (and 401/437 for the switches and lists)."""
+        """Fallbacks are the migration 407 seeds (and 401 for the switches)."""
         key = "threshold.bar_reconciliation."
         return cls(
-            venue_close_rel=float(_cfg(apr, key + "venue_close_tolerance_rel", 0.0005)),
-            adjusted_step_rel=float(_cfg(apr, key + "adjusted_ratio_step_rel", 0.02)),
             jump_sigma=float(_cfg(apr, key + "unexplained_jump_sigma", 8.0)),
             seam_scale_sessions=int(_cfg(apr, key + "seam_scale_sessions", 60)),
             dividend_sessions=int(_cfg(apr, key + "dividend_freshness_sessions", 3)),
@@ -803,14 +664,6 @@ class _Params:
             completeness_years=int(_cfg(apr, key + "completeness_years", 1)),
             nightly_max_age_hours=int(_cfg(apr, key + "nightly_max_age_hours", 26)),
             nightly_running_minutes=int(_cfg(apr, key + "nightly_running_minutes", 30)),
-            venues=tuple(
-                _cfg(
-                    apr,
-                    "infra.ibkr.venue_fallback.exchanges",
-                    ["NYSE", "ARCA", "ISLAND", "AMEX", "BATS"],
-                )
-            ),
-            venue_timeframes=tuple(_cfg(apr, "infra.ibkr.venue_fallback.timeframes", ["1d"])),
             switches={
                 name: bool(_cfg(apr, f"infra.bar_derivation.{name}", False))
                 for name in ("venue_bars_1d", "venue_bars_intraday", "intraday_recovery_unlocked")
@@ -918,8 +771,19 @@ SELECT DISTINCT ON (subject) subject, passed FROM integrity_monitor
 WHERE monitor_type = $1 AND metric_name = $2
 ORDER BY subject, evaluated_at DESC
 """
+# When the last corpus-wide sweep of before the per-name records ended: the baseline of a name that
+# has no record of its own yet.
 _LATEST_SWEEP_SQL = """
 SELECT max(evaluated_at) FROM integrity_monitor WHERE monitor_type = $1 AND metric_name = $2
+"""
+# Per name, the start (epoch seconds) of the last run that recomputed its every month. The subject is
+# SWEEP_SUBJECT|SYM, never SYM|5m: research/snapshot.py and label_inputs.py read every bar_integrity
+# metric of the SYM|tf subjects, so a record there would move a research content hash. The metric
+# is not INFO_DIGEST_FULL_SWEEP: that one means the whole corpus, to code from before the spread too.
+INFO_NAME_FULL_RECHECK = "digest_name_full_recheck"
+_LAST_FULL_RECHECK_SQL = """
+SELECT subject, max(metric_value) AS run_start_s FROM integrity_monitor
+WHERE monitor_type = $1 AND metric_name = $2 GROUP BY subject
 """
 # Loads that changed something: the months a digest recompute has to look at.
 _CHANGING_LOADS_SQL = """
@@ -984,7 +848,7 @@ class _IntradayRun(NamedTuple):
     passing_by_check: dict[str, int]
     timings: dict[str, float]
     n_names: int
-    full_sweep: bool
+    n_full_recheck: int  # names whose every month was recomputed
     recompute_failing: list[str]  # "SYM|tf|findings=n" of every name failing grid_recompute
     names: tuple[str, ...] = ()
 
@@ -1172,6 +1036,27 @@ async def _read_tier_months(conn: Any) -> dict[str, frozenset[tuple[int, int]]]:
     return dict(tiers)
 
 
+def full_recheck_due(
+    last_full: Mapping[str, datetime | None], run_start: datetime, cadence_days: int
+) -> frozenset[str]:
+    """The names whose every month this run recomputes, given the start of each name's last full
+    recheck (None: no record).
+
+    Every name with no record or one at least `cadence_days` old, plus the oldest names up to the
+    share of the cadence that passed since the newest record. The share follows the time passed, not
+    the calendar, so a skipped night moves its names to the next run and none is forgotten. Pure.
+    """
+    cadence = timedelta(days=cadence_days)
+    stamps = {symbol: at for symbol, at in last_full.items() if at is not None}
+    due = {s for s in last_full if s not in stamps or run_start - stamps[s] >= cadence}
+    if stamps:
+        elapsed = max(run_start - max(stamps.values()), timedelta(0))
+        share = -(-(len(last_full) * elapsed) // cadence)  # rounded up, in exact timedeltas
+        by_age = sorted(stamps, key=lambda s: (stamps[s], s))
+        due.update(by_age[: max(share - (len(last_full) - len(stamps)), 0)])
+    return frozenset(due)
+
+
 @dataclass(frozen=True)
 class _IntradayCorpus:
     """The corpus-wide inputs of the intraday report, read once before the names are judged."""
@@ -1180,7 +1065,7 @@ class _IntradayCorpus:
     # The newest 5m digest_fresh verdict (passed, evaluated_at) and grid_recompute pass per subject.
     previous: dict[str, tuple[bool, datetime]]
     recompute_passed: dict[str, bool]
-    full_sweep: bool
+    due: frozenset[str]  # the names whose every month is recomputed this run (full_recheck_due)
     loads: dict[str, list[tuple[datetime, date | None, date | None]]]  # changing loads per name
     stray: dict[str, dict[str, int]]
     listing_end: dict[str, date]
@@ -1204,11 +1089,21 @@ class _IntradayCorpus:
         last_sweep = await conn.fetchval(
             _LATEST_SWEEP_SQL, _MONITOR_TYPE_VERDICT, INFO_DIGEST_FULL_SWEEP
         )
-        full_sweep = last_sweep is None or run_start - last_sweep >= timedelta(
-            days=integ.intraday_full_sweep_days
+        rechecked = {
+            r["subject"].removeprefix(f"{SWEEP_SUBJECT}|"): datetime.fromtimestamp(
+                r["run_start_s"], tz=UTC
+            )
+            for r in await conn.fetch(
+                _LAST_FULL_RECHECK_SQL, _MONITOR_TYPE_VERDICT, INFO_NAME_FULL_RECHECK
+            )
+        }
+        due = full_recheck_due(
+            {symbol: rechecked.get(symbol, last_sweep) for symbol in names},
+            run_start,
+            integ.intraday_full_sweep_days,
         )
         loads: dict[str, list[tuple[datetime, date | None, date | None]]] = defaultdict(list)
-        if not full_sweep and previous:
+        if previous:
             since = min(at for _, at in previous.values())
             for r in await conn.fetch(_CHANGING_LOADS_SQL, list(INTRADAY_DIGEST_TFS), since):
                 loads[r["symbol"]].append((r["loaded_at"], r["first_bar"], r["last_bar"]))
@@ -1223,7 +1118,7 @@ class _IntradayCorpus:
             names,
             previous,
             recompute_passed,
-            full_sweep,
+            due,
             loads,
             stray,
             listing_end,
@@ -1235,7 +1130,7 @@ class _IntradayCorpus:
         before, at = self.previous.get(f"{symbol}|{GRID_SOURCE_TF}", (None, None))
         return digest_scope(
             # grid_recompute needs a passing record of its own before it may skip months
-            full_sweep=self.full_sweep
+            full_sweep=symbol in self.due
             or not all(
                 self.recompute_passed.get(f"{symbol}|{tf}") is True for tf in GRID_TIMEFRAMES
             ),
@@ -1486,13 +1381,7 @@ class BarReconciliationAudit(BaseBatch):
             previous_verdict_at = await conn.fetchval(_NEWEST_VERDICT_SQL, _MONITOR_TYPE_VERDICT)
 
             checks: dict[str, _Judged] = {
-                "route_disagreement": await self._route_disagreement(conn, params, window),
-                "adjusted_vs_trades": await self._adjusted_vs_trades(conn, params, window),
                 "unexplained_seams": await self._seams(conn, params, window, compute_1d),
-                "late_heads": await self._late_heads(conn, params),
-                "listing_venue_coverage": await self._listing_venue_coverage(conn, params),
-                "unconfirmed_empty": await self._unconfirmed_empty(conn, params),
-                "partial_daily": await self._partial_daily(conn, window, active),
                 "dividend_freshness": await self._dividend_freshness(conn, params, window),
                 "nightly_skipped": await self._nightly_skipped(conn, params, now),
                 "stray_sources": await self._stray_sources(conn, window),
@@ -1576,82 +1465,6 @@ class BarReconciliationAudit(BaseBatch):
         return [r["symbol"] for r in rows]
 
     @staticmethod
-    async def _route_disagreement(conn: Any, params: _Params, window: _Window) -> _Judged:
-        venue_rows = await conn.fetch(_VENUE_OBS_SQL, window.judge_from, list(params.venues))
-        symbols = sorted({r["symbol"] for r in venue_rows})
-        if not symbols:
-            return _Judged(CheckResult(0, ()), 0)
-        smart_rows = await conn.fetch(_SMART_OBS_SQL, symbols, window.judge_from, KIND_TRADES)
-        listing = {
-            r["symbol"]: r["primary_exchange"] for r in await conn.fetch(_LISTING_SQL, symbols)
-        }
-        venue = [(r["symbol"], r["bar_date"], r["route"], r["close"]) for r in venue_rows]
-        smart = [(r["symbol"], r["bar_date"], COVERAGE_ROUTE, r["close"]) for r in smart_rows]
-        smart_keys = {(s, d) for s, d, _, _ in smart}
-        n_judged = sum(
-            1
-            for s, d, route, _ in venue
-            if (s, d) in smart_keys and VENUE_ROUTE_ALIASES.get(route, route) == listing.get(s)
-        )
-        result = check_route_disagreement(venue + smart, params.venue_close_rel, listing=listing)
-        logger.info(
-            "bar_reconciliation.route_disagreement_non_listing",
-            n_disagreeing=check_route_disagreement(venue + smart, params.venue_close_rel).n_findings
-            - result.n_findings,
-        )
-        return _Judged(result, n_judged)
-
-    @staticmethod
-    async def _adjusted_vs_trades(conn: Any, params: _Params, window: _Window) -> _Judged:
-        pair_from = window.session_before(1)
-        kinds = [KIND_TRADES, KIND_ADJUSTED]
-        current: dict[str, dict[tuple[str, date], tuple[float, datetime | None]]] = defaultdict(
-            dict
-        )
-        for r in await conn.fetch(_PAIR_CURRENT_SQL, pair_from, VENDOR_IBKR, kinds):
-            current[r["symbol"]][(r["kind"], r["bar_date"])] = (r["close"], r["served_at"])
-        displaced: dict[str, dict[tuple[str, date], list[tuple[float, datetime]]]] = defaultdict(
-            lambda: defaultdict(list)
-        )
-        for r in await conn.fetch(_PAIR_DISPLACED_SQL, pair_from, VENDOR_IBKR, kinds):
-            displaced[r["symbol"]][(r["kind"], r["bar_date"])].append(
-                (r["old_close"], r["loaded_at"])
-            )
-        pairs: dict[str, list[tuple[date, float, float]]] = {}
-        for r in await conn.fetch(_ADJUSTED_RUNS_SQL):
-            run = AdjustedRun(
-                r["run_end"] + timedelta(seconds=params.load_match_s),
-                r["adjusted_from"],
-                r["adjusted_to"],
-                r["adjusted_answered"],
-            )
-            series = adjusted_pairs(
-                run, current.get(r["symbol"], {}), displaced.get(r["symbol"], {}), pair_from
-            )
-            if series:
-                pairs[r["symbol"]] = series
-        if not pairs:
-            return _Judged(CheckResult(0, ()), 0)
-        explained = {
-            (r["symbol"], r["day"])
-            for r in await conn.fetch(_EXPLAINED_DATES_SQL, sorted(pairs), pair_from)
-        }
-        n_judged = sum(max(0, len(p) - 1) for p in pairs.values())
-        return _Judged(
-            check_adjusted_vs_trades(pairs, explained, params.adjusted_step_rel), n_judged
-        )
-
-    @staticmethod
-    async def _partial_daily(conn: Any, window: _Window, active: list[str]) -> _Judged:
-        lookback = set(window.lookback)
-        latest = [
-            (r["symbol"], r["bar_date"], r["fetched_at"])
-            for r in await conn.fetch(_SMART_OBS_SQL, active, window.judge_from, KIND_TRADES)
-            if r["bar_date"] in lookback
-        ]
-        return _Judged(check_partial_daily(latest, window.sessions), len(latest))
-
-    @staticmethod
     async def _seams(conn: Any, params: _Params, window: _Window, compute_1d: list[str]) -> _Judged:
         seam_from = window.session_before(params.seam_scale_sessions)
         closes: dict[str, list[tuple[date, float]]] = defaultdict(list)
@@ -1670,59 +1483,6 @@ class BarReconciliationAudit(BaseBatch):
             closes, actions, flags, params.jump_sigma, judge_from=window.judge_from
         )
         return _Judged(result, n_judged)
-
-    @staticmethod
-    async def _late_heads(conn: Any, params: _Params) -> _Judged:
-        inventory: dict[str, date] = {}
-        lineage: dict[str, date] = {}
-        for r in await conn.fetch(_VENUE_FIRST_SQL, list(params.venues)):
-            symbol = r["symbol"]
-            inventory[symbol] = min(d for d in (r["first_bar"], r["smart_head"]) if d is not None)
-            head = await conn.fetchval(_CANONICAL_HEAD_SQL, symbol)
-            if head is not None:
-                lineage[symbol] = head.date()
-        return _Judged(check_late_heads(inventory, lineage), len(inventory))
-
-    @staticmethod
-    async def _listing_venue_coverage(conn: Any, params: _Params) -> _Judged:
-        rows = await conn.fetch(
-            _LISTING_COVERAGE_SQL.format(clause=dimension_where_clause("compute_1d", "i")),
-            list(params.venues),
-        )
-        stored = {r["symbol"]: (r["n_rows"], r["n_closed"]) for r in rows}
-        return _Judged(check_listing_venue_coverage(stored, stored), len(stored))
-
-    @staticmethod
-    async def _unconfirmed_empty(conn: Any, params: _Params) -> _Judged:
-        """Rows of the timeframes venue fallback covers are judged; the others cannot be
-        confirmed by every route until verify-only reaches them (D-20) and are logged."""
-        rows = await conn.fetch(_EMPTY_HISTORY_SQL)
-        judged = [r for r in rows if r["timeframe"] in params.venue_timeframes]
-        if len(judged) < len(rows):
-            logger.info(
-                "bar_reconciliation.unconfirmable_empty_history",
-                n_rows=len(rows) - len(judged),
-                timeframes=sorted({r["timeframe"] for r in rows} - set(params.venue_timeframes)),
-            )
-        result_rows: list[tuple[str, datetime, datetime]] = []
-        confirmed: dict[str, list[tuple[datetime, datetime]]] = {}
-        for r in judged:
-            symbol, tf = r["symbol"], r["timeframe"]
-            slack = timedelta(days=1) + timedelta(minutes=_TF_MINUTES[tf])
-            answers = await conn.fetch(_EMPTY_ANSWERS_SQL, symbol, tf)
-            spans = confirmed_spans_from_requests(
-                [tuple(a) for a in answers], params.venues, slack=slack
-            )
-            confirmed[f"{symbol}|{tf}"] = [
-                span
-                for span in spans
-                if not await conn.fetchval(_HAS_REAL_BAR_SQL, symbol, tf, span[0], span[1])
-            ]
-            result_rows.append((f"{symbol}|{tf}", r["verified_from"], r["empty_through"]))
-        # Slack for the cover test is the 1d one: venue fallback is 1d-only (migration 437).
-        slack_1d = timedelta(days=1) + timedelta(minutes=_TF_MINUTES["1d"])
-        result = check_unconfirmed_empty(result_rows, confirmed, slack=slack_1d)
-        return _Judged(result, len(result_rows))
 
     @staticmethod
     async def _dividend_freshness(conn: Any, params: _Params, window: _Window) -> _Judged:
@@ -2194,14 +1954,22 @@ class BarReconciliationAudit(BaseBatch):
                 )
         if workers > 1:
             timings["wall_total"] = monotonic() - started
-        if corpus.full_sweep:
-            out.info(SWEEP_SUBJECT, INFO_DIGEST_FULL_SWEEP, float(len(names)), None, True)
+        # After every verdict: a run that stops earlier leaves its names due.
+        rechecked = [task.symbol for task in tasks if task.scope is None]
+        for symbol in rechecked:
+            out.info(
+                f"{SWEEP_SUBJECT}|{symbol}",
+                INFO_NAME_FULL_RECHECK,
+                run_start.timestamp(),
+                None,
+                True,
+            )
         return _IntradayRun(
             out.facts,
             *out.counts(),
             timings,
             len(names),
-            corpus.full_sweep,
+            len(rechecked),
             recompute_failing,
             tuple(names),
         )
@@ -2244,7 +2012,7 @@ class BarReconciliationAudit(BaseBatch):
             for v in verdicts:
                 out.verdict(f"{symbol}|{v.timeframe}", v.check, v.metric, v.threshold, v.passed)
         timings["wall_total"] = perf_counter() - started
-        return _IntradayRun(out.facts, *out.counts(), timings, len(names), False, [], tuple(names))
+        return _IntradayRun(out.facts, *out.counts(), timings, len(names), 0, [], tuple(names))
 
     @staticmethod
     def _log_intraday(run: _IntradayRun) -> None:
@@ -2256,7 +2024,7 @@ class BarReconciliationAudit(BaseBatch):
         logger.info(
             "bar_integrity.report_intraday",
             n_names=run.n_names,
-            full_sweep=run.full_sweep,
+            n_full_recheck=run.n_full_recheck,
             failing_by_check=run.failing_by_check,
             passing_by_check=run.passing_by_check,
             seconds_by_check={k: round(v, 1) for k, v in run.timings.items()},
@@ -2270,7 +2038,7 @@ class BarReconciliationAudit(BaseBatch):
                 f"{check:<20} {run.passing_by_check.get(check, 0):>7} "
                 f"{run.failing_by_check.get(check, 0):>7} {run.timings.get(check, 0.0):>9.1f}"
             )
-        print(f"names {run.n_names}; full digest sweep {run.full_sweep}")
+        print(f"names {run.n_names}; every month rechecked for {run.n_full_recheck}")
 
     # -- reporting -----------------------------------------------------------
 
