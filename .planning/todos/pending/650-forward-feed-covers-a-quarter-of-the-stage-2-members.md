@@ -78,3 +78,5 @@ unmapped name is refused loudly, never read as "did not trade".
 Full text of the Alpaca design (batched asks, G0 to G4, dropped with that feed) is in this file's history:
 `git show 940b5d2fa:.planning/todos/pending/650-forward-feed-covers-a-quarter-of-the-stage-2-members.md`, and the 649
 record in `git show 940b5d2fa:.planning/todos/pending/649-splits-after-the-massive-seam-need-a-detector.md`.
+
+- [ ] The active flag and the compute universe follow current membership, not the old Alpaca set (owner 2026-12-24, relayed: "our activevshould be near 3000"; no new filter ruled). The chief measured 6,013 members at 2026-10-30 with 1,500 on active instruments. It also limits the tag calibrator. A flag change is a canonical write, so it follows the landing window rule.
