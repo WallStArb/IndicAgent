@@ -41,6 +41,7 @@ def test_parse_rejects_a_malformed_manifest(text):
 _NOT_ROWS = {
     "indicagent-dividend-event-writer@": "systemd template; instances (yahoo) are started by its timer",
     "indicagent-massive-nightly": "in the repo, not installed on the host (operations-database.md)",
+    "indicagent-massive-reference-capture": "in the repo, installed with the massive nightly",
 }
 
 

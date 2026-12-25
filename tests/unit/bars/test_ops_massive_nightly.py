@@ -56,6 +56,7 @@ class Fake:
         self.drift_rows, self.quiet_after, self.quiet_calls = list(drift), quiet_after, 0
         self.fail_once, self.load_fail = set(fail_once), set(load_fail)
         self.held: list[str] = []
+        self.stale: str | None = None
         self.calls: list = []
         self.archive_end = D(archive_end)
         self.done: dict = {tf: {} for tf in self.raw}
@@ -107,6 +108,7 @@ class Fake:
             has_raw=lambda tf: self.raw[tf] is not None,
             completed=lambda tf: dict(self.done[tf]),
             archive_end=self.archive_end,
+            stale_captures=lambda: self.stale,
             require_quiet=require_quiet,
             download=download,
             load=load,
@@ -503,3 +505,14 @@ def test_the_archive_end_month_without_a_recorded_load_is_named_not_loaded(capsy
     assert nightly.run_night(fake.steps(), apply=True) == (0, "success")
     assert fake.calls == []
     assert "by hand: 1d 2026-11" in capsys.readouterr().out
+
+
+def test_a_stale_capture_refuses_every_load_after_the_files_are_fetched(capsys):
+    fake = Fake(both("2026-11-16"), ARCHIVED, RAW)
+    fake.stale = "splits capture is 4 days old"
+    assert nightly.run_night(fake.steps(), apply=True) == (1, "stale_captures")
+    assert [c[0] for c in fake.calls] == ["quiet", "download", "download"]
+    assert "splits capture is 4 days old" in capsys.readouterr().out
+    fake.stale, fake.calls = None, []
+    assert nightly.run_night(fake.steps(), apply=True) == (0, "success")
+    assert [c[1] for c in fake.calls if c[0] == "load"] == ["1d", "5m"]

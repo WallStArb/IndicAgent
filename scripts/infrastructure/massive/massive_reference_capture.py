@@ -105,6 +105,10 @@ class EndpointDenied(RuntimeError):
         self.url = endpoint_url
 
 
+class CaptureError(RuntimeError):
+    """A saved list capture is missing, incomplete, altered or too old to use."""
+
+
 class StopCapture(RuntimeError):
     """A guard stops the whole run (never a per-unit failure to retry)."""
 
@@ -178,6 +182,9 @@ PIT_FIRST_MONTH = date(2003, 9, 1)
 PIT_KINDS = ("active", "inactive")
 ALL_ENDPOINT_NAMES = frozenset(e.name for e in LIST_ENDPOINTS + TICKER_ENDPOINTS)
 ACTIVE = "active"
+# The lists the nightly bar load depends on, captured daily: who holds each ticker, and the splits
+# the unadjusted day files need.
+FEED_ENDPOINTS = ("tickers_active", "splits")
 
 
 @dataclass(frozen=True)
@@ -651,6 +658,59 @@ def unit_records(manifest: Manifest) -> dict[tuple[str, str], dict[int, dict]]:
     for (endpoint, key, page), record in manifest.records.items():
         units.setdefault((endpoint, key), {})[page] = record
     return units
+
+
+@dataclass(frozen=True)
+class ListCapture:
+    """The newest saved capture of one list endpoint, whole and as its manifest recorded it."""
+
+    name: str
+    fetched_on: date  # of its oldest page
+    pages: tuple[Path, ...]
+
+
+def newest_list_capture(root: Path, endpoint: str) -> ListCapture:
+    """The newest dated capture of ``endpoint`` under ``root``. It raises when that one is not whole;
+    an older capture never stands in for it."""
+    names = [path.name for path in (root / endpoint).glob("*") if path.is_dir()]
+    if not names:
+        raise CaptureError(f"no {endpoint} capture under {root}")
+    name = max(names, key=lambda n: n.replace("-", ""))  # 20261219 and 2026-12-14 are both on disk
+    manifest = root / "manifest" / f"{name}.jsonl"
+    records = (
+        unit_records(Manifest(manifest)).get((endpoint, "all")) if manifest.is_file() else None
+    )
+    if not records:
+        raise CaptureError(f"{endpoint} {name}: no record in {manifest}")
+    if why := chain_defect(root, records):
+        raise CaptureError(f"{endpoint} {name}: {why}")
+    pages = tuple(root / records[page]["path"] for page in sorted(records))
+    if any(record["status"] != 200 for record in records.values()):
+        raise CaptureError(f"{endpoint} {name}: a page is not HTTP 200")
+    if not json.loads(read_page(pages[0])).get("results"):
+        raise CaptureError(f"{endpoint} {name}: no rows")
+    fetched = min(datetime.fromisoformat(record["fetched_at"]) for record in records.values())
+    return ListCapture(name, fetched.astimezone(UTC).date(), pages)
+
+
+def require_fresh_captures(root: Path, now: datetime, max_age_days: int) -> None:
+    """Raise CaptureError unless every FEED_ENDPOINTS list has a whole capture fetched at most
+    ``max_age_days`` UTC days before ``now``."""
+    problems = []
+    for endpoint in FEED_ENDPOINTS:
+        try:
+            capture = newest_list_capture(root, endpoint)
+        except CaptureError as error:
+            problems.append(str(error))
+            continue
+        age = (now.date() - capture.fetched_on).days
+        if age > max_age_days:
+            problems.append(
+                f"{endpoint} {capture.name} was fetched {capture.fetched_on}, {age} days old "
+                f"(limit {max_age_days})"
+            )
+    if problems:
+        raise CaptureError("; ".join(problems))
 
 
 def verify_capture(root: Path, manifest_path: Path, planned: Iterable[Unit] = ()) -> int:
