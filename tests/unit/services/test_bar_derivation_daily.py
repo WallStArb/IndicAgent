@@ -214,6 +214,8 @@ class FakeConn:
         self.calls.append(("fetch", sql))
         if "ohlcv_feed_load_current" in sql:
             return self.loads or []
+        if "SELECT factor FROM bar_hold_current" in sql:
+            return []  # record_hold's "already held" probe
         if "bar_hold_current" in sql:
             assert args == ("1d",)
             return [row for rows in self.held.values() for row in rows]
@@ -273,6 +275,8 @@ class FakeConn:
                 "action_since": False,
                 "policy_since": False,
             }
+        if "bar_hold_current" in sql:  # release_hold
+            return next(r for rows in self.held.values() for r in rows if r["hold_id"] == args[0])
         raise AssertionError(f"unexpected fetchrow: {sql}")
 
     async def fetchval(self, sql: str, *args: object) -> object:
@@ -1021,7 +1025,7 @@ def test_the_snapshot_restore_arm_is_gone():
 # --- held names (plan 185-51, todo 515) ----------------------------------------------------
 
 
-def _hold(symbol: str) -> dict:
+def _hold(symbol: str, **over: object) -> dict:
     return {
         "hold_id": "aaaaaaaa-0000-0000-0000-000000000001",
         "symbol": symbol,
@@ -1034,7 +1038,7 @@ def _hold(symbol: str) -> dict:
         "detail": {},
         "recorded_by": "ops_split_detect",
         "recorded_at": datetime(2026, 10, 8, tzinfo=UTC),
-    }
+    } | over
 
 
 def _held_fixture() -> FakeConn:
@@ -1210,3 +1214,31 @@ def test_massive_raw_the_policy_does_not_take_needs_no_record():
     conn = _switched([], policy=[dict(_DEFAULT_POLICY)])
     result, _ = _run(conn)
     assert result["totals"]["held"] == 0
+
+
+# -- the persisted unresolved_load hold (todo 650, lead ruling 2026-12-25) ------------------------
+
+
+@pytest.mark.parametrize(
+    ("loads", "held"),
+    [
+        ([_load(_NEW, {"TEST": "TEST: no identifier"})], True),
+        ([], False),  # no recorded load: stays a refusal
+        ([_load(_NEW[:1], {"TEST": "TEST: no identifier"})], False),  # interrupted
+        ([_load(_NEW, {"TEST": "unrecorded_split 2026-11-18"})], False),
+    ],
+    ids=["unresolved", "no_record", "interrupted", "split"],
+)
+def test_only_a_recorded_unresolved_name_gets_a_hold_row(loads, held):
+    conn = _switched(loads)
+    _run(conn, apply=True)
+    assert bool([a for a in conn.executed("INSERT INTO bar_hold") if a[3] != "release"]) is held
+
+
+def test_a_load_hold_is_released_and_derived_once_a_load_vouches():
+    conn = _switched([_load(_NEW)])
+    conn.held = {"TEST": [_hold("TEST", reason="unresolved_load", factor=None)]}
+    result, _ = _run(conn, apply=True)
+    assert result["totals"]["derived"] == 1
+    ((args),) = conn.executed("INSERT INTO bar_hold")
+    assert args[3] == "release"

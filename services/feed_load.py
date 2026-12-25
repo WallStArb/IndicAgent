@@ -22,6 +22,9 @@ from src.intelligence.bars.daily_rule import PolicyRow, resolve_policy
 from src.intelligence.bars.derivation import Observation
 
 VENDOR = "massive"
+# In the reason of a name a load left unresolved for an unrecorded or misdated split
+# (scripts/ops/bars/ops_massive_split_gap status, then the date).
+SPLIT_REASON_MARK = "_split "
 
 
 def table_exists(conn: Any) -> bool:
@@ -57,7 +60,7 @@ class FeedLoad(NamedTuple):
     """What the newest whole load of one month vouches for."""
 
     file_days: frozenset[date]
-    unresolved: frozenset[str]
+    unresolved: Mapping[str, str]  # {symbol: why}
 
 
 async def read_loads(conn: Any, timeframe: str) -> dict[tuple[int, int], FeedLoad]:
@@ -73,13 +76,13 @@ async def read_loads(conn: Any, timeframe: str) -> dict[tuple[int, int], FeedLoa
     )
     return {
         (r["month"].year, r["month"].month): FeedLoad(
-            frozenset(r["file_days"]), frozenset(_names(r["unresolved"]))
+            frozenset(r["file_days"]), _reasons(r["unresolved"])
         )
         for r in rows
     }
 
 
-def _names(unresolved: Any) -> Iterable[str]:
+def _reasons(unresolved: Any) -> Mapping[str, str]:
     """The jsonb column: a dict on a connection with the codec, else its text."""
     return json.loads(unresolved) if isinstance(unresolved, str) else unresolved
 
@@ -108,3 +111,19 @@ def unrecorded_days(
         if load is None or day not in load.file_days or symbol in load.unresolved:
             out.append(day)
     return out
+
+
+def left_unresolved(
+    days: Iterable[date], symbol: str, loads: Mapping[tuple[int, int], FeedLoad]
+) -> bool:
+    """Whether every one of ``days`` is in a recorded load that left the name's identity
+    unresolved: the one unvouched state a hold records. A day in no recorded load, or a split
+    not recorded, is not that."""
+    for day in days:
+        load = loads.get((day.year, day.month))
+        if load is None or day not in load.file_days:
+            return False
+        reason = load.unresolved.get(symbol)
+        if reason is None or SPLIT_REASON_MARK in reason:
+            return False
+    return True

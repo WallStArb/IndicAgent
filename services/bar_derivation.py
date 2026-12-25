@@ -78,7 +78,7 @@ import calendar
 import csv
 import json
 import math
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -89,12 +89,18 @@ import asyncpg
 import numpy as np
 
 from services.bar_derivation_batch import close_batch, open_batch
+from services.bar_hold import (
+    REASON_UNRESOLVED_LOAD,
+    Hold,
+    identity_doubted,
+    record_hold,
+    release_hold,
+)
 from services.bar_hold import held as read_held
-from services.bar_hold import identity_doubted
 from services.bar_scrub import FlagRow, scrub_symbols, write_flags
 from services.batch_support.config import cfg as _cfg
 from services.batch_support.db import load_apr_dict_async
-from services.feed_load import FeedLoad, read_loads, unrecorded_days
+from services.feed_load import FeedLoad, left_unresolved, read_loads, unrecorded_days
 from src.config.settings import Settings, dimension_where_clause
 from src.core.agent.base_batch import BaseBatch
 from src.intelligence.bars.archive_end import resolve_archive_end
@@ -1598,8 +1604,10 @@ class BarDerivation(BaseBatch):
                         symbols=len(targets[offset : offset + symbol_batch]),
                     ):
                         for symbol in targets[offset : offset + symbol_batch]:
-                            if symbol in holds:
-                                cause = "; ".join(h.cause() for h in holds[symbol])
+                            open_holds = holds.get(symbol, ())
+                            # an unresolved_load hold is the stage's own: it is judged again
+                            if any(h.reason != REASON_UNRESOLVED_LOAD for h in open_holds):
+                                cause = "; ".join(h.cause() for h in open_holds)
                                 self.logger.warning(
                                     "bar_derivation.daily_held", symbol=symbol, cause=cause
                                 )
@@ -1607,7 +1615,11 @@ class BarDerivation(BaseBatch):
                             else:
                                 try:
                                     result = await self._run_daily_symbol(
-                                        conn, symbol=symbol, batch_id=batch_id, params=params
+                                        conn,
+                                        symbol=symbol,
+                                        batch_id=batch_id,
+                                        params=params,
+                                        load_holds=open_holds,
                                     )
                                 except Exception as error:
                                     result = _DailyResult(symbol, "failed", f"{symbol}: {error}")
@@ -1697,6 +1709,7 @@ class BarDerivation(BaseBatch):
         symbol: str,
         batch_id: str | None,
         params: _DailyParams,
+        load_holds: Sequence[Hold] = (),
     ) -> _DailyResult:
         # Probe first (cheap EXISTS, one round trip): the nightly --changed-only pass skips the
         # observation load and the derivation for symbols with nothing new since their own last
@@ -1706,8 +1719,10 @@ class BarDerivation(BaseBatch):
         )
         if not probe["has_obs"]:
             return _DailyResult(symbol, "no_observations")
-        if self._changed_only and not (
-            probe["obs_since"] or probe["action_since"] or probe["policy_since"]
+        if (
+            self._changed_only
+            and not load_holds  # a later load can vouch without new rows
+            and not (probe["obs_since"] or probe["action_since"] or probe["policy_since"])
         ):
             return _DailyResult(symbol, "unchanged")
         observations, splits = await read_daily_inputs(conn, symbol)
@@ -1753,7 +1768,26 @@ class BarDerivation(BaseBatch):
                 f"identity-checked load, from {unvouched[0]}"
             )
             self.logger.warning("bar_derivation.daily_unvouched", symbol=symbol, cause=cause)
+            if self._apply and left_unresolved(unvouched, symbol, params.massive_loads):
+                await record_hold(
+                    conn,
+                    symbol=symbol,
+                    timeframe="1d",
+                    reason=REASON_UNRESOLVED_LOAD,
+                    detail={"cause": cause},
+                    recorded_by=_JOB,
+                    first_affected_date=unvouched[0],
+                    last_affected_date=unvouched[-1],
+                )
             return _DailyResult(symbol, "held", held=cause)
+        if self._apply:
+            for hold in load_holds:
+                await release_hold(
+                    conn,
+                    hold_id=hold.hold_id,
+                    why="a later load vouches for the sessions",
+                    recorded_by=_JOB,
+                )
         # base is NULL on every 1d row today; the write carries the stored value if one exists.
         base = next((r["base"] for r in stored_rows if r["base"] is not None), None)
         incoming: dict[date, BarValues] = {

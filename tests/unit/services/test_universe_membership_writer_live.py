@@ -13,7 +13,7 @@ from datetime import UTC, date, datetime, time, timedelta
 import pytest
 
 from services import universe_membership_writer as w
-from services.bar_hold import REASON_IDENTITY_DOUBT
+from services.bar_hold import REASON_IDENTITY_DOUBT, REASON_UNRESOLVED_LOAD
 from src.intelligence.bars.daily_rule import RAW_DAILY_SERIES
 from src.intelligence.bars.sessions import nyse_sessions
 
@@ -80,6 +80,7 @@ async def _judge(**changes: str) -> dict[str, w.CaptureGap]:
             ["SIP"],
             ["massive"],
             REASON_IDENTITY_DOUBT,
+            REASON_UNRESOLVED_LOAD,
         )
     finally:
         await conn.close()
@@ -116,6 +117,33 @@ async def test_an_identity_hold_never_excuses_a_raw_bar_that_is_not_canonical(re
     assert gaps["THIN"] == w.CaptureGap("THIN", 0, 1, held, 0)
 
 
+@pytest.mark.parametrize(
+    ("unresolved", "file_days", "excused"),
+    [
+        ('{"THIN": "THIN: no identifier"}', "'2026-12-01', '2026-12-02'", True),
+        ('{"THIN": "THIN: no identifier"}', "'2026-12-02'", False),  # an interrupted load
+        ('{"THIN": "unrecorded_split 2026-12-01"}', "'2026-12-01', '2026-12-02'", False),
+        ("{}", "'2026-12-01', '2026-12-02'", False),  # a stale hold
+    ],
+    ids=["unresolved", "interrupted", "split", "stale"],
+)
+async def test_an_unresolved_load_hold_excuses_only_days_such_a_load_covers(
+    unresolved, file_days, excused
+):
+    record = (
+        "SELECT 'massive' AS vendor, '1d' AS timeframe, '2026-12-01'::date AS month, "
+        f"ARRAY[{file_days}]::date[] AS file_days, '{unresolved}'::jsonb AS unresolved"
+    )
+    gaps = await _judge(
+        market_data_ohlcv=_TABLES["market_data_ohlcv"] + " WHERE s <> 'THIN'",
+        ohlcv_raw="SELECT 'THIN' AS symbol, 'massive' AS vendor, 'day_agg' AS kind, "
+        "'1d' AS timeframe, '2026-12-01 05:00+00'::timestamptz AS \"timestamp\"",
+        bar_hold_current="SELECT 'THIN' AS symbol, '1d' AS timeframe, 'unresolved_load' AS reason",
+        ohlcv_feed_load_current=record,
+    )
+    assert (gaps["THIN"].held, gaps["THIN"].excused_unresolved) == (excused, excused)
+
+
 async def _gaps(first: date, last: date) -> dict[str, tuple]:
     try:
         conn = await asyncpg.connect(_LIVE_DB_DSN, timeout=3)
@@ -142,6 +170,7 @@ async def _gaps(first: date, last: date) -> dict[str, tuple]:
             list(ask_routes),
             list(w._DAILY_FILE_VENDORS),
             REASON_IDENTITY_DOUBT,
+            REASON_UNRESOLVED_LOAD,
         )
         known = await conn.fetchval(
             "SELECT count(DISTINCT symbol) FROM ohlcv_raw WHERE timeframe = '1d' "
@@ -167,6 +196,6 @@ async def test_an_answered_empty_ask_passes_and_a_held_name_is_flagged():
     gaps = await _gaps(date(2026, 11, 23), date(2026, 11, 27))
     assert "AAPL" not in gaps
     assert "BIPC" not in gaps  # complete SIP asks covering each day answered no bar
-    unasked, underived, held, _ = gaps["CTVA"]
+    unasked, underived, held, *_ = gaps["CTVA"]
     assert (unasked, held) == (0, True) and underived > 0
     assert w.capture_gap_problem(date(2026, 11, 27), [("CTVA", *gaps["CTVA"])]) is None

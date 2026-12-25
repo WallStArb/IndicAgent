@@ -61,7 +61,7 @@ from typing import Any, NamedTuple
 import asyncpg
 import numpy as np
 
-from services.bar_hold import REASON_IDENTITY_DOUBT
+from services.bar_hold import REASON_IDENTITY_DOUBT, REASON_UNRESOLVED_LOAD
 from src.config.settings import Settings
 from src.core.agent.base_batch import BaseBatch
 from src.intelligence.bars.corporate_actions import is_market_split
@@ -160,7 +160,9 @@ _DAILY_FILE_VENDORS: tuple[str, ...] = ("massive",)
 # York, the same UTC date).
 # $1 symbols, $2 session days, $3 first day 00:00 UTC, $4 the day after the last 00:00 UTC,
 # $5/$6 the daily rule's (vendor, kind) series zipped, $7/$8 _DAILY_ASK_ROUTES zipped,
-# $9 _DAILY_FILE_VENDORS, $10 REASON_IDENTITY_DOUBT (that hold excuses nothing: _DOUBTED_SQL).
+# $9 _DAILY_FILE_VENDORS, $10 REASON_IDENTITY_DOUBT (that hold excuses nothing: _DOUBTED_SQL),
+# $11 REASON_UNRESOLVED_LOAD (excuses only raw bars on days a recorded load left the name unresolved
+# for its identity, never an unrecorded day or an unrecorded split).
 _CAPTURE_GAP_SQL = """
 WITH g AS (SELECT DISTINCT unnest($1::text[]) AS symbol),
 d AS (SELECT unnest($2::date[]) AS day),
@@ -215,7 +217,10 @@ judged AS (
     SELECT gap.symbol,
            raw.symbol IS NOT NULL AS raw_bar,
            asked.symbol IS NOT NULL OR file_day.day IS NOT NULL AS answered,
-           asked.symbol IS NULL AND coalesce(file_day.unresolved ? gap.symbol, false) AS unresolved
+           asked.symbol IS NULL AND coalesce(file_day.unresolved ? gap.symbol, false) AS unresolved,
+           raw.symbol IS NOT NULL
+               AND NOT coalesce(position('_split ' in file_day.unresolved ->> gap.symbol) = 0, false)
+               AS uncovered
       FROM gap
       LEFT JOIN raw ON raw.symbol = gap.symbol AND raw.vendor = gap.vendor AND raw.day = gap.day
       LEFT JOIN asked
@@ -227,8 +232,18 @@ SELECT judged.symbol,
        count(*) FILTER (WHERE raw_bar) AS underived_days,
        EXISTS (SELECT 1 FROM bar_hold_current h
                 WHERE h.symbol = judged.symbol AND h.timeframe = '1d'
-                  AND h.reason <> $10) AS held,
-       count(*) FILTER (WHERE NOT raw_bar AND unresolved) AS unresolved_days
+                  AND h.reason NOT IN ($10, $11))
+           OR (NOT bool_or(uncovered)
+               AND EXISTS (SELECT 1 FROM bar_hold_current h
+                            WHERE h.symbol = judged.symbol AND h.timeframe = '1d'
+                              AND h.reason = $11)) AS held,
+       count(*) FILTER (WHERE NOT raw_bar AND unresolved) AS unresolved_days,
+       bool_or(raw_bar) AND NOT bool_or(uncovered)
+           AND EXISTS (SELECT 1 FROM bar_hold_current h
+                        WHERE h.symbol = judged.symbol AND h.timeframe = '1d' AND h.reason = $11)
+           AND NOT EXISTS (SELECT 1 FROM bar_hold_current h
+                            WHERE h.symbol = judged.symbol AND h.timeframe = '1d'
+                              AND h.reason NOT IN ($10, $11)) AS excused_unresolved
   FROM judged
  GROUP BY judged.symbol
 HAVING bool_or(raw_bar OR unresolved OR NOT answered)
@@ -298,6 +313,7 @@ class CaptureGap(NamedTuple):
     underived_days: int
     held: bool
     unresolved_days: int = 0
+    excused_unresolved: bool = False
 
 
 def capture_gap_problem(as_of: date, gaps: Sequence[Sequence[Any]]) -> str | None:
@@ -627,6 +643,7 @@ class UniverseMembershipWriter(BaseBatch):
             list(ask_routes),
             list(_DAILY_FILE_VENDORS),
             REASON_IDENTITY_DOUBT,
+            REASON_UNRESOLVED_LOAD,
         )
         doubted = [
             r["symbol"] for r in await conn.fetch(_DOUBTED_SQL, guarded, REASON_IDENTITY_DOUBT)
@@ -636,6 +653,14 @@ class UniverseMembershipWriter(BaseBatch):
         ]
         if held:  # disclosed, not refused: a hold is a recorded decision to keep canonical off
             self.logger.info("universe_membership.held_candidates", as_of=str(month_end), held=held)
+        if excused := [g.symbol for g in (CaptureGap(*r) for r in gaps) if g.excused_unresolved]:
+            # never silent: these names enter the build on bars up to their last vouched day
+            self.logger.warning(
+                "universe_membership.unresolved_excused",
+                as_of=str(month_end),
+                count=len(excused),
+                names=excused,
+            )
         if doubted:
             raise RuntimeError(
                 f"month-end {month_end}: {len(doubted)} candidate(s) are held for identity doubt, "

@@ -1,7 +1,7 @@
 """BarHold: the one definition of a held name (phase 185 plan 51, todo 515; migration 461).
 
 A name is held for a timeframe while ``bar_hold_current`` has a row for it: its canonical bars
-stay as they are until a decision releases it. Three reasons:
+stay as they are until a decision releases it. Four reasons:
 
 - ``unclassified_rescale``: a vendor rescale of the name's history whose factor is no recognised
   split ratio (src/intelligence/bars/corporate_actions.recognised_split_ratio), for example CTVA's
@@ -17,6 +17,11 @@ stay as they are until a decision releases it. Three reasons:
   the grid stage derives no 15m or 1h (the raw to canonical 5m selection reads no hold yet, todo
   650). The month-end guard refuses on the 1d hold, where any other reason
   excuses an underived bar. The check's reason is the detail; no factor.
+
+- ``unresolved_load`` (migration 706, todo 650; 1d only): a recorded Massive load left the name's
+  identity unresolved, so the daily stage does not derive its sessions after the archive end. The
+  daily stage records it and releases it once a later load vouches for the sessions; the month-end
+  guard excuses only the days such a load covers, and counts the names. No factor.
 
 One writer: ``record_hold`` and ``release_hold`` here, under bar_derivation_writer. Callers are
 the fetcher's in-process overlap judge, scripts/ops/bars/ops_split_detect.py (both through
@@ -41,9 +46,15 @@ from uuid import uuid4
 REASON_UNCLASSIFIED_RESCALE = "unclassified_rescale"
 REASON_SLOT_COVERAGE_GAP = "slot_coverage_gap"
 REASON_IDENTITY_DOUBT = "identity_doubt"
+REASON_UNRESOLVED_LOAD = "unresolved_load"
 _REASON_RELEASE = "release"
 _HOLD_REASONS = frozenset(
-    {REASON_UNCLASSIFIED_RESCALE, REASON_SLOT_COVERAGE_GAP, REASON_IDENTITY_DOUBT}
+    {
+        REASON_UNCLASSIFIED_RESCALE,
+        REASON_SLOT_COVERAGE_GAP,
+        REASON_IDENTITY_DOUBT,
+        REASON_UNRESOLVED_LOAD,
+    }
 )
 _WRITER_ROLE_SQL = "SET LOCAL ROLE bar_derivation_writer"
 
