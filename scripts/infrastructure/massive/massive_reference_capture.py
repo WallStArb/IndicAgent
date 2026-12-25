@@ -684,6 +684,11 @@ def newest_list_capture(root: Path, endpoint: str) -> ListCapture:
         raise CaptureError(f"{endpoint} {name}: no record in {manifest}")
     if why := chain_defect(root, records):
         raise CaptureError(f"{endpoint} {name}: {why}")
+    # A vendor that stops paginating early looks whole to the chain; a short list would load
+    # unlisted names and hide splits (R8, todo 650). An exact multiple of the page size refuses
+    # too, until the next capture.
+    if full_last_page(root, records):
+        raise CaptureError(f"{endpoint} {name}: the last page is full, the list may be cut short")
     pages = tuple(root / records[page]["path"] for page in sorted(records))
     if any(record["status"] != 200 for record in records.values()):
         raise CaptureError(f"{endpoint} {name}: a page is not HTTP 200")

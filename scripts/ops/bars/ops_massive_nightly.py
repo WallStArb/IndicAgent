@@ -212,6 +212,11 @@ def _refused_not_quiet(steps: Steps, out: Callable[[str], None], at: str) -> boo
     return False
 
 
+# Statuses of a night that exits 1; none is "failure", so OneshotJobFailed is silent on them and
+# MassiveNightlyRefused (production/alertmanager-rules.yml) lists them.
+REFUSAL_STATUSES = ("manual_load", "stale_captures", "excluded_names", "partial")
+
+
 class Night(NamedTuple):
     """The night's exit code and its metric status (success, drift, manual_load, stale_captures,
     excluded_names, partial)."""

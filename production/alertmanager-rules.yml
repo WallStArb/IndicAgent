@@ -200,6 +200,16 @@ groups:
           summary: "split-feed-auditor reported {{ $labels.status }}: an active-name split has no corporate_action row or was never matched"
           description: "Read the split_feed_auditor.gap_found or candidates_written line in logs/split_feed_auditor.log and the files in logs/split_candidates/; check the Yahoo witness and apply the row by hand (this job never writes corporate_action)."
 
+      # The Massive nightly (todo 650) exits 1 with a status of its own, never `failure`.
+      - alert: MassiveNightlyRefused
+        expr: max by (job_name, status) (max_over_time(job_completed_total{job_name="massive-nightly", status=~"manual_load|stale_captures|excluded_names|partial"}[26h])) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "massive-nightly refused or stopped part way: {{ $labels.status }}"
+          description: "Read logs/ops_massive_nightly.log and journalctl -u indicagent-massive-nightly.service; the statuses are described in scripts/ops/bars/ops_massive_nightly.py."
+
       - alert: DataCaptureBehind
         expr: max by (vendor, timeframe) (last_over_time(data_capture_sessions_behind[26h])) > 1
         for: 5m

@@ -42,3 +42,22 @@ tests:
         values: '1x30'
     alert_rule_test:
       - {eval_time: 20m, alertname: SplitFeedAuditorFinding, exp_alerts: []}
+  # MassiveNightlyRefused (todo 650): a refusal status alerts, a success does not
+  - interval: 1m
+    input_series:
+      - series: 'job_completed_total{job_name="massive-nightly", status="manual_load"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: MassiveNightlyRefused
+        exp_alerts:
+          - exp_labels: {severity: warning, job_name: massive-nightly, status: manual_load}
+            exp_annotations:
+              summary: "massive-nightly refused or stopped part way: manual_load"
+              description: "Read logs/ops_massive_nightly.log and journalctl -u indicagent-massive-nightly.service; the statuses are described in scripts/ops/bars/ops_massive_nightly.py."
+  - interval: 1m
+    input_series:
+      - series: 'job_completed_total{job_name="massive-nightly", status="success"}'
+        values: '1x30'
+    alert_rule_test:
+      - {eval_time: 20m, alertname: MassiveNightlyRefused, exp_alerts: []}

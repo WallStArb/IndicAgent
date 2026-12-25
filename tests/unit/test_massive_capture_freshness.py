@@ -93,6 +93,30 @@ def test_an_incomplete_newest_capture_refuses_and_no_older_one_stands_in(tmp_pat
         cap.require_fresh_captures(tmp_path, NOW, 1)
 
 
+def test_a_newest_capture_whose_last_page_is_full_refuses(tmp_path):
+    _both(tmp_path, "2026-12-27")
+    path = cap.page_path(tmp_path, "tickers_active", "20261227", "all", 2)
+    data = json.dumps({"status": "OK", "results": [{"ticker": "A"}, {"ticker": "B"}]}).encode()
+    cap.write_page(path, data)
+    manifest = cap.Manifest(tmp_path / "manifest" / "20261227.jsonl")
+    record = manifest.records["tickers_active", "all", 2]
+    manifest.append(record | {"bytes": len(data), "sha256": cap.sha256_bytes(data)})
+    with pytest.raises(cap.CaptureError, match="last page is full"):
+        cap.require_fresh_captures(tmp_path, NOW, 1)
+
+
+def test_every_refusal_status_of_the_nightly_is_alerted():
+    from scripts.ops.bars import ops_massive_nightly as nightly
+
+    source = read_source(nightly.__file__)
+    emitted = set(re.findall(r'Night\(1, "(\w+)"\)', source))
+    assert emitted == set(nightly.REFUSAL_STATUSES)
+    rules = read_source(UNIT_DIR.parent / "alertmanager-rules.yml")
+    alert = rules.split("- alert: MassiveNightlyRefused")[1].split("- alert:")[0]
+    listed = re.search(r'status=~"([\w|]+)"', alert).group(1)
+    assert set(listed.split("|")) == set(nightly.REFUSAL_STATUSES)
+
+
 def test_no_capture_and_a_loose_file_refuse(tmp_path):
     (tmp_path / "splits").mkdir()
     (tmp_path / "splits" / "page0000.json").write_text("{}")
