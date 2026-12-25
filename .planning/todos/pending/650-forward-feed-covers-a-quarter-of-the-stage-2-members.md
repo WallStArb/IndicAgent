@@ -119,7 +119,8 @@ switch.
 - [ ] Landing it turns the 02:45 timer red until there is a daily splits capture and CBSH's 5% stock dividend of 12-01
       is recorded; rule what replaces the capture if the Massive plan ends 2027-01-09. 698 applies with the switch plan
       (lead 2026-12-25); the code defaults cover its keys until then.
-- [ ] At part C, remove the archive-end bound on `_LAST_OLD_SCALE_SQL`.
+- [ ] At part C, remove the archive-end bound on `_LAST_OLD_SCALE_SQL` and in `massive_splits.row_dates`.
+- [ ] The gap CSV does not hold a universe member whose split's ticker no span covers (the auditor only logs it).
 
 The by-hand procedure is in `docs/reference/gotchas.md`.
 

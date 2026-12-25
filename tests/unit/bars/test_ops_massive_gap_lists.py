@@ -121,6 +121,24 @@ def test_split_gap_matches_on_factor_near_the_execution_date():
     assert gap({}, execution_date="2027-01-04") == ([], [])
 
 
+def test_a_split_before_the_window_takes_its_own_row_and_is_not_listed():
+    spans = [("AAA", "AAA", D("2010-01-01"), None)]
+    splits = [
+        {"ticker": "AAA", "execution_date": day, "split_from": 1, "split_to": 8}
+        for day in ("2026-11-09", "2026-12-18")
+    ]
+    gap, _ = split_gap.unrecorded(
+        splits,
+        spans,
+        {"AAA": [(D("2026-11-06"), 8.0)]},
+        {"AAA"},
+        D("2026-12-23"),
+        archive_end=D("2026-11-13"),
+        since=D("2026-11-13"),
+    )
+    assert [r["execution_date"] for r in gap] == [D("2026-12-18")]
+
+
 def test_the_gap_file_says_what_it_covers_and_when_it_was_made(tmp_path):
     path = tmp_path / "gap.csv"
     made = datetime(2026, 12, 24, 12, tzinfo=UTC)

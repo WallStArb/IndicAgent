@@ -16,7 +16,7 @@ import json
 import sys
 import urllib.request
 from collections.abc import Iterable, Mapping, Sequence
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import psycopg
@@ -44,8 +44,10 @@ def unrecorded(
     today: date,
     last_sessions: Mapping[str, date] | None = None,
     archive_end: date | None = None,
+    since: date | None = None,
 ) -> tuple[list[dict], list[VendorSplitRecord]]:
-    """(gap rows, splits whose ticker no span covers). A future execution date is ignored."""
+    """(gap rows, splits whose ticker no span covers). A future execution date is ignored. Splits
+    before ``since`` are matched, so their rows are used up, and not reported."""
     records = [
         VendorSplitRecord(
             s["ticker"],
@@ -67,6 +69,9 @@ def unrecorded(
         rel_tol=1e-6,
         same_row_days=MATCH_DAYS,
     )
+    if since is not None:
+        missing = [m for m in missing if m.record.execution_date >= since]
+        unmapped = [r for r in unmapped if r.execution_date >= since]
     gap = []
     for split in missing:
         row = (
@@ -142,7 +147,8 @@ def main(argv: list[str] | None = None) -> int:
     cfg = rc.RestConfig(_env_file=args.env_file)  # type: ignore[call-arg]
     since = args.since or resolve_archive_end()
     generated_at = datetime.now(UTC)  # before the fetch: the age of the split list, not of the file
-    splits = fetch_splits(cfg, since)
+    # from a row's reach before the archive end, so an earlier split takes its own row
+    splits = fetch_splits(cfg, min(since, resolve_archive_end()) - timedelta(days=MATCH_DAYS))
     with psycopg.connect(get_settings().database_url, autocommit=True) as conn:
         spans = conn.execute(
             "SELECT symbol, ticker, valid_from, valid_to FROM ticker_event "
@@ -162,11 +168,11 @@ def main(argv: list[str] | None = None) -> int:
             )
         )
     gap, unmapped = unrecorded(
-        splits, spans, recorded, active, datetime.now(UTC).date(), last_sessions
+        splits, spans, recorded, active, datetime.now(UTC).date(), last_sessions, since=since
     )
     write_gap(args.out, gap, since=since, generated_at=generated_at, unmapped=len(unmapped))
     print(
-        f"{len(splits)} splits listed; {len(gap)} unrecorded ({sum(r['active'] for r in gap)} on "
+        f"{len(splits)} splits listed (from {MATCH_DAYS} days before the window); {len(gap)} unrecorded ({sum(r['active'] for r in gap)} on "
         f"active names); {len(unmapped)} on tickers no span covers; {args.out}"
     )
     return 0
