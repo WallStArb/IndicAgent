@@ -248,3 +248,15 @@ Exception: 650's canonical writes, split rows, policy and timers may land before
 ## Owner 2026-12-25: capture for all securities
 
 Owner 2026-12-25 about 10:59 EST, relayed by the chief, exact (as typed): "we shpuld be getting prices for all securuties which are not just our active compute - we will want all sec data and all financials etc as well so we can use thatvdata across securities down the riad"
+
+## Capture gaps probed 2026-12-25 (read only)
+
+- 13F: served back to at least 2001. The capture of 20261225 holds only filing days 11-10 to 11-19 so far; the full
+  `holdings_13f` pull (about 10 GB, 6 h) runs after the tape pull ends, before 01-09.
+- Form 4, April to June 2014: Massive answers zero rows, the only empty months after 2006-09. SEC's insider data set
+  2014 Q2 holds them; not pulled now (lead: SEC has no 01-09 deadline).
+- Dated share counts of living names: held only for today (inactive names: one date). Pull one date a year (June 30),
+  names above $25M, about 23,000 requests, files only, after the 13F pull (lead agreed). Quality caveat:
+  `weighted_shares_outstanding` is today's value served for old dates (MSFT, XOM, GE the same 2008 to 2020), and
+  `share_class_shares_outstanding` is absent or wrong in places before about 2017 (GE 2012: 595M). Check against the
+  filed share counts in the statement capture before any use.
