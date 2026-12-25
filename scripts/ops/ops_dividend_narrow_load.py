@@ -2,8 +2,8 @@
 """The narrow Massive dividend load before 442 (todo 846 T7), run once by hand.
 
 From the saved output of the v2 planner (`plan.pkl`) it inserts the events v2 finds that are not
-stored, replaces a stored event whose v2 yield is higher (a same-size second payment was dropped),
-deletes only the rows named in `--delete`, and opens the Massive claim on each inserted day v2
+stored, replaces a stored event whose v2 yield is higher (a same-size second payment was dropped)
+and opens the Massive claim on each inserted day v2
 knows. Every other stored row stays, including those v2 cannot assign to a company. It claims no
 zero: days it opens between are `unproven_group` holes (migration 696).
 
@@ -11,7 +11,11 @@ Dry run by default (read only). `--apply` refuses unless the three tables still 
 saved rows, so the saved copy is a true restore point; `--restore` puts them back. A second dry run
 after `--apply` reports no change.
 
-    python -m scripts.ops.ops_dividend_narrow_load --work DIR [--delete CSV] [--apply]
+`dividend_narrow_withdrawn.csv` names inserts proven another company's after the load: they are
+never inserted, a stored one is removed (only if the saved copy does not hold it) and its day is
+left unknown.
+
+    python -m scripts.ops.ops_dividend_narrow_load --work DIR [--apply]
     python -m scripts.ops.ops_dividend_narrow_load --work DIR --restore
 
 DIR holds plan.pkl (our own file: never point this at a pickle from elsewhere) and the exports
@@ -45,6 +49,7 @@ from src.intelligence.bars import massive_dividends, massive_dividends_v2
 
 TABLES = ("dividend_events", "dividend_event_coverage", "dividend_event_coverage_gap")
 _ONE_DAY = timedelta(days=1)
+WITHDRAWN = Path(__file__).with_name("dividend_narrow_withdrawn.csv")
 _COMPUTE_VERSION = f"massive-2.0.0+{massive_dividends_v2.RULE_ID}"
 
 Key = tuple[str, date]
@@ -116,7 +121,7 @@ def open_days(claim: Claim | None, days: Iterable[date]) -> Claim:
 
 
 def close_days(claim: Claim, days: Iterable[date]) -> Claim:
-    """`claim` with each known day of `days` made an `ambiguous_owner` hole: a deleted row must
+    """`claim` with each known day of `days` made an `ambiguous_owner` hole: a withdrawn row must
     leave its day unknown, never a known day without a dividend."""
     first, last, gaps = claim
     added = tuple(
@@ -130,40 +135,35 @@ def close_days(claim: Claim, days: Iterable[date]) -> Claim:
 def plan_narrow(
     stored: Mapping[Key, Event],
     planned: Mapping[Key, Event],
-    delete: Collection[Key],
+    withdrawn: Collection[Key],
     claims: Mapping[str, Claim],
     v2_claims: Mapping[str, Claim],
 ) -> NarrowPlan:
-    """What the narrow load changes. A delete key that is also planned would be put back, so it
-    raises; one that is no longer stored is already done."""
-    if clash := sorted(set(delete) & set(planned)):
-        raise ValueError(f"{len(clash)} rows are both deleted and planned: {clash[:5]}")
+    """What the narrow load changes. A withdrawn key is never inserted; a stored one is removed."""
+    wanted = {k: e for k, e in planned.items() if k not in set(withdrawn)}
     replace = sorted(
         k
-        for k, e in planned.items()
+        for k, e in wanted.items()
         if k in stored
         and e.amount / e.prev_close > stored[k].amount / stored[k].prev_close * (1 + 1e-9)
     )
-    insert = sorted(set(planned) - set(stored) - set(delete))
+    insert = sorted(set(wanted) - set(stored))
     opened: dict[str, list[date]] = {}
     for symbol, day in insert:
         if knows(v2_claims.get(symbol), day) and not knows(claims.get(symbol), day):
             opened.setdefault(symbol, []).append(day)
-    deleted = sorted(set(delete) & set(stored))
     changed = {s: open_days(claims.get(s), days) for s, days in opened.items()}
+    deleted = sorted(set(withdrawn) & set(stored))
     closed: dict[str, list[date]] = {}
     for symbol, day in deleted:
-        claim = changed.get(symbol, claims.get(symbol))
-        if knows(claim, day) and not knows(v2_claims.get(symbol), day):
+        if knows(changed.get(symbol, claims.get(symbol)), day):
             closed.setdefault(symbol, []).append(day)
     for symbol, days in closed.items():
         changed[symbol] = close_days(changed.get(symbol, claims[symbol]), days)
     return NarrowPlan(delete=deleted, replace=replace, insert=insert, claims=changed)
 
 
-def read_delete(path: Path | None) -> set[Key]:
-    if path is None:
-        return set()
+def read_keys(path: Path) -> set[Key]:
     with path.open(newline="") as handle:
         return {(r["symbol"], date.fromisoformat(r["ex_date"])) for r in csv.DictReader(handle)}
 
@@ -340,7 +340,6 @@ def _summary(plan: NarrowPlan) -> str:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--work", type=Path, required=True, help="plan.pkl and the saved exports")
-    parser.add_argument("--delete", type=Path, help="CSV symbol,ex_date of rows to delete")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--apply", action="store_true")
     mode.add_argument("--restore", action="store_true")
@@ -356,20 +355,32 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         stored, claims = read_stored(conn)
         planned, v2_claims = read_planned(args.work / "plan.pkl")
-        plan = plan_narrow(stored, planned, read_delete(args.delete), claims, v2_claims)
+        withdrawn = read_keys(WITHDRAWN)
+        plan = plan_narrow(stored, planned, withdrawn, claims, v2_claims)
         print(_summary(plan))
         if not args.apply:
             print("dry run: nothing written")
             return 0
         verify_saved(args.work)
-        if any(diff := differences_from_saved(conn, args.work).values()):
+        with (args.work / "dividend_events.massive.csv").open(newline="") as handle:
+            saved_keys = {
+                (r["symbol"], date.fromisoformat(r["ex_date"])) for r in csv.DictReader(handle)
+            }
+        if held := sorted(set(plan.delete) & saved_keys):
+            raise RuntimeError(
+                f"withdrawn rows the saved copy holds are not ours to remove: {held}"
+            )
+        # the first apply starts from the saved rows; a later one may only remove withdrawn inserts
+        if (plan.replace or plan.insert) and any(
+            diff := differences_from_saved(conn, args.work).values()
+        ):
             raise RuntimeError(
                 f"tables differ from the saved export: {diff}. Find out why; never overwrite the "
                 "saved files after an apply, they are the restore point"
             )
         write(conn, plan, planned, *record_pages(conn))
         stored, claims = read_stored(conn)
-        after = plan_narrow(stored, planned, read_delete(args.delete), claims, v2_claims)
+        after = plan_narrow(stored, planned, withdrawn, claims, v2_claims)
         if after.delete or after.replace or after.insert or after.claims:
             raise RuntimeError(f"a second pass would still change rows: {_summary(after)}")
         print("applied; a second pass changes nothing")

@@ -47,17 +47,14 @@ def test_a_day_v2_does_not_know_is_stored_but_not_claimed():
     assert plan.insert == [("A", d(2))] and plan.claims == {}
 
 
-def test_only_a_stored_row_is_deleted_and_never_a_planned_one():
-    stored = {("A", d(2)): event(1.0)}
-    plan = load.plan_narrow(stored, {}, {("A", d(2)), ("A", d(9))}, {}, {})
-    assert plan.delete == [("A", d(2))]
-    with pytest.raises(ValueError, match="both deleted and planned"):
-        load.plan_narrow(stored, {("A", d(2)): event(1.0)}, {("A", d(2))}, {}, {})
-
-
-def test_a_deleted_day_v2_does_not_know_becomes_unknown():
-    stored = {("A", d(2)): event(1.0), ("A", d(8)): event(1.0)}
+def test_a_withdrawn_insert_is_removed_left_unknown_and_never_put_back():
+    planned = {("A", d(2)): event(1.0), ("A", d(8)): event(1.0)}
+    v2 = {"A": (d(1), d(20), ())}
+    first = load.plan_narrow({}, planned, {("A", d(2))}, {}, v2)
+    assert first.insert == [("A", d(8))]
     claims = {"A": (d(1), d(20), ())}
-    v2 = {"A": (d(1), d(20), ((d(2), d(2), U),))}
-    plan = load.plan_narrow(stored, {}, set(stored), claims, v2)
+    plan = load.plan_narrow(planned, planned, {("A", d(2))}, claims, v2)
+    assert (plan.delete, plan.insert) == ([("A", d(2))], [])
     assert plan.claims == {"A": (d(1), d(20), ((d(2), d(2), ("ambiguous_owner",)),))}
+    again = load.plan_narrow({("A", d(8)): event(1.0)}, planned, {("A", d(2))}, plan.claims, v2)
+    assert (again.delete, again.insert, again.claims) == ([], [], {})
