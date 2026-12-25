@@ -14,7 +14,7 @@ import json
 import re
 import sys
 from collections import Counter, defaultdict
-from dataclasses import asdict, fields
+from dataclasses import fields
 from datetime import date, timedelta
 from itertools import pairwise
 from pathlib import Path
@@ -103,7 +103,8 @@ def write(out: Path, plan: list[tuple[Extension, int, bool]]) -> dict:
             writer.writerow([*names, "sessions", "member"])
             for e, sessions, member in plan:
                 if keep(e):
-                    writer.writerow([*asdict(e).values(), sessions, member])
+                    row = [e.symbol, e.ticker, e.old_start, e.new_start, e.months, e.stop]
+                    writer.writerow([*row, e.other_name, e.anchor_name, sessions, member])
     added = [(e, n, m) for e, n, m in plan if e.months]
     summary = {
         "gap_sessions": GAP_SESSIONS,
