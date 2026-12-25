@@ -14,6 +14,7 @@ import argparse
 import hashlib
 import json
 import os
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
@@ -433,6 +434,26 @@ async def test_a_pit_rollback_retires_the_identifiers_the_install_inserted_and_r
     assert after["instruments"] == before["instruments"] + 2
     assert after["security_identifier"] == before["security_identifier"] + 2
     assert after["ticker_event"] == before["ticker_event"] + 2
+
+
+async def test_a_pit_rollback_still_works_after_a_span_was_ended_and_reopened(pit_conn, quiet):
+    conn, plan = pit_conn
+    # the fixture's spans are closed; an end needs an open one, as most live pit spans are
+    plan = replace(plan, spans=tuple(replace(span, end=None) for span in plan.spans))
+    await conn.execute(_END_SPAN_TABLES)
+    before = await _state(conn)
+    await _install(conn, plan, "pit-1", before["live"])
+    span = await conn.fetchrow(
+        "SELECT symbol, ticker FROM ticker_event_current"
+        " WHERE evidence->'map_install'->>'install_id' = 'pit-1' AND valid_to IS NULL LIMIT 1"
+    )
+    for valid_to in (D("2026-12-01"), None):
+        async with conn.transaction():
+            await end_span_in_transaction(conn, span["symbol"], span["ticker"], valid_to, "r")
+    async with conn.transaction():
+        report = await rollback_in_transaction(conn, "pit-1", False)
+    assert report["identifiers_retired"] == 2
+    assert report["post_rollback_sha256"] == before["live"]
 
 
 async def test_a_rehearsal_that_installs_and_rolls_back_leaves_every_table_as_it_was(pit_conn):
