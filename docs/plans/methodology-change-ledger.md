@@ -3488,7 +3488,8 @@ which `stepm_source_sha256` equals the hash above.
 Rehearsal record: the rehearsal runs at the rule commit (clean, committed). Its record names that commit's closure key, so
 it is committed on main as its own commit and is not part of the chain or the bind commit. No rule widening. The lead
 checks it by hand (no launcher enforces it yet, design part 4): commit `578452d18`, book spec hash `8fa6d196c84c`,
-`passed: true`, all four steps, taken after the last change to the inputs (the 25c load and any bar write).
+`passed: true`, all four steps. For Part C, which is synthetic, it is taken after the 25c load and withdrawal (15:34Z).
+Before the counted run, a bar or dividend write after the rehearsal requires a repeat of it.
 
 Disclosed: 25a's disclosures and 25c's known-defect list carry over to 442's record; the book runs on 198 informative
 members against 199 certified (the battery input hash does not see `blanked`). The hold on charged attempts stays.
