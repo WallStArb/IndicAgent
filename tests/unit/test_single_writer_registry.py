@@ -177,8 +177,8 @@ _REGISTRY: dict[str, Covered | tuple[Writer, ...]] = {
     "bar_hold": (
         Writer(
             "services/bar_hold.py",
-            reason="the one writer of held names; the fetcher's overlap judge and "
-            "ops_split_detect.py call it",
+            reason="the one writer of held names; the fetcher's overlap judge, "
+            "ops_split_detect.py and the Massive loader call it",
         ),
     ),
     "integrity_monitor": (

@@ -616,6 +616,7 @@ def _recorded_run(monkeypatch, tmp_path, *, code=0, table=True, flagged=None, da
     monkeypatch.setattr(loader.feed_load, "table_exists", lambda conn: table)
     monkeypatch.setattr(loader.feed_load, "record_feed_load", lambda conn, **kw: written.append(kw))
     monkeypatch.setattr(loader, "_connect", contextlib.nullcontext)
+    monkeypatch.setattr(loader, "_hold_doubted", lambda f: written.append(f) if f else None)
     args = dict(
         timeframe="1d",
         years=[2026],
@@ -640,6 +641,7 @@ def test_a_whole_load_that_exits_0_is_recorded_with_its_days_and_unresolved_name
     code, written = _recorded_run(monkeypatch, tmp_path, days=DEC, flagged={"BAD": "doubt"})
     assert code == 0
     assert written == [
+        {"BAD": "doubt"},  # held before a bar is loaded, so a failed hold loads nothing
         "load",
         {
             "timeframe": "1d",
@@ -690,7 +692,7 @@ def test_a_5m_load_is_whole_only_when_it_lists_every_tier_name_not_excluded(
     names.write_text("AAPL\n")
     five = {"timeframe": "5m", "all_tickers": False, "symbols_file": names, "days": DEC}
     code, written = _recorded_run(monkeypatch, tmp_path, flagged={"BAD": "doubt"}, **five)
-    assert code == 0 and written[1]["timeframe"] == "5m"
+    assert code == 0 and written[-1]["timeframe"] == "5m"
     names.write_text("MSFT\n")
     code, written = _recorded_run(monkeypatch, tmp_path, flagged={"BAD": "doubt"}, **five)
     assert (code, written) == (2, []) and "AAPL" in capsys.readouterr().out

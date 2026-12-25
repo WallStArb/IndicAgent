@@ -1,7 +1,7 @@
 """BarHold: the one definition of a held name (phase 185 plan 51, todo 515; migration 461).
 
 A name is held for a timeframe while ``bar_hold_current`` has a row for it: its canonical bars
-stay as they are until a decision releases it. Two reasons:
+stay as they are until a decision releases it. Three reasons:
 
 - ``unclassified_rescale``: a vendor rescale of the name's history whose factor is no recognised
   split ratio (src/intelligence/bars/corporate_actions.recognised_split_ratio), for example CTVA's
@@ -11,10 +11,14 @@ stay as they are until a decision releases it. Two reasons:
   share sits below the threshold because Alpaca SIP has no bar for a slot in which no trade
   printed, so the verdict measures the name's thin trading, not a data gap. The failing share,
   its threshold and the verdict's evaluated_at are the detail; no factor.
+- ``identity_doubt`` (migration 703, todo 650): a 1d name whose open Massive ticker may now belong
+  to another security (scripts/ops/bars/ops_massive_identity_check.py), so raw rows already loaded
+  under it may be that security's. The month-end guard refuses on it, where any other reason
+  excuses an underived bar. The check's reason is the detail; no factor.
 
 One writer: ``record_hold`` and ``release_hold`` here, under bar_derivation_writer. Callers are
-the fetcher's in-process overlap judge and scripts/ops/bars/ops_split_detect.py (both through
-its act_on_detections and its by-hand flags). ``bar_hold`` is append-only (UPDATE, DELETE and
+the fetcher's in-process overlap judge, scripts/ops/bars/ops_split_detect.py (both through
+its act_on_detections and its by-hand flags) and the Massive loader (``hold_identity_doubts``). ``bar_hold`` is append-only (UPDATE, DELETE and
 TRUNCATE raise); a release is a new row whose ``releases`` names the hold.
 
 Readers of ``held``: the daily stage (services/bar_derivation.py skips a held name, scoped or
@@ -26,6 +30,7 @@ reports every hold and names it beside a failing freshness_1d).
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Any
@@ -33,8 +38,11 @@ from uuid import uuid4
 
 REASON_UNCLASSIFIED_RESCALE = "unclassified_rescale"
 REASON_SLOT_COVERAGE_GAP = "slot_coverage_gap"
+REASON_IDENTITY_DOUBT = "identity_doubt"
 _REASON_RELEASE = "release"
-_HOLD_REASONS = frozenset({REASON_UNCLASSIFIED_RESCALE, REASON_SLOT_COVERAGE_GAP})
+_HOLD_REASONS = frozenset(
+    {REASON_UNCLASSIFIED_RESCALE, REASON_SLOT_COVERAGE_GAP, REASON_IDENTITY_DOUBT}
+)
 _WRITER_ROLE_SQL = "SET LOCAL ROLE bar_derivation_writer"
 
 _COLUMNS = (
@@ -219,6 +227,31 @@ async def record_hold(
             None,
         )
     return hold_id
+
+
+async def hold_identity_doubts(
+    conn: Any, doubts: Mapping[str, str], recorded_by: str
+) -> tuple[list[str], list[str]]:
+    """Hold each doubted name ({symbol: doubt}) on 1d; returns the names newly held and the names
+    still held that are doubted no more. Those are never released here: a release is a ruling."""
+    new = [
+        symbol
+        for symbol, doubt in sorted(doubts.items())
+        if await record_hold(
+            conn,
+            symbol=symbol,
+            timeframe="1d",
+            reason=REASON_IDENTITY_DOUBT,
+            detail={"doubt": doubt},
+            recorded_by=recorded_by,
+        )
+    ]
+    held_for_doubt = {
+        symbol
+        for symbol, holds in (await held(conn, "1d")).items()
+        if any(hold.reason == REASON_IDENTITY_DOUBT for hold in holds)
+    }
+    return new, sorted(held_for_doubt - set(doubts))
 
 
 async def release_hold(conn: Any, *, hold_id: str, why: str, recorded_by: str) -> str:

@@ -63,7 +63,7 @@ class FakeConn:
             return self.ratios
         assert "bar_hold_current" in flat, flat
         if "symbol = $1" in flat:
-            return [r for r in self.existing if r["symbol"] == args[0]]
+            return [r for r in self.existing if (r["symbol"], r["reason"]) == (args[0], args[2])]
         return [r for r in self.existing if r["timeframe"] == args[0]]
 
     async def fetchrow(self, sql, *args):
@@ -239,3 +239,20 @@ def test_vendor_ratios_compare_each_routes_latest_answer_with_the_canonical_bar(
     assert "FROM ohlcv_raw r" in sql and "ohlcv_observation" not in sql
     assert "tradier" not in sql.lower()
     assert args == ("CTVA", None, date(2026, 9, 30), 0.002)
+
+
+def test_each_doubted_name_is_held_once_and_a_cleared_one_is_named_never_released():
+    held = [
+        _hold_row("OLD", None, reason="identity_doubt"),
+        _hold_row("CLEARED", None, reason="identity_doubt"),
+        _hold_row("CTVA"),  # another reason: neither doubted nor cleared
+    ]
+    conn = FakeConn(existing=held)
+    new, cleared = asyncio.run(
+        bh.hold_identity_doubts(conn, {"OLD": "why", "NEW": "listing differs"}, "loader")
+    )
+    assert (new, cleared) == (["NEW"], ["CLEARED"])
+    inserts = [args for sql, args in conn.executed if sql.startswith("INSERT INTO bar_hold")]
+    assert [(a[1], a[2], a[3], json.loads(a[8]), a[10]) for a in inserts] == [
+        ("NEW", "1d", "identity_doubt", {"doubt": "listing differs"}, None)
+    ]

@@ -13,6 +13,7 @@ from datetime import UTC, date, datetime, time, timedelta
 import pytest
 
 from services import universe_membership_writer as w
+from services.bar_hold import REASON_IDENTITY_DOUBT
 from src.intelligence.bars.daily_rule import RAW_DAILY_SERIES
 from src.intelligence.bars.sessions import nyse_sessions
 
@@ -78,6 +79,7 @@ async def _judge(**changes: str) -> dict[str, w.CaptureGap]:
             ["alpaca"],
             ["SIP"],
             ["massive"],
+            REASON_IDENTITY_DOUBT,
         )
     finally:
         await conn.close()
@@ -98,6 +100,20 @@ async def test_raw_rows_of_a_load_that_was_never_recorded_answer_for_no_name():
     assert await _judge(ohlcv_feed_load_current=record + " WHERE false") == unrecorded
     one_day = record.replace("ARRAY['2026-12-01', '2026-12-02']", "ARRAY['2026-12-01']")
     assert await _judge(ohlcv_feed_load_current=one_day) == unrecorded
+
+
+@pytest.mark.parametrize(
+    ("reasons", "held"),
+    [("'identity_doubt'", False), ("'unclassified_rescale'", True)],
+)
+async def test_an_identity_hold_never_excuses_a_raw_bar_that_is_not_canonical(reasons, held):
+    gaps = await _judge(
+        market_data_ohlcv=_TABLES["market_data_ohlcv"] + " WHERE s <> 'THIN'",
+        ohlcv_raw="SELECT 'THIN' AS symbol, 'massive' AS vendor, 'day_agg' AS kind, "
+        "'1d' AS timeframe, '2026-12-01 05:00+00'::timestamptz AS \"timestamp\"",
+        bar_hold_current=f"SELECT 'THIN' AS symbol, '1d' AS timeframe, {reasons} AS reason",
+    )
+    assert gaps["THIN"] == w.CaptureGap("THIN", 0, 1, held, 0)
 
 
 async def _gaps(first: date, last: date) -> dict[str, tuple]:
@@ -125,6 +141,7 @@ async def _gaps(first: date, last: date) -> dict[str, tuple]:
             list(ask_vendors),
             list(ask_routes),
             list(w._DAILY_FILE_VENDORS),
+            REASON_IDENTITY_DOUBT,
         )
         known = await conn.fetchval(
             "SELECT count(DISTINCT symbol) FROM ohlcv_raw WHERE timeframe = '1d' "
