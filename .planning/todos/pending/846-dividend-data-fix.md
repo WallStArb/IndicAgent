@@ -53,11 +53,11 @@ stay, and 442's record notes them). Ledger 2026-12-25c.
 - [x] Opus re-review of the tool and result (2026-12-25): found the 130 below.
 - [x] 23 wrong inserts (`MCHB`, `GOLD~05ZVDK48`) withdrawn; undecided ones disclosed (ledger 2026-12-25c).
 - [x] 130 wrong-owner inserts on 14 names withdrawn 2026-12-25 15:34Z (ledger 2026-12-25c; cause
-  `massive_dividends_v2.py:249-254`, no doubt raised when nobody holds the ticker that day). Rehearse again before
+  `massive_dividends_v2.py:262` takes a later holder of a ticker nobody held that day). Rehearse again before
   the counted run.
 - [ ] Rule `BN~00C9KL89` 2007-07-30 (1.00 special with no price drop) and `CAMT` 2024-04-03 (likely counted twice).
 - [ ] Disclose pre-existing rows too: `TNL` 13, `GCI` 4, `TCF~814184` 8; 4,673 undecided-owner rows applied to members.
-- [ ] Fix the v2 rule before plan step 5, or a later load re-inserts these rows.
+- [ ] Fix the v2 rule (`massive_dividends_v2.py:262` and the claims above it) before plan step 5, or a later load re-inserts these rows.
 - [ ] Stored feature `dividend_yield` stays on the old events until plan step 6.
 
 ## After the 442 read
