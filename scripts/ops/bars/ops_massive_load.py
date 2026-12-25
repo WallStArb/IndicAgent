@@ -118,6 +118,9 @@ log = structlog.get_logger("ops_massive_load")
 _INCUMBENT_VENDORS = ("ibkr", "alpaca")
 _MAP_ROOT = Path("data/ticker_entity_map")
 _LOG_DIR = Path("logs")
+# Mis-stamped rows one 1d day file may drop before the load fails. A dropped row reads as "did not
+# trade" once the day is recorded, so more than the one known file's 29 (2019-08-12) is a bad file.
+MAX_MISSTAMPED_ROWS_PER_FILE = 50
 
 
 @dataclass
@@ -495,6 +498,18 @@ def year_gate_failure(loaded: LoadResult, post_seam_expected: int = 0) -> str | 
     return "; ".join(reasons) or None
 
 
+def misstamp_refusal(misstamped: Sequence[Mapping[str, object]]) -> str | None:
+    """Why the load must not count: a day file that dropped more rows than the known noise."""
+    over = {
+        name: n
+        for name, n in Counter(str(row["file"]) for row in misstamped).items()
+        if n > MAX_MISSTAMPED_ROWS_PER_FILE
+    }
+    if not over:
+        return None
+    return f"mis-stamped rows over {MAX_MISSTAMPED_ROWS_PER_FILE} in {over}"
+
+
 def _connect() -> Any:
     return psycopg.connect(get_settings().database_url, autocommit=True)
 
@@ -732,6 +747,9 @@ def _load_years(args: argparse.Namespace) -> int:
                     break
             _print_year(args.timeframe, year, reports[year], time.monotonic() - t0)
         _write_report(args, reports, verdicts, misstamped)
+        if refusal := misstamp_refusal(misstamped):
+            print(f"FAIL: {refusal}; the month is not recorded", flush=True)
+            status = status or 3
     finally:
         conn.close()
     return status

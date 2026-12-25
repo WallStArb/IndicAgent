@@ -696,3 +696,10 @@ def test_a_5m_load_is_whole_only_when_it_lists_every_tier_name_not_excluded(
     names.write_text("MSFT\n")
     code, written = _recorded_run(monkeypatch, tmp_path, flagged={"BAD": "doubt"}, **five)
     assert (code, written) == (2, []) and "AAPL" in capsys.readouterr().out
+
+
+def test_a_day_file_that_drops_many_mis_stamped_rows_is_not_counted_as_loaded():
+    rows = [{"file": "2026-12-01.csv.gz"}] * (loader.MAX_MISSTAMPED_ROWS_PER_FILE + 1)
+    assert "2026-12-01.csv.gz" in loader.misstamp_refusal(rows)
+    # the archive's one known bad file, 29 rows, still loads
+    assert loader.misstamp_refusal([{"file": "2019-08-12.csv.gz"}] * 29) is None
