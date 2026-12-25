@@ -26,7 +26,7 @@ head=$(git rev-parse --short HEAD)
 [ -n "$(git status --porcelain --untracked-files=no)" ] && head="$head+dirty"
 echo "$label since $(now)" >"$dir/suite.holder"
 echo "$label start $(now) head=$head (-n $workers)" >>"$dir/summary.log"
-"$python" -m pytest tests/unit/ -n "$workers" -p no:cacheprovider "$@"
+"$python" -m pytest tests/unit/ -n "$workers" -p no:cacheprovider "$@" 9>&-   # a leftover child must not keep the lock
 rc=$?
 echo "$label suite exit=$rc $(now)" >>"$dir/summary.log"
 exit "$rc"
