@@ -216,11 +216,14 @@ def read_listing(reference_root: Path) -> dict[str, dict]:
     return listing
 
 
+def _day_files(files_root: Path) -> list[tuple[date, Path]]:
+    paths = (files_root / "day_aggs_v1").rglob("*.csv.gz")
+    return sorted((date.fromisoformat(path.name.split(".")[0]), path) for path in paths)
+
+
 def read_day_closes(files_root: Path, since: date) -> dict[date, dict[str, float]]:
-    paths = sorted((files_root / "day_aggs_v1").rglob("*.csv.gz"), key=lambda p: p.name)
     days = {}
-    for path in paths:
-        session = date.fromisoformat(path.name.split(".")[0])
+    for session, path in _day_files(files_root):
         if session >= since:
             with gzip.open(path, "rt", newline="") as handle:
                 days[session] = {r["ticker"]: float(r["close"]) for r in csv.DictReader(handle)}
@@ -239,9 +242,13 @@ async def _read_max_capture_age() -> int:
 
 
 def require_fresh_captures(data_root: Path) -> None:
-    """Raise rc.CaptureError when a list the load depends on is stale or incomplete."""
+    """Raise rc.CaptureError when a list the load depends on is stale, incomplete or older than
+    the newest day file."""
     limit = asyncio.run(_read_max_capture_age())
-    rc.require_fresh_captures(data_root / "reference", datetime.now(UTC), limit)
+    files = _day_files(data_root / "files")
+    rc.require_fresh_captures(
+        data_root / "reference", datetime.now(UTC), limit, after=files[-1][0] if files else None
+    )
 
 
 def write_exclusions(data_root: Path, manifest_dir: Path) -> tuple[Path, Path, IdentityCheck]:

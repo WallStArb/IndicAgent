@@ -5,7 +5,7 @@ from __future__ import annotations
 import gzip
 import json
 import re
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pytest
@@ -58,6 +58,14 @@ def test_a_capture_within_the_limit_passes_and_an_older_one_refuses(tmp_path):
     cap.require_fresh_captures(tmp_path, NOW, 1)
     with pytest.raises(cap.CaptureError, match="tickers_active .*1 days old.*splits .*1 days old"):
         cap.require_fresh_captures(tmp_path, NOW, 0)
+
+
+def test_a_capture_taken_before_the_newest_session_cannot_clear_its_file(tmp_path):
+    _both(tmp_path, "2026-12-27")
+    cap.require_fresh_captures(tmp_path, NOW, 1, after=date(2026, 12, 26))
+    for session in (date(2026, 12, 27), date(2026, 12, 28)):
+        with pytest.raises(cap.CaptureError, match="not after the newest day file"):
+            cap.require_fresh_captures(tmp_path, NOW, 1, after=session)
 
 
 def test_one_stale_list_refuses_whatever_the_other_is(tmp_path):

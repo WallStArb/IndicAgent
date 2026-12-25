@@ -693,9 +693,12 @@ def newest_list_capture(root: Path, endpoint: str) -> ListCapture:
     return ListCapture(name, fetched.astimezone(UTC).date(), pages)
 
 
-def require_fresh_captures(root: Path, now: datetime, max_age_days: int) -> None:
+def require_fresh_captures(
+    root: Path, now: datetime, max_age_days: int, after: date | None = None
+) -> None:
     """Raise CaptureError unless every FEED_ENDPOINTS list has a whole capture fetched at most
-    ``max_age_days`` UTC days before ``now``."""
+    ``max_age_days`` UTC days before ``now`` and, with ``after``, on a later UTC day than that
+    session: a list taken before a session cannot say who traded in it (R4, todo 650)."""
     problems = []
     for endpoint in FEED_ENDPOINTS:
         try:
@@ -704,7 +707,12 @@ def require_fresh_captures(root: Path, now: datetime, max_age_days: int) -> None
             problems.append(str(error))
             continue
         age = (now.date() - capture.fetched_on).days
-        if age > max_age_days:
+        if after is not None and capture.fetched_on <= after:
+            problems.append(
+                f"{endpoint} {capture.name} was fetched {capture.fetched_on}, not after the newest "
+                f"day file's session {after}"
+            )
+        elif age > max_age_days:
             problems.append(
                 f"{endpoint} {capture.name} was fetched {capture.fetched_on}, {age} days old "
                 f"(limit {max_age_days})"
