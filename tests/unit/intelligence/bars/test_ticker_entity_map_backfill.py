@@ -20,7 +20,9 @@ from src.intelligence.bars.ticker_entity_map_backfill import (
     STEP,
     TYPE_DIFFERS,
     TYPE_MISSING,
+    DroppedRun,
     extend,
+    run_spans,
     trading_floor,
 )
 from src.intelligence.bars.ticker_entity_map_pit import PitPlanError, pit_record
@@ -143,3 +145,53 @@ def test_every_capture_is_read_and_a_missing_month_refuses(tmp_path) -> None:
     (tmp_path / "20261202" / "2010-05-28%40active__p0001.json.gz").touch()
     with pytest.raises(PitPlanError):
         snapshot_pages(tmp_path)
+
+
+def _days(first: date, last: date) -> list[date]:
+    all_days = (first + timedelta(days=n) for n in range((last - first).days + 1))
+    return [d for d in all_days if d.weekday() < 5]
+
+
+_MONTHS = [date(2003, 9, 30), date(2003, 10, 31), date(2003, 11, 28), date(2003, 12, 31)]
+
+
+def _run_spans(runs, traded, spans):
+    return run_spans(
+        runs,
+        month_ends=_MONTHS,
+        traded=traded,
+        sessions=_days(date(2003, 9, 10), date(2003, 12, 31)),
+        spans=spans,
+    )
+
+
+def test_run_spans_place_a_rename_before_the_first_live_span():
+    traded = {
+        "OLD": _days(date(2003, 9, 10), date(2003, 10, 14)),
+        "NEW": _days(date(2003, 10, 15), date(2003, 12, 31)),
+    }
+    runs = [
+        DroppedRun("NEW", "OLD", date(2003, 9, 30), date(2003, 9, 30)),
+        DroppedRun("NEW", "NEW", date(2003, 10, 31), date(2003, 12, 31)),
+    ]
+    old, new = _run_spans(runs, traded, {"NEW": [("NEW", date(2003, 12, 1), None)]})
+    assert (old.ticker, old.start, old.end) == ("OLD", date(2003, 9, 10), date(2003, 10, 15))
+    assert (new.ticker, new.start, new.end) == ("NEW", date(2003, 10, 15), date(2003, 12, 1))
+
+
+def test_run_spans_never_take_days_another_instrument_holds():
+    traded = {"TTT": _days(date(2003, 9, 10), date(2003, 12, 31))}
+    runs = [DroppedRun("T", "TTT", date(2003, 9, 30), date(2003, 12, 31))]
+    spans = {"T~1": [("TTT", date(2003, 9, 10), date(2003, 11, 3))]}
+    (span,) = _run_spans(runs, traded, spans)
+    assert (span.start, span.end) == (
+        date(2003, 11, 3),
+        None,
+    )  # spanless, trades to the last session: open
+
+
+def test_run_spans_end_a_delisted_name_after_its_last_trade():
+    traded = {"GONE": _days(date(2003, 9, 10), date(2003, 11, 7))}
+    runs = [DroppedRun("GONE", "GONE", date(2003, 9, 30), date(2003, 10, 31))]
+    (span,) = _run_spans(runs, traded, {})
+    assert (span.start, span.end, span.longest_gap) == (date(2003, 9, 10), date(2003, 11, 8), 0)

@@ -3,6 +3,9 @@ spans would start earlier, and why each other one stops. Read-only: SELECTs, the
 snapshots and day files in; CSV and a summary out. Nothing is written to the database.
 
     .venv/bin/python -m scripts.ops.bars.ops_pit_backfill_plan --out DIR
+
+With ``--dropped-runs ACCOUNTING_CSV --symbols A,B`` it writes ``spans.csv`` instead: the spans the
+map dropped as ``already_live`` for those instruments (todos 848 and 851), also read-only.
 """
 
 from __future__ import annotations
@@ -26,11 +29,15 @@ from src.config.settings import Settings
 from src.intelligence.bars.ticker_entity_map_backfill import (
     NAME_DIFFERS,
     OLDER_HOLDER,
+    DroppedRun,
     Extension,
+    RunSpan,
     extend,
+    run_spans,
     trading_floor,
 )
 from src.intelligence.bars.ticker_entity_map_pit import (
+    ALREADY_LIVE,
     MASSIVE_ARCHIVE_START,
     MAX_SNAPSHOT_GAP_DAYS,
     PitPlanError,
@@ -126,11 +133,83 @@ def write(out: Path, plan: list[tuple[Extension, int, bool]]) -> dict:
     return summary
 
 
+def read_dropped_runs(path: Path, symbols: set[str]) -> list[DroppedRun]:
+    """The accounting file's ``already_live`` runs whose note names one of ``symbols``."""
+    with path.open(newline="") as handle:
+        return [
+            DroppedRun(
+                r["reason"].rsplit(" ", 1)[1],
+                r["ticker"],
+                date.fromisoformat(r["valid_from"]),
+                date.fromisoformat(r["valid_to"]),
+            )
+            for r in csv.DictReader(handle)
+            if r["kind"] == "pit_run"
+            and r["disposition"] == ALREADY_LIVE
+            and r["reason"].rsplit(" ", 1)[1] in symbols
+        ]
+
+
+def plan_dropped(args: argparse.Namespace, month_ends: list[date]) -> int:
+    symbols = set(args.symbols.split(","))
+    runs = read_dropped_runs(args.dropped_runs, symbols)
+    with args.dropped_runs.open(newline="") as handle:
+        rows = [r for r in csv.DictReader(handle) if r["kind"] == "pit_run"]
+    # the map's own snapshots: a month captured since would bound its newest runs
+    newest = max(date.fromisoformat(r["valid_to"]) for r in rows)
+    month_ends = [m for m in month_ends if m <= newest]
+    with connect() as conn:
+        rows = conn.execute(_SPANS_SQL).fetchall()
+    spans: dict[str, list] = defaultdict(list)
+    for symbol, ticker, start, end, _ in rows:
+        spans[symbol].append((ticker, start, end))
+    sessions, closes = read_closes(
+        args.data_root / "files" / "day_aggs_v1", {r.ticker for r in runs}
+    )
+    if not sessions:
+        print("REFUSING: no day file read", file=sys.stderr)
+        return 2
+    planned = run_spans(
+        runs,
+        month_ends=month_ends,
+        traded={t: sorted(days) for t, days in closes.items()},
+        sessions=sessions,
+        spans=spans,
+    )
+    args.out.mkdir(parents=True)
+    with (args.out / "spans.csv").open("w", newline="") as handle:
+        writer = csv.writer(handle)
+        writer.writerow([f.name for f in fields(RunSpan)])
+        for s in planned:
+            writer.writerow([s.symbol, s.ticker, s.start, s.end or "", s.sessions, s.longest_gap])
+    placed = {s.symbol for s in planned}
+    summary = {
+        "accounting": str(args.dropped_runs),
+        "symbols": len(symbols),
+        "placed": len(placed),
+        "spans": len(planned),
+        "sessions": sum(s.sessions for s in planned),
+        "nothing_to_add": sorted(symbols - placed),
+    }
+    (args.out / "summary.json").write_text(json.dumps(summary, indent=1) + "\n")
+    print(json.dumps(summary, indent=1))
+    return 0
+
+
+def connect() -> psycopg.Connection:
+    dsn = Settings().database_url.replace("postgresql+asyncpg://", "postgresql://")
+    return psycopg.connect(dsn, autocommit=True, options="-c default_transaction_read_only=on")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--data-root", type=Path, default=REPO_ROOT / "data" / "massive")
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--dropped-runs", type=Path, help="a map's span_accounting.csv")
+    parser.add_argument("--symbols", help="--dropped-runs: the instruments, comma separated")
     args = parser.parse_args(argv)
+    if bool(args.dropped_runs) != bool(args.symbols):
+        parser.error("--dropped-runs and --symbols go together")
     if args.out.exists():
         print(f"REFUSING: {args.out} exists; a plan is never overwritten", file=sys.stderr)
         return 2
@@ -138,10 +217,9 @@ def main(argv: list[str] | None = None) -> int:
     if not pages or min(pages) > MASSIVE_ARCHIVE_START + timedelta(days=MAX_SNAPSHOT_GAP_DAYS):
         print(f"REFUSING: the pit snapshots under {args.data_root} do not start at the archive")
         return 2
-    dsn = Settings().database_url.replace("postgresql+asyncpg://", "postgresql://")
-    with psycopg.connect(
-        dsn, autocommit=True, options="-c default_transaction_read_only=on"
-    ) as conn:
+    if args.dropped_runs:
+        return plan_dropped(args, list(pages))
+    with connect() as conn:
         spans = conn.execute(_SPANS_SQL).fetchall()
         splits: dict[str, set[date]] = defaultdict(set)
         for symbol, day in conn.execute(_SPLITS_SQL).fetchall():
