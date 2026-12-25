@@ -165,6 +165,8 @@ def family_recipes(loaded: LoadedSpec) -> dict[str, RecipeContent]:
                     # it the recipe records no column, projection hash or smoothing.
                     "input": _dump(m.input) if m.input else None,
                     "smoothing_half_life": m.smoothing_half_life,
+                    # Todo 846: the member names its input and reads nothing of it.
+                    "blanked": m.blanked,
                 }
             ),
             cvr,

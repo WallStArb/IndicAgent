@@ -65,10 +65,13 @@ _KERNEL_COLUMN = re.compile(r"(?P<family>[a-z][a-z0-9_]*)_w(?P<window>\d+)")
 
 class TotalReturnSpec(BaseModel):
     """Total-return prices (todo 428, dividends.total_return). suspect_yield: an event above
-    this yield that only one source reports is not applied; the symbol splits there instead."""
+    this yield that only one source reports is not applied; the symbol splits there instead.
+    unknown_dividends "price" (owner 2026-12-24, todo 846, 442 only): a session with no dividend
+    on record takes the price return. Unset: it is unknown, and the panel drops it."""
 
     model_config = _STRICT
     suspect_yield: float = Field(gt=0, lt=1)
+    unknown_dividends: Literal["price"] | None = None
 
 
 class PanelSpec(BaseModel):
@@ -247,6 +250,10 @@ class MemberSpec(BaseModel):
         Literal["close", "volume", "short_interest_level", "short_interest_change"] | None
     ) = None
     orthogonalize: OrthogonalizeSpec | None = None
+    # Todo 846 option A: the member keeps its place in a certified member set and reads nothing.
+    # Every cell is missing, so it has no weight and never counts toward min_members. ridge_multi
+    # only (runner._check_input_members).
+    blanked: Literal[True] | None = None
 
     @model_validator(mode="after")
     def _slot_history_needs_residual_member(self) -> MemberSpec:
@@ -258,6 +265,8 @@ class MemberSpec(BaseModel):
 
     @model_validator(mode="after")
     def _panel_source_rules(self) -> MemberSpec:
+        if self.blanked and (self.input is None or self.input.kind != "feature"):
+            raise ValueError(f"member {self.name}: only a stored feature member can be blanked")
         if self.panel_source is not None and (
             self.input is not None or self.smoothing_half_life is not None
         ):
@@ -705,7 +714,13 @@ _OPTIONAL_PANEL_FIELDS = (
 # The same for scoring and the combiner: specs run under E16 keep their hashes.
 _OPTIONAL_SCORING_FIELDS = ("timing_statistic",)
 # Plan 184-06: per-member fields, left out of each member's canonical form while unset.
-_OPTIONAL_MEMBER_FIELDS = ("input", "smoothing_half_life", "panel_source", "orthogonalize")
+_OPTIONAL_MEMBER_FIELDS = (
+    "input",
+    "smoothing_half_life",
+    "panel_source",
+    "orthogonalize",
+    "blanked",
+)
 _OPTIONAL_COMBINER_FIELDS = (
     "kind",
     "window_sessions",
@@ -743,6 +758,9 @@ def _drop_unset(data: dict, section: str | None, keys: tuple[str, ...]) -> None:
 def _family_dump(model: FamilySpec) -> dict:
     data = model.model_dump(mode="json")
     _drop_unset(data, "panel", _OPTIONAL_PANEL_FIELDS)
+    total_return = data["panel"].get("total_return")
+    if total_return is not None and total_return["unknown_dividends"] is None:
+        del total_return["unknown_dividends"]
     _drop_unset(data, "scoring", _OPTIONAL_SCORING_FIELDS)
     for member in data["members"]:
         for key in _OPTIONAL_MEMBER_FIELDS:

@@ -16,6 +16,7 @@ import contextlib
 import dataclasses
 import tracemalloc
 from datetime import UTC, date, datetime
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -29,6 +30,7 @@ from src.intelligence.research import synthetic_members as sm
 from src.intelligence.research.combiner_multi import MultiInputRidgeSpec, walk_forward_ridge_multi
 from src.intelligence.research.construction import RankVolNeutral
 from src.intelligence.research.panel import Panel
+from src.intelligence.research.spec import load_spec_from_file
 from src.intelligence.research.timing_persistence import persistent_book_timing
 
 N, M, K = 400, 300, 24
@@ -474,3 +476,183 @@ def test_the_budget_after_s0_reads_the_admitted_memavailable(monkeypatch) -> Non
         book, 500, 300, 40, 1, 5, ctx, after_s0=True, available=2**20
     )
     assert not fits["refused"] and tight["refused"] and fits["mem_available_bytes"] == 2**50
+
+
+def test_price_where_unknown_keeps_every_name_and_session_and_still_splits_a_suspect_event():
+    """Todo 846 option A: unknown dividends become price returns; recorded ones are unchanged."""
+    from src.intelligence.research import dividends
+
+    covered = np.array([[True, False], [False, False], [True, False]])
+    yields = np.array([[0.0, 0.0], [0.0, 0.0], [0.5, 0.0]])
+    grid = dividends.DividendGrid(("A", "B"), yields, yields.copy(), covered)
+    priced = runner_mod._price_where_unknown(grid)
+    assert priced.div_covered.all() and np.array_equal(priced.div_yield, yields)
+    assert runner_mod._total_return_columns(grid, 0.10) == 2  # A splits twice; B is dropped
+    assert runner_mod._total_return_columns(priced, 0.10) == 3  # A's suspect split, and B
+
+
+def _family_442():
+    path = Path(__file__).resolve().parents[3] / "research/specs/combined_features_h5.yaml"
+    return load_spec_from_file(path).model
+
+
+def _late_event_case():
+    """Twelve sessions: M is covered and has a 50% event declared after its ex-date (session 3);
+    U has no dividend on record. (panel, the rows S0's dividend SQL returns.)"""
+    days = np.datetime64("2024-01-01") + np.arange(12)
+    walk = 50 * np.exp(np.cumsum(np.random.default_rng(0).normal(0, 0.01, (12, 2)), axis=0))
+    panel = Panel(
+        tf="1d",
+        symbols=("M", "U"),
+        timestamps=days,
+        bars_per_session=1,
+        valid=np.ones(12, dtype=bool),
+        open=walk,
+        close=walk * 1.001,
+        volume=np.ones((12, 2)),
+    )
+    span = {"covered_from": date(2024, 1, 1), "covered_to": date(2024, 1, 12)}
+    event = {"ex_date": date(2024, 1, 4), "dividend_yield": 0.5, "declared_on": date(2024, 1, 5)}
+    rows = {
+        snapshot_mod._DIV_COVERAGE_SQL: [{"symbol": "M", "source": dividends.MASSIVE, **span}],
+        snapshot_mod._DIV_GAPS_SQL: [],
+        snapshot_mod._MASSIVE_EVENTS_SQL: [{"symbol": "M", **event}],
+        snapshot_mod._DIV_EVENTS_SQL: [],
+    }
+    return panel, rows
+
+
+def _late_event_grid(panel, rows):
+    (cover,) = rows[snapshot_mod._DIV_COVERAGE_SQL]
+    return dividends.dividend_grid(
+        panel.timestamps,
+        panel.symbols,
+        {},
+        [],
+        dividends.DisputeRule(rel_tolerance=0.1, noise_margin=1.25),
+        massive_coverage={"M": (cover["covered_from"], cover["covered_to"])},
+        massive_events=[
+            dividends.MassiveYieldEvent(**r) for r in rows[snapshot_mod._MASSIVE_EVENTS_SQL]
+        ],
+    )
+
+
+def test_the_442_panel_keeps_an_uncovered_name_and_splits_at_a_late_declared_event() -> None:
+    """Todo 846 option A, through `_prepare_panel` on the book's own spec."""
+    source, rows = _late_event_case()
+    spec, grid = _family_442(), _late_event_grid(source, rows)
+    assert spec.panel.total_return.unknown_dividends == "price"
+    panel, _ = runner_mod._prepare_panel(spec, source, source_hash=None, symbols=None, grid=grid)
+    assert panel.symbols == ("M", "M~1", "U")
+    made = panel.manifest["total_return"]
+    assert made["events_applied"] == 0 and made["symbols_without_coverage"] == []
+    assert made["splits"] == [["M~1", "2024-01-04"]]
+    for name in ("open", "close"):  # price returns: no level is rescaled, no session is lost
+        raw, got = getattr(source, name), getattr(panel, name)
+        np.testing.assert_array_equal(got[:, 2], raw[:, 1])
+        np.testing.assert_array_equal(got[:3, 0], raw[:3, 0])
+        np.testing.assert_array_equal(got[3:, 1], raw[3:, 0])
+        assert np.isnan(got[3:, 0]).all() and np.isnan(got[:3, 1]).all()
+
+
+def test_the_preflight_counts_the_price_where_unknown_panels_columns(monkeypatch) -> None:
+    """Todo 846 option A: the memory shape is the panel's, on the same dividend facts."""
+    source, rows = _late_event_case()
+
+    class _Conn:
+        async def fetch(self, sql, *args):
+            return rows[sql]
+
+        async def close(self):
+            pass
+
+    async def connect(dsn):
+        return _Conn()
+
+    async def rule(conn, keys):
+        return dict(zip(keys, (0.1, 1.25), strict=True))
+
+    monkeypatch.setattr(runner_mod, "connect_with_codecs", connect)
+    monkeypatch.setattr(runner_mod, "read_apr_async", rule)
+    panel, _ = runner_mod._prepare_panel(
+        _family_442(), source, source_hash=None, symbols=None, grid=_late_event_grid(source, rows)
+    )
+    args = ("dsn", source.symbols, source.timestamps, date(2024, 1, 1), date(2024, 1, 13), 0.10)
+    priced = asyncio.run(runner_mod._dividend_columns(*args, price_where_unknown=True))
+    assert priced == len(panel.symbols) == 3
+    assert asyncio.run(runner_mod._dividend_columns(*args)) == 2  # U is dropped
+
+
+def test_the_preflight_shape_passes_the_specs_unknown_dividend_rule(monkeypatch) -> None:
+    from tests.unit.research.test_runner_ridge_multi import _ctx, _family, _memories
+
+    family, seen = _family(), []
+
+    async def universe(dsn, spec):
+        return ["M", "U"], None
+
+    async def sizes(dsn):
+        return 100, 16
+
+    async def columns(*args, price_where_unknown):
+        seen.append(price_where_unknown)
+        return 3
+
+    monkeypatch.setattr(runner_mod, "_universe", universe)
+    monkeypatch.setattr(runner_mod, "_s0_read_sizes", sizes)
+    monkeypatch.setattr(runner_mod, "_dividend_columns", columns)
+    rule = _family_442().panel.total_return
+    for total in (rule, rule.model_copy(update={"unknown_dividends": None})):
+        panel = family.panel.model_copy(update={"total_return": total})
+        spec = family.model_copy(update={"panel": panel})
+        asyncio.run(runner_mod._preflight_book_shape(spec, _ctx(dsn="dsn"), _memories(family)))
+    assert seen == [True, False]
+
+
+def test_the_snapshot_check_expects_no_source_for_a_blanked_member() -> None:
+    """A source only a blanked member names is not requested, so the snapshot need not hold it."""
+    spec = _family_442()
+    blanked = next(m for m in spec.members if m.blanked)
+    alone = blanked.model_copy(update={"input": blanked.input.model_copy(update={"tf": "1h"})})
+    two = spec.model_copy(update={"members": [spec.members[0], alone]})
+    assert [r.tf for r in runner_mod._source_requests(two)] == ["1d"]
+    match = runner_mod._source_match(two, _late_event_case()[0])
+    assert match["source_tfs"] == ([], ["1d"]) and "config_hash.1h" not in match
+
+
+def test_member_guards_reports_a_blanked_member_without_reading_a_source() -> None:
+    spec = _family_442()
+    blanked = next(m for m in spec.members if m.blanked)
+    source, _ = _late_event_case()  # no sources and no closes_at: any alignment raises
+    alpha = {blanked.name: np.full(source.close.shape, np.nan)}
+    one = spec.model_copy(update={"members": [blanked]})
+    reports, reach, inputs = runner_mod.member_guards(source, one, alpha, None)
+    assert list(reports) == [blanked.name]
+    assert reach == {blanked.name: 0} and inputs == {blanked.name: {"kind": "blanked"}}
+
+
+def test_a_blanked_member_reads_nothing_and_is_refused_outside_ridge_multi():
+    """Todo 846 option A."""
+    spec = _family_442()
+    member = next(m for m in spec.members if m.blanked)
+    assert member.name == "dividend_yield"
+    panel = dataclasses.replace(_dividend_case()[1], sources=None)  # any source read raises
+    got = runner_mod.member_input(spec, member, panel, None)
+    assert got.shape == panel.close.shape and np.isnan(got).all()
+    with pytest.raises(ValueError, match="no loaded source"):
+        runner_mod.member_input(spec, spec.members[0], panel, None)
+    assert [r for r in runner_mod._source_requests(spec) if r.tf == "1d"]
+    assert all(
+        m.column != "dividend_yield" for r in runner_mod._source_requests(spec) for m in r.members
+    )
+    other = spec.model_copy(
+        update={
+            "members": [
+                member.model_copy(
+                    update={"signal": "src.intelligence.research.families.features.centred"}
+                )
+            ]
+        }
+    )
+    with pytest.raises(runner_mod.RunRefused, match="blanked"):
+        runner_mod._check_input_members(other, "real", None)

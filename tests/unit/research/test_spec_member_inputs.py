@@ -126,3 +126,12 @@ def test_closes_at_is_a_panel_field_and_unknown_fields_are_refused():
     assert _spec(fields="closes_at, high").panel.fields == ["closes_at", "high"]
     with pytest.raises(ValidationError):
         _spec(fields="vwap")
+
+
+def test_only_a_stored_feature_member_can_be_blanked():
+    """Todo 846 option A."""
+    blanked = "\n    blanked: true"
+    assert _spec(FEATURE + blanked).members[0].blanked is True
+    for other in ("", KERNEL):  # a residual member, a kernel member
+        with pytest.raises(ValidationError, match="only a stored feature member can be blanked"):
+            _spec(other + blanked)

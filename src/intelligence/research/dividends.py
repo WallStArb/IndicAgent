@@ -225,9 +225,14 @@ def dividend_grid(
         return int(np.searchsorted(sessions, ex, side="left")), col[sym]
 
     massive_at = [(session_of(e.symbol, e.ex_date), e) for e in massive_events]
+    claimed = by_massive.copy()
     for at, e in massive_at:  # declared after its ex-date: not knowable at its session
         if at is not None and e.declared_on is not None and e.declared_on > e.ex_date:
             by_massive[at] = False
+            if claimed[at]:
+                # Never applied, but kept as a one-source yield on the now uncovered session, so
+                # a panel that covers it anyway (unknown_dividends "price") still splits there.
+                unconfirmed[at] = max(unconfirmed[at], e.dividend_yield)
     for at, e in massive_at:
         if at is not None and by_massive[at]:
             div_yield[at] += e.dividend_yield

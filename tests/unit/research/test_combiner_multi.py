@@ -594,3 +594,15 @@ if __name__ == "__main__":
 
     if sys.argv[1:2] == ["--capture"]:
         _capture(sys.argv[2] if len(sys.argv) > 2 else "")
+
+
+def test_a_member_missing_everywhere_is_the_book_without_it() -> None:
+    """Todo 846 option A: a blanked member has weight 0 and never counts toward min_members."""
+    stack, target = _panel(t=60, m=6, k=3)
+    blanked = np.concatenate([stack, np.full((*stack.shape[:2], 1), np.nan)], axis=2)
+    spec = MultiInputRidgeSpec(20, 5, 2, (1.0, 10.0), 2, 0.08, 3)
+    np.testing.assert_allclose(
+        spec.combine(blanked, target), spec.combine(stack, target), rtol=0, atol=1e-12
+    )
+    short = dataclasses.replace(spec, min_members=4)
+    assert np.isnan(short.combine(blanked, target)).all()

@@ -655,6 +655,9 @@ def member_guards(
     input_reports: dict = {}
     for m in spec.members:
         fn = _member_fn(spec, m, bps, panel)
+        if m.blanked:  # reads nothing: no alignment, reach or value to guard
+            reach[m.name], input_reports[m.name] = 0, {"kind": "blanked"}
+            continue
         if m.input is not None:
             reach[m.name], input_reports[m.name] = _guard_input_member(spec, m, panel, fn, rows)
             continue
@@ -909,6 +912,10 @@ def _check_input_members(spec: FamilySpec, mode: str, book: BookSpec | None) -> 
     if book is not None and ridge_multi:
         _check_ridge_multi_members(spec, book)
         return
+    if blanked := [m.name for m in spec.members if m.blanked]:
+        raise RunRefused(
+            f"family {spec.family}: a blanked member {blanked} runs only in a ridge_multi book"
+        )
     _check_supported_subset(spec, book)
     _check_input_mix([spec])
     routes = []
@@ -1194,7 +1201,8 @@ def _source_requests(spec: FamilySpec) -> list[snapshot.SourceRequest]:
     """The S0 source requests the spec implies: one per distinct source tf, with its config pin."""
     by_tf: dict[str, list[MemberSpec]] = {}
     for m in _input_members(spec):
-        by_tf.setdefault(m.input.tf, []).append(m)
+        if not m.blanked:
+            by_tf.setdefault(m.input.tf, []).append(m)
     return [
         snapshot.SourceRequest(
             tf=tf,
@@ -1379,6 +1387,9 @@ def member_index(spec: FamilySpec, m: MemberSpec, panel: Panel) -> MemberIndex:
     is aligned here with `align.align_index` over availability recomputed from the source grid;
     a finer source replays the index S0 persisted, remapped into the referenced values. No
     availability is read from stored metadata."""
+    if m.blanked:  # here, not in member_input: the battery key hashes that function
+        none = np.full(panel.close.shape, -1, dtype=np.int32)
+        return MemberIndex(np.full((1, 1), np.nan), none, none, np.empty(0, "datetime64[ns]"))
     inp, book_tf = m.input, spec.panel.tf
     sources = _input_sources(panel, m)
     if panel.closes_at is None:
@@ -1865,6 +1876,8 @@ def _prepare_panel(
     if spec.panel.total_return is not None:
         if grid is None:
             raise ValueError("a total_return spec needs a snapshot captured with dividends")
+        if spec.panel.total_return.unknown_dividends == "price":
+            grid = _price_where_unknown(grid)
         source = dividends.total_return(source, grid, spec.panel.total_return.suspect_yield)
     transform = transforms.resolve(spec.panel.transform)
     probe = None if transform.probe is None else _sub_panel(source, spec.guards.s1_probe_sessions)
@@ -1929,7 +1942,7 @@ def _source_match(spec: FamilySpec, panel: Panel) -> dict[str, tuple]:
             "sources": (sorted(sources), []),
             "warmup_prefix": ("warmup_prefix" in manifest, False),
         }
-    pins = {m.input.tf: m.input.config_projection_hash for m in inputs}
+    pins = {m.input.tf: m.input.config_projection_hash for m in inputs if not m.blanked}
     out: dict[str, tuple] = {
         "closes_at": (panel.closes_at is not None, True),
         "source_tfs": (sorted(sources), sorted(pins)),
@@ -3328,7 +3341,13 @@ async def _preflight_book_shape(
     if spec.panel.total_return is None:
         return n, len(symbols), basis
     m = await _dividend_columns(
-        ctx.dsn, tuple(symbols), days, fetch, end_exclusive, spec.panel.total_return.suspect_yield
+        ctx.dsn,
+        tuple(symbols),
+        days,
+        fetch,
+        end_exclusive,
+        spec.panel.total_return.suspect_yield,
+        price_where_unknown=spec.panel.total_return.unknown_dividends == "price",
     )
     basis["columns"] = m
     return n, m, basis
@@ -3355,6 +3374,8 @@ async def _dividend_columns(
     lo: date,
     hi: date,
     suspect_yield: float,
+    *,
+    price_where_unknown: bool = False,
 ) -> int:
     """The columns `dividends.total_return` makes on `days` x `symbols`: S0's own dividend
     reads (snapshot's SQL and dispute rule) through `dividends.dividend_grid`, then
@@ -3396,7 +3417,16 @@ async def _dividend_columns(
             for r in massive_rows
         ],
     )
+    if price_where_unknown:
+        grid = _price_where_unknown(grid)
     return _total_return_columns(grid, suspect_yield)
+
+
+def _price_where_unknown(grid: dividends.DividendGrid) -> dividends.DividendGrid:
+    """Every session covered, the recorded yields kept: where no dividend is on record the price
+    change is the return, and no name or session is dropped for it (todo 846 option A). Events on
+    record are still applied, and a suspect one still splits."""
+    return dataclasses.replace(grid, div_covered=np.ones_like(grid.div_covered))
 
 
 def _total_return_columns(grid: dividends.DividendGrid, suspect_yield: float) -> int:
