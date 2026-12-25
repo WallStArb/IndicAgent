@@ -128,6 +128,7 @@ class FakeConn:
         answered_since: bool = False,
         apr: dict[str, str] | None = None,
     ) -> None:
+        self.holds: list[dict] = []
         self.bars = bars
         self.flags = flags or {}
         self.stored_grid = stored_grid or {}
@@ -164,6 +165,9 @@ class FakeConn:
         symbol = str(args[0]) if args else ""
         if "config_state" in sql:
             return apr_records(self.apr)
+        if "bar_hold_current" in sql:
+            assert args == ("5m",)
+            return self.holds
         if "DISTINCT symbol" in sql:
             return [(s,) for s in sorted(self.bars)]
         if "/* stored_grid */" in sql:
@@ -651,6 +655,31 @@ def test_symbol_without_5m_is_skipped_without_statements():
     assert not any(
         any("NOFIVE" in str(x) for x in row) for _, rows in conn.executemany_calls for row in rows
     )
+
+
+@pytest.mark.parametrize(
+    ("reason", "outcome"), [("identity_doubt", "held"), ("slot_coverage_gap", "derived")]
+)
+def test_only_an_identity_doubt_hold_stops_the_grid(reason, outcome):
+    conn = FakeConn(bars={"SPY": _five_minute_fixture()})
+    conn.holds = [
+        {
+            "hold_id": "h",
+            "symbol": "SPY",
+            "timeframe": "5m",
+            "reason": reason,
+            "factor": None,
+            "first_affected_date": None,
+            "last_affected_date": None,
+            "action_id": None,
+            "detail": {},
+            "recorded_by": "t",
+            "recorded_at": datetime(2026, 12, 25, tzinfo=UTC),
+        }
+    ]
+    totals = _run(conn)
+    assert totals[outcome] == 1
+    assert bool(_inserted_bars(conn)) == (outcome == "derived")
 
 
 def test_changed_only_skips_symbol_whose_5m_digests_are_current():

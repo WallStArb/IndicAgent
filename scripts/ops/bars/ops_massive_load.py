@@ -506,7 +506,7 @@ def read_tier() -> set[str]:
 
 
 def _hold_doubted(flagged: Mapping[str, str]) -> None:
-    """Hold every flagged name on 1d, so raw rows already loaded under it are not derived."""
+    """Hold every flagged name on 1d and 5m, so raw rows already loaded under it are not derived."""
 
     async def hold() -> tuple[list[str], list[str]]:
         conn = await asyncpg.connect(get_settings().database_url)

@@ -90,6 +90,7 @@ import numpy as np
 
 from services.bar_derivation_batch import close_batch, open_batch
 from services.bar_hold import held as read_held
+from services.bar_hold import identity_doubted
 from services.bar_scrub import FlagRow, scrub_symbols, write_flags
 from services.batch_support.config import cfg as _cfg
 from services.batch_support.db import load_apr_dict_async
@@ -193,7 +194,7 @@ def _revision_row(load_id: str, symbol: str, tf: str, ts: datetime, old: BarValu
 
 _GRID_LOAD_CALLER = "bar_derivation-grid"
 _GRID_LOAD_DESTINATION = "market_data_ohlcv"
-_GRID_OUTCOMES = ("derived", "unchanged", "no_5m", "refused", "failed")
+_GRID_OUTCOMES = ("derived", "unchanged", "no_5m", "refused", "failed", "held")
 _GRID_ROW_COUNTS = (
     "rows_new",
     "rows_changed",
@@ -1078,6 +1079,9 @@ class BarDerivation(BaseBatch):
                     apr_snapshot=apr_snapshot,
                     n_symbols=len(targets),
                 )
+            # A 5m name in identity doubt may hold another security's rows: derive nothing from
+            # them. Other 5m holds (slot_coverage_gap) do not stop the grid.
+            doubted = identity_doubted(await read_held(conn, "5m"))
             totals = dict.fromkeys(_GRID_OUTCOMES, 0)
             rows = dict.fromkeys(_GRID_ROW_COUNTS, 0)
             n_derived_rows = 0
@@ -1092,6 +1096,10 @@ class BarDerivation(BaseBatch):
                     ):
                         chunk = targets[offset : offset + symbol_batch]
                         for symbol in chunk:
+                            if symbol in doubted:
+                                self.logger.warning("bar_derivation.grid_held", symbol=symbol)
+                                totals["held"] += 1
+                                continue
                             result = await self._run_symbol(
                                 conn, symbol=symbol, batch_id=batch_id, limits=limits
                             )

@@ -9,8 +9,11 @@ bars under our symbol without an error. Two read-only checks over every open spa
   ``PRICE_JUMP`` times away.
 
 A flag is a doubt, not a finding: a reorganisation flags too. A reviewed reorganisation is cleared
-in ``config/bars/identity_cleared.csv``, for the exact listing identifiers reviewed and for the
-first check only. An open span whose ticker the active listing does not hold is ``unlisted``: it may be
+in ``config/bars/identity_cleared.csv``, for the exact listing identifiers reviewed. The same row
+clears the second check only through ``gap_through``, the reviewed return date: a later return
+flags again. A doubt that is confirmed (another security) is not cleared: close the span, keep
+its stored raw rows out of derivation by a source-policy row, then release the holds
+(``ops_split_detect --release-hold``). An open span whose ticker the active listing does not hold is ``unlisted``: it may be
 renamed or gone, so it is loaded (its earlier days are real) and an absent day is not "did not trade".
 
 Both lists the load depends on (``tickers_active`` and ``splits``) must have a whole capture no older
@@ -36,6 +39,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from typing import NamedTuple
 
 import psycopg
 
@@ -110,52 +114,66 @@ def listing_mismatch(ids: Mapping[str, set[str]], listed: Mapping[str, str]) -> 
     return None
 
 
-def read_cleared(path: Path) -> dict[str, tuple[str, ...]]:
-    """{symbol: the listing identifiers reviewed as still that security}, one row a name."""
+class Cleared(NamedTuple):
+    ids: tuple[str, ...]  # listing identifiers reviewed as still that security
+    gap_through: date | None  # the newest return after a gap that was reviewed
+
+
+def read_cleared(path: Path) -> dict[str, Cleared]:
+    """{symbol: what was reviewed}, one row a name."""
     fields = [field for _, field in _ID_FIELDS]
-    cleared: dict[str, tuple[str, ...]] = {}
+    cleared: dict[str, Cleared] = {}
     with path.open(newline="") as handle:
         for row in csv.DictReader(handle):
             symbol = row["symbol"]
             if symbol in cleared or not row["evidence"] or not any(row[f] for f in fields):
                 raise ValueError(f"{path}: {symbol!r} repeated, without evidence or identifiers")
-            cleared[symbol] = tuple(row[f] for f in fields)
+            gap = row.get("gap_through")
+            cleared[symbol] = Cleared(
+                tuple(row[f] for f in fields), date.fromisoformat(gap) if gap else None
+            )
     return cleared
 
 
-def reappeared(closes: Sequence[float | None]) -> bool:
-    """Whether the ticker came back after GAP_SESSIONS or more absent sessions at a jumped price;
-    ``closes`` holds one entry a session, None where the ticker was not served."""
-    last, absent = None, 0
-    for close in closes:
+def reappeared(closes: Sequence[float | None]) -> int | None:
+    """The index of the newest return after GAP_SESSIONS or more absent sessions at a jumped price,
+    or None; ``closes`` holds one entry a session, None where the ticker was not served."""
+    last, absent, found = None, 0, None
+    for index, close in enumerate(closes):
         if close is None:
             absent += 1
             continue
         if last and absent >= GAP_SESSIONS and not 1 / PRICE_JUMP < close / last < PRICE_JUMP:
-            return True
+            found = index
         last, absent = close, 0
-    return False
+    return found
 
 
 def doubtful(
     spans: Iterable[tuple[str, str]],
     ids: Mapping[str, Mapping[str, set[str]]],
     listing: Mapping[str, Mapping[str, str]],
-    days: Sequence[Mapping[str, float]],
-    cleared: Mapping[str, tuple[str, ...]],
+    days: Mapping[date, Mapping[str, float]],
+    cleared: Mapping[str, Cleared],
 ) -> dict[str, str]:
-    """{symbol: reason} over the open (symbol, ticker) spans; ``days`` is {ticker: close} a
-    session, oldest first."""
+    """{symbol: reason} over the open (symbol, ticker) spans; ``days`` is {session: {ticker:
+    close}}."""
+    sessions = sorted(days)
     found: dict[str, str] = {}
     for symbol, ticker in spans:
         listed = listing.get(ticker)
         scheme = listed and listing_mismatch(ids.get(symbol, {}), listed)
-        if scheme and cleared.get(symbol) == tuple(listed.get(f, "") for _, f in _ID_FIELDS):
-            scheme = None
-        if scheme:
+        review = cleared.get(symbol)
+        if review and review.ids != tuple((listed or {}).get(f, "") for _, f in _ID_FIELDS):
+            review = None
+        if scheme and not review:
             found[symbol] = f"{ticker}: listing differs on {scheme}"
-        elif reappeared([day.get(ticker) for day in days]):
-            found[symbol] = f"{ticker}: back after a gap at another price"
+            continue
+        back = reappeared([days[session].get(ticker) for session in sessions])
+        if back is None:
+            continue
+        if not (review and review.gap_through and sessions[back] <= review.gap_through):
+            found[symbol] = f"{ticker}: back after a gap at another price on {sessions[back]}"
     return found
 
 
@@ -177,13 +195,14 @@ def read_listing(reference_root: Path) -> dict[str, dict]:
     return listing
 
 
-def read_day_closes(files_root: Path, since: date) -> list[dict[str, float]]:
+def read_day_closes(files_root: Path, since: date) -> dict[date, dict[str, float]]:
     paths = sorted((files_root / "day_aggs_v1").rglob("*.csv.gz"), key=lambda p: p.name)
-    days = []
+    days = {}
     for path in paths:
-        if date.fromisoformat(path.name.split(".")[0]) >= since:
+        session = date.fromisoformat(path.name.split(".")[0])
+        if session >= since:
             with gzip.open(path, "rt", newline="") as handle:
-                days.append({r["ticker"]: float(r["close"]) for r in csv.DictReader(handle)})
+                days[session] = {r["ticker"]: float(r["close"]) for r in csv.DictReader(handle)}
     if not days:
         raise FileNotFoundError(f"no day file since {since} under {files_root}")
     return days
@@ -250,7 +269,7 @@ def main(argv: list[str] | None = None) -> int:
     except rc.CaptureError as error:
         print(f"REFUSING: {error}", file=sys.stderr)
         return 2
-    kinds = Counter(reason.split(": ", 1)[1] for reason in check.flagged.values())
+    kinds = Counter(reason.split(": ", 1)[1].split(" on 2")[0] for reason in check.flagged.values())
     print(f"{len(check.flagged)} excluded {dict(kinds)}; {path}")
     print(f"{len(check.unlisted)} loaded but not in the active listing; {check_path}")
     return 0

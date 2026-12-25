@@ -27,7 +27,7 @@ def test_reappeared_needs_both_the_gap_and_the_jump():
 
 
 def test_doubtful_names_the_symbol_of_the_flagged_span():
-    days = [{"AAA": 10.0, "BBB": 5.0}]
+    days = {date(2026, 12, 1): {"AAA": 10.0, "BBB": 5.0}}
     found = identity.doubtful(
         [("AAA~1", "AAA"), ("BBB", "BBB")],
         {"AAA~1": {"composite_figi": {"F1"}}},
@@ -38,10 +38,14 @@ def test_doubtful_names_the_symbol_of_the_flagged_span():
     assert found == {"AAA~1": "AAA: listing differs on composite_figi"}
 
 
-def _doubt(listed, days=({"SYY": 80.0},)):
+def _days(*closes):
+    return {date(2026, 12, 1) + timedelta(days=i): day for i, day in enumerate(closes)}
+
+
+def _doubt(listed, days=({"SYY": 80.0},), cleared=None):
     ids = {"SYY": {"share_class_figi": {"OLD"}}}
-    cleared = identity.read_cleared(identity.CLEARED_PATH)
-    return identity.doubtful([("SYY", "SYY")], ids, {"SYY": listed}, list(days), cleared)
+    cleared = cleared or identity.read_cleared(identity.CLEARED_PATH)
+    return identity.doubtful([("SYY", "SYY")], ids, {"SYY": listed}, _days(*days), cleared)
 
 
 _SYY = {"share_class_figi": "BBG025NYZ837", "composite_figi": "BBG025NYZ800", "cik": "0002134688"}
@@ -56,7 +60,19 @@ def test_a_cleared_name_is_cleared_for_the_reviewed_identifiers_only():
 def test_a_cleared_name_still_flags_a_return_at_another_price():
     gap = [{}] * identity.GAP_SESSIONS
     found = _doubt(_SYY, [{"SYY": 80.0}, *gap, {"SYY": 10.0}])
-    assert found == {"SYY": "SYY: back after a gap at another price"}
+    assert found == {"SYY": "SYY: back after a gap at another price on 2026-12-07"}
+
+
+def test_a_reviewed_return_is_cleared_and_a_later_one_flags_again():
+    gap = [{}] * identity.GAP_SESSIONS
+    reviewed = identity.read_cleared(identity.CLEARED_PATH)["SYY"]
+    cleared = {"SYY": reviewed._replace(gap_through=date(2026, 12, 7))}
+    once = [{"SYY": 80.0}, *gap, {"SYY": 10.0}]
+    assert _doubt(_SYY, once, cleared) == {}
+    again = [*once, *gap, {"SYY": 80.0}]
+    assert _doubt(_SYY, again, cleared) == {
+        "SYY": "SYY: back after a gap at another price on 2026-12-13"
+    }
 
 
 def test_wfrd_redomestication_is_cleared_against_its_irish_identifiers():
@@ -69,7 +85,7 @@ def test_wfrd_redomestication_is_cleared_against_its_irish_identifiers():
         [("WFRD", "WFRD")],
         {"WFRD": {"share_class_figi": {"BBG00R4SQJS4"}}},
         {"WFRD": listed},
-        [{"WFRD": 85.0}],
+        {date(2026, 12, 1): {"WFRD": 85.0}},
         identity.read_cleared(identity.CLEARED_PATH),
     )
     assert found == {}
@@ -77,7 +93,7 @@ def test_wfrd_redomestication_is_cleared_against_its_irish_identifiers():
 
 def test_a_cleared_row_without_evidence_refuses(tmp_path):
     path = tmp_path / "c.csv"
-    path.write_text("symbol,share_class_figi,composite_figi,cik,evidence\nA,S,,,\n")
+    path.write_text("symbol,share_class_figi,composite_figi,cik,gap_through,evidence\nA,S,,,,\n")
     with pytest.raises(ValueError, match="evidence"):
         identity.read_cleared(path)
 
@@ -109,7 +125,7 @@ def test_an_open_span_whose_ticker_is_not_listed_is_unlisted_and_never_flagged()
     spans = [("GONE~1", "GONE"), ("AAA", "AAA")]
     listing = {"AAA": {"cik": "1"}}
     assert identity.unlisted(spans, listing) == {"GONE~1": "GONE: not in the active listing"}
-    assert identity.doubtful(spans, {}, listing, [{"AAA": 1.0}], {}) == {}
+    assert identity.doubtful(spans, {}, listing, {date(2026, 12, 1): {"AAA": 1.0}}, {}) == {}
 
 
 def test_the_identity_result_round_trips_and_an_old_one_is_refused(tmp_path):
