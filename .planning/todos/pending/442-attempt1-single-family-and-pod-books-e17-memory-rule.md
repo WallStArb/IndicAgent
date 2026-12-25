@@ -21,6 +21,17 @@ Dividends follow option A (owner 2026-12-24, [846](846-dividend-data-fix.md)): n
 charged-attempt hold of 2026-12-22 stands: the owner's bar is the read script fixed and reviewed, the 442 path rehearsed
 uncharged, Part C passing, and a question to him first.
 
+## Owner ruling 2026-12-25 10:49 EST: launch check approved
+
+Relayed by the chief, exact: "approve the launch check for 442". Step as the chief described it: "Let the 442 launch
+check accept the newer book code? The newer version adds your price-only dividend rule, the practice run and a narrower
+code fingerprint. The certified statistic is unchanged. This does loosen a launch gate. Yes: about 35 hours of
+synthetic testing on the new version, once a practice run passes. No look is charged and it can be reversed. It does not
+start the counted run or lift your hold. No: re-certify first (about 2 days), or the book can't run." The chief also
+told the owner the practice run that counts is the repeat. So, in order: the repeat rehearsal passes, true merge of rule
+commit `578452d18`, ledger entry 25d (`logs/lead/442-ledger-25d-DRAFT-1225.md`) with this quote, then Part C. The hold
+on charged attempts stays.
+
 ## Order
 
 Lanes and estimates: T1, T2 and T10 to T13 of [the sequence](../../../docs/plans/2026-12-05-path-to-first-frozen-book.md).
