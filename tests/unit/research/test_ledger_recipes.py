@@ -163,3 +163,23 @@ def test_a_member_recipe_records_what_the_member_reads():
 
     name = f"member.{fam.family}.{m.name}"
     assert recipes(fam)[name].recipe_hash != recipes(changed)[name].recipe_hash
+
+
+def test_a_blanked_member_recipe_says_so_and_no_other_recipe_does():
+    """Todo 846 option A: recorded recipes are append-only, so one that names a column the member
+    never read would stay wrong. The key is absent while unset, so no other recipe hash moves."""
+    fam = _family()
+    first, *others = fam.members
+    blanked = fam.model_copy(
+        update={"members": [first.model_copy(update={"blanked": True}), *others]}
+    )
+
+    def recipes(spec):
+        return family_recipes(LoadedSpec("f.yaml", spec, "", "f" * 64, None))
+
+    before, after = recipes(fam), recipes(blanked)
+    name = f"member.{fam.family}.{first.name}"
+    assert after[name].params["blanked"] is True
+    assert not any("blanked" in r.params for n, r in after.items() if n != name)
+    assert not any("blanked" in r.params for r in before.values())
+    assert {n for n in after if after[n].recipe_hash != before[n].recipe_hash} == {name}
