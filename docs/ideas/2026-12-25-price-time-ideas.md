@@ -1,7 +1,7 @@
 # Price and time ideas after the 442 book (2026-12-25)
 
-**Status:** idea, not a registration; no look is taken or declared. Proposed by two research agents and not yet attacked
-by a second reviewer. Sharpe, turnover and power figures are estimates from published results and synthetic runs; no real
+**Status:** idea, not a registration; no look is taken or declared. Proposed by two research agents; the first two were
+attacked by a third (review below). Sharpe, turnover and power figures are estimates from published results and synthetic runs; no real
 return was read. Status of each idea is its row in the
 [hypothesis queue](2026-12-04-post-sweep-hypothesis-queue.md).
 
@@ -34,6 +34,21 @@ At about z 4.04 over 15.5 tested years, even odds of selection needs a true annu
 Sharpe s at pairwise correlation rho cap at s / sqrt(rho)
 ([screen](../../scripts/research/book_power_screen.py), todo 847). A price-only stack plausibly reaches 0.6 to 0.8 gross.
 Traded at the open, the slower designs below need a Sharpe of roughly 0.8 to 1.9 to pay their costs.
+
+## Kill review (2026-12-25)
+
+- **Night and day persistence: not now.** E17 subtracts each name's older mean; with a quarter of the tilt permanent, power
+  is about 0.23. With rank weights break-even is about 0.7 bp per dollar traded. The stored open matched the official open
+  on 62% of name-sessions of the auction scan (mean gap 5.5 bp; the close always matched), and a per-name error would
+  mimic the effect. Next: rule whether a constant night tilt counts as edge; if it does, compare stored and official opens
+  by year, before `oos_start`.
+- **Neighbour lead-lag: dropped as designed.** The closest paper assigns most of the effect to industry returns, which S1
+  removes from the target. The rest is about 56 bp a year at half size (112 at full) against 180 to 380 bp of cost at the
+  open. It returns only with a design that is not mostly industry momentum and a cheaper way to trade.
+
+**Disclosures for any later preregistration:** the review saw about 20 recorded test results printed in repo documents,
+including `overnight_gap` and family F2's one-line outcome, and it summarized stored-versus-print price gaps on 33
+sessions after `oos_start` (no returns, no signals). Records conflict on whether F2 ran.
 
 ## 1. Night and day persistence
 
