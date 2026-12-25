@@ -109,6 +109,8 @@ switch.
   for 11-16 to 11-30). Its 5m 11-16..11-30 is held as a hole by a source-policy row until the split is recorded
   (ledger 2026-12-17a).
 
+- [ ] Opus re-review of T3 before the 1d switch (after 2026-12-28; the T3 review ran on sonnet, lead 2026-12-25).
+
 The by-hand procedure is in `docs/reference/gotchas.md`.
 
 ## Identity flags to rule (2026-12-24)
