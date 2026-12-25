@@ -11,8 +11,9 @@ source:
 
 A definition that reaches a name neither hashed nor listed in UNEXECUTED, or a hashed module that
 imports an unlisted name from an OPAQUE module, raises: a new call path is reviewed, never silent.
-So does any import of this repo's code from outside the walked packages (a
-sibling script, `scripts`, `tools`, `tests`), and any shape the walk cannot hash: a listed or read name bound more than once or other than by
+So does any import of this repo's code from
+outside the walked packages (a sibling script, `scripts`, `tools`, `tests`), a new `sys.path` edit,
+and any shape the walk cannot hash: a listed or read name bound more than once or other than by
 its definition or a top-level import, `import *`, a dotted `import a.b`, a first-party package taken
 as an object, and `globals`/`vars`/`eval`/`exec` in a module hashed by definition. None is followed.
 """
@@ -93,6 +94,8 @@ UNEXECUTED: dict[str, frozenset[str]] = {
 _REPO = Path(__file__).resolve().parents[2]
 _IMPORT_DIRS = (_REPO, _REPO / "scripts" / "research")
 _MAIN_GUARD = "if __name__ == '__main__':\n    raise SystemExit(main())"
+# the driver's one path edit, which _IMPORT_DIRS covers; any other would let code in unseen
+_DRIVER_PATH = "sys.path.insert(0, '.')"
 # builtins that bind or read module names the walk cannot see
 _DYNAMIC = frozenset({"eval", "exec", "globals", "vars"})
 
@@ -186,6 +189,27 @@ def _exempt(reader: str, target: str) -> bool:
     return target in UNEXECUTED.get(reader, ())
 
 
+def _refuse_evasions(where: str, tree: ast.AST) -> None:
+    """Two ways past the import checks: a `sys.path` edit, and an exempt name taken as an
+    attribute of a hashed module that imports it."""
+    borrowable = {
+        target.rpartition(".")[2]
+        for reader, targets in UNEXECUTED.items()
+        if not reader.startswith(f"{DRIVER}.")
+        for target in targets
+    }
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module == "sys":
+            if any(a.name == "path" for a in node.names):
+                raise ClosureRefused(f"{where} takes sys.path")
+        if not isinstance(node, ast.Attribute):
+            continue
+        if node.attr == "path" and getattr(node.value, "id", None) == "sys":
+            raise ClosureRefused(f"{where} touches sys.path")
+        if node.attr in borrowable:
+            raise ClosureRefused(f"{where} takes {node.attr} from a module; it is exempt")
+
+
 def _covered(reader: str, target: str, walked: tuple[str, ...]) -> bool:
     """Whether a name `reader` imports is in the hash (or deliberately outside it)."""
     if not _in_repo(target) or _exempt(reader, target):
@@ -196,7 +220,12 @@ def _covered(reader: str, target: str, walked: tuple[str, ...]) -> bool:
     if target in walked or name in STATISTIC_DEFINITIONS.get(owner, ()):
         return True
     # a name of a hashed module; a package's submodules are not its names
-    return owner in walked and not code_identity._is_package(owner)
+    if owner not in walked or code_identity._is_package(owner):
+        return False
+    # a re-export is judged by where it comes from, or an exemption could be borrowed through it
+    tree = ast.parse(code_identity.source_path(owner).read_bytes())
+    origin = dict(_imports(tree, owner)).get(name)
+    return origin in (None, target) or _covered(reader, origin, walked)
 
 
 def _inert(node: ast.Assign | ast.AnnAssign) -> bool:
@@ -234,6 +263,9 @@ def _definitions_digest(module: str, walked: tuple[str, ...]) -> bytes:
     imports = [n for n in tree.body if isinstance(n, ast.Import | ast.ImportFrom)]
     top = dict(_imports(ast.Module(body=imports, type_ignores=[]), module))
     _imports(tree, module)  # refuses `import *` and dotted imports anywhere in the module
+    if module == DRIVER:  # the other modules are opaque: only their listed definitions run
+        statements = [n for n in tree.body if ast.unparse(n) != _DRIVER_PATH]
+        _refuse_evasions(module, ast.Module(body=statements, type_ignores=[]))
     bound = _module_bindings(tree)
     listed = STATISTIC_DEFINITIONS[module]
     _check_statements(module, tree, set(listed))
@@ -260,6 +292,7 @@ def _definitions_digest(module: str, walked: tuple[str, ...]) -> bytes:
                 )
             elif used not in listed:
                 raise ClosureRefused(f"{module}.{name} reads {used}, which is not hashed")
+        _refuse_evasions(reader, node)
         lazy = [target for _, target in _imports(node, module)]
         for target in [*lazy, *(top[n] for n in sorted(imported))]:
             if not _covered(reader, target, walked):
@@ -273,9 +306,20 @@ def _definitions_digest(module: str, walked: tuple[str, ...]) -> bytes:
     return digest.digest()
 
 
+def _judged(target: str, walked: tuple[str, ...]) -> bool:
+    """Whether a whole-hashed module's import of `target` must be covered: a package as an object,
+    or a name of an opaque or hashed module (which may be a re-export). A name taken from a hashed
+    package's `__init__` is not: code_identity walks such a re-export to its module."""
+    if _in_repo(target) and code_identity._is_package(target):
+        return True
+    owner = target.rpartition(".")[0]
+    return owner in OPAQUE or (owner in walked and not code_identity._is_package(owner))
+
+
 def _check_walked(walked: tuple[str, ...]) -> None:
     for module in walked:
         tree = ast.parse(code_identity.source_path(module).read_bytes())
+        _refuse_evasions(module, tree)
         for local, target in _imports(tree, module):
             root = target.partition(".")[0]
             if _in_repo(target) and root not in code_identity.FIRST_PARTY_PACKAGES:
@@ -292,9 +336,7 @@ def _check_walked(walked: tuple[str, ...]) -> None:
                 uses = sum(isinstance(n, ast.Name) and n.id == local for n in ast.walk(tree))
                 if uses != len(taken):
                     raise ClosureRefused(f"{module} passes the module {target} around")
-            elif (target.rpartition(".")[0] in OPAQUE and not _covered(module, target, walked)) or (
-                _in_repo(target) and code_identity._is_package(target)
-            ):
+            elif _judged(target, walked) and not _covered(module, target, walked):
                 raise ClosureRefused(f"{module} imports {target}, which is not hashed")
 
 

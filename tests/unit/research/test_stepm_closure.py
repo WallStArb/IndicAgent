@@ -466,3 +466,53 @@ def test_every_exemption_is_used(monkeypatch) -> None:
     monkeypatch.setattr(closure, "_exempt", spy)
     closure.narrow_sha256()
     assert used == {(r, t) for r, targets in closure.UNEXECUTED.items() for t in targets}
+
+
+_VIA = "from src.intelligence.research.construction import BookSpec"
+_VIA_MODULE = "from src.intelligence.research import construction"
+_PATH = 'sys.path.insert(0, "scripts/ops")'
+
+
+@pytest.mark.parametrize(
+    ("module", "edit", "named"),
+    [
+        # an exempt name borrowed through the hashed module that imports it
+        (closure.DRIVER, _first_line_of("simulate_stepm", _VIA), "BookSpec"),
+        (
+            closure.DRIVER,
+            _chain(
+                _first_line_of("simulate_stepm", "str(construction.BookSpec)"),
+                _first_line_of("simulate_stepm", _VIA_MODULE),
+            ),
+            "BookSpec",
+        ),
+        (R + "portfolio", _append(_VIA), "BookSpec"),
+        # in-repo code reached through another path entry
+        (
+            closure.DRIVER,
+            lambda s: s.replace("import numpy", f"{_PATH}\nimport numpy", 1),
+            "sys.path",
+        ),
+        (closure.DRIVER, _first_line_of("summarize", _PATH), "sys.path"),
+        (R + "portfolio", _append(f"import sys\n{_PATH}"), "sys.path"),
+        (R + "portfolio", _append("from sys import path"), "sys.path"),
+    ],
+    ids=[
+        "reexport-definition",
+        "reexport-attribute",
+        "reexport-walked",
+        "path-driver-top",
+        "path-definition",
+        "path-walked",
+        "path-imported",
+    ],
+)
+def test_a_way_round_the_import_checks_refuses(module, edit, named, tmp_path) -> None:
+    def changed(source: str) -> str:
+        out = edit(source)
+        assert out != source
+        return out
+
+    with _source(tmp_path, module, changed):
+        with pytest.raises(closure.ClosureRefused, match=named):
+            closure.narrow_sha256()
