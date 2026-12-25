@@ -883,6 +883,29 @@ def fixes_sha_commits(
     return sum(bool(fixes_refs(t)) for when, t in messages if start <= when <= end)
 
 
+def multi_idle_minutes(
+    snapshots: Sequence[Mapping[str, Any]],
+    start: datetime,
+    end: datetime,
+    relays: Sequence[str] = (),
+    at_least: int = 2,
+) -> float:
+    """Minutes inside [start, end] during which `at_least` workers were idle at once, by
+    idle_minutes' rule (key result K3.2)."""
+    total = 0.0
+    for snap, lo, hi in _spells(snapshots, start, end):
+        begins = sorted(
+            max(lo, since)
+            for session in snap["sessions"]
+            if not is_relay(session["name"], relays)
+            and (since := _idle_since(session)) is not None
+            and since < hi
+        )
+        if len(begins) >= at_least:
+            total += (hi - begins[at_least - 1]).total_seconds() / 60
+    return total
+
+
 def summarize(
     records: Sequence[Mapping[str, Any]],
     commits: Sequence[datetime],
@@ -934,6 +957,11 @@ def summarize(
             # workers only: a relay is never given a lane, so its idle time is no signal
             "idle_minutes_per_covered_hour": (
                 round(worker_idle_total / covered_hours, 2)
+                if covered >= CADENCE.total_seconds() / 60
+                else None
+            ),
+            "hours_two_or_more_idle_per_day": (
+                round(multi_idle_minutes(snaps, start, now, relays) / covered * 24, 2)
                 if covered >= CADENCE.total_seconds() / 60
                 else None
             ),

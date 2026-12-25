@@ -983,3 +983,21 @@ def test_the_live_check_and_the_summary_read_the_relays_file_by_default(
     assert hs.main(["--summary", "1", "--log", str(tmp_path / "signals.jsonl")]) == 0
     capsys.readouterr()
     assert seen["relays"] == ["indicagent-41"]
+
+
+def test_two_or_more_idle_counts_only_the_overlap():
+    snap = {
+        "ts": "2026-12-25T12:00:00Z",
+        "sessions": [
+            {"name": n, "alive": True, "status": "idle", "status_since": since}
+            for n, since in (
+                ("a", "2026-12-25T00:00:00Z"),
+                ("b", "2026-12-25T00:00:00Z"),
+                ("/chief", "2026-12-25T00:00:00Z"),
+            )
+        ],
+    }
+    start = hs._parse("2026-12-25T00:00:00Z")
+    end = hs._parse("2026-12-26T00:00:00Z")
+    assert hs.multi_idle_minutes([snap], start, end) == hs.HOLD.total_seconds() / 60
+    assert hs.multi_idle_minutes([snap], start, end, at_least=3) == 0.0
