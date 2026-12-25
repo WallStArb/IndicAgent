@@ -3319,3 +3319,16 @@ Limits: the tool covers book tests only. The E17 static-size verdict at full wid
 Scope: prospective. The completed 442 E17 battery certificate stands. Part C is not exempt (lead ruling 2026-12-24): 442 needs a passed rehearsal at its final head before Part C launches. "Compute over rehearsal" (owner 2026-12-03) is unchanged: it bans new rehearsals after a pin, and this one comes before it. No bar for calling a result an edge changes, nor what counts as a look.
 
 Looks charged: none.
+
+## 2026-12-25a: 442 takes the price return where no dividend is on record; dividend_yield is blanked (owner ruling relayed)
+
+Owner ruling 2026-12-24 about 17:02 EST, relayed by the chief, exact: "id do A", answering "Go with A?" after the step was described: where no dividend is on record, 442 uses the price change alone and keeps the company, and the dividend yield feature is dropped; a missed dividend looks like a small loss, unmeasured on delisted names; the 2026-12-22 hold still applies (todo 846). Owner, same day, relayed: "wevwill nevervrealistically fill the data gap so thats not an option". Scope: 442 only. No hold lift, no change to the 95% coverage bar for anything else.
+
+Change: the 442 family spec sets `total_return.unknown_dividends: price` and marks `dividend_yield` `blanked`. Recorded dividends apply as before. A dividend declared after its ex-date is still never applied; above `suspect_yield` (0.10) the price panel now splits there. That split uses a later declaration: it creates no signal, only cuts returns and history at that date, and touches two events before 2025-12-24. `dividend_yield` is missing on every cell: weight 0, not counted toward `min_members`, and its recipe says `blanked`. The book runs on 198 informative members; the certificate counts 199. Family spec hash `c9eca782` to `88629601`, book `3ea10ee9` to `8fa6d196`. No real-data number existed under the old hashes. A spec that does not set the rule behaves as before.
+
+Disclosed bound (even half of the dividend scoring sample, company stocks, 2009 on, unreviewed; `data/dividend_scoring_20261224/option_a_bound.json`): missed yield in years with no listed dividend, dead names 64 bp per name-year (95% upper 96), live 10 (13). Dead, silent and unmeasured cells are 17.5% of member cells. Worst case by assumption about 190 bp a year against dead names. The 0.5% to 1.9% a year tilt is written beside the 442 result. Known defects left in place: ten wrong-owner names, 84 halved dates, dividends lost on rename.
+
+Keys: E17 key `fc1ee3ddb8ed` and the certified `ridge_multi` fingerprint unchanged. The persistent StepM hash moves (`runner`, `spec`, `dividends`); it is re-measured on the final chain before Part C is declared. The `ic_measure` job keys move; no run was pending. The launch gate is not changed here: the bind needs its own entry and owner yes (todo 442, "Bind under the launch rule").
+
+Checks: `tools/gate.py` passed (`logs/gate/20261225T050149Z_3b4a055dd/result.json`); two independent reviews, whose findings are fixed. Looks charged: none.
+

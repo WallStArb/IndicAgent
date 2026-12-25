@@ -19,15 +19,12 @@ rebuild follow the 442 read. Defects, frozen thresholds and remaining steps:
 
 ## Before 442 (T2 of [the sequence](../../../docs/plans/2026-12-05-path-to-first-frozen-book.md))
 
-`wip/166a8e-442-option-a` cd3b5c9fd holds the first build. Do not land it as is.
+Landed 2026-12-25 (ledger 2026-12-25a).
 
-- [ ] Keep a split at a dividend declared after its ex-date when it is above `suspect_yield`. Today the branch loses it
-      and takes a false step (about -50% on a synthetic case; two real events above 10% before 2025-12-24).
-- [ ] Drop `dividend_yield`. The lead's route is a constant zero input, which still counts toward `min_members` 100: blank
-      it where fewer than 100 are real, or disclose it. The certificate covers 199 informative members, so say so.
-- [ ] Opus review, `tools/gate.py`, E17 key `fc1ee3ddb8ed` unchanged, StepM pin re-measured after 820.
-- [ ] Ledger entry with the implementation: the owner's quote, the bound below, and any known defects left in place (ten
-      wrong-owner names, 84 halved dates, dividends lost on rename).
+- [x] Keep a split at a dividend declared after its ex-date when it is above `suspect_yield`.
+- [x] Drop `dividend_yield` (all missing, not counted toward `min_members`; 198 informative of 199 certified).
+- [ ] Opus review, `tools/gate.py` and E17 key `fc1ee3ddb8ed` done; StepM pin to re-measure after 820.
+- [x] Ledger entry 2026-12-25a.
 
 - [ ] Open: load the mapped events before 442 (T7)? Option A still applies recorded dividends, so wrong-owner events and
       dividends lost on rename reach its returns. It needs the owner's yes to the delete and a lead ruling, because the plan
