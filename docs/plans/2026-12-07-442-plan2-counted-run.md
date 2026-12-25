@@ -252,6 +252,12 @@ The owner confirms it in the lead's session. Nothing real is read before this en
 **T16. The real run.**
 One launch through `book-run` at the bind commit. Read once. The series joins vintage_1. Not selected is recorded as such.
 
+**T16b. The member-only segment table (ledger 2026-12-25f and 25h, lead ruling 2026-12-25).**
+No bar, dividend or feature write may happen from the counted run's S0 until the replay has exited; a write in that window ends the replay in a refusal, which is final. Before the counted run, stop these timers and keep them stopped until the launcher logs `ic_sweep segment-replay exit=` (the replay's own output is silent, so its S0 cannot be seen): `indicagent-alpaca-nightly`, `indicagent-bar-derivation-daily`, `indicagent-bar-derivation-grid`, `indicagent-massive-nightly`, `indicagent-dividend-event-writer-yahoo`, `indicagent-bar-reconciliation-audit`. Check that none of their services is still running, and start no write by hand. All are persistent: a missed run starts when its timer is started again. The launcher refuses to start a job from 01:00 to 05:00 UTC, so launch the replay before 01:00 UTC or wait until 05:00.
+Right after the read, one replay from a worktree one commit on the bind commit, which adds only `scripts/research/replay_segment_table.py` and `scripts/research/segment_member_only.py` as on origin/main:
+`setsid -f bash scripts/ops/ic_sweep_launch.sh segment-replay <replay_worktree> - <book_spec> <work_dir> --run-id <research_run id>`
+The launcher's output file holds only the table or the refusal. A crash before the comparison records nothing and may be run again. A refusal is final only if `logs/research/segment_replay_<research_run id>.txt` exists in the main checkout.
+
 Count: 20 tasks. 16 are code (T1 to T13, T4b, T17, T19), one is a synthetic run (T18), three are after the battery (T14 to T16).
 
 ## 4. The certified-segment boundary

@@ -47,7 +47,12 @@
 #                Refused before the ledger when the store directory's filesystem has less free space than
 #                infra.run_guarded.disk_floor_gib.book_run (migration 665): the run writes its member planes and slab there.
 #                Usage: ... book-run <bind_worktree> - <book_spec> <store_dir> [run_spec args...]
-#   e17-battery, power-study, book-smoke and book-run export OPENBLAS_NUM_THREADS, OMP_NUM_THREADS and MKL_NUM_THREADS at 1 (plan 2
+#   segment-replay  scripts/research/replay_segment_table.py <args> --spec <book_spec> --work-dir <work_dir>   (ledger
+#                2026-12-25h: the one replay of the counted run for its member-only segment table, from a worktree one commit
+#                on the bind commit; no ledger row, no config). book-run's floors, and the script itself refuses any other
+#                checkout. No bar, dividend or feature write from the counted run's S0 to the replay's.
+#                Usage: ... segment-replay <replay_worktree> - <book_spec> <work_dir> --run-id <research_run id>
+#   e17-battery, power-study, book-smoke, book-run and segment-replay export OPENBLAS_NUM_THREADS, OMP_NUM_THREADS and MKL_NUM_THREADS at 1 (plan 2
 #   section 1, thread pinning): set by the launcher, never left to the caller, as the combiner_multi goldens were captured.
 # The recorder reads the stored features and the bars: it runs inside the window the corpus stage holds, after
 # feature_complete and before the release (lead ruling 2026-11-28; the record comes before the IC measure, whose clean
@@ -65,7 +70,7 @@
 # The MemAvailable floor is per mode (todo 719, floor_key_for_mode): the recorder modes build the IC measure's 1d panels,
 # so they read infra.run_guarded.mem_floor_gib.ic_sweep_recorder (migration 639); the synthetic StepM modes need about
 # 2 GB and read infra.run_guarded.mem_floor_gib.ic_sweep (migration 626); e17-battery reads its own (migration 661);
-# book-smoke and book-run read infra.run_guarded.mem_floor_gib.book_run, member-masks and s0-grid their own (migration 662).
+# book-smoke, book-run and segment-replay read infra.run_guarded.mem_floor_gib.book_run, member-masks and s0-grid their own (migration 662).
 # The recorder floor is sized on the 1d panels only: an intraday sweep's peak RSS is unmeasured, so one intraday dry run's
 # RSS is measured before any intraday record (runbook batch 723, Part C).
 # docs/operations/guarded-run-runbook.md; commands in docs/research/draft-ledger-2026-11-27a-first-ic-sweep.md.
@@ -81,7 +86,7 @@ fi
 FLOOR_KEY=""   # set from the mode by floor_key_for_mode
 WORKERS_KEY=infra.stepm_battery.workers   # e17-battery: infra.e17_battery.workers (set from the mode below)
 WORKERS=""   # set by the battery preflight from APR
-MODES="dry-run, record, stepm-check, battery, e17-battery, member-masks, s0-grid, power-study, book-smoke or book-run"
+MODES="dry-run, record, stepm-check, battery, e17-battery, member-masks, s0-grid, power-study, book-smoke, book-run or segment-replay"
 BATTERY_HEAD=""   # e17-battery: the pinned battery head (--battery-head)
 COMBINED_BATTERY=src.intelligence.research.null_battery_combined_features
 BOOK_SPEC=""; BOOK_DIR=""   # book-smoke: the book spec and the saved synthetic panel; book-run: the spec and the store dir
@@ -95,7 +100,7 @@ PSQL=(env PGPASSWORD=postgres psql -U postgres -h localhost -d indicagent -tAc) 
 sweep_preflight_judge() {
   local mode=$1 scope=$2 fc=$3 tf=$4
   case "$mode" in
-    stepm-check|battery|e17-battery|member-masks|s0-grid|power-study|book-smoke|book-run)
+    stepm-check|battery|e17-battery|member-masks|s0-grid|power-study|book-smoke|book-run|segment-replay)
                          [ -z "$tf" ] || { echo "--tf applies to dry-run and record only; $mode reads no bars"; return 1; }
                          return 0;;
     dry-run|record) ;;
@@ -127,7 +132,7 @@ floor_key_for_mode() {
     e17-battery) echo infra.run_guarded.mem_floor_gib.e17_battery;;
     member-masks) echo infra.run_guarded.mem_floor_gib.member_masks;;
     s0-grid) echo infra.run_guarded.mem_floor_gib.s0_grid;;
-    power-study|book-smoke|book-run) echo infra.run_guarded.mem_floor_gib.book_run;;
+    power-study|book-smoke|book-run|segment-replay) echo infra.run_guarded.mem_floor_gib.book_run;;
     *) return 1;;
   esac
 }
@@ -141,17 +146,18 @@ stage_for_mode() {
     power-study) echo power_study;;
     book-smoke) echo book_smoke;;
     book-run) echo book_run;;
+    segment-replay) echo segment_replay;;
     *) echo "ic_sweep_${1//-/_}";;
   esac
 }
 
 # book_dir_what: what the book modes' <dir> names in a message (a saved panel for the smoke, the member store for the run).
-book_dir_what() { [ "$MODE" = book-smoke ] && echo panel || echo store; }
+book_dir_what() { case "$MODE" in book-smoke) echo panel;; segment-replay) echo work;; *) echo store;; esac; }
 
 # needs_published <mode>: pure; 0 when the job's worktree must be an ancestor of origin/main. The plan 2 batch modes run
 # before the batch lands, and book-run runs at the bind commit on its own branch (book_launch_check.py requires the
 # certificate's commit, the bind commit's parent, on origin/main instead).
-needs_published() { case "$1" in member-masks|s0-grid|power-study|book-smoke|book-run) return 1;; *) return 0;; esac; }
+needs_published() { case "$1" in member-masks|s0-grid|power-study|book-smoke|book-run|segment-replay) return 1;; *) return 0;; esac; }
 
 # sweep_worktree_judge <worktree> <is_run_worktree> <dirty_tracked> <published: yes, no or unchecked>
 # Pure: the job's checkout is a clean, non-run worktree, published unless its mode does not require it (needs_published).
@@ -261,14 +267,15 @@ case "$MODE" in
       [ "$heads" -eq 0 ] || fail "e17-battery: --battery-head applies to the combined battery only"
     fi
     set -- ${ARGS[@]+"${ARGS[@]}"};;
-  book-smoke|book-run)
+  book-smoke|book-run|segment-replay)
     BOOK_SPEC=${1:-}; BOOK_DIR=${2:-}
     [ -n "$BOOK_SPEC" ] && [ -n "$BOOK_DIR" ] || fail "$MODE needs <book_spec> and <$(book_dir_what)_dir>"
     shift 2 2>/dev/null || set --
     BOOK_DIR=$(realpath -m "$BOOK_DIR")   # relative to the caller's directory; the spec is relative to the worktree
     for a in "$@"; do   # the job's spec, panel, snapshot or store and database are the launcher's, never the caller's
-      case "$a" in --spec|--spec=*|--dsn|--dsn=*|--panel|--panel=*|--snapshot|--snapshot=*) fail "$MODE: the caller may not pass ${a%%=*}";; esac
-    done;;
+      case "$a" in --spec|--spec=*|--dsn|--dsn=*|--panel|--panel=*|--snapshot|--snapshot=*|--work-dir|--work-dir=*) fail "$MODE: the caller may not pass ${a%%=*}";; esac
+    done
+    if [ "$MODE" = segment-replay ] && [ -z "$(job_arg_value --run-id "$@")" ]; then fail "segment-replay needs --run-id <research_run id>"; fi;;
 esac
 
 # The two prechecks of todo 732 item 3, read-only, before any bar is read: the stored batches carry the key of the code
@@ -319,8 +326,11 @@ sweep_preflight() {   # a launch exits at the first refusal; --check reports the
   if floor_kb=$(apr_floor_kb "$FLOOR_KEY"); then MEM_FLOOR_KB=$floor_kb
   elif [ $? -eq 2 ]; then MEM_FLOOR_KB=0; fail "cannot read $FLOOR_KEY from APR (database unreachable)"
   else MEM_FLOOR_KB=0; fail "$FLOOR_KEY is not an integer from 8 to 512 in APR"; fi   # 0: no second, misleading memory refusal
-  case "$MODE" in book-smoke|book-run) [ -d "$BOOK_DIR" ] || fail "no $(book_dir_what) directory '$BOOK_DIR'";; esac
-  if [ "$MODE" = book-run ] && [ -d "$BOOK_DIR" ]; then   # the store's planes and slab, before the ledger (migration 665)
+  case "$MODE" in book-smoke|book-run|segment-replay) [ -d "$BOOK_DIR" ] || fail "no $(book_dir_what) directory '$BOOK_DIR'";; esac
+  if [ "$MODE" = segment-replay ] && [ ! -f "$WT/scripts/research/replay_segment_table.py" ]; then
+    fail "segment-replay: $WT holds no replay script (not the replay worktree)"   # else python's exit 2 reads as a refusal
+  fi
+  if { [ "$MODE" = book-run ] || [ "$MODE" = segment-replay ]; } && [ -d "$BOOK_DIR" ]; then   # the store's planes and slab, before the ledger (migration 665)
     local disk_kb free_kb
     if disk_kb=$(apr_floor_kb infra.run_guarded.disk_floor_gib.book_run); then
       free_kb=$(df -Pk "$BOOK_DIR" | awk 'NR==2{print $4}')
@@ -365,9 +375,10 @@ case "$MODE" in
   power-study) JOB=("$PY" -m scripts.research.combined_features_power_study "$@");;
   book-smoke) JOB=("$PY" scripts/research/run_spec.py "$@" --spec "$BOOK_SPEC" --mode synthetic --book-smoke --panel "$BOOK_DIR" --workers 1);;
   book-run) JOB=("$PY" scripts/research/run_spec.py "$@" --spec "$BOOK_SPEC" --mode real --workers "$WORKERS" --member-store-dir "$BOOK_DIR" --mem-floor-gib "$((MEM_FLOOR_KB / 1048576))");;
+  segment-replay) JOB=("$PY" scripts/research/replay_segment_table.py "$@" --spec "$BOOK_SPEC" --work-dir "$BOOK_DIR");;
 esac
 case "$MODE" in   # exported by the launcher, never left to the caller (plan 2 section 1, thread pinning)
-  e17-battery|power-study|book-smoke|book-run) export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1;;
+  e17-battery|power-study|book-smoke|book-run|segment-replay) export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1;;
 esac
 cd "$WT" || fail "cd $WT"
 [ -z "$REFUSED_RECORD" ] || { set_aside "$REFUSED_RECORD"; set_aside "${REFUSED_RECORD%.json}.partial.jsonl"; }

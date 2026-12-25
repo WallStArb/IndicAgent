@@ -62,7 +62,7 @@ exec "$BASE_STUBS/systemctl" "$@"
 _PYTHON = """#!/bin/sh
 case "$*" in
   *book_launch_check*) echo "$PWD $*" >> "$STUB_LOG"; [ -z "${CHECK_OUT:-}" ] || echo "$CHECK_OUT"; exit "${CHECK_RC:-0}";;
-  *run_spec*|*extract_member_masks*|*build_s0_grid*|*combined_features_power_study*)
+  *run_spec*|*replay_segment_table*|*extract_member_masks*|*build_s0_grid*|*combined_features_power_study*)
     echo "$PWD $* stage=$GUARDED_STAGE blas=$OPENBLAS_NUM_THREADS,$OMP_NUM_THREADS,$MKL_NUM_THREADS" >> "$STUB_LOG"
     exit "${JOB_RC:-0}";;
   *battery_reuse.py*) echo "$PWD battery_reuse PYTHONPATH=$PYTHONPATH" >> "$STUB_LOG"; echo "a log line of APR loading"; printf '%s\\n' "${REUSE_OUT-$PWD/r.json
@@ -164,7 +164,7 @@ def test_a_job_arg_that_sets_the_timeframe_refuses(arg: str) -> None:
         (
             ("bogus", "1d", "completed", ""),
             "is not dry-run, record, stepm-check, battery, e17-battery, member-masks, s0-grid, "
-            "power-study, book-smoke or book-run",
+            "power-study, book-smoke, book-run or segment-replay",
         ),
         (("dry-run", "5m", "completed", ""), "a 1d sweep reads a run of scope 1d or all"),
         (("dry-run", "1d", "running", ""), "feature_complete step is 'running'"),
@@ -282,6 +282,7 @@ def _jobs(sweep: Sweep) -> list[str]:
         "stepm_null_battery",
         "e17_null_battery",
         "run_spec",
+        "replay_segment_table",
         "extract_member_masks",
         "build_s0_grid",
         "combined_features_power_study",
@@ -622,6 +623,7 @@ def test_another_heavy_job_refuses(sweep: Sweep) -> None:
         ("power-study", "infra.run_guarded.mem_floor_gib.book_run"),
         ("book-smoke", "infra.run_guarded.mem_floor_gib.book_run"),
         ("book-run", "infra.run_guarded.mem_floor_gib.book_run"),
+        ("segment-replay", "infra.run_guarded.mem_floor_gib.book_run"),
     ],
 )
 def test_each_mode_names_its_floor_key(mode: str, key: str) -> None:
@@ -892,17 +894,31 @@ def test_the_t17_heavy_jobs_run_guarded_with_the_label_their_read_requires(
     assert f"floor {floor} GiB" in sweep.status_text()
 
 
-@pytest.mark.parametrize("mode", ["member-masks", "s0-grid", "book-smoke", "book-run"])
+@pytest.mark.parametrize(
+    "mode", ["member-masks", "s0-grid", "book-smoke", "book-run", "segment-replay"]
+)
 def test_the_plan2_modes_refuse_a_dirty_worktree(sweep: Sweep, mode: str, tmp_path: Path) -> None:
     (sweep.worktree / "f").write_text("changed")
-    extra = ["spec.yaml", str(tmp_path)] if mode.startswith("book-") else []
+    extra = (
+        ["spec.yaml", str(tmp_path)] if mode in ("book-smoke", "book-run", "segment-replay") else []
+    )
+    extra += ["--run-id", "abc"] if mode == "segment-replay" else []
     assert sweep.launch(mode, str(sweep.worktree), "-", *extra).returncode == 3
     assert "uncommitted tracked changes" in sweep.status_text() and not _jobs(sweep)
 
 
 @pytest.mark.parametrize(
     "mode",
-    ["member-masks", "s0-grid", "book-smoke", "book-run", "e17-battery", "stepm-check", "battery"],
+    [
+        "member-masks",
+        "s0-grid",
+        "book-smoke",
+        "book-run",
+        "segment-replay",
+        "e17-battery",
+        "stepm-check",
+        "battery",
+    ],
 )
 def test_the_runless_modes_take_no_run_id(sweep: Sweep, mode: str) -> None:
     result = sweep.launch(mode, str(sweep.worktree), RUN_ID)
@@ -987,6 +1003,32 @@ def test_the_book_run_appends_its_apr_workers_floor_and_store_pinned_to_one_blas
         "workers 3" in sweep.status_text()
         and "book research/specs/book.yaml" in sweep.status_text()
     )
+
+
+def test_the_segment_replay_runs_the_replay_script_under_the_book_run_floor_and_pins(
+    sweep: Sweep, tmp_path: Path
+) -> None:
+    work = tmp_path / "work"
+    work.mkdir()
+    _git(sweep.worktree, "commit", "-q", "--allow-empty", "-m", "the replay commit")
+    args = ("segment-replay", str(sweep.worktree), "-", "research/specs/book.yaml", str(work))
+    assert sweep.launch(*args, "--run-id", "abc").returncode == 3  # no replay script there
+    script = sweep.worktree / "scripts/research/replay_segment_table.py"
+    script.parent.mkdir(parents=True, exist_ok=True)
+    script.write_text("")
+    _git(sweep.worktree, "add", "-A")
+    _git(sweep.worktree, "commit", "-q", "-m", "replay files")
+    assert sweep.launch(*args).returncode == 3  # no --run-id
+    result = sweep.launch(*args, "--run-id", "abc", BOOK_FLOOR_NOW="24", MKL_NUM_THREADS="8")
+    assert result.returncode == 0, sweep.status_text()
+    (job,) = _jobs(sweep)
+    assert job.startswith(
+        f"{sweep.worktree} scripts/research/replay_segment_table.py --run-id abc "
+        f"--spec research/specs/book.yaml --work-dir {work} stage=segment_replay "
+    )
+    assert job.endswith("blas=1,1,1")
+    assert not [c for c in sweep.calls() if "book_launch_check" in c]
+    assert sweep.launch(*args, "--work-dir", "/x").returncode == 3
 
 
 @pytest.mark.parametrize(
