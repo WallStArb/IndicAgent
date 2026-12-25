@@ -90,24 +90,28 @@ SELECT min(valid_to) FROM ticker_event_current
    AND evidence ? 'span_close' AND recorded_at > $2
 """
 
-# Massive raw from that day that a source policy would still select once the hold is off: no
-# current span of the name covers its date (a later ticker of the name does), and no policy row
-# naming the symbol keeps Massive out of it (the timeframe default may name Massive at the switch).
+# Raw rows from that day that the policy in force would select once the hold is off: the row
+# naming the symbol, else the timeframe default, on its primary or fallback vendor. Every vendor
+# counts, each being asked by ticker, so Alpaca's rows may be the other security's too. A row is
+# the name's own only when a current span of the name covers its date and it was served after that
+# span was recorded (a later ticker of the name, loaded or asked under it).
 _SELECTABLE_RAW_SQL = """
-SELECT count(*)::int AS bars, min(r.day) AS first, max(r.day) AS last
-  FROM (SELECT ("timestamp" AT TIME ZONE 'UTC')::date AS day FROM ohlcv_raw
-         WHERE symbol = $1 AND timeframe = $2 AND vendor = 'massive'
+SELECT count(*)::int AS bars, min(r.day) AS first, max(r.day) AS last,
+       string_agg(DISTINCT r.vendor, ', ' ORDER BY r.vendor) AS vendors
+  FROM (SELECT ("timestamp" AT TIME ZONE 'UTC')::date AS day, vendor, served_at FROM ohlcv_raw
+         WHERE symbol = $1 AND timeframe = $2
            AND "timestamp" >= ($3::date::timestamp AT TIME ZONE 'UTC')) r
+  JOIN LATERAL (
+           SELECT primary_source, fallback_source FROM bar_source_policy_current p
+            WHERE p.timeframe = $2 AND (p.symbol = $1 OR p.symbol IS NULL)
+              AND p.valid_from <= r.day AND (p.valid_to IS NULL OR r.day < p.valid_to)
+            ORDER BY p.symbol NULLS LAST
+            LIMIT 1) policy ON r.vendor IN (policy.primary_source, policy.fallback_source)
  WHERE NOT EXISTS (
            SELECT 1 FROM ticker_event_current s
             WHERE s.symbol = $1 AND s.vendor = 'massive'
-              AND s.valid_from <= r.day AND (s.valid_to IS NULL OR r.day < s.valid_to))
-   AND NOT EXISTS (
-           SELECT 1 FROM bar_source_policy_current p
-            WHERE p.symbol = $1 AND p.timeframe = $2
-              AND p.valid_from <= r.day AND (p.valid_to IS NULL OR r.day < p.valid_to)
-              AND p.primary_source <> 'massive'
-              AND p.fallback_source IS DISTINCT FROM 'massive')
+              AND s.valid_from <= r.day AND (s.valid_to IS NULL OR r.day < s.valid_to)
+              AND r.served_at > s.recorded_at)
 """
 
 _INSERT_SQL = """
@@ -307,18 +311,18 @@ async def _identity_ruling(conn: Any, symbol: str, timeframe: str, held_since: d
     """What ruled an identity doubt (R6, todo 650): a span of the name ended since the hold, or a
     reviewed row in identity_cleared.csv with which today's check no longer doubts the name (an old
     row for other identifiers or an earlier gap rules nothing). A release's text is no ruling.
-    An ended span leaves the other security's raw rows stored, so it rules only once a source
-    policy row over them keeps them out of `timeframe`."""
+    An ended span leaves the other security's raw rows stored, so it rules only once the policy
+    in force selects none of them for `timeframe`."""
     from scripts.ops.bars import ops_massive_identity_check as identity
 
     if ended := await conn.fetchval(_SPAN_ENDED_SQL, symbol, held_since):
         left = await conn.fetchrow(_SELECTABLE_RAW_SQL, symbol, timeframe, ended)
         if left["bars"]:
             raise ValueError(
-                f"{symbol}: {left['bars']} Massive {timeframe} raw bars {left['first']}.."
-                f"{left['last']} after the ended span are still selectable: add a source policy "
-                "row for the symbol over them that does not name Massive "
-                "(ops_source_policy.py --add), then release"
+                f"{symbol}: {left['bars']} {timeframe} raw bars ({left['vendors']}) "
+                f"{left['first']}..{left['last']} after the ended span are still selectable: add "
+                "a source policy row for the symbol over them whose primary and fallback hold no "
+                "bars there (ops_source_policy.py --add), then release"
             )
         return "span_ended"
     if symbol in identity.read_cleared(identity.CLEARED_PATH):

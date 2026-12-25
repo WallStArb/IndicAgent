@@ -78,7 +78,7 @@ class FakeConn:
         self.fetched.append((flat, args))
         if "FROM ohlcv_raw" in flat:
             assert args[1:] == ("1d", self.span_ended), args
-            return {"bars": self.selectable, "first": args[2], "last": args[2]}
+            return {"bars": self.selectable, "first": args[2], "last": args[2], "vendors": "alpaca"}
         return next((r for r in self.existing if r["hold_id"] == args[0]), None)
 
 
@@ -276,7 +276,7 @@ def test_an_identity_hold_is_released_on_a_ruling(monkeypatch, kw, ruling):
 
 
 def test_an_ended_span_rules_nothing_while_the_raw_after_it_is_selectable(monkeypatch):
-    with pytest.raises(ValueError, match="3 Massive 1d raw bars .* still selectable"):
+    with pytest.raises(ValueError, match=r"3 1d raw bars \(alpaca\) .* still selectable"):
         _release_doubt(monkeypatch, span_ended=True, selectable=3)
 
 
