@@ -12,6 +12,8 @@ and parsed by jsonb in the database; HTTP 404 NOT_FOUND answers are rows like an
 One transaction per manifest, all or nothing. Idempotent: a line already present (by manifest
 path and line) is skipped before its file is read, and its stored sha256 must equal the
 manifest's; any unique conflict on a line that was not present is an anomaly and fails the run.
+--endpoint NAME (repeatable) loads only those manifest lines, so one new list can be loaded
+without the rest of a capture.
 A run without --apply does everything inside the transaction and rolls it back.
 
     .venv/bin/python -m services.reference_raw_writer                    # rolled-back rehearsal
@@ -25,7 +27,7 @@ import argparse
 import asyncio
 import time
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from pathlib import Path
 
 import asyncpg
@@ -114,12 +116,15 @@ class ReferenceRawWriter(BaseBatch):
         max_rows: int | None,
         *,
         named: bool = False,
+        endpoints: Iterable[str] = (),
     ):
         super().__init__(db_dsn)
         self._roots = {root: vendor_of_root(root) for root in roots}
         self._named = named  # roots named by the operator: an empty one refuses the run
         self._apply = apply
         self._max_rows = max_rows
+        self._endpoints = frozenset(endpoints)
+        self._matched = 0
 
     async def _load_manifest(
         self, conn: asyncpg.Connection, manifest: Path, vendor: str
@@ -148,12 +153,15 @@ class ReferenceRawWriter(BaseBatch):
             outcome["inserted"] += len(pending)
             pending.clear()
 
-        seen = 0
+        seen = matched = 0
         for number, text in _lines(manifest):
             if self._max_rows is not None and seen >= self._max_rows:
                 break
             seen += 1
             capture = parse_manifest_line(text, manifest, number, repo_root=_REPO_ROOT)
+            if self._endpoints and capture.endpoint not in self._endpoints:
+                continue
+            matched += 1
             if number in present:
                 if present[number] != capture.file_sha256:
                     raise RuntimeError(
@@ -166,6 +174,7 @@ class ReferenceRawWriter(BaseBatch):
             if len(pending) >= _CHUNK:
                 await flush()
         await flush()
+        self._matched += matched
 
         for key, value in outcome.items():
             _ROWS_TOTAL.add(value, {"layout": layout, "outcome": key})
@@ -215,6 +224,8 @@ class ReferenceRawWriter(BaseBatch):
                     self.logger.info(
                         "reference_raw_writer.rolled_back", manifest=manifest.name, apply=False
                     )
+            if self._endpoints and not self._matched:
+                raise ValueError(f"no manifest line has endpoint {sorted(self._endpoints)}")
             size = await conn.fetchval("SELECT pg_total_relation_size('reference_raw'::regclass)")
         self.logger.info(
             "reference_raw_writer.run_done",
@@ -239,6 +250,12 @@ def main() -> None:
     )
     parser.add_argument("--apply", action="store_true", help="commit; default rolls back")
     parser.add_argument(
+        "--endpoint",
+        action="append",
+        default=[],
+        help="load only lines of this manifest endpoint (repeatable); default: all",
+    )
+    parser.add_argument(
         "--max-rows", type=int, default=None, help="rehearsal only: first N lines per manifest"
     )
     args = parser.parse_args()
@@ -257,6 +274,7 @@ def main() -> None:
         args.apply,
         args.max_rows,
         named=bool(args.reference_root),
+        endpoints=args.endpoint,
     )
     asyncio.run(writer.run())
 
