@@ -38,8 +38,11 @@ The script and per-name rows are `logs/lead/identity-hole-1225.{py,csv,md}` on u
 
 ## Owner 2026-12-25 09:00 EST, relayed by the chief
 
-Exact: "we shpuld be filling these data gaps". The gaps get filled. Timing against the 442 read is not ruled; the chief
-is asking. 848 (13 spanless names) goes in the same batch.
+Exact: "we shpuld be filling these data gaps". The gaps get filled. 848 (13 spanless names) goes in the same batch.
+
+Ruling 09:43 EST, relayed by the chief, exact: "1 yes", answering "Fill the price history gaps after the first book's
+result (442), rather than before?" (told: no delay, done in the rebuild already planned after the result, code
+prepared now, 442 runs without this history). The code is prepared before the read; the load and rebuild follow it.
 
 ## Do
 
