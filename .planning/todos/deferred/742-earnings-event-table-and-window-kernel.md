@@ -36,3 +36,8 @@ Held until the key unfreeze and the family 1 landing batch (todo 736). No event 
 - [ ] (743) Divergence kernel over two tfs and its registry entry; name the two concepts before the sweep is read (families 5).
 - [ ] (743) RSkew and normalized semivariance difference kernels over 5m returns, 5-session window, with registry entries (family 6).
 - [ ] (743) Draft specs and hashes only after the entries exist; registry edits move code keys, so not before the key freeze ends.
+
+## Parked (from STATE, 2026-12-25)
+
+The earnings premium is underpowered at 36 quarterly clusters; its date-cluster measurement runs in the first heavy slot
+after Part C.

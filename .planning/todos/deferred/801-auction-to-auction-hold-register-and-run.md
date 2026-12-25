@@ -13,6 +13,13 @@ claimable: false
 
 The preregistration draft is `docs/plans/2026-12-19-auction-to-auction-hold-prereg-draft.md`: step 1 checks on the Massive tapes whether the stored 09:30 open and the close are auction prints; step 2 is the opening-slot hold to the close (keep 0.1, members `same_slot_mean5` and `same_slot_mean20`), 2 series on the 233 names, then the 201-name replication, then the forward span once. Todo 457 (deferred) carries the construction (slot-subset trade mask and `keep` gate through the runner) this needs; this todo carries the register-and-run order.
 
+## Step 1 result
+
+Read (2026-12): in cell C the stored 15m open sits 5.5 bp on average from the opening cross, the open-gap tail is
+broad, and the median gaps sum to 1.80 bp, under the 2.0 bp stop. The counted restatement at the cross (looks 4 plus 2,
+exit on the 1d close, 32 sessions) is drafted and waits for todo 457 (slot-subset mask, keep gate, per-session
+weights). Earlier opening-slot figures are not tradeable numbers until restated.
+
 ## Steps
 
 - [ ] Lead declares the two design values (restatement trigger X, replication fraction) and the auction-cost assumption.
