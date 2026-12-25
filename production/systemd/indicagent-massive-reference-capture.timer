@@ -1,0 +1,9 @@
+[Unit]
+Description=Daily Massive active-ticker and split lists, an hour before the massive nightly loads (todo 650)
+
+[Timer]
+OnCalendar=*-*-* 11:00:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

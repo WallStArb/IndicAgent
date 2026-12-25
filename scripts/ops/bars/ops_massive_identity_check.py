@@ -13,6 +13,10 @@ in ``config/bars/identity_cleared.csv``, for the exact listing identifiers revie
 first check only. An open span whose ticker the active listing does not hold is ``unlisted``: it may be
 renamed or gone, so it is loaded (its earlier days are real) and an absent day is not "did not trade".
 
+Both lists the load depends on (``tickers_active`` and ``splits``) must have a whole capture no older
+than ``infra.massive_reference.max_capture_age_days``, else nothing is written and no load can start:
+a stale listing hides a reassigned ticker, and a stale split list hides a false step in the bars.
+
 Writes, in the manifest dir, ``identity_excluded.txt`` (``SYMBOL  # reason``), the loader's
 ``--exclude-file``, and ``identity_check.json`` (both lists and the time), its ``--identity-file``.
 
@@ -22,6 +26,7 @@ Writes, in the manifest dir, ``identity_excluded.txt`` (``SYMBOL  # reason``), t
 from __future__ import annotations
 
 import argparse
+import asyncio
 import csv
 import gzip
 import json
@@ -35,6 +40,8 @@ from pathlib import Path
 import psycopg
 
 from scripts.infrastructure.massive import massive_download as md
+from scripts.infrastructure.massive import massive_reference_capture as rc
+from src.config.config_service import ConfigService
 from src.config.settings import get_settings
 from src.core.service_utils import format_iso_ts, parse_iso_ts
 from src.intelligence.bars.archive_end import resolve_archive_end
@@ -42,6 +49,8 @@ from src.intelligence.bars.archive_end import resolve_archive_end
 EXCLUDE_NAME = "identity_excluded.txt"
 CHECK_NAME = "identity_check.json"
 CLEARED_PATH = md.REPO_ROOT / "config" / "bars" / "identity_cleared.csv"
+MAX_CAPTURE_AGE_KEY = "infra.massive_reference.max_capture_age_days"
+MAX_CAPTURE_AGE_DEFAULT = 1
 GAP_SESSIONS = 5
 PRICE_JUMP = 1.5
 MAX_EXCLUDED = 200  # 58 on 2026-12-23; far more means a bad listing, not that many reused tickers
@@ -162,18 +171,9 @@ def unlisted(
 
 
 def read_listing(reference_root: Path) -> dict[str, dict]:
-    captures = sorted(
-        (p for p in (reference_root / "tickers_active").glob("*") if p.is_dir()),
-        key=lambda p: p.name.replace("-", ""),  # both 20261219 and 2026-12-14 are on disk
-    )
-    if not captures:
-        raise FileNotFoundError(f"no tickers_active capture under {reference_root}")
     listing: dict[str, dict] = {}
-    for page in sorted(captures[-1].glob("*.json.gz")):
-        with gzip.open(page, "rt") as handle:
-            listing.update({row["ticker"]: row for row in json.load(handle)["results"]})
-    if not listing:
-        raise ValueError(f"{captures[-1]}: an empty listing")
+    for page in rc.newest_list_capture(reference_root, "tickers_active").pages:
+        listing.update({row["ticker"]: row for row in json.loads(rc.read_page(page))["results"]})
     return listing
 
 
@@ -189,8 +189,24 @@ def read_day_closes(files_root: Path, since: date) -> list[dict[str, float]]:
     return days
 
 
+async def _read_max_capture_age() -> int:
+    config = ConfigService(get_settings().database_url)
+    await config.initialize()
+    try:
+        return int(await config.get(MAX_CAPTURE_AGE_KEY, default=MAX_CAPTURE_AGE_DEFAULT))
+    finally:
+        await config.close()
+
+
+def require_fresh_captures(data_root: Path) -> None:
+    """Raise rc.CaptureError when a list the load depends on is stale or incomplete."""
+    limit = asyncio.run(_read_max_capture_age())
+    rc.require_fresh_captures(data_root / "reference", datetime.now(UTC), limit)
+
+
 def write_exclusions(data_root: Path, manifest_dir: Path) -> tuple[Path, Path, IdentityCheck]:
     """Run the checks and write both files; returns the exclude file, the check file, the result."""
+    require_fresh_captures(data_root)
     with psycopg.connect(get_settings().database_url, autocommit=True) as conn:
         spans = conn.execute(
             "SELECT symbol, ticker FROM ticker_event "
@@ -229,7 +245,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out-dir", type=Path, default=None, help="default: <data root>/manifest")
     args = parser.parse_args(argv)
     manifest_dir = args.out_dir or args.data_root / "manifest"
-    path, check_path, check = write_exclusions(args.data_root, manifest_dir)
+    try:
+        path, check_path, check = write_exclusions(args.data_root, manifest_dir)
+    except rc.CaptureError as error:
+        print(f"REFUSING: {error}", file=sys.stderr)
+        return 2
     kinds = Counter(reason.split(": ", 1)[1] for reason in check.flagged.values())
     print(f"{len(check.flagged)} excluded {dict(kinds)}; {path}")
     print(f"{len(check.unlisted)} loaded but not in the active listing; {check_path}")

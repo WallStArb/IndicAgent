@@ -28,8 +28,10 @@ because the archive as served is correct; a repost is a lead decision (a manual 
 Refusals, all exit 1 with a loud log and nothing advanced: the quiet check fails, at the start and
 again before the load (the step 7 interlock the ticker entity map install uses: no Massive loader
 or nightly process, no Massive load row in the last 30 minutes); a blank ETag in the listing or
-the manifest; a fetched file whose manifest record does not match the listing; any download or load
-step fails. Dry run is the default and still lists the vendor (a read); it downloads and writes
+the manifest; a fetched file whose manifest record does not match the listing; the newest
+``tickers_active`` or ``splits`` capture stale or incomplete (after the files are fetched, before any
+load; ``indicagent-massive-reference-capture`` takes both an hour earlier); any download or load step
+fails. Dry run is the default and still lists the vendor (a read); it downloads and writes
 nothing, and prints the window.
 
 1d loads every name the identity map places, 5m the ``tier_5m`` names; both leave out the names
@@ -156,6 +158,7 @@ class Steps:
     has_raw: Callable[[str], bool]  # whether a timeframe holds any Massive raw row
     completed: Callable[[str], Completed]  # the recorded whole loads of a timeframe
     archive_end: date
+    stale_captures: Callable[[], str | None]  # why a reference list is too old to load on
     require_quiet: Callable[[], None]  # raises InstallRefused
     download: Callable[[str, Window], int]  # (dataset, days) -> 0 on success
     load: Callable[[str, int, int], int]  # (timeframe, year, month) -> 0 on success
@@ -210,8 +213,8 @@ def _refused_not_quiet(steps: Steps, out: Callable[[str], None], at: str) -> boo
 
 
 class Night(NamedTuple):
-    """The night's exit code and its metric status (success, drift, manual_load, excluded_names,
-    partial)."""
+    """The night's exit code and its metric status (success, drift, manual_load, stale_captures,
+    excluded_names, partial)."""
 
     code: int
     status: str
@@ -246,6 +249,8 @@ def run_night(steps: Steps, *, apply: bool, out: Callable[[str], None] = print) 
     newest = {tf: max((max(d) for d in completed[tf].values()), default=None) for tf in _LOAD_ORDER}
     out(f"fetch: {len(todo)} files; newest recorded day {newest}; months to load {pending}")
     if not apply:
+        if any(pending.values()) and (stale := steps.stale_captures()):
+            out(f"the load would be refused: {stale}")
         if late := _late(steps, completed, ()):
             out(f"late days: {len(late)} in the manifest are not loaded (manual_load)")
         out("dry run: nothing downloaded or loaded (--apply to run)")
@@ -273,6 +278,10 @@ def run_night(steps: Steps, *, apply: bool, out: Callable[[str], None] = print) 
                 return Night(1, "partial")
             fetched.add(e.key)
         pending = _pending(steps, completed)
+        if any(pending.values()) and (stale := steps.stale_captures()):
+            log.error("night.refused_stale_captures", reason=stale)
+            out(f"REFUSING (before load): {stale}")
+            return Night(1, "stale_captures")
         # The download can take hours; a map install may have started since the first check.
         if any(pending.values()) and _refused_not_quiet(steps, out, "before load"):
             return Night(1, "partial")
@@ -379,6 +388,13 @@ def build_steps(args: argparse.Namespace) -> Steps:
         with psycopg.connect(get_settings().database_url, autocommit=True) as conn:
             return feed_load.completed_days(conn, timeframe)
 
+    def stale_captures() -> str | None:
+        try:
+            identity.require_fresh_captures(args.data_root)
+        except identity.rc.CaptureError as error:
+            return str(error)
+        return None
+
     def require_quiet() -> None:
         async def check() -> None:
             conn = await asyncpg.connect(get_settings().database_url)
@@ -450,6 +466,7 @@ def build_steps(args: argparse.Namespace) -> Steps:
         has_raw=has_raw,
         completed=completed,
         archive_end=resolve_archive_end(),
+        stale_captures=stale_captures,
         require_quiet=require_quiet,
         download=download,
         load=load,

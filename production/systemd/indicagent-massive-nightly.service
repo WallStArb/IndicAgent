@@ -1,6 +1,6 @@
 [Unit]
 Description=IndicAgent Massive nightly archive and raw load leaf (scripts/ops/bars/ops_massive_nightly.py)
-After=network-online.target
+After=network-online.target indicagent-massive-reference-capture.service
 Wants=network-online.target
 
 [Service]
