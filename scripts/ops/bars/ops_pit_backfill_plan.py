@@ -25,6 +25,7 @@ from scripts.ops.bars.ops_massive_identity_check import GAP_SESSIONS, PRICE_JUMP
 from src.config.settings import Settings
 from src.intelligence.bars.ticker_entity_map_backfill import (
     NAME_DIFFERS,
+    OLDER_HOLDER,
     Extension,
     extend,
     trading_floor,
@@ -43,7 +44,7 @@ _SPANS_SQL = (
     "SELECT symbol, ticker, valid_from, valid_to, evidence->>'anchor' "
     "FROM ticker_event_current WHERE vendor = 'massive'"
 )
-_SPLITS_SQL = "SELECT symbol, ex_date FROM corporate_action WHERE action_type = 'split'"
+_SPLITS_SQL = "SELECT symbol, effective_date FROM corporate_action WHERE action_type = 'split'"
 _MEMBERS_SQL = "SELECT DISTINCT symbol FROM universe_membership"
 
 
@@ -96,7 +97,7 @@ def write(out: Path, plan: list[tuple[Extension, int, bool]]) -> dict:
     for filename, keep in (
         ("plan.csv", lambda e: e.months),
         ("refused.csv", lambda e: not e.months),
-        ("reviewed_names.csv", lambda e: e.stop == NAME_DIFFERS),
+        ("reviewed_names.csv", lambda e: e.stop in (NAME_DIFFERS, OLDER_HOLDER)),
     ):
         with (out / filename).open("w", newline="") as handle:
             writer = csv.writer(handle)
@@ -104,11 +105,15 @@ def write(out: Path, plan: list[tuple[Extension, int, bool]]) -> dict:
             for e, sessions, member in plan:
                 if keep(e):
                     row = [e.symbol, e.ticker, e.old_start, e.new_start, e.months, e.stop]
-                    writer.writerow([*row, e.other_name, e.anchor_name, sessions, member])
+                    writer.writerow(
+                        [*row, e.other_name, e.anchor_name, e.weakest, sessions, member]
+                    )
     added = [(e, n, m) for e, n, m in plan if e.months]
     summary = {
         "gap_sessions": GAP_SESSIONS,
         "price_jump": PRICE_JUMP,
+        # pit spans whose ticker traded before them: mostly ordinary listings, which then
+        # refuse as absent from the active list
         "candidates": len(plan),
         "extended": len(added),
         "extended_sessions": sum(n for _, n, _ in added),
