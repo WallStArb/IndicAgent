@@ -1,6 +1,8 @@
 import json
 from datetime import UTC, date, datetime
 
+import pytest
+
 from scripts.ops.bars import ops_massive_identity_check as identity
 from scripts.ops.bars import ops_massive_load as loader
 from scripts.ops.bars import ops_massive_split_gap as split_gap
@@ -60,8 +62,19 @@ def test_the_gap_file_says_what_it_covers_and_when_it_was_made(tmp_path):
         "since": "2026-11-16",
         "generated_at": "2026-12-24T12:00:00+00:00",
         "unmapped": 74,
+        "rows": 0,
     }
     assert header == ",".join(split_gap.FIELDS)
+
+
+def test_a_gap_file_cut_short_raises(tmp_path):
+    path = tmp_path / "gap.csv"
+    rows = [dict.fromkeys(split_gap.FIELDS, "x") for _ in range(2)]
+    made = datetime(2026, 12, 24, 12, tzinfo=UTC)
+    split_gap.write_gap(path, rows, since=D("2026-11-16"), generated_at=made, unmapped=0)
+    path.write_text("".join(path.read_text().splitlines(keepends=True)[:-1]))
+    with pytest.raises(ValueError, match="holds 1 rows"):
+        split_gap.read_gap(path)
 
 
 def test_read_exclude_file_accepts_an_empty_list(tmp_path):

@@ -77,6 +77,7 @@ def write_gap(
         "since": since.isoformat(),
         "generated_at": generated_at.isoformat(),
         "unmapped": unmapped,
+        "rows": len(rows),
     }
     with path.open("w", newline="") as handle:
         handle.write(f"# {json.dumps(meta)}\n")
@@ -94,12 +95,16 @@ def read_gap(path: Path) -> tuple[date, datetime, int, list[dict]]:
             since = date.fromisoformat(meta["since"])
             generated_at = datetime.fromisoformat(meta["generated_at"])
             unmapped = int(meta["unmapped"])
+            n_rows = int(meta["rows"])
         except (ValueError, KeyError, TypeError) as error:
             raise ValueError(f"{path} is not an ops_massive_split_gap file: {first!r}") from error
         reader = csv.DictReader(handle)
         if list(reader.fieldnames or ()) != list(FIELDS):
             raise ValueError(f"{path} is not an ops_massive_split_gap file: {reader.fieldnames}")
-        return since, generated_at, unmapped, list(reader)
+        rows = list(reader)
+    if len(rows) != n_rows:  # a write cut short would drop holds
+        raise ValueError(f"{path} holds {len(rows)} rows, its first line says {n_rows}")
+    return since, generated_at, unmapped, rows
 
 
 def fetch_splits(cfg: rc.RestConfig, since: date) -> list[dict]:

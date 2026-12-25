@@ -138,6 +138,8 @@ the promote script.
 - [ ] `family1_*` (h2, h4, h8, h26, intraday periodicity) and `family2_overnight_intraday` read `universe: compute_eligible` (233 names at preregistration); after `--apply` a replay resolves about 3,000. Pin their names without moving a spec hash first.
 - [ ] The nightly audit's `_grid_checks` over about 2,700 compute names: up to 5 h (estimate, not measured).
 - [ ] DBB and the other regime-model peers outside the tier get no Massive 5m: add them to the Part C 5m load list.
+- [ ] Explain the daily-flag clears before any `--apply`: 20 of the 28 have never been a member in any month (ROKU, WBD, OKE, CRH, KVUE, DHC, PBFS among them, with years of daily bars), which looks like a membership defect. Also give the writer an APR limit on clears: a too-small build that matches its own count would clear every other name (sonnet review 2026-12-25).
+- [ ] Also from that review: a split with a later execution date is not in a gap file that stays valid for 30 hours; a name failing both gates reports only its 1d reasons; rolling back a run that cleared flags grants again with no gate; `ops_minute_cache_load.py` and `ops_minute_cache_check.py` select on `compute_eligible` and widen after apply.
 - [ ] Opus re-review of the flag writer before the first `--apply` (the landing re-review was sonnet; lead 2026-12-25).
 - [ ] Independent review, migration 699, and the landing window rule (activation widens the nightly 1d derivation and the dividend writer).
 
