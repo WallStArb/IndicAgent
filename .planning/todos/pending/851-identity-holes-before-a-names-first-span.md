@@ -44,6 +44,20 @@ Ruling 09:43 EST, relayed by the chief, exact: "1 yes", answering "Fill the pric
 result (442), rather than before?" (told: no delay, done in the rebuild already planned after the result, code
 prepared now, 442 runs without this history). The code is prepared before the read; the load and rebuild follow it.
 
+## Month-end class (ruling 2026-12-25, lead)
+
+Cause (read only, 2026-12-25): the pit map starts a span at the first month-end the snapshot could key the ticker.
+Before that, 166 names (159 name-years, mostly ETFs) were not in the active list at all and 100 (328 name-years) were
+listed with no composite FIGI and no CIK. The lead ruled: extend runs back over the unkeyed months only; the absent
+months stay out until a second witness exists; every name mismatch goes to a reviewed list, never the rule. Dry plan
+only: no write or install before the 442 read and a dated preregistration amendment.
+
+Rule and thresholds, fixed before the first plan run
+(`src/intelligence/bars/ticker_entity_map_backfill.py`, `scripts/ops/bars/ops_pit_backfill_plan.py`): trading is
+unbroken (no absence of `GAP_SESSIONS` = 5 or more sessions and no close-to-close step of `PRICE_JUMP` = 1.5 times,
+the identity check's two constants; a split-dated step also stops); no other live span holds the ticker or symbol; the
+month's one active record has no identifier, the anchor record's type and an overlapping name.
+
 ## Do
 
 After the 442 read (it changes the research universe):

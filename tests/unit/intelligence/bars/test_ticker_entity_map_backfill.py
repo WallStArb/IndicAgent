@@ -1,0 +1,114 @@
+"""The todo 851 backward extension refuses whatever it cannot show is the same listing."""
+
+from __future__ import annotations
+
+from datetime import date, timedelta
+
+import pytest
+
+from src.intelligence.bars.ticker_entity_map_backfill import (
+    ABSENT,
+    FIRST_SNAPSHOT,
+    FIRST_TRADE,
+    GAP,
+    HELD,
+    KEYED,
+    NAME_DIFFERS,
+    SPLIT_STEP,
+    STEP,
+    TYPE_DIFFERS,
+    TYPE_MISSING,
+    extend,
+    trading_floor,
+)
+from src.intelligence.bars.ticker_entity_map_pit import pit_record
+
+MONTHS = [date(2010, 1, 29), date(2010, 2, 26), date(2010, 3, 31)]
+START = MONTHS[-1]
+CIK = "0000000001"
+
+
+def _record(name: str, kind: str | None = "ETF", cik: str | None = None):
+    return pit_record({"ticker": "X", "name": name, "type": kind, "cik": cik}, "")
+
+
+def _extend(older, anchor="Physical Silver Shares ETF", floor=date(2009, 6, 1), held=()):
+    records = {START: [_record(anchor, cik=CIK)], **{m: [r] for m, r in older.items() if r}}
+    return extend(
+        "X",
+        "X",
+        START,
+        month_ends=MONTHS,
+        records=records,
+        floor=floor,
+        floor_reason=FIRST_TRADE,
+        held=held,
+    )
+
+
+SAME = _record("Silver Shares Trust")
+
+
+def test_unkeyed_months_with_the_same_name_and_type_extend_to_the_first_trade() -> None:
+    got = _extend({MONTHS[0]: SAME, MONTHS[1]: SAME})
+    assert (got.new_start, got.months, got.stop) == (date(2009, 6, 1), 2, FIRST_SNAPSHOT)
+
+
+@pytest.mark.parametrize(
+    ("ticker", "anchor", "old"),
+    [
+        ("BBH", "MARKET VECTORS ETF TR BIOTECH ETF", "BIOTECH HLDRS TR HLD CO DP REC"),
+        ("PPH", "MARKET VECTORS ETF TR PHARMACEUTICAL ETF", "PHARMACTL HLDR TST DP REC12/40"),
+        ("RTH", "MARKET VECTORS ETF TR RETAIL ETF", "RETAIL HOLDRS TRUST (HOLDRS) 12/31/41"),
+    ],
+)
+def test_a_holders_trust_under_the_same_ticker_is_refused(ticker, anchor, old) -> None:
+    got = _extend({MONTHS[1]: _record(old)}, anchor=anchor)
+    assert (got.months, got.stop, got.other_name) == (0, NAME_DIFFERS, old), ticker
+
+
+@pytest.mark.parametrize(
+    ("older", "stop"),
+    [
+        (None, ABSENT),
+        (_record("Silver Shares Trust", cik="0000000002"), KEYED),
+        (_record("Silver Shares Trust", kind=None), TYPE_MISSING),
+        (_record("Silver Shares Trust", kind="CS"), TYPE_DIFFERS),
+    ],
+)
+def test_a_month_without_evidence_stops_the_walk(older, stop) -> None:
+    got = _extend({MONTHS[1]: older, MONTHS[0]: SAME})
+    assert (got.new_start, got.stop) == (START, stop)
+
+
+def test_the_walk_keeps_the_months_before_a_break_or_another_span() -> None:
+    both = {MONTHS[0]: SAME, MONTHS[1]: SAME}
+    broken = _extend(both, floor=date(2010, 2, 1))
+    assert (broken.new_start, broken.months, broken.stop) == (MONTHS[1], 1, FIRST_TRADE)
+    held = _extend(both, held=[(date(2009, 1, 1), MONTHS[1])])
+    assert (held.new_start, held.months, held.stop) == (MONTHS[1], 1, HELD)
+
+
+SESSIONS = [date(2010, 3, 1) + timedelta(days=i) for i in range(20)]
+
+
+def _floor(closes, **kwargs):
+    return trading_floor(
+        {SESSIONS[i]: c for i, c in closes.items()},
+        SESSIONS,
+        SESSIONS[10],
+        gap_sessions=5,
+        price_jump=1.5,
+        **kwargs,
+    )
+
+
+def test_the_floor_stops_at_a_gap_or_a_price_step() -> None:
+    assert _floor({i: 10.0 for i in range(2, 12)}) == (SESSIONS[2], FIRST_TRADE)
+    assert _floor({12: 10.0}) == (None, FIRST_TRADE)
+    assert _floor({0: 10.0, 1: 10.0, 7: 10.0, 8: 10.0, 9: 10.0, 10: 10.0}) == (SESSIONS[7], GAP)
+    stepped = {7: 40.0, 8: 10.0, 9: 10.0, 10: 10.0}
+    assert _floor(stepped) == (SESSIONS[8], STEP)
+    assert _floor(stepped, split_days={SESSIONS[8]}) == (SESSIONS[8], SPLIT_STEP)
+    # a break at the span's own first day leaves nothing to add
+    assert _floor({9: 40.0, 10: 10.0}) == (None, STEP)
