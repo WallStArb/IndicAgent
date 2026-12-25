@@ -33,6 +33,10 @@ calendar slot) is logged (`bar_selection.session_choice`), counted on the result
 bar_session_choice (migration 480; third review of plan 191-07, finding 4), whose sole writer is
 `record_session_choices`.
 
+A series whose name is held for identity doubt (bar_hold reason identity_doubt, todo 650) is left
+as it is, neither written nor retracted: its raw rows may be another security's. Only the ruling's
+own policy write (`ruling=True`, ops_source_policy --add/--close) selects it while held.
+
 Since plan 191-13 the canonical row carries the winning raw row's (vendor, kind) directly, the
 same identity it held in ohlcv_raw.
 """
@@ -46,6 +50,7 @@ from typing import Any
 
 import structlog
 
+from services.bar_hold import REASON_IDENTITY_DOUBT
 from src.config.apr_read import read_apr_value
 from src.intelligence.bars.selection import (
     SESSION_TZ,
@@ -176,6 +181,8 @@ _POLICY_SQL = (
     "FROM bar_source_policy_current WHERE timeframe = %s AND (symbol IS NULL OR symbol = %s)"
 )
 
+_DOUBTED_SQL = "SELECT EXISTS (SELECT 1 FROM bar_hold_current WHERE symbol = %s AND reason = %s)"
+
 _READ_CANONICAL_SQL = (
     'SELECT "timestamp", open, high, low, close, volume, vendor, kind FROM market_data_ohlcv '
     'WHERE symbol = %s AND timeframe = %s AND "timestamp" >= %s AND "timestamp" < %s'
@@ -194,6 +201,7 @@ class SelectionResult:
     sessions_incomplete: int = 0  # sessions no ranked vendor held whole
     dropped: int = 0  # slots left out by the session rule (canonical rows retracted)
     excluded: int = 0  # slots holding only never-selected kinds (reported, not a failure)
+    held: int = 0  # series left untouched for identity doubt
     # the split horizon this run applied; callers record it. Metadata, not part of equality.
     horizon: datetime | None = field(default=None, compare=False)
 
@@ -235,6 +243,7 @@ def select_and_write(
     batch_rows: int,
     exclude: frozenset[datetime] | set[datetime] = frozenset(),
     horizon: datetime | None = None,
+    ruling: bool = False,
 ) -> SelectionResult:
     """Select the canonical rows of the whole sessions [start, end) touches for `symbols` from
     ohlcv_raw and write them (module docstring). `exclude` names stamps left exactly as they
@@ -259,12 +268,20 @@ def select_and_write(
         raise ValueError(f"batch_rows must be >= 1, got {batch_rows}")
     horizon = horizon if horizon is not None else datetime.now(UTC)  # resolved once per call
     n_new = n_changed = n_unchanged = n_skipped = n_unselected = n_off_grid = n_excluded = 0
-    n_fallback = n_incomplete = n_dropped = 0
+    n_fallback = n_incomplete = n_dropped = n_held = 0
     start, end = session_window(start, end)
     vendors = sorted(BAR_VENDORS)
     with conn.cursor() as cur:
         for symbol in sorted(set(symbols)):
             cur.execute(_LOCK_SQL, (selection_lock_key(symbol, timeframe),))
+            if not ruling:
+                cur.execute(_DOUBTED_SQL, (symbol, REASON_IDENTITY_DOUBT))
+                if cur.fetchone()[0]:
+                    n_held += 1
+                    logger.warning(
+                        "bar_selection.identity_held", symbol=symbol, timeframe=timeframe
+                    )
+                    continue
             series_policy = policy_rows
             if series_policy is None:
                 cur.execute(_POLICY_SQL, (timeframe, symbol))
@@ -356,7 +373,8 @@ def select_and_write(
         n_incomplete,
         n_dropped,
         n_excluded,
-        horizon,
+        n_held,
+        horizon=horizon,
     )
 
 

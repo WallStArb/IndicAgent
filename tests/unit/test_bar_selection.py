@@ -113,6 +113,7 @@ class FakeCursor:
         self.raw, self.canonical, self.splits = raw, canonical, list(splits)
         self.executed: list[tuple[str, list]] = []
         self._result: list[tuple] = []
+        self.doubted = False
 
     def __enter__(self):
         return self
@@ -122,7 +123,9 @@ class FakeCursor:
 
     def execute(self, sql, params=None):
         self.executed.append((sql, list(params or ())))
-        if "FROM ohlcv_raw" in sql:
+        if "bar_hold_current" in sql:
+            self._result = [(self.doubted,)]
+        elif "FROM ohlcv_raw" in sql:
             self._result = [
                 (
                     c.timestamp,
@@ -145,6 +148,9 @@ class FakeCursor:
             self._result = self.canonical
         else:
             self._result = []
+
+    def fetchone(self):
+        return self._result[0]
 
     def fetchall(self):
         return self._result
@@ -310,7 +316,7 @@ def test_writer_locks_each_symbol_series_in_sorted_order_before_reading():
     assert sql_seq[0].startswith("SELECT pg_advisory_xact_lock")
     keys = [p[0] for s, p in conn.cur.executed if "pg_advisory_xact_lock" in s]
     assert keys == ["bar_selection|AAPL|5m", "bar_selection|SPY|5m"]
-    assert "FROM ohlcv_raw" in sql_seq[1]
+    assert "bar_hold_current" in sql_seq[1] and "FROM ohlcv_raw" in sql_seq[2]
 
 
 def test_writer_counts_unselected_and_off_grid():
@@ -747,3 +753,11 @@ def test_retraction_is_chunked_by_batch_rows():
     assert _retracted(conn) == [c.timestamp for c in iex]
     assert all(p[3] == sorted(bs.BAR_VENDORS) for p in deletes)
     assert result.dropped == 6  # the summed rowcounts
+
+
+@pytest.mark.parametrize(("ruling", "new", "held"), [(False, 0, 1), (True, 1, 0)])
+def test_a_series_in_identity_doubt_is_left_alone_except_by_the_ruling(ruling, new, held):
+    conn = FakeConn([_cand("alpaca", "sip_rth")])
+    conn.cur.doubted = True
+    result = _run(conn, ruling=ruling)
+    assert (result.new, result.held) == (new, held)

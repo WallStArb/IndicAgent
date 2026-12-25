@@ -1972,7 +1972,11 @@ async def rollback_in_transaction(
     identifiers_retired = 0
     if plan.new_symbols:
         identifiers_retired = await retire_install_identifiers(
-            conn, plan.new_symbols, plan.retire_ids, reason
+            conn,
+            plan.new_symbols,
+            # every row of the install, the ones an end and reopen replaced included
+            [r.ticker_event_id for r in rows if r.evidence.get("map_install")],
+            reason,
         )
     live_after = await conn.fetch(_LIVE_SQL)
     inserted_keys = {r.key for r in rows if r.ticker_event_id in plan.retire_ids}

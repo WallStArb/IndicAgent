@@ -109,10 +109,8 @@ switch.
   for 11-16 to 11-30). Its 5m 11-16..11-30 is held as a hole by a source-policy row until the split is recorded
   (ledger 2026-12-17a).
 
-- [ ] Before the 5m switch: raw to canonical 5m selection (`bar_selection.select_and_write`, `--reselect-only`,
-      `ops_source_policy.py`) reads no hold, so it would write a doubted name's stored Massive 5m rows. Skip
-      `identity_doubt` names there, still allowing the ruling's own `--add --reselect` that excludes the doubted vendor.
-      Flagged `tier_5m` names with such rows: `BEP~1533232`, `BIP`, `NG~00D25424`.
+- [x] Raw to canonical selection (`bar_selection.select_and_write`) leaves a series in identity doubt as it is,
+      neither written nor retracted; only the ruling's own `ops_source_policy.py --add/--close` selects it while held.
 - [x] A way to end a confirmed reassigned span: `ticker_entity_map_writer --end-span SYMBOL --ticker T --valid-to DAY
       --reason TEXT` (rehearsal unless `--apply`; `--valid-to open` reopens). Then a source-policy row over the raw
       rows it counts, and `ops_split_detect --release-hold` of both the 1d and 5m holds.

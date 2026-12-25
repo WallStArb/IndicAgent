@@ -200,6 +200,7 @@ def write_and_reselect(conn: Any, *, mode: str, row: dict[str, Any]) -> Any:
         policy_rows=params.policy_rows,
         kind_order=params.kind_order,
         batch_rows=params.write.batch_rows,
+        ruling=True,  # a by-hand policy row is how an identity doubt is ruled on
     )
 
 
