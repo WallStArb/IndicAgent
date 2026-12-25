@@ -256,12 +256,6 @@ class MemberSpec(BaseModel):
     blanked: Literal[True] | None = None
 
     @model_validator(mode="after")
-    def _blanked_is_a_stored_feature(self) -> MemberSpec:
-        if self.blanked and (self.input is None or self.input.kind != "feature"):
-            raise ValueError(f"member {self.name}: only a stored feature member can be blanked")
-        return self
-
-    @model_validator(mode="after")
     def _slot_history_needs_residual_member(self) -> MemberSpec:
         # An input member adds no history over its aligned input (the certified condition,
         # todo 588 item 8); a residual-return member's slot history is at least one session.
@@ -271,6 +265,8 @@ class MemberSpec(BaseModel):
 
     @model_validator(mode="after")
     def _panel_source_rules(self) -> MemberSpec:
+        if self.blanked and (self.input is None or self.input.kind != "feature"):
+            raise ValueError(f"member {self.name}: only a stored feature member can be blanked")
         if self.panel_source is not None and (
             self.input is not None or self.smoothing_half_life is not None
         ):
