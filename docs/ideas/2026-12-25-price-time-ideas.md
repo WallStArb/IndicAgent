@@ -77,6 +77,9 @@ What would change it: for the reversal, entering passively to earn the spread, o
 book already places (no added turnover); for rebalancing, a Sharpe of 0.88 rather than 0.54, or 56 years of data; for the
 auction reversal, an order-imbalance feed before the cutoff.
 
+Re-costed with the close-window spread (1.8 bp above $250M a day, not the 3.3 bp all-day figure): a free auction exit
+still leaves about 3.7 bp a day of entry cost against 1.9 to 3.4 bp earned, so the reversal still fails.
+
 ## Kill review (2026-12-25)
 
 - **Night and day persistence: not now.** E17 subtracts each name's older mean; with a quarter of the tilt permanent, power
@@ -132,6 +135,11 @@ highest null-size risk here and likely the most correlated with 442.
 Enter at the next session's closing auction instead of the open. The close's half-spread is roughly 18 to 44% of the
 open's. Changes the executable-return rule (ledger entry) and needs a certificate. Cheapest test: closing spreads from the
 held quote files.
+
+Close spreads are already measured (ledger 2026-12-19a) and every held quote file is from 2026, after `oos_start`, so no
+quote-file test is run. The 442 variant that would use the close is
+[parked](../plans/2026-12-25-442-slower-book-prereg-draft.md): held as five overlapping cohorts it still loses at the
+open, and power is below 0.5.
 
 ## 5. Small precedent (nearest-neighbour) term
 
