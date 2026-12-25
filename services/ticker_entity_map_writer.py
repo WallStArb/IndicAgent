@@ -39,6 +39,13 @@ to it). Every old span, gap row and placement is accounted in ``span_accounting.
 --lost-5m --coverage-summary [--hidden-1d ...]`` applies a scratch map version to the live rows
 (design 8c; section "Install" below): rehearsal unless ``--apply``; ``--rollback INSTALL_ID`` undoes a recorded install. Both refuse loudly and
 write nothing on any gate failure.
+
+``--end-span SYMBOL --ticker T --valid-to DAY --reason TEXT`` ends one open span before DAY, the
+first day the ticker is no longer that name's: the ruling on a confirmed reassigned ticker (todo
+650), which no witness region can express. ``--valid-to open`` reopens a span this command ended.
+The row is retired and copied with the new end, its evidence kept and ``span_close`` added.
+Rehearsal unless ``--apply``. Raw rows already loaded from DAY on are counted, not moved: they
+need a source-policy row, then ``ops_split_detect --release-hold`` of the name's holds.
 """
 
 from __future__ import annotations
@@ -1973,6 +1980,104 @@ async def rollback_in_transaction(
     }  # fmt: skip
 
 
+SPAN_END_REASON = "ticker_span_end"
+_OPEN_END = "open"
+_SPAN_ROWS_SQL = """
+SELECT ticker_event_id::text AS id, security_identifier_id, symbol, ticker, valid_from, valid_to,
+       reference_raw_id::text AS reference_raw_id, evidence
+  FROM ticker_event_current
+ WHERE vendor = 'massive' AND symbol = $1 AND ticker = $2
+ ORDER BY valid_from
+"""
+_RAW_FROM_SQL = """
+SELECT timeframe, count(*)::int AS bars,
+       min(("timestamp" AT TIME ZONE 'UTC')::date) AS first,
+       max(("timestamp" AT TIME ZONE 'UTC')::date) AS last
+  FROM ohlcv_raw
+ WHERE vendor = 'massive' AND symbol = $1
+   AND "timestamp" >= ($2::date::timestamp AT TIME ZONE 'UTC')
+ GROUP BY timeframe ORDER BY timeframe
+"""
+
+
+async def end_span_in_transaction(
+    conn: asyncpg.Connection, symbol: str, ticker: str, valid_to: date | None, reason: str
+) -> dict[str, Any]:
+    """The body of ``--end-span``, inside the caller's transaction: retire the one span it names and
+    insert its copy ending at ``valid_to`` (None reopens a span an earlier run ended)."""
+    await conn.execute(_LOCK_SQL)
+    await require_massive_quiet(conn)
+    rows = await conn.fetch(_SPAN_ROWS_SQL, symbol, ticker)
+    if valid_to is None:
+        found = [r for r in rows if r["valid_to"] is not None and "span_close" in r["evidence"]]
+    else:
+        found = [r for r in rows if r["valid_to"] is None]
+    if len(found) != 1:
+        raise InstallRefused(
+            f"{symbol} {ticker}: {len(found)} spans to {'reopen' if valid_to is None else 'end'}, "
+            "need exactly one"
+        )
+    row = found[0]
+    if valid_to is not None and valid_to <= row["valid_from"]:
+        raise InstallRefused(
+            f"{symbol} {ticker}: --valid-to {valid_to} is not after the span start "
+            f"{row['valid_from']}; a span that was never the name's is a map correction"
+        )
+    closed = {"reason": reason, "replaces": row["id"], "valid_to": _iso(valid_to or _OPEN)}
+    await _retire(conn, [row["id"]], [f"{SPAN_END_REASON}: {reason}"])
+    await conn.execute(
+        _INSERT_SPANS_SQL,
+        [row["security_identifier_id"]],
+        [symbol],
+        [ticker],
+        [row["valid_from"]],
+        [valid_to],
+        [row["reference_raw_id"]],
+        [canonical_json({**row["evidence"], "span_close": closed})],
+    )
+    raw = [] if valid_to is None else await conn.fetch(_RAW_FROM_SQL, symbol, valid_to)
+    return {
+        "symbol": symbol,
+        "ticker": ticker,
+        "valid_from": row["valid_from"].isoformat(),
+        "was_valid_to": _iso(row["valid_to"] or _OPEN),
+        "valid_to": _iso(valid_to or _OPEN),
+        "replaced_ticker_event_id": row["id"],
+        "loads_citing_replaced": await loads_citing(conn, [(symbol, row["id"])]),
+        "raw_from_valid_to": [
+            [r["timeframe"], r["bars"], r["first"].isoformat(), r["last"].isoformat()] for r in raw
+        ],
+    }
+
+
+class TickerEntityMapSpanEnd(BaseBatch):
+    """The --end-span run (module docstring): one transaction, rehearsal unless --apply."""
+
+    job_name = _JOB
+    compute_version = "1.0.0"
+
+    def __init__(self, db_dsn: str, args: argparse.Namespace):
+        super().__init__(db_dsn)
+        self._args = args
+
+    async def execute(self, pool: asyncpg.Pool) -> None:
+        args = self._args
+        valid_to = None if args.valid_to == _OPEN_END else date.fromisoformat(args.valid_to)
+        async with pool.acquire() as conn:
+            try:
+                async with conn.transaction():
+                    report = await end_span_in_transaction(
+                        conn, args.end_span, args.ticker, valid_to, args.reason
+                    )
+                    if not args.apply:
+                        raise _Rehearsal
+                outcome = "written"
+            except _Rehearsal:
+                outcome = "rolled_back"
+        self.logger.info("ticker_entity_map.span_end_done", outcome=outcome, **report)
+        print(json.dumps({"outcome": outcome, "apply": args.apply, **report}, indent=2))
+
+
 class _Rehearsal(Exception):
     """Raised inside the transaction to roll it back on a run without --apply."""
 
@@ -2538,7 +2643,20 @@ def main() -> None:
         type=Path,
         help="install a pit-anchor scratch map (needs --install-digest, --install-spans-sha256)",
     )
+    parser.add_argument("--end-span", metavar="SYMBOL", help="end one open span of the name")
+    parser.add_argument("--ticker", help="--end-span: the span's ticker")
+    parser.add_argument(
+        "--valid-to", help="--end-span: first day not the name's (YYYY-MM-DD), or 'open' to reopen"
+    )
+    parser.add_argument("--reason", help="--end-span: the ruling, stored on both rows")
     args = parser.parse_args()
+    span_args = (args.ticker, args.valid_to, args.reason)
+    if args.end_span:
+        others = ("amend", "documentary", "install", "rollback", "pit_anchor", "pit_install")
+        if not all(span_args) or any(getattr(args, n) for n in others):
+            parser.error("--end-span needs --ticker, --valid-to and --reason, and is its own run")
+    elif any(span_args):
+        parser.error("--ticker, --valid-to and --reason belong to --end-span")
     if args.pit_anchor and (args.pit_install or args.install or args.rollback or args.documentary):
         parser.error("--pit-anchor is a run of its own")
     if args.pit_anchor:
@@ -2580,7 +2698,9 @@ def main() -> None:
         pass
     settings = Settings()
     db_dsn = settings.database_url.replace("postgresql+asyncpg://", "postgresql://")
-    if args.pit_anchor:
+    if args.end_span:
+        asyncio.run(TickerEntityMapSpanEnd(db_dsn, args).run())
+    elif args.pit_anchor:
         asyncio.run(TickerEntityMapPitBuilder(db_dsn, args).run())
     elif args.pit_install:
         asyncio.run(TickerEntityMapPitInstaller(db_dsn, args).run())

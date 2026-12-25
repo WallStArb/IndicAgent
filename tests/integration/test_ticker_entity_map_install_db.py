@@ -35,6 +35,7 @@ from services.ticker_entity_map_writer import (
     TickerEntityMapInstaller,
     WitnessRegion,
     content_sha256,
+    end_span_in_transaction,
     install_pit_plan,
     live_old_spans,
     plan_documentary_map,
@@ -497,3 +498,59 @@ async def test_a_pit_rollback_refuses_and_writes_nothing_when_a_retired_identifi
         "SELECT retired_at IS NULL FROM security_identifier WHERE security_identifier_id = $1",
         older,
     )  # fmt: skip
+
+
+# -- --end-span -----------------------------------------------------------------------------------
+
+_ZZZ_SQL = """
+SELECT valid_from, valid_to, evidence FROM ticker_event_current
+ WHERE vendor = 'massive' AND symbol = 'ZZZ'
+"""
+
+
+async def _end_span(*args):
+    conn = await connect_with_codecs(DSN)
+    try:
+        async with conn.transaction():
+            return await end_span_in_transaction(conn, *args)
+    finally:
+        await conn.close()
+
+
+@pytest.fixture
+def quiet(monkeypatch):
+    monkeypatch.setattr(writer, "massive_load_pids", list)
+
+
+async def test_end_span_closes_the_open_span_and_reopens_it(db, quiet):
+    _exec(
+        'CREATE TABLE ohlcv_raw (vendor text, symbol text, timeframe text, "timestamp" timestamptz);'
+        "INSERT INTO ohlcv_raw VALUES ('massive', 'ZZZ', '1d', '2026-11-30'),"
+        " ('massive', 'ZZZ', '1d', '2026-12-01'), ('massive', 'ZZZ', '1d', '2026-12-02')"
+    )
+    report = await _end_span("ZZZ", "ZZZ", D("2026-12-01"), "reassigned ticker")
+    assert report["raw_from_valid_to"] == [["1d", 2, "2026-12-01", "2026-12-02"]]
+    (row,) = await _fetch(_ZZZ_SQL)
+    assert (row["valid_from"], row["valid_to"]) == (D("2010-01-04"), D("2026-12-01"))
+    assert row["evidence"]["seed"] == 1
+    assert row["evidence"]["span_close"]["replaces"] == report["replaced_ticker_event_id"]
+    assert _count("SELECT count(*) FROM ticker_event WHERE retired_at IS NOT NULL") == 1
+
+    await _end_span("ZZZ", "ZZZ", None, "the ruling was wrong")
+    (row,) = await _fetch(_ZZZ_SQL)
+    assert row["valid_to"] is None
+
+
+@pytest.mark.parametrize(
+    ("symbol", "valid_to", "message"),
+    [
+        ("ZZZ", D("2010-01-04"), "not after the span start"),
+        ("RGA", D("2026-12-01"), "0 spans to end"),
+        ("ZZZ", None, "0 spans to reopen"),
+    ],
+)
+async def test_end_span_refuses_and_writes_nothing(db, quiet, symbol, valid_to, message):
+    before = await _live_hash()
+    with pytest.raises(InstallRefused, match=message):
+        await _end_span(symbol, symbol, valid_to, "r")
+    assert await _live_hash() == before

@@ -113,13 +113,9 @@ switch.
       `ops_source_policy.py`) reads no hold, so it would write a doubted name's stored Massive 5m rows. Skip
       `identity_doubt` names there, still allowing the ruling's own `--add --reselect` that excludes the doubted vendor.
       Flagged `tier_5m` names with such rows: `BEP~1533232`, `BIP`, `NG~00D25424`.
-- [ ] Before the 1d switch: a way to close the span of a confirmed reassigned ticker. The map writer has no direct
-      command (`--documentary` cuts only where a witness region holds a placement); add a reviewed close, or rehearse
-      that route and write the steps down. Until then such a candidate blocks every month-end. The ruling ends with a
-      source-policy row over the raw rows and `--release-hold` of both the 1d and 5m holds.
-- [ ] Apply migrations at the switch (T5), not before (lead 2026-12-25): 702 before the Massive nightly or any
-      month-end after 11-10, 703 before any load with `--identity-file` (else the first hold is rejected), 704 optional
-      (default 1 day).
+- [x] A way to end a confirmed reassigned span: `ticker_entity_map_writer --end-span SYMBOL --ticker T --valid-to DAY
+      --reason TEXT` (rehearsal unless `--apply`; `--valid-to open` reopens). Then a source-policy row over the raw
+      rows it counts, and `ops_split_detect --release-hold` of both the 1d and 5m holds.
 - [ ] Opus re-review of T3 before the 1d switch (after 2026-12-28; the T3 review ran on sonnet, lead 2026-12-25).
 
 The by-hand procedure is in `docs/reference/gotchas.md`.
