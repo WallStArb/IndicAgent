@@ -58,6 +58,10 @@ unbroken (no absence of `GAP_SESSIONS` = 5 or more sessions and no close-to-clos
 the identity check's two constants; a split-dated step also stops); no other live span holds the ticker or symbol; the
 month's one active record has no identifier, the anchor record's type and an overlapping name.
 
+Tightened after the first run's review (each can only refuse more): a name matches only on words other than
+instrument words (ADR, fund, trust, technology and the like); months that match the keyed record before them at least
+as well as the anchor go to the reviewed list.
+
 ## Do
 
 After the 442 read (it changes the research universe):

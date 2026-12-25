@@ -15,6 +15,7 @@ from src.intelligence.bars.ticker_entity_map_backfill import (
     HELD,
     KEYED,
     NAME_DIFFERS,
+    OLDER_HOLDER,
     SPLIT_STEP,
     STEP,
     TYPE_DIFFERS,
@@ -89,6 +90,24 @@ def test_the_walk_keeps_the_months_before_a_break_or_another_span() -> None:
     assert (broken.new_start, broken.months, broken.stop) == (MONTHS[1], 1, FIRST_TRADE)
     held = _extend(both, held=[(date(2009, 1, 1), MONTHS[1])])
     assert (held.new_start, held.months, held.stop) == (MONTHS[1], 1, HELD)
+
+
+@pytest.mark.parametrize(
+    ("anchor", "old"),
+    [
+        ("Xiaobai Maimai Inc. ADR", "Hexindai Inc. ADR"),
+        ("Color Star Technology", "Huitao Technology"),
+    ],
+)
+def test_a_match_on_generic_words_alone_is_a_mismatch(anchor, old) -> None:
+    got = _extend({MONTHS[1]: _record(old)}, anchor=anchor)
+    assert (got.months, got.stop) == (0, NAME_DIFFERS)
+
+
+def test_months_that_name_the_older_keyed_holder_as_well_go_to_review() -> None:
+    older = _record("Silver Shares Trust", cik="0000000002")
+    got = _extend({MONTHS[1]: SAME, MONTHS[0]: older})
+    assert (got.new_start, got.months, got.stop) == (START, 0, OLDER_HOLDER)
 
 
 SESSIONS = [date(2010, 3, 1) + timedelta(days=i) for i in range(20)]
