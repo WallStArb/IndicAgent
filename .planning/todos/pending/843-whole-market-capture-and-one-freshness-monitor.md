@@ -230,4 +230,6 @@ Exception: 650's canonical writes, split rows, policy and timers may land before
 - [ ] The quarterly statement gap is split into our matching faults and vendor gaps, with counts.
 - [ ] Every row in the "Saved" table has a schedule and a passing check, or a written reason it has none.
 - [ ] A session with a missing file, and a stopped capture timer, each raise an alert in a test.
+- [ ] The monitor covers `market_regimes`: on 2026-12-25 its newest rows are 2026-08-10 to 08-14 on every timeframe
+  and group, with no error raised.
 - [ ] The nightly report shows the bar identity adding up with no remainder.

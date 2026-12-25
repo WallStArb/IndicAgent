@@ -27,7 +27,7 @@ In order:
       move does not stop its forward span.
 
 Also carried: a corrected `realized_var_ratio` is a new column name with its own looks (the current fast and slow are
-identical, and both are 442 members). Owner question open in the review: retire the trend HMM, deferred [750](../deferred/750-retire-the-trend-hmm-and-drop-redundant-volatility-hmm-columns.md), which waits for the owner's ruling.
+identical, and both are 442 members). The owner did not rule to retire the trend HMM (below), so deferred [750](../deferred/750-retire-the-trend-hmm-and-drop-redundant-volatility-hmm-columns.md) stays parked.
 
 ## Added 2026-12-24
 
