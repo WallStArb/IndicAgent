@@ -50,6 +50,11 @@ from DAY on are counted, not moved: they need a source-policy row, then
 ``ops_split_detect --release-hold`` of both holds. Afterwards rerun the identity check before a
 hand load (an earlier check file would hold the name again) and load the closed months again (the
 name was left out while flagged; the nightly does not reload them).
+
+``--attach-cik NAMES_FILE`` adds the ``cik_ticker`` identifier of each listed name that has none,
+from its newest Massive overview answer served before the archive end, so the identity check has
+something to compare for a name whose listing gives a CIK alone (todo 650). A name with no such
+answer stays unresolved. Rehearsal unless ``--apply``.
 """
 
 from __future__ import annotations
@@ -2124,6 +2129,129 @@ class TickerEntityMapSpanEnd(BaseBatch):
         print(json.dumps({"outcome": outcome, "apply": args.apply, **report}, indent=2))
 
 
+# ---------------------------------------------------------------------------------------------
+# CIK attach (todo 650, R2): the identity check compares the listing with the identifiers a name
+# already holds; a name with none in common is unresolved. The evidence must predate the archive
+# end, so the listing under test cannot vouch for itself.
+
+_CIK_SPANS_SQL = """
+SELECT symbol, ticker FROM ticker_event_current
+ WHERE vendor = 'massive' AND valid_to IS NULL AND symbol = ANY($1::text[])
+"""
+_CIK_HELD_SQL = """
+SELECT symbol, value FROM security_identifier_current
+ WHERE scheme = 'cik_ticker' AND valid_to IS NULL
+"""
+_CIK_ANSWERS_SQL = """
+SELECT DISTINCT ON (split_part(request_key, '@', 1))
+       split_part(request_key, '@', 1) AS symbol, reference_raw_id,
+       body->'results'->>'cik' AS cik, body->'results'->>'ticker' AS ticker,
+       (served_at AT TIME ZONE 'UTC')::date AS served
+  FROM reference_raw_current
+ WHERE vendor = 'massive' AND endpoint = 'overview' AND request_key LIKE '%@active'
+   AND http_status = 200 AND split_part(request_key, '@', 1) = ANY($1::text[])
+   AND served_at < ($2::date)::timestamp AT TIME ZONE 'UTC'
+ ORDER BY split_part(request_key, '@', 1), served_at DESC
+"""
+
+
+def plan_cik_attach(
+    names: Collection[str],
+    spans: Collection[tuple[str, str]],
+    held: Collection[tuple[str, str]],
+    answers: Mapping[str, Mapping[str, Any]],
+) -> tuple[list[tuple[str, str, date, Any]], dict[str, str]]:
+    """(rows as (symbol, value, valid_from, reference_raw_id), {skipped symbol: why}). ``held`` is
+    the open (symbol, cik_ticker value) rows; ``answers`` the newest overview answer per symbol."""
+    tickers: dict[str, set[str]] = {}
+    for symbol, ticker in spans:
+        tickers.setdefault(symbol, set()).add(ticker)
+    has_cik = {symbol for symbol, _ in held}
+    taken = {value for _, value in held}
+    rows: list[tuple[str, str, date, Any]] = []
+    skipped: dict[str, str] = {}
+    for symbol in sorted(set(names)):
+        open_tickers = tickers.get(symbol, set())
+        answer = answers.get(symbol)
+        if symbol in has_cik:
+            skipped[symbol] = "already holds an open cik_ticker"
+        elif len(open_tickers) != 1:
+            skipped[symbol] = f"{len(open_tickers)} open Massive spans"
+        elif answer is None or not str(answer["cik"] or "").isdigit():
+            skipped[symbol] = "no overview answer with a CIK before the archive end"
+        elif answer["ticker"] not in open_tickers:
+            skipped[symbol] = f"overview answered for {answer['ticker']}, not the span's ticker"
+        else:
+            value = f"{int(answer['cik']):010d}:{answer['ticker']}"
+            if value in taken:
+                skipped[symbol] = f"{value} is another name's"
+                continue
+            taken.add(value)
+            rows.append((symbol, value, answer["served"], answer["reference_raw_id"]))
+    return rows, skipped
+
+
+async def attach_cik_in_transaction(
+    conn: asyncpg.Connection, names: Collection[str], archive_end: date
+) -> dict[str, Any]:
+    """Add each name's cik_ticker identifier from its captured overview answer."""
+    await conn.execute(_PIT_LOCK_IDENTIFIERS_SQL)
+    wanted = sorted(set(names))
+    rows, skipped = plan_cik_attach(
+        wanted,
+        [(r["symbol"], r["ticker"]) for r in await conn.fetch(_CIK_SPANS_SQL, wanted)],
+        [(r["symbol"], r["value"]) for r in await conn.fetch(_CIK_HELD_SQL)],
+        {r["symbol"]: r for r in await conn.fetch(_CIK_ANSWERS_SQL, wanted, archive_end)},
+    )
+    if rows:
+        await conn.fetch(
+            _PIT_INSERT_IDENTIFIERS_SQL,
+            [symbol for symbol, *_ in rows],
+            ["cik_ticker"] * len(rows),
+            [value for _, value, *_ in rows],
+            [since for _, _, since, _ in rows],
+            [None] * len(rows),
+            [reference for *_, reference in rows],
+        )
+    return {"asked": len(wanted), "attached": len(rows), "skipped": skipped}
+
+
+def read_name_list(path: Path) -> list[str]:
+    """One symbol per line; blank lines and ``#`` comments ignored."""
+    names = [line.split("#", 1)[0].strip() for line in path.read_text().splitlines()]
+    names = [name for name in names if name]
+    if not names:
+        raise ValueError(f"{path} lists no names")
+    return names
+
+
+class TickerEntityMapCikAttach(BaseBatch):
+    """The --attach-cik run: one transaction, rehearsal unless --apply."""
+
+    job_name = _JOB
+    compute_version = "1.0.0"
+
+    def __init__(self, db_dsn: str, args: argparse.Namespace):
+        super().__init__(db_dsn)
+        self._args = args
+
+    async def execute(self, pool: asyncpg.Pool) -> None:
+        args = self._args
+        names = read_name_list(args.attach_cik)
+        archive_end = resolve_archive_end(args.archive_end)
+        async with pool.acquire() as conn:
+            try:
+                async with conn.transaction():
+                    report = await attach_cik_in_transaction(conn, names, archive_end)
+                    if not args.apply:
+                        raise _Rehearsal
+                outcome = "written"
+            except _Rehearsal:
+                outcome = "rolled_back"
+        self.logger.info("ticker_entity_map.cik_attach_done", outcome=outcome, **report)
+        print(json.dumps({"outcome": outcome, "apply": args.apply, **report}, indent=2))
+
+
 class _Rehearsal(Exception):
     """Raised inside the transaction to roll it back on a run without --apply."""
 
@@ -2695,6 +2823,12 @@ def main() -> None:
         "--valid-to", help="--end-span: first day not the name's (YYYY-MM-DD), or 'open' to reopen"
     )
     parser.add_argument("--reason", help="--end-span: the ruling, stored on both rows")
+    parser.add_argument(
+        "--attach-cik",
+        type=Path,
+        metavar="NAMES_FILE",
+        help="add the cik_ticker identifier of each listed name from its overview answer",
+    )
     args = parser.parse_args()
     span_args = (args.ticker, args.valid_to, args.reason)
     if args.end_span:
@@ -2703,6 +2837,10 @@ def main() -> None:
             parser.error("--end-span needs --ticker, --valid-to and --reason, and is its own run")
     elif any(span_args):
         parser.error("--ticker, --valid-to and --reason belong to --end-span")
+    if args.attach_cik:
+        others = ("amend", "documentary", "install", "rollback", "pit_anchor", "pit_install")
+        if args.end_span or any(getattr(args, n) for n in others):
+            parser.error("--attach-cik is a run of its own")
     if args.pit_anchor and (args.pit_install or args.install or args.rollback or args.documentary):
         parser.error("--pit-anchor is a run of its own")
     if args.pit_anchor:
@@ -2746,6 +2884,8 @@ def main() -> None:
     db_dsn = settings.database_url.replace("postgresql+asyncpg://", "postgresql://")
     if args.end_span:
         asyncio.run(TickerEntityMapSpanEnd(db_dsn, args).run())
+    elif args.attach_cik:
+        asyncio.run(TickerEntityMapCikAttach(db_dsn, args).run())
     elif args.pit_anchor:
         asyncio.run(TickerEntityMapPitBuilder(db_dsn, args).run())
     elif args.pit_install:
