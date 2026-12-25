@@ -16,6 +16,7 @@ import contextlib
 import dataclasses
 import tracemalloc
 from datetime import UTC, date, datetime
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -29,6 +30,7 @@ from src.intelligence.research import synthetic_members as sm
 from src.intelligence.research.combiner_multi import MultiInputRidgeSpec, walk_forward_ridge_multi
 from src.intelligence.research.construction import RankVolNeutral
 from src.intelligence.research.panel import Panel
+from src.intelligence.research.spec import load_spec_from_file
 from src.intelligence.research.timing_persistence import persistent_book_timing
 
 N, M, K = 400, 300, 24
@@ -487,3 +489,30 @@ def test_price_where_unknown_keeps_every_name_and_session_and_still_splits_a_sus
     assert priced.div_covered.all() and np.array_equal(priced.div_yield, yields)
     assert runner_mod._total_return_columns(grid, 0.10) == 2  # A splits twice; B is dropped
     assert runner_mod._total_return_columns(priced, 0.10) == 3  # A's suspect split, and B
+
+
+def test_a_blanked_member_reads_nothing_and_is_refused_outside_ridge_multi():
+    """Todo 846 option A."""
+    loaded = load_spec_from_file(
+        Path(__file__).resolve().parents[3] / "research/specs/combined_features_h5.yaml"
+    )
+    spec = loaded.model
+    member = next(m for m in spec.members if m.blanked)
+    assert member.name == "dividend_yield"
+    got = runner_mod.member_input(spec, member, None, np.zeros((3, 2)))
+    assert got.shape == (3, 2) and np.isnan(got).all()
+    assert [r for r in runner_mod._source_requests(spec) if r.tf == "1d"]
+    assert all(
+        m.column != "dividend_yield" for r in runner_mod._source_requests(spec) for m in r.members
+    )
+    other = spec.model_copy(
+        update={
+            "members": [
+                member.model_copy(
+                    update={"signal": "src.intelligence.research.families.features.centred"}
+                )
+            ]
+        }
+    )
+    with pytest.raises(runner_mod.RunRefused, match="blanked"):
+        runner_mod._check_input_members(other, "real", None)

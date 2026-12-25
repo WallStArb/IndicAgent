@@ -1,6 +1,6 @@
 # Combined-feature book, family spec (todo 442). Written by scripts/research/generate_combined_feature_spec.py; never edit by hand.
 # Pre-registration: docs/plans/2026-12-06-combined-feature-book-prereg-draft.md; pinned values: docs/plans/2026-12-07-442-plan2-counted-run.md section 10 (R15).
-# Members: 199, the member set's sorted columns; declared_memory_rows from its memory_sessions (R14); longest 1164.
+# Members: 199, the member set's sorted columns; declared_memory_rows from its memory_sessions (R14); longest 1164. Blanked, so not informative (todo 846): dividend_yield.
 kind: family
 family: combined_features
 prior_source: docs/plans/2026-12-06-combined-feature-book-prereg-draft.md
@@ -13,7 +13,7 @@ panel:
   fields: [closes_at]  # member inputs align on the session close
   start: "2004-01-02"
   end_exclusive: "2025-12-24"
-  total_return: {suspect_yield: 0.10}
+  total_return: {suspect_yield: 0.10, unknown_dividends: price}
 members:
   - name: active_demand_zones
     signal: src.intelligence.research.families.combined_features.centred
@@ -284,6 +284,7 @@ members:
     params: {}
     slot_history_sessions: 0
     declared_memory_rows: 252
+    blanked: true  # todo 846 option A
     input: {kind: feature, column: dividend_yield, tf: 1d, max_age_rows: 1, config_projection_hash: f2e36f56299b6f2d3981bd351e02bbd572153094230c203ecf084ca9ba937cda, coverage_floor: 0.5}
   - name: dollar_vol_z
     signal: src.intelligence.research.families.combined_features.centred

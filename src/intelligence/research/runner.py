@@ -655,6 +655,9 @@ def member_guards(
     input_reports: dict = {}
     for m in spec.members:
         fn = _member_fn(spec, m, bps, panel)
+        if m.blanked:  # reads nothing: no alignment, reach or value to guard
+            reach[m.name], input_reports[m.name] = 0, {"kind": "blanked"}
+            continue
         if m.input is not None:
             reach[m.name], input_reports[m.name] = _guard_input_member(spec, m, panel, fn, rows)
             continue
@@ -909,6 +912,10 @@ def _check_input_members(spec: FamilySpec, mode: str, book: BookSpec | None) -> 
     if book is not None and ridge_multi:
         _check_ridge_multi_members(spec, book)
         return
+    if blanked := [m.name for m in spec.members if m.blanked]:
+        raise RunRefused(
+            f"family {spec.family}: a blanked member {blanked} runs only in a ridge_multi book"
+        )
     _check_supported_subset(spec, book)
     _check_input_mix([spec])
     routes = []
@@ -1194,7 +1201,8 @@ def _source_requests(spec: FamilySpec) -> list[snapshot.SourceRequest]:
     """The S0 source requests the spec implies: one per distinct source tf, with its config pin."""
     by_tf: dict[str, list[MemberSpec]] = {}
     for m in _input_members(spec):
-        by_tf.setdefault(m.input.tf, []).append(m)
+        if not m.blanked:
+            by_tf.setdefault(m.input.tf, []).append(m)
     return [
         snapshot.SourceRequest(
             tf=tf,
@@ -1454,6 +1462,8 @@ def member_input(
     member pins a half-life."""
     if m.input is None:
         return resid_bar
+    if m.blanked:
+        return np.full(resid_bar.shape, np.nan)
     index = member_index(spec, m, panel)
     aligned = align.gather(index.values, index.gather_idx)
     if m.smoothing_half_life is None:
@@ -1931,7 +1941,7 @@ def _source_match(spec: FamilySpec, panel: Panel) -> dict[str, tuple]:
             "sources": (sorted(sources), []),
             "warmup_prefix": ("warmup_prefix" in manifest, False),
         }
-    pins = {m.input.tf: m.input.config_projection_hash for m in inputs}
+    pins = {m.input.tf: m.input.config_projection_hash for m in inputs if not m.blanked}
     out: dict[str, tuple] = {
         "closes_at": (panel.closes_at is not None, True),
         "source_tfs": (sorted(sources), sorted(pins)),
