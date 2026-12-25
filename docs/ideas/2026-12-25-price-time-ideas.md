@@ -59,6 +59,24 @@ reversal, leveraged ETF rebalancing into the close, month-end and quarter-end re
 history yet). Market regime is a condition to test on top of one of these, declared up front, since each state splits the
 sample and adds looks.
 
+## Forced-flow screen (2026-12-25)
+
+One research agent's analytic screen at half the published effect and z 4.04; not reviewed, no real result read. No
+candidate passes both power and cost.
+
+| Candidate | Power | Outcome |
+|---|---|---|
+| End-of-day reversal (buy the day's losers from 15:30 to the close) | 0.97 at an assumed 20 bp daily spread; 0.14 to 1.00 for 15 to 40 bp | Fails cost: can pay 0.47 to 0.86 bp per dollar traded, against a 3.3 bp half-spread above $250M a day |
+| Dividend month | 0.01 to 0.15 | Fails power |
+| Stock and bond rebalancing | 0.06 | Fails power |
+| Leveraged ETF hedging into the close | about 0.06 | Fails power |
+| Month-end cash, options expiry | below 0.01 | Fails power |
+| Closing-auction reversal overnight | not computed | The signal is known only after the auction prints |
+
+What would change it: for the reversal, entering passively to earn the spread, or using it only to time orders another
+book already places (no added turnover); for rebalancing, a Sharpe of 0.88 rather than 0.54, or 56 years of data; for the
+auction reversal, an order-imbalance feed before the cutoff.
+
 ## Kill review (2026-12-25)
 
 - **Night and day persistence: not now.** E17 subtracts each name's older mean; with a quarter of the tilt permanent, power
