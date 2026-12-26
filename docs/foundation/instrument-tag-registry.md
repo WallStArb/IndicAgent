@@ -119,7 +119,7 @@ Six categories, defined in `docs/foundation/glossary.md` §"Tag category taxonom
 
 ## How TagCalibrator Works
 
-`services/tag_calibrator.py` — a `BaseBatch` oneshot (no systemd unit; run by hand, not on a timer), generic 4-pass measurement engine over the full instrument × measurable-tag matrix (F8 "Simons inversion" — measure everything, then decide, rather than deciding what to measure ahead of time). Pass 4 (Phase 175, D-01) adds a materiality filter on top of Pass 1-3's existing keep/expire/discover decision -- see the Pass 4 subsection below.
+`services/tag_calibrator.py` - a `BaseBatch` oneshot (no systemd unit; run by hand, not on a timer), generic 4-pass measurement engine over the full instrument × measurable-tag matrix (F8 "Simons inversion" - measure everything, then decide, rather than deciding what to measure ahead of time). Pass 4 (Phase 175, D-01) adds a materiality filter on top of Pass 1-3's existing keep/expire/discover decision -- see the Pass 4 subsection below.
 
 ```
 Pass 1 — Measure           every (symbol, tag) pair with measurement_type='beta_regression'
@@ -328,7 +328,7 @@ VALUES ('housing_cycle', 'macro_driver', 'Sensitive to housing starts, rates, af
 |----------|-----------------|-----|
 | Regime state (per-bar, time-varying) | `feature_vectors.regime` / `market_regimes` | ITR tags are static per-symbol classification, not a per-bar conditioning label — see [`StratificationDimension`](../research/stratification-dimension-unification.md) |
 | Numeric thresholds/weights (incl. TagCalibrator's own tuning constants) | APR (`config_state`) | ITR governs classification claims, not tunable numbers |
-| Sector/industry hierarchy | SCH, built in Phase 182: [security classification hierarchy](security-classification-hierarchy.md) | Strict, externally authoritative, single-parent — not falsifiable by this system, unlike a tag |
+| Sector/industry hierarchy | SCH, built in Phase 182: [security classification hierarchy](security-classification-hierarchy.md) | Strict, externally authoritative, single-parent - not falsifiable by this system, unlike a tag |
 | Regime-conditioned tag betas (different loading per market regime) | Design-only, unscheduled — see [Phase 2 design](../research/tag-calibrator-phase2-regime-conditioning.md) | Not built; Phase 1 measures one unconditional beta per pair |
 
 ---

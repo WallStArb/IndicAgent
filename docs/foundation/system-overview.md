@@ -32,7 +32,8 @@ flowchart LR
 
 - ingest: vendor answers are stored whole in `ohlcv_raw`; the canonical table is a rebuildable selection
   from raw plus the source policy. Rules per timeframe and date: `docs/foundation/canonical-truth-registry.md`.
-  Capture entry point: `scripts/ops/bars/ops_bar_nightly.py`.
+  Capture entry points: `scripts/ops/bars/ops_bar_nightly.py` (Alpaca) and
+  `scripts/ops/bars/ops_massive_nightly.py` (Massive).
 - feature: kernels in `src/intelligence/features/kernels/`, written by `services/backfill_feature_factory.py`.
   The corpus run (next section) is the counted way to rebuild the stored features.
 - measure: `services/ic_measure.py` writes `feature_ic_scores`. Rules: `docs/foundation/ic-measurement-methodology.md`.

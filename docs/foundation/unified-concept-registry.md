@@ -11,7 +11,7 @@
 
 ## What It Is
 
-The **Unified Concept Registry (UCR)** is the system-wide home for evidence-gated lifecycle governance of research artifacts — features, families, members, combiners, construction rules and books. It answers a different question than APR or ITR: not "what value should this parameter hold" or "what is this instrument," but **"does this recipe deserve to keep running, based on what it has actually proven."**
+The **Unified Concept Registry (UCR)** is the system-wide home for evidence-gated lifecycle governance of research artifacts - features, families, members, combiners, construction rules and books. It answers a different question than APR or ITR: not "what value should this parameter hold" or "what is this instrument," but **"does this recipe deserve to keep running, based on what it has actually proven."**
 
 UCR governs **recipes, not their outputs.** A feature definition is governed here; a bar's computed feature value in `feature_vectors` is a fact table, untouched by this system. A concept of any domain is governed here; what it computes lives in that domain's own fact table. This separation is load-bearing — conflating "is this recipe valid" with "what did this recipe compute" is exactly the confusion this registry exists to prevent.
 
@@ -66,7 +66,7 @@ The tables below (MVP + Phase 170 additions, plus `concept_evaluation` and `conc
 | `child_concept_id`, `parent_concept_id` | UUID, FK both sides | PK `(child, parent)`; CHECK rejects self-edges |
 | `created_at` | TIMESTAMPTZ | |
 
-No ordinality column — no live consumer depends on parent order. A `BEFORE INSERT OR UPDATE` trigger (`fn_concept_parent_cycle_guard`) rejects any edge that would create a cycle, required because the cascade-deprecation trigger below recurses across this same table. **Known concurrency limit:** the cycle check reads only committed edges — two concurrent transactions each inserting one leg of a two-edge cycle can both pass. Its runtime writer, the S6 ledger (`src/intelligence/research/ledger.py`), takes `pg_advisory_xact_lock` as its first statement for this reason; any other writer must do the same (documented in the trigger's own comment).
+No ordinality column - no live consumer depends on parent order. A `BEFORE INSERT OR UPDATE` trigger (`fn_concept_parent_cycle_guard`) rejects any edge that would create a cycle, required because the cascade-deprecation trigger below recurses across this same table. **Known concurrency limit:** the cycle check reads only committed edges - two concurrent transactions each inserting one leg of a two-edge cycle can both pass. Its runtime writer, the S6 ledger (`src/intelligence/research/ledger.py`), takes `pg_advisory_xact_lock` as its first statement for this reason; any other writer must do the same (documented in the trigger's own comment).
 
 **`concept_gate`** — per-concept promotion/demotion gate, with the eval-state cache folded in (MVP simplification vs. the ten-table reference architecture).
 

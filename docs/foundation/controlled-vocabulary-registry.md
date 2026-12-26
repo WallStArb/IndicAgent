@@ -141,7 +141,7 @@ observed codes (live column, recent window)  −  registered codes (VocabularySe
 
 There is also a standalone **`regime_group` guard** (not a `controlled_vocabulary` namespace itself): it checks `market_regimes.regime_group` values against the hardcoded `{'equity', 'rates'}` set, to catch a future third cross-sectional regime group appearing before either `regime_cross_sectional_*` namespace was extended to cover it.
 
-**Observability-only, never a hard gate** — a detected drift never fails the audit run; only a genuine runtime error (DB unreachable, etc.) propagates as a real failure.
+**Observability-only, never a hard gate** - a detected drift never fails the audit run; only a genuine runtime error (DB unreachable, etc.) propagates as a real failure.
 
 ---
 
@@ -182,7 +182,7 @@ A namespace earns its place in CVR when **either** path holds.
 | Confidence-weighted, falsifiable instrument classification | [ITR](instrument-tag-registry.md) (`instrument_tags`) | A different epistemic kind of row — hypothesis with evidence, not a fixed definition |
 | Tunable numeric values | APR (`config_state`) | CVR governs symbolic codes, not numbers |
 | Archived-SLA vocabulary (`signal_outcome`, `entry_type`, `signal_status`, `session_type`) | Not seeded anywhere live | The tables these would govern are v2.x, archived, no live consumer |
-| Evidence-gated research artifact lifecycle (features, families, members, books) | Concept Registry (`concept_registry`) | A different registry type entirely — see [Concept Governance Registries](../research/concept-governance-registries.md) |
+| Evidence-gated research artifact lifecycle (features, families, members, books) | Concept Registry (`concept_registry`) | A different registry type entirely - see [Concept Governance Registries](../research/concept-governance-registries.md) |
 
 ---
 
