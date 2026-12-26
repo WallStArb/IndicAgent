@@ -24,6 +24,9 @@ Current position and standing rulings only. Phases: `ROADMAP.md`. Goals: `OBJECT
   costvdontvearn its place wevcan remove=dekete it  - it needs to earn its value".
 - 1, step as described: "delete the old market-regime rows and the unused macro table? Yes: they're exported, checked and
   copied to the standby server, then deleted. They can't be recomputed, so that copy is the only way back."
+- 1 done 2026-12-26 18:32 EST: `market_regimes` (5,354,790 rows) and `macro_features` (5,977) exported to
+  `~/backups/oldregimes-20261226/`, verified by restore (no row differs either way), copied to the standby with hashes
+  checked there, then truncated; both tables stay, empty. Nothing wrote them since 2026-08-14.
 - 2, on dropping the old per-stock trend regime values at the next rebuild: the lead reads it as conditional (remove only
   if they do not earn their compute and storage). Measured cost and recorded evidence go to todo 858 before anything is
   dropped.

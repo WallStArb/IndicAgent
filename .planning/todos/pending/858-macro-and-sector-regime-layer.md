@@ -60,3 +60,5 @@ signal on a state (option B), not a view-only map or a book tilt. So risk on/off
 at the open must be known before it: the prior session's close, never that day's data. The gap example is intraday, so it
 waits for the intraday gate; a daily-bar form can be declared first.
 
+Owner ruled yes to deleting the old rows; done 2026-12-26 (STATE, "Owner rulings 2026-12-26"). The export is on both hosts.
+The table drop goes with the code deletion after the 442 read.
