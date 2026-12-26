@@ -2139,9 +2139,7 @@ def read_split_doubts(dsn: str, archive_end: date, max_age_days: int) -> SplitDo
 async def read_daily_params(conn: Any, apr: dict, dsn: str) -> _DailyParams:
     """The daily stage's per-run inputs: APR thresholds, every 1d policy row and the split doubts."""
     archive_end = resolve_archive_end()
-    max_age = int(
-        _cfg(apr, massive_identity.MAX_CAPTURE_AGE_KEY, massive_identity.MAX_CAPTURE_AGE_DEFAULT)
-    )
+    max_age = massive_identity.max_capture_age_days(apr)
     split_doubts = await asyncio.to_thread(read_split_doubts, dsn, archive_end, max_age)
     return _DailyParams(
         window=int(
