@@ -36,6 +36,23 @@ retests; the regime layer before the next feature rebuild.
 | 01-15 | Universe per strategy | the spec eligibility predicate is built after the blend's read (837) | design decisions 2 and 3 |
 | 01-15 | Intraday gate | the 1h and 5m data gate has a dated pass or a named blocker (K2.1) | no |
 
+## Phases after the blend's read
+
+Bigger todos and ideas become GSD phases (owner 2026-12-26, relayed: "we will need to turn some of thevbigger
+todo/ideas$plans into formsl gsd plans/phases"). Order (lead), weighted to what the whole project reuses (owner:
+"we shpuld likely focus on things that have more ultilty to to entire project"); none is planned or launched yet.
+
+1. Sealed forward test (745, phase 188), first if the blend is selected.
+2. Certified test shapes (859).
+3. Macro and sector regime layer (858); it gates the next feature rebuild.
+4. One data rebuild: dividends (846), per-strategy universe and tier floors (837, design
+   `docs/plans/2026-12-26-per-strategy-universe-design.md`), the listing gaps (848) and the dated company-to-ticker table
+   (810), which SEC data, news, the universe and rename handling all need.
+
+Widest reuse: 810, the freshness and gap monitor (843), 859. Not phases: the price switch (650), loading every name
+(857), the daily blend (442) and the audit leftovers (614, fixed when the file is touched). GSD stays at 1.42.3; no
+change before the blend's read.
+
 ## Critical path
 
 A daily book comes before intraday (owner 2026-12-24). One heavy job at a time. The steps of the first

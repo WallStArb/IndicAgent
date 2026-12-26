@@ -1,5 +1,8 @@
 # Semantic and entity layer for filings and documents (idea, 2026-12-19)
 
+**Where it lands (lead 2026-12-26):** later, when the first filing family is tested; its entity table (810) comes earlier,
+with the data rebuild.
+
 **Status:** idea, not a plan. Owner request 2026-12-19: as filings and documents are saved, names and definitions multiply and the system needs a semantic and ontology layer on top of the glossary (the owner's words; this doc calls it the semantic and entity layer). Step one is todo 806 (a checked data dictionary); this doc holds the rest until a trigger fires. No Unity Catalog and no catalog service now (reasons below).
 
 ## Problem

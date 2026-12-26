@@ -1,5 +1,8 @@
 # One data layer for everything that is not price
 
+**Where it lands (lead 2026-12-26):** a phase after the four in PRIORITIES "Phases after the blend's read"; only the
+capture part has a date (todos 836, 843). Its dated identity table (810) comes earlier, with the data rebuild.
+
 **Status:** idea, design only; nothing is built (owner 2026-12-25: design now, execute later; price and time first). One research agent's draft, not independently reviewed; vendor and SEC figures marked unverified in the text stay unverified.
 
 Design only, 2026-12-25. Nothing is built, no database was queried, no return was read. Labels: [M] measured on this host, [S] stated by the source page linked at the end, [E] estimate with its basis given.

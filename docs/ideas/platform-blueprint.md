@@ -1,5 +1,8 @@
 # Platform blueprint: from idea to trade and back
 
+**Where it lands (lead 2026-12-26):** not one phase. Reusable certification is todo 859, the sealed forward run is todo
+745, the feasibility check is the retest screen, and the trading side waits for a confirmed book.
+
 Status: Idea, second draft, 2026-12-23. Not adopted or scheduled; no independent review yet. It extends the adopted unified design (`docs/plans/2026-09-26-unified-research-to-production-design.md`, "the design" below), which wins on conflict. Component designs iterate against this document; revise it, never add a parallel one.
 
 Owner direction, 2026-12-23: an end-to-end design with a concrete blueprint first, then component designs refined against it; a unified data bus; API first; AI native; headless; end-to-end agentic.
