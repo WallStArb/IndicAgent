@@ -1,6 +1,6 @@
 ---
 objective: O1
-status: pending
+gate: "todo 650 widens the universe; then recheck the job's wall time against its 6 h cap"
 priority: P2
 filed: 2026-12-07
 source: indicagent-f4 read-only check for lead indicagent-1f, 2026-12-07

@@ -70,7 +70,7 @@ The plan end (2027-01-09) cuts the forward feed. A family that a forward span wo
 
 ## Which held Massive data can be dated honestly
 
-Owner rulings 2026-12-05: EDGAR is closed as a source (todo 735), and "if we have data already from Massive we can use it". A held dataset is usable in a counted test only where each figure can be dated to when it was knowable. The restatement probe (captures 20261110 against 20261204, 24 days) found 136,721 of 424,592 income-statement rows changed, 8,173 of them a changed value with `filing_date` unchanged, so a backtest on the statements as held reads revised numbers at their original dates. Forward-only dating (a value counts as known from the first capture that held it) is honest but has no history before 2026-11-10, so it supports no vintage test.
+Owner rulings 2026-12-05: EDGAR is closed as a source (todo 735; reversed 2026-12-24, when the owner approved the SEC as a source, todo 845; lines below that call EDGAR closed predate it), and "if we have data already from Massive we can use it". A held dataset is usable in a counted test only where each figure can be dated to when it was knowable. The restatement probe (captures 20261110 against 20261204, 24 days) found 136,721 of 424,592 income-statement rows changed, 8,173 of them a changed value with `filing_date` unchanged, so a backtest on the statements as held reads revised numbers at their original dates. Forward-only dating (a value counts as known from the first capture that held it) is honest but has no history before 2026-11-10, so it supports no vintage test.
 
 | Dataset | Availability rule | Passes | Basis |
 |---|---|---|---|
@@ -917,8 +917,8 @@ the month. Twelve events a year, so power is under 0.01 as a market series; the 
 - **13F crowding:** names held by many of the same institutions. Date by filing, never by quarter end. History depends on
   the 13F pull (todo 843) or the SEC sets from 2013.
 - **Earnings announcement dates:** the SEC's free submissions file should give item 2.02 dates and fill the gaps in the
-  held 8-K text (2005 to 2009 and 2013 to 2019), which is what keeps the announcement premium at 36 quarters. EDGAR is
-  closed as a source (todo 735), so it needs a ruling.
+  held 8-K text (2005 to 2009 and 2013 to 2019), which is what keeps the announcement premium at 36 quarters. The owner
+  approved the SEC as a source on 2026-12-24 (todo 845).
 
 ### Book design for a second fitted book
 

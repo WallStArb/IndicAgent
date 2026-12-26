@@ -1,6 +1,6 @@
 ---
 objective: O1
-status: pending
+gate: "before any run of a spec that uses `us_session_equity` (family 2)"
 priority: P2
 filed: 2026-12-19
 source: opus review of the semantic and entity layer (2026-12-19), numbers re-verified by query the same day; lead ruling pending

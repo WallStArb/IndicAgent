@@ -1,6 +1,6 @@
 ---
 objective: O1
-status: deferred
+gate: "live auction fills or a dated size figure per name; loosening the charge needs the owner"
 priority: P1
 filed: 2026-12-25
 source: edge seat finding 2026-12-25; lead "open one todo", rule before the 442 read

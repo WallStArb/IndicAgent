@@ -1,6 +1,5 @@
 ---
 objective: O2
-status: deferred
 gate: "the 442 counted read (owner 2026-12-24 moved the whole window after it)"
 priority: P3
 filed: 2026-12-23

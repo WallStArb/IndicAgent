@@ -1,6 +1,6 @@
 ---
 objective: O1
-status: pending
+gate: "todo 650's identity work is done"
 priority: P2
 filed: 2026-12-14
 source: todo 770 32-name checks, senior dev 0f15f1

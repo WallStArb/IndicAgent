@@ -1,6 +1,6 @@
 ---
 objective: O1
-status: pending
+gate: "the owner's hold is lifted and the 442 read is done"
 priority: P2
 filed: 2026-12-23
 source: owner 2026-12-22; form ruled 2026-12-23 (platform-blueprint.md section 11, row 3)

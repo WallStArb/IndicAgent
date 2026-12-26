@@ -1,5 +1,5 @@
 ---
-status: pending
+gate: "the next regime rebuild"
 priority: P3
 filed: 2026-10-01
 source: interactive session, check of the curve_credit signal against stored FRED series

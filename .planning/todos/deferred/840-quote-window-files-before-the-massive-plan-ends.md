@@ -1,6 +1,6 @@
 ---
 objective: O2
-status: deferred
+gate: "the owner asks for quotes again; void after 2027-01-09, when the Massive plan ends"
 priority: P1
 filed: 2026-12-23
 source: lead cbcddc 2026-12-23, owner "we want files"

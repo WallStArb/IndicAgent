@@ -1,5 +1,5 @@
 ---
-status: deferred
+gate: "met: the step 7 rebuild is done (STATE). The lead deletes this with the Alpaca-era code it concerns, or reopens it"
 priority: P0
 filed: 2026-10-29
 source: data lane diagnosis of the 186-26 intraday D-32 gate

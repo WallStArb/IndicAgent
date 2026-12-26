@@ -1,6 +1,6 @@
 ---
-status: pending
 objective: O1
+gate: "the first tradeable book is read"
 priority: P1
 filed: 2026-09-26
 source: adopted unified design (todo 436), section 6.1 (UD-22)

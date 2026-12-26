@@ -1,5 +1,4 @@
 ---
-status: deferred
 gate: "a frozen book exists (phase 188, todo 745)"
 priority: P2
 filed: 2026-10-09

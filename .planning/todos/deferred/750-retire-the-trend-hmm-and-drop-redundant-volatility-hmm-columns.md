@@ -1,6 +1,5 @@
 ---
 objective: O1
-status: deferred
 gate: "owner ruling (action sheet section 19); rides a later re-pin"
 priority: P2
 filed: 2026-12-06

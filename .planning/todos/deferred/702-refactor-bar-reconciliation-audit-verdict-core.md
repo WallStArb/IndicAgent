@@ -1,6 +1,6 @@
 ---
 objective: O3
-status: pending
+gate: "with the intraday run (todo 584): a free window of 15 h or more"
 priority: P2
 filed: 2026-11-29
 source: todo 686 hotspot report (lead indicagent-3d ruling 2026-11-29, scope 3)

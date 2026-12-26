@@ -93,8 +93,8 @@ def test_the_patterns_see_what_they_guard():
 # Defects held on 2026-12-26. Growth fails; a fix lowers the number in the same commit. Never raise one.
 HELD = {
     "retired_home": 2,
-    "deferred_without_gate": 49,
-    "gate_names_closed_todo": 5,
+    "deferred_without_gate": 0,
+    "gate_names_closed_todo": 0,
     "row_status": 8,
     "row_without_link": 3,
     "idea_doc_unlinked": 3,

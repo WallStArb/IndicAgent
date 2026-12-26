@@ -1,5 +1,4 @@
 ---
-status: deferred
 gate: "owner call on `shadow_registry`; lead keeps it until the first book freeze"
 priority: P3
 filed: 2026-10-07

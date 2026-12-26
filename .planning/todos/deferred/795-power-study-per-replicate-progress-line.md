@@ -1,6 +1,6 @@
 ---
 objective: O1
-status: pending
+gate: "the next power study"
 priority: P2
 filed: 2026-12-17
 source: 442 step 5 (power study, 3 workers) ran 86 min with no pace evidence; lead ruling 2026-12-17

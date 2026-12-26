@@ -1,5 +1,5 @@
 ---
-status: pending
+gate: "a named consumer reads `economic_series_observation`"
 priority: P2
 filed: 2026-10-01
 source: interactive session, crash-precursor check (HYG ratios are a coincident proxy only)

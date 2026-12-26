@@ -1,6 +1,5 @@
 ---
-status: deferred
-gate: "first regime-conditioned family; the lookahead itself is fixed (todo 451, e24427178), only the 303/304 benchmark rerun is left"
+gate: "first regime-conditioned family; the lookahead itself is fixed (e24427178), only the 303/304 benchmark rerun is left"
 objective: O1
 priority: P2
 filed: 2026-09-30

@@ -1,6 +1,6 @@
 ---
 objective: O1
-status: pending
+gate: "Alpaca history pulls resume"
 priority: P2
 filed: 2026-12-17
 source: ledger 2026-12-17e, opus review finding M2 (0f15f1); lead ruling 2026-12-17

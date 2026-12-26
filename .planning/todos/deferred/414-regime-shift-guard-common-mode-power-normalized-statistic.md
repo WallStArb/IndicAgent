@@ -1,5 +1,5 @@
 ---
-status: pending
+gate: "a second training window exists (todo 415)"
 priority: P2
 filed: 2026-09-24
 source: todo 407 closure (council review of the regime-shift guard)

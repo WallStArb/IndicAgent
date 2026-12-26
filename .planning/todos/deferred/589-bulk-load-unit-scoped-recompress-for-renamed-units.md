@@ -1,5 +1,5 @@
 ---
-status: pending
+gate: "a restated or renamed unit hits a compressed `feature_vectors` chunk (`bulk_load` refuses it)"
 priority: P2
 filed: 2026-11-04
 source: /simplify altitude review of the feature_vectors one-name swap (todo 584 items 3 and 4, migration 570)

@@ -1,6 +1,6 @@
 ---
 objective: O1
-status: pending
+gate: "todo 614 carries the `--symbols` line; then close this"
 priority: P2
 filed: 2026-12-03
 source: daily residual prereg audit (section 11.4, review round 1, LOW item), lead indicagent-e2 ruling 2026-12-03

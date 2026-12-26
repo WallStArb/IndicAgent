@@ -1,4 +1,6 @@
-
+---
+gate: "a preregistered family of LLM- or text-scored features needs it"
+---
 
 ## Unified design note
 

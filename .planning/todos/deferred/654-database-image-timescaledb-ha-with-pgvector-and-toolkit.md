@@ -1,5 +1,4 @@
 ---
-status: deferred
 gate: "a planned rebuild window with no live run (owner direction)"
 priority: P2
 filed: 2026-11-22

@@ -1,4 +1,6 @@
-
+---
+gate: "a counted family reads HMM state; re-audit against `_hmm.py` first"
+---
 
 ## Unified design note
 

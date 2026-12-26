@@ -1,6 +1,5 @@
 ---
 objective: O1
-status: deferred
 gate: "the daily residual family is queued for a counted run; before that run `select_books` must refuse it without the five gating cells"
 priority: P1
 filed: 2026-12-03

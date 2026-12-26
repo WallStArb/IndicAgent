@@ -1,6 +1,6 @@
 ---
 objective: O4
-status: pending
+gate: "the 442 read is done"
 priority: P2
 filed: 2026-12-23
 source: owner 2026-12-23; platform-blueprint.md sections 11 and 12

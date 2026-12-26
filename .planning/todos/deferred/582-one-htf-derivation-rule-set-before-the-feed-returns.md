@@ -1,5 +1,4 @@
 ---
-status: deferred
 gate: before any feed reactivation
 priority: P3
 filed: 2026-11-01

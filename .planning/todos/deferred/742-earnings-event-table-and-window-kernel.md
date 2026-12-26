@@ -1,6 +1,5 @@
 ---
 objective: O1
-status: deferred
 gate: "key unfreeze after family 1 (todo 736)"
 priority: P3
 filed: 2026-12-05

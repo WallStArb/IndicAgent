@@ -1,5 +1,5 @@
 ---
-status: pending
+gate: "the next feature rebuild (the file is in the rebuild closure); delete the dead code there"
 priority: P3
 found_during: phase-151-post-execution-simplify
 found_date: 2026-08-05

@@ -1,6 +1,6 @@
 ---
-status: pending
 objective: O1
+gate: "the intraday record is written (todo 584) and its coverage failures are diagnosed"
 priority: P1
 filed: 2026-10-30
 source: owner 2026-10-30 ("yes reset it after the rebuild")

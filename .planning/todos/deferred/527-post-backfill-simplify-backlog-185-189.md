@@ -1,5 +1,5 @@
 ---
-status: deferred
+gate: "met: the step 7 rebuild is done (STATE). The lead deletes this with the Alpaca-era code it concerns, or reopens it"
 priority: P2
 filed: 2026-10-10
 source: owner directive 2026-10-10 ("run simplify on 185, 187-190"); four-agent simplify over the load-bearing 185/189 code; findings in docs/plans/archive/2026-10-10-simplify-findings-185-189.md

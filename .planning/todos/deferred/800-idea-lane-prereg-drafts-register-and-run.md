@@ -1,6 +1,5 @@
 ---
 objective: O1
-status: deferred
 gate: "the idea blockers below (todo 742, the state axis wiring, a ruling on the 547 hold)"
 priority: P3
 filed: 2026-12-18

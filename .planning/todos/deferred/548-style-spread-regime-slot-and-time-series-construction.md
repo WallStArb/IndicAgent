@@ -1,5 +1,4 @@
 ---
-status: deferred
 gate: "owner idea; needs an S7 regime slot"
 priority: P2
 filed: 2026-10-27

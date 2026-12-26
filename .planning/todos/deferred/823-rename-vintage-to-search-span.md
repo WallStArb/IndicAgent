@@ -1,6 +1,6 @@
 ---
 objective: O1
-status: pending
+gate: "the 442 read is done, and a batch already moves a closure hash"
 priority: P3
 filed: 2026-12-22
 source: owner via lead 29586f 2026-12-22 ("vintage_1" is context-free and fails the Renaissance test); senior dev 7fbee6

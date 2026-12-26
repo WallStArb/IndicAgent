@@ -1,6 +1,6 @@
 ---
 objective: O1
-status: pending
+gate: "with the intraday run (todo 584)"
 priority: P1
 filed: 2026-12-05
 source: owner decision 2026-12-05 (item 4 of the edge-finding walkthrough, indicagent-3b session): features and families include daily and intraday bars by default

@@ -1,6 +1,5 @@
 ---
 objective: O1
-status: deferred
 gate: "a spec names a 187-08 ridge or kappa book"
 priority: P3
 filed: 2026-12-06

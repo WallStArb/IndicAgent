@@ -1,6 +1,5 @@
 ---
 objective: O1
-status: deferred
 gate: "the first counted answer"
 priority: P3
 filed: 2026-12-11

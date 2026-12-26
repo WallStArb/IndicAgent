@@ -1,6 +1,6 @@
 ---
 objective: O1
-status: pending
+gate: "todos 457 and 442 have landed; it runs with the daily families"
 priority: P2
 filed: 2026-12-19
 source: lead brief 2026-12-19 (idea lane); `logs/lead/ctf-coverage-1219.md`; todos 457 and 442

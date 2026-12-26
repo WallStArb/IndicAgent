@@ -1,5 +1,4 @@
 ---
-status: deferred
 gate: "the counted run is over or a new dividend source is added (owner request)"
 priority: P3
 filed: 2026-10-07

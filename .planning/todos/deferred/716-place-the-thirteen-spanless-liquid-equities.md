@@ -1,7 +1,6 @@
 ---
 objective: O1
-status: deferred
-gate: "the next membership rebuild window (todo 770)"
+gate: "the next membership rebuild (todo 837)"
 priority: P2
 filed: 2026-11-30
 source: dropped follow-up of preregistration Amendment 2026-11-21b ("their instruments need identifiers first (a separate small item)", never filed); found by indicagent-21 tracing todo 714 (MSGS); lead indicagent-e6 ruling 2026-11-30

@@ -1,5 +1,4 @@
 ---
-status: deferred
 gate: "date: after 2027-05-03"
 priority: P3
 filed: 2026-10-01

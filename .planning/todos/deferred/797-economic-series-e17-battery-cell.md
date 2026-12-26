@@ -1,6 +1,6 @@
 ---
 objective: O1
-status: pending
+gate: "the 184 batch (`wip/184-batch-prebuilt`) has landed and the counted reads are done"
 priority: P2
 filed: 2026-12-17
 source: plan 184-14 task 2 (economic members and the one-session shift test); 4b7f1e finding on the centred rank, lead request 2026-12-17

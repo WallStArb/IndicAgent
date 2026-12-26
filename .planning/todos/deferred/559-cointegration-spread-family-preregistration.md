@@ -1,5 +1,4 @@
 ---
-status: deferred
 gate: "owner idea; pre-register after the counted answer"
 priority: P2
 filed: 2026-10-28

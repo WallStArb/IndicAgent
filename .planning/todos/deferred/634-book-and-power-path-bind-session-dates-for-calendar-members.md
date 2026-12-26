@@ -1,5 +1,4 @@
 ---
-status: deferred
 gate: "the first book with an H-C member (fails loudly until then)"
 priority: P2
 filed: 2026-11-18

@@ -1,5 +1,4 @@
 ---
-status: deferred
 gate: "reopen family 9 after the counted read"
 priority: P2
 filed: 2026-11-22

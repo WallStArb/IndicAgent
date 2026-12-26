@@ -1,6 +1,6 @@
 ---
 objective: O1
-status: pending
+gate: "a power problem that the lost warmup rows would explain; until then a disclosed cost"
 priority: P2
 filed: 2026-12-08
 source: opus architect for lead indicagent-b6 (R19 analysis of the 442 counted run's S0 prefix), 2026-12-08

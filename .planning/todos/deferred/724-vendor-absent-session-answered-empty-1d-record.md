@@ -1,6 +1,5 @@
 ---
 objective: O1
-status: deferred
 gate: "30 Alpaca nights, about 2026-12-30"
 priority: P3
 filed: 2026-12-01

@@ -1,5 +1,5 @@
 ---
-status: pending
+gate: "regime labels enter a counted method; then switch the breadth and peer readers"
 priority: P2
 filed: 2026-09-17
 source: deferred option (b) from todo 379, plus a root-cause finding from AGY's review of

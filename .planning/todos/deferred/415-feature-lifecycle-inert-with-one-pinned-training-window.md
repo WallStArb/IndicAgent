@@ -1,5 +1,5 @@
 ---
-status: pending
+gate: "the walk-forward cadence yields a second training window"
 priority: P2
 filed: 2026-09-24
 source: todo 407 closure (council review)

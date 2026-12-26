@@ -1,5 +1,5 @@
 ---
-status: pending
+gate: "the next feature rebuild"
 priority: P3
 filed: 2026-09-30
 source: plan 186-15 review (altitude, no_fill invariant)

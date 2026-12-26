@@ -1,5 +1,4 @@
 ---
-status: deferred
 gate: "the counted run ends and long read transactions are checked, then set the compose timeout"
 priority: P2
 filed: 2026-09-26

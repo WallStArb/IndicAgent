@@ -1,6 +1,6 @@
 ---
 objective: O1
-status: pending
+gate: "the owner starts the service auditor (sudo)"
 priority: P2
 filed: 2026-11-28
 source: indicagent-91, sudo operator step of 2026-11-28

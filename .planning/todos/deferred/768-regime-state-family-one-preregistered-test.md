@@ -1,7 +1,6 @@
 ---
 objective: O1
-status: deferred
-gate: "preregistration and ledger declaration, after todo 751"
+gate: "preregistration and ledger declaration, after the volatility-state arm in todo 583"
 priority: P2
 filed: 2026-12-11
 source: 747 Task 7 draft B (lead 2026-12-11)

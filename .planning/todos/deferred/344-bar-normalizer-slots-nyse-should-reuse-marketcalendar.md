@@ -1,3 +1,7 @@
+---
+gate: "no corpus run is live; then route it through `MarketCalendar` and prove identical slots"
+---
+
 # 344 - `_slots_nyse` (intraday) still maintains its own NYSE calendar, unlike the new `_slots_nyse_daily`
 
 **Filed:** 2026-08-21

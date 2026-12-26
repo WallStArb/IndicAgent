@@ -1,5 +1,4 @@
 ---
-status: deferred
 gate: "the first regime-conditioned family is registered (lead ruling 2026-12-01)"
 priority: P3
 filed: 2026-07-12

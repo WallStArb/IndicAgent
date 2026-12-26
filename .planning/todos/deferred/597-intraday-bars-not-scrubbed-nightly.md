@@ -1,5 +1,4 @@
 ---
-status: deferred
 gate: "the first forward-span read (todo 650); the 770 loads are scrubbed there"
 priority: P2
 filed: 2026-11-05

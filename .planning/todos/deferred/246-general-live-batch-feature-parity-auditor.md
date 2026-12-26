@@ -1,5 +1,5 @@
 ---
-status: pending
+gate: "streaming restarts, or a book needs intraday forward data faster than the nightly batch"
 priority: P2
 filed: 2026-08-03
 source: user question ("should we build this into a real live/batch daemon/process?") during
@@ -21,7 +21,7 @@ Three separate incidents this project has now hit the same underlying gap:
 - todo 241 (`ctf_momentum` live serving
   computed a different statistic than batch) -- fixed, explicitly cites 221 as precedent for the
   same bug *class*, not just a coincidence.
-- [todo 243](../pending/243-ctf-momentum-batch-join-lookahead-bias.md) (batch's own HTF join has
+- todo 243 (closed) (batch's own HTF join has
   real lookahead) -- found reviewing 241's fix, still open.
 
 Each was discovered by someone asking a question or reviewing a specific fix, not by any

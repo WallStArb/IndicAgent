@@ -1,6 +1,6 @@
 ---
 objective: O1
-status: pending
+gate: "a preregistration names a filing field as a member input"
 priority: P2
 filed: 2026-12-19
 source: opus review of the semantic and entity layer (2026-12-19), numbers re-verified by query the same day; lead ruling pending

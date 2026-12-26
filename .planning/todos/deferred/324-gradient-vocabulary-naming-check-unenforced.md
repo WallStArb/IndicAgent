@@ -1,5 +1,4 @@
 ---
-status: deferred
 gate: "owner-shaped naming rule; reopen when a `gradient_scale` namespace is wanted"
 ---
 

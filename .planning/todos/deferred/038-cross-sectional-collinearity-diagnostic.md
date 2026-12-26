@@ -1,5 +1,4 @@
 ---
-status: deferred
 gate: "owner question held; no counted test waits on it"
 ---
 

@@ -1,6 +1,5 @@
 ---
-status: deferred
-gate: "todos 667 (in 770) and 668 done; part B only"
+gate: "met: both reruns it waited on are closed. The lead rules on part B (longer horizons)"
 priority: P2
 filed: 2026-09-29
 source: owner review of todo 445's decision (2026-09-29): cost model overstates commission; horizons too short

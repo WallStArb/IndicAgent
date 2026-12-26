@@ -1,6 +1,6 @@
 ---
 objective: O1
-status: pending
+gate: "a counted test needs it"
 priority: P2
 filed: 2026-12-12
 source: speed plan draft 2026-12-12 (logs/lead/speed-plan-draft-1212.md, git-ignored; figures below are copied from it and were not re-measured)

@@ -1,5 +1,5 @@
 ---
-status: deferred
+gate: "met: the step 7 rebuild is done (STATE). The lead deletes this with the Alpaca-era code it concerns, or reopens it"
 priority: P1
 filed: 2026-10-30
 source: data lane, intraday slot_coverage recount (53 names still below 0.995 after the calendar and listing_end fixes)

@@ -1,6 +1,6 @@
 ---
 objective: O1
-status: pending
+gate: "todo 457 lands"
 priority: P2
 filed: 2026-12-19
 source: owner via chief 2026-12-19 ("lift the auction-to-auction hold test into the idea lane now"); lead brief; todo 457 and 460

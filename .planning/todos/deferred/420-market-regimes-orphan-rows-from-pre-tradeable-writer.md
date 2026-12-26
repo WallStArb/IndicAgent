@@ -1,5 +1,4 @@
 ---
-status: deferred
 gate: "first regime refit, before any family reads `market_regimes`"
 priority: P2
 filed: 2026-09-24

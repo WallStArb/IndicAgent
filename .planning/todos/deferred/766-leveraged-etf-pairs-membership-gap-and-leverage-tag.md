@@ -1,6 +1,6 @@
 ---
 objective: O1
-status: pending
+gate: "the leveraged ETF family is chosen as the next test"
 priority: P3
 filed: 2026-12-10
 source: owner question 2026-12-10 (a daily-rebalanced short of leveraged ETFs and their inverse mirrors); idea in docs/ideas/idea-notes.md, "Leveraged and inverse ETF pair decay"

@@ -1,6 +1,6 @@
 ---
 objective: O1
-status: pending
+gate: "a counted test or disk space needs it"
 priority: P2
 filed: 2026-11-28
 source: owner directive 2026-11-28 ("all the compute tables need to be TimescaleDB compressed, we will have too much data")

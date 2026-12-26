@@ -1,6 +1,6 @@
 ---
 objective: O2
-status: pending
+gate: "todo 832 needs the 1m bars"
 priority: P2
 filed: 2026-12-23
 source: lead pages logs/lead/1m-loader-plan-1222.md and 1m-load-readiness-1222.md
