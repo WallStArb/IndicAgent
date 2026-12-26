@@ -25,3 +25,6 @@ imports changes before its read. Parts A and B of the persistent route stay in t
 - [ ] The weekly line reported under K1.3 and K1.4.
 
 Done when a new daily price idea goes from its spec to a counted result with no new battery module.
+
+Lead ruling 2026-12-26: the next certificate after 442's covers the construction that would trade (eligible names, names per
+side, costed trading rate, borrowable shorts from todo 860); the bounds table states it.
