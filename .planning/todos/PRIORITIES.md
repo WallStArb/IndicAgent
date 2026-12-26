@@ -9,6 +9,24 @@ Every idea family for testing, with status and looks: [hypothesis queue](../../d
 **Landing window rule:** code and tests proceed on branches now. Anything that changes the 442 panel or canonical data lands either before the dividend rebuild starts or after the 442 read, never in between. It applies to 457, 650 part C, 733, 745 and 614.
 Reading since option A (lead, 2026-12-24): no dividend rebuild runs before the 442 read, so the window closes at 442's final dry S0.
 
+## The next three weeks
+
+The one dated plan (owner 2026-12-26). Each line passes or fails; the lead updates it at the weekly triage and drops a
+week when it ends. Ranks below say what each todo gets us.
+
+| By | Deliverable | Done when | Needs the owner |
+|---|---|---|---|
+| 12-27 | 442 Part C | both blocks pass and both records are committed | no |
+| 12-27 | 650 switch ready | the T5 dry run is read and apply or not is ruled | no |
+| 12-27 | Every push records `/simplify` | the pre-push check is on main | no |
+| 01-01 | 650 switched | the latest canonical 1d bar is at most one session behind (K2.2) | no |
+| 01-01 | 442 ready to run | registration entry filled and reviewed, rehearsal passes at the bind commit, static-size check settled | hold lift, registration |
+| 01-08 | 442 counted and read | ledger result entry (K1.2 = 1) | follows the hold lift |
+| 01-08 | Massive captured | every 843 family verified on both hosts or given a written reason; 830 hashes exit 0; 01-06 captures pulled (836) | no |
+| 01-15 | After 442 | a selected book has its sealed forward test running (745); if not selected, the next counted test is named | the daily before intraday order, if no daily book passes power |
+| 01-15 | Idea speed measured | K1.3 baseline recorded | target sign-off |
+| 01-15 | Intraday gate | the 1h and 5m data gate has a dated pass or a named blocker (K2.1) | no |
+
 ## Critical path
 
 A daily book comes before intraday (owner 2026-12-24). One heavy job at a time. Tasks, lanes, gates and estimates:
