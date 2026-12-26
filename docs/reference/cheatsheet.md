@@ -1,8 +1,8 @@
 # IndicAgent Command Cheatsheet
 
-**Version:** 3.0
+**Version:** 4.0
 **Status:** current
-**Last Updated:** 2026-11-13
+**Last Updated:** 2026-12-26
 
 ## Development Setup
 ```bash
@@ -22,30 +22,14 @@ cd production && docker compose up -d --no-recreate timescaledb redpanda
 
 ## System Operations
 ```bash
-# All services are systemd-managed (Restart=always, start on boot)
+# All services are systemd-managed
 # Authoritative unit files: /etc/systemd/system/ (templates in production/systemd/);
 # the authoritative service DAG is production/dag_manifest.yaml
 sudo systemctl status 'indicagent-*'
-sudo systemctl restart indicagent-api   # enabled; the streaming units (provider-merger, bar-aggregator) are dormant, restart them only when a feed returns
+sudo systemctl restart indicagent-api
 
-# The streaming path (provider-merger, bar-aggregator and the other compute daemons) is
-# DORMANT while the live feed is down; today's data arrives by nightly batch backfill.
-# the IBKR lane (provider, fetcher, gateway) was deleted 2026-11-13; step 7 rebuilt canonical
-# from Massive and Alpaca (2026-11-16); the v2.x units (intelligence-pipeline, signal-writer, signal-tracker-compute,
-# llm-writer, narrative-compute, alpha-swarm) were removed in 185-45 / todo 509.
-
-
-# Health / metrics -- all agents emit via the OTel SDK (src/observability/metrics.py) to a
-# single OTel Collector, which exposes one Prometheus exporter for every service (per-service
-# metrics ports like the old 9113-9133 range no longer exist for most services):
-curl http://localhost:8889/metrics   # OTel Collector Prometheus exporter -- every service's metrics
-
-# A handful of services declare their own METRICS_PORT (production/systemd/*.service); the port answers
-# only while that unit is enabled and running (all four below are disabled today):
-curl http://localhost:9006/metrics   # Outbox Dispatcher
-curl http://localhost:9007/metrics   # Self-Healing Agent
-curl http://localhost:9131/metrics   # Service Auditor
-curl http://localhost:9132/metrics   # Alerting Agent
+# Metrics: every service pushes to one OTel Collector, which exposes one Prometheus exporter
+curl http://localhost:8889/metrics
 
 # Grafana & Prometheus (optional -- dashboards and alerts)
 cd production && docker compose up -d prometheus grafana
@@ -58,11 +42,13 @@ cd production && docker compose up -d prometheus grafana
 ```
 
 ## Bar data layer
-# Every vendor answer lands in ohlcv_raw (last-wins, old values in ohlcv_revision); canonical
-# market_data_ohlcv is a selection from raw by bar_source_policy. Sources and owners:
-# docs/foundation/canonical-truth-registry.md. The v2.x pipeline reset script is gone (185-45).
+
+Every vendor answer lands in `ohlcv_raw`; canonical `market_data_ohlcv` is a selection from raw by
+`bar_source_policy`. Sources: `docs/foundation/canonical-truth-registry.md`; the nightly chain:
+`docs/operations/operations-database.md`.
+
 ```bash
-systemctl list-timers | grep indicagent   # alpaca-nightly 04:40 UTC, grid 05:45 UTC, D7 06:00 UTC
+systemctl list-timers | grep indicagent
 
 # Alpaca SIP capture (dry run still asks the vendor; add --apply to write). Never --apply while
 # logs/corpus_rerun_quiesce.json exists: even a raw-only load marks the series stale and the held run
@@ -95,10 +81,6 @@ cd dashboard && npm run dev            # Frontend dev server
 tools/lint_env_check.sh               # Before a push: the CI lint steps in CI's own env (py3.13, ruff/black/vulture/mypy/mypy-baseline only); the project .venv gives different mypy results
 .venv/bin/python tools/ci_status.py --wait  # After a push: CI checks of origin/main from the GitHub API (no gh on this host); exit 0 only when all pass
 ```
-
-## Cross-sectional spread tracker (deleted)
-
-The cross_sectional_spread_tracker service was deleted in 186-19; the long-short construction role is the research package's R1 rule, and the decile spec is in `docs/research/summary-cards/legacy-ctf-momentum-decile-ls.md`.
 
 ## Kafka / Redpanda
 ```bash

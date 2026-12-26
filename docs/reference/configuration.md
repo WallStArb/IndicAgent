@@ -3,7 +3,7 @@
 
 **Version:** 3.0
 **Status:** current
-**Last Updated:** 2026-12-12
+**Last Updated:** 2026-12-26
 
 Settings, environment variables, and contract definitions for IndicAgent. This covers
 `Settings` (deployment-time, env-var-backed, requires a process restart to change). For
@@ -16,7 +16,7 @@ the `Settings` class documented here.
 
 ## Settings Class
 
-`src/config/settings.py` — `Settings` extends `pydantic_settings.BaseSettings`. All fields load from `.env` via environment variable aliases listed below. There is no `.env.example` in the repo — `.env` is the only source; the defaults below are the code fallback when a variable is unset.
+`src/config/settings.py` - `Settings` extends `pydantic_settings.BaseSettings`. All fields load from `.env` via environment variable aliases listed below. `.env.example` lists the variable names with no values; a new setting is added there in the same commit. The defaults below are the code fallback when a variable is unset.
 
 **Access pattern:** Call `get_settings()` or pass a `Settings` instance to helpers. Never instantiate `Settings()` directly in service code.
 
@@ -82,12 +82,12 @@ docker exec timescaledb psql -U postgres -d indicagent -c "SELECT ..."
 
 Active contracts are resolved at runtime from the database, not from static config. The canonical query is in `get_active_contracts()` in `src/config/settings.py`:
 
-- Futures templates: queries `instruments WHERE contract_details->>'asset_class' = 'futures'` (JSONB filter — no top-level `asset_class` column on `instruments`, per CLAUDE.md's Instrument asset class filter gotcha) to inherit `point_value`/`tick_size`/`session_id`/etc.
+- Futures templates: queries `instruments WHERE contract_details->>'asset_class' = 'futures'` (JSONB filter - no top-level `asset_class` column on `instruments`) to inherit `point_value`/`tick_size`/`session_id`/etc.
 - Futures front-month rows: queries `contract_metadata WHERE is_front_month = true AND asset_class = 'futures'` — `contract_metadata.asset_class` IS a plain top-level column, unlike `instruments.contract_details->>'asset_class'`; don't conflate the two tables' schemas.
 - Non-futures (equities, FX, crypto): queries `instruments WHERE is_active = true AND contract_details->>'asset_class' != 'futures'`
 - Results merged and cached for 60 seconds; on DB error, returns the last valid cache (or `[]` cold)
 
-**Never hardcode contract symbols.** Always call `get_active_contracts(settings)` — daemons read contracts at startup; restart on futures expiry for the new front month.
+**Never hardcode contract symbols.** Always call `get_active_contracts(settings, dimension=...)`.
 
 ---
 
