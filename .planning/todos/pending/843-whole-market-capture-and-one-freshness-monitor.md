@@ -242,7 +242,8 @@ Exception: 650's canonical writes, split rows, policy and timers may land before
   no existing check does this; reuse the count script's logic here or in the D7 audit, then delete the script; nightly
   checks the new day only, with the full pass on a slower cadence so the 650 audit stays inside its timer gap.
 - [ ] The monitor covers `market_regimes`: on 2026-12-25 its newest rows are 2026-08-10 to 08-14 on every timeframe
-  and group, with no error raised.
+  and group, with no error raised. Under [858](858-macro-and-sector-regime-layer.md) the table goes, so cover the
+  reference funds and the economic series instead.
 - [ ] The nightly report shows the bar identity adding up with no remainder.
 
 ## Owner 2026-12-25: capture for all securities

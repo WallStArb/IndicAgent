@@ -83,3 +83,7 @@ Deferred (per-feature regime stratification in ic_engine/lifecycle). Gate: react
 ## Status 2026-11-24 (todo consolidation pass)
 
 Gate reworded: the old gate cites the deleted `ic_engine` (2fea95291). `services/cross_sectional_regime_model.py` is live and disclosure is in `src/intelligence/measure/regime_disclosure.py`. Deferred: validate the 9- and 6-cell grid shape if a counted family conditions on, or discloses by, `market_regimes` cells (thin cells are the Phase 148 failure shape). Absorbs 167.
+
+## 2026-12-26: the regime layer design
+
+The label grid is to be deleted, not validated ([design](../../../docs/plans/2026-12-26-macro-sector-regime-layer-design.md), [858](../pending/858-macro-and-sector-regime-layer.md)). Close this when the old code goes. The rule for choosing a number of regimes is in that design.

@@ -1,5 +1,7 @@
 # Tag Calibrator Phase 2: Regime-Conditioning Design (TAG-02)
 
+**Superseded 2026-12-26:** regime-split tag loadings are dropped ([design](../plans/2026-12-26-macro-sector-regime-layer-design.md)).
+
 **Status:** Design-only. Not scheduled, not scoped into Phase 146. Ships later, gated on the
 condition stated in "Ship condition" below.
 **Informed by:** `docs/foundation/instrument-tag-registry.md`; design history `git show 483a90e2a:docs/research/stratification-instrument-tag-calibrator.md` (primary design doc,

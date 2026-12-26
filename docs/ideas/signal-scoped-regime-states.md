@@ -1,6 +1,7 @@
 # Scoped regime states: a stable of world, market and sector states
 
 **Status:** Idea, 2026-10-28, extended 2026-11-03 with the fragile-divergence state. Unreviewed Sonnet 5.5 consolidation of three owner ideas; needs an Opus or Fable rigor pass before it moves to `docs/research/`. Nothing is queued or built.
+**Superseded in part, 2026-12-26:** the [regime layer design](../plans/2026-12-26-macro-sector-regime-layer-design.md) replaces the supply half and the sequencing below: no `alpha.regime.groups`, no `market_regimes` label, and sector correlation as the first conditioning test.
 **Origin:** owner, 2026-10-28: factor importance may change in identifiable regimes and at shifts; edge may sit where several regimes coincide or at their boundaries; regimes that answer scoped questions (what is the world doing, a sector, a market) are easier and less data-hungry than per-symbol ones, and a stable of them can apply to every symbol. Earlier owner idea folded in: the participation state (2026-09-25).
 
 ## The idea in two halves

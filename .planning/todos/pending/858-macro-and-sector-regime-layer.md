@@ -7,23 +7,43 @@ source: owner 2026-12-26, relayed by the chief, "we will need to refactor/refine
 claimable: false
 ---
 
-# Macro and sector regime layer, before the next feature rebuild
+# Regime layer for any group, before the next feature rebuild
 
-[Design](../../../docs/plans/2026-12-26-macro-sector-regime-layer-design.md): replace the four stored regime groups with one
-daily, point-in-time set of continuous macro and sector states in `market_regimes`. It holds the next `feature_vectors`
-rebuild; it does not hold todo 650's feed switch or todo 442.
+[Design](../../../docs/plans/2026-12-26-macro-sector-regime-layer-design.md), revised 2026-12-26 after the owner opened
+rebuilding: one set of finite-window functions gives volatility, trend, direction and recent change for any group with a
+reference series (US market, rates, sectors, semiconductors, developed Europe and more). Computed on read, no table. The
+stored market labels and their code go; the per-name volatility HMM stays.
 
-Defects it fixes: the stored rows stop in mid-August 2026, about 29% of the daily equity and rates rows are weekend rows
-no current bar supports, equity breadth uses today's tag list, and there is no sector state.
+It gates the next `feature_vectors` rebuild and, through the column list only, todo 584. It does not hold 650 or 442.
+It settles deferred [481](../deferred/481-rates-regime-curve-label-measures-rate-direction-not-slope.md) (rates from
+yields) and [135](../deferred/135-cross-sectional-regime-grid-shape-never-validated.md) (the label grid goes); close both
+when the old code is deleted.
 
-- [ ] Independent opus review of the design, then the owner's three decisions.
-- [ ] Ledger entry: adopts the gate table, amends unified design 5.2 (its per-regime disclosure is required and not wired; rule before 442 registers).
+## Gate for the rebuild
+
+- [ ] Independent opus review of the revised design.
+- [ ] Ledger entry: adopts the eight checks and the rule for choosing a number of regimes, and amends unified design 5.2, before 442 registers.
 - [ ] Economic series timer on and backfilled.
-- [ ] Pure state functions with fixture tests, outside the 442 closure (check `code_identity.import_closure`).
-- [ ] XLF's 2016-09-19 distribution in the return input (todo 516 owns the research side).
-- [ ] Old `market_regimes` rows and `macro_features`: kept (renamed) unless the owner approves deletion after export. Then the migration, the write and the nightly timer.
-- [ ] Run the design's gate and record each check's result here.
-- [ ] Before any sector member is carded: the synthetic check that a planted sector trend survives S1.
-- [ ] After the 442 read: panel read, name loadings on sector ETFs, disclosure table (determinism proof).
+- [ ] Functions, the group map (ITR `factor_series` rows) and the windows (APR keys) with fixture tests, outside the 442 closure (check `code_identity.import_closure`), with
+      XLF's 2016-09-19 distribution as a declared override.
+- [ ] The eight checks run, each result recorded here.
+- [ ] Column list handed to [844](844-post-442-feature-layer-batch.md): nine market-wide columns leave; the trend HMM
+      columns follow the owner's answer ([750](../deferred/750-retire-the-trend-hmm-and-drop-redundant-volatility-hmm-columns.md)).
 
-Done when every gate check passes on the kept states and the old modules and keys are gone.
+## Owner
+
+- [ ] Delete the old regime rows and `macro_features` after export (yes or no).
+- [ ] Drop the seven trend HMM columns and the `regime` label in the next rebuild (yes or no).
+
+## Waits, not part of the gate
+
+- [ ] After the 442 read: delete the old writer, signal modules, APR keys and readers; update the glossary's `regime` and
+      `regime_group`; make 442's disclosure table from its recorded daily returns.
+- [ ] Other groups, breadth (needs 650), name loadings, a dashboard route.
+- [ ] Tests, each a counted look after a base book and a simulated power figure of 0.5: sector correlation as a book state
+      ([548](../deferred/548-style-spread-regime-slot-and-time-series-construction.md)), the per-name change score, the
+      sector exposure member (after the S1 survival check).
+- [ ] Sectors by rate regime: long-history check first, then a certified shape for a small sector panel
+      ([859](859-test-cadence-certified-shapes.md)).
+
+Done when the eight checks pass, the column list is with 844 and the old code is gone.

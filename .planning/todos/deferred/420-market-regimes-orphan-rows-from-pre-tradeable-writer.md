@@ -103,3 +103,7 @@ Mechanism landed (186-18, 53f9af42f). About 3.5M orphan rows remain in `market_r
 ## Merged from todo 272 (triage 2026-12-13)
 
 - [ ] (272) Flag `instrument_tags` peer groups below a floor at the refit (convertible and fx_usd N=1, fi_preferred and fx_commodity N=2); a cross-sectional statistic over N=1 is undefined.
+
+## 2026-12-26: the regime layer design
+
+The table is to be deleted, not cleaned ([design](../../../docs/plans/2026-12-26-macro-sector-regime-layer-design.md), [858](../pending/858-macro-and-sector-regime-layer.md)), if the owner agrees to delete the rows. Do not run the orphan delete meanwhile.

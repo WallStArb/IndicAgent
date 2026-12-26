@@ -389,6 +389,7 @@ mechanism was tested and failed in another vehicle. Its build also unlocks style
 This needs the S7 regime slot (todo 548 part A) and a base book. The prior is poor (0 of 270
 persistence cells in the earlier work, which is not evidence now but is the only reading). Run it
 only once a base book exists.
+The states and their order are in the [regime layer design](../plans/2026-12-26-macro-sector-regime-layer-design.md).
 
 ## Checked and not proposed
 

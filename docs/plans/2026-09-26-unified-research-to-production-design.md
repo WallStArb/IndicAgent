@@ -236,6 +236,9 @@ freedom, and exact P&L attribution needs linearity (section 13).
 
 ### 5.2 Regimes
 
+Proposed 2026-12-26, not in force until its ledger entry: the [regime layer design](2026-12-26-macro-sector-regime-layer-design.md) replaces the four
+groups below, and the disclosure table's cells, with continuous measures for any group.
+
 `market_regimes` holds four macro groups: equity (SPY realized-vol percentile x breadth, 9
 labels, 2006-), rates (TLT-SHY curve x HYG-LQD credit, 6, 2017-), fx (UUP trend x HYG carry, 4,
 2007-), commodity (trend x term structure, 12, 2005-). All are built from rolling z-scores and

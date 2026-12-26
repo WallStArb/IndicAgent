@@ -34,7 +34,8 @@ identical, and both are 442 members). The owner did not rule to retire the trend
 - `feature_factory_config.py` is no longer in the E17 key and leaves Part C with 820. New columns still move all three
   batteries until `features/contract/registry.py` is split: add that split to the first box's batch.
 - Market regime rows are stale and not point in time: moved to [858](858-macro-and-sector-regime-layer.md), which gates
-  this batch's rebuild.
+  this batch's rebuild. It hands this batch a column list: nine market-wide columns leave; the trend HMM columns wait
+  for the owner's answer.
 - After the 442 read, design only until then: extract `run_spec`'s context assembly and split data loading out of the
   statistics code identity, so a loading fix does not void a 35 h battery
   (`docs/plans/2026-12-24-rehearse-before-certify-design.md`, part 7).

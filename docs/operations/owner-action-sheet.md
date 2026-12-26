@@ -170,6 +170,8 @@ The design and preregistration draft (`docs/plans/archive/2026-12-06-multiclock-
 
 ## 19. The two HMM models: retire the trend HMM and drop twelve columns (todos 747 and 583, 2026-12-06)
 
+Update 2026-12-26: the [regime layer design](../plans/2026-12-26-macro-sector-regime-layer-design.md) supplies the replacement trend measure and re-asks item 1.
+
 An independent opus design review of the per-symbol HMM as a state definition (return-free; 1d, about 380 names from 2012; no feature-versus-return test was run) found that the trend HMM is a volatility partition with direction names, and that the volatility HMM is the usable state. The lead agrees and the retirement is the owner's to rule, because it retires a feature family. Recommendations are the lead's.
 
 1. Retire the trend HMM (`regime`, `hmm_prob_trending_up`, `hmm_prob_trending_down`, `hmm_prob_ranging`, `hmm_regime_prob`, `hmm_entropy`, `hmm_duration`, `hmm_churn`) at the next re-pin. Evidence: its states separate on realized volatility (a within-name gap of 0.91 sd against 0.37 sd for a shifted null) and vol-of-vol (0.96 against 0.35), barely on same-day return (0.19 against 0.16); the up and down labels match the sign of the day's return on 51 percent of days; momentum ranks the states down, ranging, up in only 29 percent of name-years; the median run is 9 days and about 14.5 switches a year (2.5 for the volatility state); Phase 171 reached the same verdict (trend margin -0.02, volatility +0.62). Recommendation: retire; a direction state, if wanted, is built from a deterministic long-horizon trend measure (for example the sign of 120-day vol-scaled momentum) and passes the same null first.
