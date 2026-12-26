@@ -38,7 +38,7 @@ where it and this file differ on order, this file wins.
 |---|---|---|
 | 1 | [650](pending/650-forward-feed-covers-a-quarter-of-the-stage-2-members.md) | P0, owner's top priority. Daily bars with splits for every member, then flags that follow membership. |
 | 2 | [846](pending/846-dividend-data-fix.md) | P0. Option A for 442, then the stored-data repair. |
-| 3 | [442](pending/442-attempt1-single-family-and-pod-books-e17-memory-rule.md) | The first book candidate: rehearsal, Part C, final dry S0, bind, run. |
+| 3 | [442](pending/442-attempt1-single-family-and-pod-books-e17-memory-rule.md) | The daily blend, the first book candidate: rehearsal, Part C, final dry S0, bind, run. |
 | 4 | [745](pending/745-phase-188-minimum-slice-sealed-shadow-ahead-of-the-selection-set.md) | Build the sealed forward test so a selected book starts earning its span. |
 | 5 | [847](pending/847-next-tradeable-daily-book.md) | The next tradeable daily book; power check first. |
 
