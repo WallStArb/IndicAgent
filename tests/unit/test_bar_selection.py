@@ -761,6 +761,7 @@ def test_a_series_in_identity_doubt_is_left_alone_except_by_the_ruling(ruling, n
     conn.cur.doubted = True
     result = _run(conn, ruling=ruling)
     assert (result.new, result.held) == (new, held)
+    assert result.unselected == 0  # a held series never fails the loader's year gate
 
 
 @pytest.mark.parametrize("ruling", [False, True])

@@ -48,9 +48,10 @@ liquidity tier, its own gate; design note 2026-12-03, the tier load of the names
 ``--identity-file PATH`` (today's ``identity_check.json``) makes the load count: on exit 0 one
 ``ohlcv_feed_load`` row records the month's day files and the names whose identity was unresolved.
 A load that could not be recorded truthfully is refused before it starts (`_feed_load_plan`): it must
-be one month, whole in scope (1d ``--all-tickers``; 5m every tier name but the flagged ones), with
-every flagged name excluded. Each flagged name is first held on 1d (``bar_hold`` reason
-identity_doubt), so its raw rows of earlier nights are not derived. Without the file nothing is recorded, and the month is asked again.
+be one month, whole in scope (1d ``--all-tickers``; 5m every tier name not excluded by hand).
+A flagged name loads raw like any other (owner 2026-12-26: flags gate compute only): it is first
+held on 1d and 5m (``bar_hold`` reason identity_doubt), so selection and derivation leave it out,
+and it is recorded unresolved. Without the file nothing is recorded, and the month is asked again.
 """
 
 from __future__ import annotations
@@ -548,14 +549,12 @@ def _feed_load_plan(args: argparse.Namespace, check: identity.IdentityCheck) -> 
         raise ValueError("a recorded load is one month: give one --years and --month")
     exclude_file = getattr(args, "exclude_file", None)
     excluded = read_exclude_file(exclude_file) if exclude_file else set()
-    if left := sorted(set(check.flagged) - excluded):
-        raise ValueError(f"flagged names not excluded: {left[:20]}")
     if args.timeframe == "1d" and not args.all_tickers:
         raise ValueError("a recorded 1d load needs --all-tickers")
     if args.timeframe == "5m":
         symbols_file = getattr(args, "symbols_file", None)
         listed = set(read_symbols_file(symbols_file)) if symbols_file else set()
-        if left := sorted(read_tier() - listed - set(check.flagged)):
+        if left := sorted(read_tier() - listed - excluded):
             raise ValueError(f"{len(left)} tier names not listed: {left[:20]}")
     # Read before the load: a file that lands while it runs is not claimed.
     files = year_files(args.timeframe, args.years[0], month=args.month)

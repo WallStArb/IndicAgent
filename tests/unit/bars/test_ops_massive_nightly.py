@@ -326,9 +326,7 @@ def test_build_steps_passes_the_download_and_load_arguments(tmp_path, monkeypatc
     monkeypatch.setattr(
         nightly.identity, "write_exclusions", lambda *_: (exclude, "check.json", check)
     )
-    monkeypatch.setattr(
-        nightly, "write_tier_symbols", lambda _, excluded: seen.update(left=excluded) or "tier.txt"
-    )
+    monkeypatch.setattr(nightly, "write_tier_symbols", lambda _: "tier.txt")
     steps = nightly.build_steps(_args(tmp_path))
 
     assert steps.download("day_aggs_v1", nightly.Window(D("2026-11-14"), D("2026-11-16"))) == 0
@@ -342,7 +340,7 @@ def test_build_steps_passes_the_download_and_load_arguments(tmp_path, monkeypatc
     load = seen["load"]
     assert (load.timeframe, load.years, load.month, load.apply) == ("5m", [2026], 12, True)
     assert load.gap_list is None and load.all_tickers is False  # the newest installed map
-    assert (load.symbols_file, load.exclude_file, seen["left"]) == ("tier.txt", exclude, {"BAD"})
+    assert (load.symbols_file, load.exclude_file) == ("tier.txt", None)  # flagged names load raw
     assert load.identity_file == "check.json"  # so the loader records the month
     assert steps.load("1d", 2026, 12) == 0
     assert (seen["load"].all_tickers, seen["load"].symbols_file) == (True, None)

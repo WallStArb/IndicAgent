@@ -685,6 +685,33 @@ def test_an_unrecorded_split_outranks_the_identity_reason(monkeypatch, tmp_path)
     assert written[1]["unresolved"]["BAD"] == "excluded from the load"
 
 
+def test_a_flagged_name_loads_raw_held_first_and_recorded_unresolved(monkeypatch, tmp_path):
+    # owner 2026-12-26: load all names, flags gate compute only (todo 857)
+    code, written = _recorded_run(
+        monkeypatch, tmp_path, days=DEC, flagged={"NEW": "doubt"}, exclude_file=None
+    )
+    assert code == 0
+    assert written[:2] == [{"NEW": "doubt"}, "load"]
+    assert written[2]["unresolved"]["NEW"] == "identity: doubt"
+
+
+def test_a_5m_record_needs_every_tier_name_listed_flagged_ones_too(monkeypatch, tmp_path, capsys):
+    listed = tmp_path / "tier.txt"
+    listed.write_text("AAPL\n")
+    code, written = _recorded_run(
+        monkeypatch,
+        tmp_path,
+        days=DEC,
+        flagged={"BAD": "doubt"},
+        exclude_file=None,
+        timeframe="5m",
+        all_tickers=False,
+        symbols_file=listed,
+    )
+    assert (code, written) == (2, [])
+    assert "tier names not listed" in capsys.readouterr().out
+
+
 @pytest.mark.parametrize("code", [2, 3, 4])
 def test_a_load_that_failed_or_stopped_part_way_is_never_recorded(monkeypatch, tmp_path, code):
     assert _recorded_run(monkeypatch, tmp_path, days=DEC, code=code) == (code, ["load"])
@@ -702,7 +729,6 @@ def test_a_load_without_an_identity_result_or_a_dry_run_records_nothing(monkeypa
         ({"month": None}, "one month"),
         ({"days": ()}, "no day file"),
         ({"table": False}, "migration 702"),
-        ({"flagged": {"NEW": "doubt"}}, "not excluded"),
     ],
 )
 def test_a_load_that_could_not_be_recorded_is_refused_before_it_starts(
