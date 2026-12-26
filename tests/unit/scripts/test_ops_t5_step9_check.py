@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from datetime import date
 
+import pytest
+
 from scripts.ops.bars import ops_t5_step9_check as mod
 from src.intelligence.bars.write_contract import BarValues, WriteDelta
 
@@ -74,3 +76,29 @@ def test_a_wrong_factor_an_unscaled_volume_or_another_vendor_stops():
     ):
         delta = WriteDelta(changed={_DAY: (new, old)})
         assert [v.kind for v in _found(delta, [(2.0, date(2026, 11, 19))])] == ["changed"]
+
+
+def test_a_row_recorded_with_an_old_serve_time_is_new_when_the_snapshot_lacks_it():
+    """A Massive row's recorded_at is the capture's serve time, so only the snapshot says new."""
+    day = date(2026, 11, 19)
+    rows = [
+        ("old", "A", 2.0, day, "massive_reference", False, False, False),
+        ("new", "B", 8.0, day, "massive_reference", False, False, False),
+        ("redate", "C", 3.0, day, "calendar_market", False, False, True),
+        ("route", "D", 4.0, day, "calendar_audit", True, True, False),
+    ]
+    assert mod.new_splits(rows, {"old"}) == {"B": [(8.0, day)]}
+
+
+def test_no_usable_splits_capture_stops_the_run():
+    unusable = mod.bd.SplitDoubts({}, None)
+    with pytest.raises(RuntimeError, match="splits capture"):
+        mod.require_splits_capture(lambda *_: unusable)("dsn")
+    usable = mod.bd.SplitDoubts({}, {})
+    assert mod.require_splits_capture(lambda *_: usable)("dsn") is usable
+
+
+def test_held_names_are_read_from_the_derivation_report(tmp_path):
+    path = tmp_path / "r.tsv"
+    path.write_text("symbol\toutcome\theld\nA\tderived\t\nB\theld\tsplit doubt: x\n")
+    assert mod.held_names(path) == {"B": "split doubt: x"}
