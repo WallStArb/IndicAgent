@@ -1,7 +1,7 @@
 # Observability — Metrics, Traces, Logs & Dashboards
 
 **Version:** 3.0
-**Last Updated:** 2026-12-12
+**Last Updated:** 2026-12-26
 **Status:** current
 
 ---
@@ -97,14 +97,6 @@ enforces it.
 
 `BaseDaemon` provides `agent_last_message_timestamp_seconds` (liveness; only a service that records consumed messages sets it), `agent_crash_total`, `agent_dlq_total`, `watchdog_notify_total` and `watchdog_notify_suppressed_total` (alive but idle past its limit). The label is `agent_id`, except `agent_crash_total`, which uses `agent`. `persistence_consumer_lag_records` is a writer's unflushed buffer depth, not Kafka offset lag.
 
-### Persistence Agent Metrics
-
-| Metric | Type | Labels | Purpose |
-|--------|------|--------|---------|
-| `persistence_consumer_lag_records` | Gauge | **agent_id** | Unflushed buffer depth |
-
-**Important:** The `agent_id` label (not `agent` or `name`) is the canonical label for persistence metrics.
-
 ---
 
 ## Traces (Tempo)
@@ -158,7 +150,7 @@ re-read every 30 s).
   time since the last aggregator bar, errors and DLQ, consumer lag, open gap windows, bar
   reconciliation findings and completeness share (D7), standby backup, run resources, DIMM
   temperature and MemAvailable, oneshot jobs, split feed auditor.
-- `pipeline-health.json`: streaming-path latency, throughput, HTF bars emitted and consumer lag.
+- `pipeline-health.json`: latency, throughput and consumer lag of the removed streaming path; its panels have no data.
 
 ---
 
@@ -226,9 +218,6 @@ docker logs indicagent-otel-collector --tail 20
 
 # Check service is emitting
 curl -s 'http://localhost:9090/api/v1/query?query=agent_last_message_timestamp_seconds' | jq
-
-# Verify OTel flush is happening
-grep flush logs/<service>_agent.log
 ```
 
 ---

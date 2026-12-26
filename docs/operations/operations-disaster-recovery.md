@@ -1,14 +1,14 @@
 # Disaster Recovery
 
 **Version:** 3.0
-**Status:** current (rewritten 2026-11-13 for the ubuntu2 standby and backup build)
-**Last Updated:** 2026-11-13
+**Status:** current (backups on `ubuntu2`; no streaming standby)
+**Last Updated:** 2026-12-26
 
 How the database and the permanent data survive the loss of `ubuntu1` (primary, `<ubuntu1-address>`). Design and build record: `docs/reference/server-migration-runbook.md`, Phase 5. Units and scripts: `production/standby/`. The earlier pg_dump-era procedures (v2.x tables, `/var/backups/indicagent`, plugin-state and Kafka sections) are gone; they survive in git history.
 
 ## Design
 
-The backup is base backups plus the WAL archive, both pulled by `ubuntu2` (`<ubuntu2-address>`), and a mirror of the files nothing else holds. There is no streaming standby (retired 2026-12-04, owner via lead e2: it bought only fast failover, nothing runs live, and it grew 1:1 with the database on a 914 GB disk; a restore of a few hours costs nothing). The retirement runs only after the first self-contained base has restored alone in a drill (`production/standby/README.md`, retirement).
+The backup is base backups plus the WAL archive, both pulled by `ubuntu2` (`<ubuntu2-address>`), and a mirror of the files nothing else holds. There is no streaming standby (retired 2026-12-04, owner via lead e2: it bought only fast failover, nothing runs live, and it grew 1:1 with the database on a 914 GB disk; a restore of a few hours costs nothing). The retirement record is in `production/standby/README.md`.
 
 | Piece | What it gives | Schedule |
 |---|---|---|
@@ -18,7 +18,7 @@ The backup is base backups plus the WAL archive, both pulled by `ubuntu2` (`<ubu
 | Restore drill (`restore_drill.sh`) | newest base backup plus WAL recovered to an LSN in a scratch container, table counts compared with the primary; `--self-contained` restores the base alone, with no archive | manual, after any change to the backup scripts and at least monthly |
 | Data mirror (`data_mirror.sh`, timer) | an include-list pulled to `~/mirror/dev` with a read-only key, no delete (owner 2026-12-04: only what nothing else holds): `indicagent/data` (the Massive archive and the small hand-built sets), every project's `.env` and `.env.local`, the `.git` of projects with unpushed commits (indicagent, crd-agents), and projects with no git remote (`backups`, `crd-agents-share`). Excluded: logs, worktrees, pushed projects, `data/massive/pilot`, and the cost-calibration tape slice `data/massive/tapes` (425 GB, ubuntu1 only; todo 600). Each run checks `data/massive/files` matches the source; `--prune-excluded` removes from the mirror what the list no longer includes | daily 04:30 UTC |
 
-The primary caps slot retention with `max_slot_wal_keep_size = 100GB`, so a dead archive cannot fill its disk. WAL volume follows writes and rewrites, not data size (the step 7 rebuild wrote about 335 GB of WAL in six days, which with 3-backup retention filled ubuntu2 on 2026-12-03), so the primary also runs `wal_compression = zstd`, `checkpoint_timeout = 30min` and `max_wal_size = 64GB` (set with `ALTER SYSTEM` 2026-12-04, no restart needed) to cut full-page writes. Off-site copy is an open owner decision (two machines in one room do not survive fire or theft).
+The primary caps slot retention with `max_slot_wal_keep_size = 100GB`, so a dead archive cannot fill its disk. WAL volume follows writes and rewrites, not data size (the step 7 rebuild wrote about 335 GB of WAL in six days, which with 3-backup retention filled ubuntu2 on 2026-12-03), so the primary also runs `wal_compression = zstd`, `checkpoint_timeout = 30min` and `max_wal_size = 64GB` (set with `ALTER SYSTEM` 2026-12-04, no restart needed) to cut full-page writes. There is no off-site copy: the owner accepted that risk on 2026-11-15 (todo 618). Two machines in one room do not survive fire or theft.
 
 ## Recovery objectives
 
@@ -41,7 +41,7 @@ All run on `ubuntu2` unless stated. Confirm `hostname` first; a recovery here is
 
 **Point-in-time restore (deleted data, bad write):** stop writers on the primary first. Pick the target LSN or timestamp, then recover the newest verified base backup plus archived WAL into a scratch container exactly as `restore_drill.sh` does (its comments hold the container and `recovery_target` settings). The archive files are mode 600, so make them readable (`chmod a+r ~/backup/wal/*`) for the container's uid. Copy the needed tables or the whole cluster back with `pg_dump` and `pg_restore`.
 
-**Server rebuilt from nothing:** install the same Ubuntu release, Docker and the repo path; bring up the Postgres image; restore as above. Then recover files from `~/mirror/dev` (`.env`, `production/.env`, `data/`; logs are not mirrored), `git clone` the repo, rebuild the environments, `cd production && docker compose up -d`, and start the services in `_DAG_ORDER`.
+**Server rebuilt from nothing:** install the same Ubuntu release, Docker and the repo path; bring up the Postgres image; restore as above. Then recover files from `~/mirror/dev` (`.env`, `production/.env`, `data/`; logs are not mirrored), `git clone` the repo, rebuild the environments, `cd production && docker compose up -d`, and start the services in the layer order of `production/dag_manifest.yaml`.
 
 **Remote access after a failover:** the web hostnames (`api`, `dash`, `grafana`) route through the `ubuntu1` tunnel. Move them to the `ubuntu2` tunnel in `production/cloudflare/tunnels.yml` and apply with `scripts/ops/cloudflare/apply_tunnel_ingress.py`. `ssh2.<domain>` already reaches `ubuntu2`.
 `apply_tunnel_ingress.py` needs `~/.cloudflare/domain` (one line, the public domain) beside the API token; the mirror does not carry it, so keep a copy on ubuntu2.
@@ -66,5 +66,4 @@ Prometheus rules (`alertmanager-rules.yml`, group `standby_backup`, tested by `a
 
 ## Open items
 
-- Off-site encrypted copy of the backup archive (owner decision).
 - The restore drill is manual. Its age shows on the dashboard but has no threshold or alert rule; add one if the drill moves to a timer.

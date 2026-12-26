@@ -2,7 +2,7 @@
 
 Each script below was deleted on 2026-12-16 after a check for an importer, a test, a unit, a timer and a runbook reference (none; a historical plan or phase summary is not a reference). The idea worth keeping is one line; the code is in git history before the deleting commit.
 
-- `e17_persistence_probe` (todo 586): paired comparison of candidate E17 statistics on the persistent battery's own H0 panels; the result and design are `docs/plans/2026-11-13-e17-persistence-robust-statistic.md`, and the chosen statistic is on main.
+- `e17_persistence_probe` (todo 586): paired comparison of candidate E17 statistics on the persistent battery's own H0 panels; the result and design are recorded under todo 586, and the chosen statistic is on main.
 - `e17_size_diagnostic` (todo 549): H0 size of the E17 HAC t by Newey-West lag multiple and Kiefer-Vogelsang fixed-b value, plus the design effect of pooling arms that share one panel (pooled Clopper-Pearson ignores it).
 - `e17_lag_scan` (todo 547): size of E17's HAC t under extra Bartlett lags on one set of daily-battery simulations.
 - `ops_audit_parallel_equivalence`: old-versus-new proof that the parallel intraday verdict loop equals the serial loop on a stratified name sample; rebuild it from the audit module's dry-run mode if the loop changes again.
