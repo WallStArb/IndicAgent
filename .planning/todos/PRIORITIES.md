@@ -14,18 +14,26 @@ Reading since option A (lead, 2026-12-24): no dividend rebuild runs before the 4
 The one dated plan (owner 2026-12-26). Each line passes or fails; the lead updates it at the weekly triage and drops a
 week when it ends. Ranks below say what each todo gets us.
 
+Order (lead 2026-12-26): the price fix, then the daily blend, then the test-process redesign, then the universe rule and
+retests; the regime layer before the next feature rebuild.
+
 | By | Deliverable | Done when | Needs the owner |
 |---|---|---|---|
 | 12-27 | 442 Part C | both blocks pass and both records are committed | no |
 | 12-27 | 650 switch ready | the T5 dry run is read and apply or not is ruled | no |
 | 12-27 | Every push records `/simplify` | the pre-push check is on main | no |
 | 12-29 | 650 switched, ahead of the daily blend (owner 2026-12-26, relayed: "this needs fixing now") | the latest canonical 1d bar is at most one session behind (K2.2); the daily blend's static check, repeat rehearsal and hold question follow the switch, and its 01-01 and 01-08 rows move with it | no |
+| 12-31 | Test-process plan | few certified test shapes and the path to several counted tests a week, reviewed; its owner decisions sent (todo from that plan) | yes or no per decision |
 | 01-01 | 442 ready to run | registration entry filled and reviewed, rehearsal passes at the bind commit, static-size check settled | hold lift, registration |
 | 01-08 | 442 counted and read | ledger result entry (K1.2 = 1) | follows the hold lift |
+| 01-08 | Every listed name loads | the identity increment is installed after the switch and the nightly keeps it current (857) | no |
+| 01-08 | Retest list screened | each retest candidate has a synthetic power and cost line in the hypothesis queue (no look) | no |
 | 01-08 | Massive captured | every 843 family verified on both hosts or given a written reason; 830 hashes exit 0; 01-06 captures pulled (836) | no |
 | 01-08 | One home each | ideas are one row each in the hypothesis queue (`IDEAS.md` and seeds gone); every deferred todo names its gate; every plan is a record or has an open owner | no |
 | 01-15 | After 442 | a selected book has its sealed forward test running (745); if not selected, the next counted test is named | the daily before intraday order, if no daily book passes power |
 | 01-15 | Idea speed measured | K1.3 baseline recorded | target sign-off |
+| 01-15 | Tests per week tracked | counted results and screen verdicts per week reported at the weekly triage (K1.3, K1.4) | no |
+| 01-15 | Universe per strategy | the spec eligibility predicate is built after the blend's read (837) | design decisions 2 and 3 |
 | 01-15 | Intraday gate | the 1h and 5m data gate has a dated pass or a named blocker (K2.1) | no |
 
 ## Critical path
