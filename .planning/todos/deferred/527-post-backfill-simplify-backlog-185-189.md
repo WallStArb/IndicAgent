@@ -2,7 +2,7 @@
 gate: "met: the step 7 rebuild is done (STATE). The lead rules which items still apply; the Alpaca lane is live again since 2026-12-25"
 priority: P2
 filed: 2026-10-10
-source: owner directive 2026-10-10 ("run simplify on 185, 187-190"); four-agent simplify over the load-bearing 185/189 code; findings in docs/plans/archive/2026-10-10-simplify-findings-185-189.md
+source: owner directive 2026-10-10 ("run simplify on 185, 187-190"); four-agent simplify over the load-bearing 185/189 code; findings list below; full text in git history
 ---
 
 # Post-backfill simplify backlog: the 185/189 findings no one applied
@@ -10,8 +10,8 @@ source: owner directive 2026-10-10 ("run simplify on 185, 187-190"); four-agent 
 ## What
 
 The four-agent simplify pass over the load-bearing 185/189 code found ~40 items, none urgent
-during the live backfill. The full findings live in
-`docs/plans/archive/2026-10-10-simplify-findings-185-189.md` (committed); apply them after the backfill
+during the live backfill. The full findings are in git history
+(`git show 708f3fe09:docs/plans/2026-10-10-simplify-findings-185-189.md`); apply them after the backfill
 completes, highest cost first:
 
 1. Answered-window SQL exists in five copies (bar_derivation, bar_reconciliation_audit,
@@ -42,7 +42,7 @@ completes, highest cost first:
 
 ## Done when
 
-Each numbered item is applied or explicitly declined with a reason in the findings doc; the
+Each numbered item is applied or explicitly declined with a reason in this todo; the
 before/after test suites stay green; nothing lands mid-backfill in the queue or write paths.
 
 ## Progress (phase 191 plan 06, 2026-10-14)

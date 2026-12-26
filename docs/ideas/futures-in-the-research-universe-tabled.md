@@ -43,10 +43,12 @@ Archived, kept for history. Check each before reusing; the roll agents they desc
 
 - `eac9f6c6a:docs/research/archive/futures-roll-simplification.md` (adopted 2026-05-26): calendar-driven nightly
   batch in place of a 24/7 roll agent.
-- `docs/plans/archive/2026-05-26-roll-compute-simplification.md`: the plan for that batch.
-- `docs/plans/archive/2026-03-17-automated-roll-detection-design.md` and
-  `docs/plans/archive/2026-04-02-contract-lifecycle-automation-design.md`: the earlier detection and
-  lifecycle designs.
+- The roll batch plan and the earlier detection and lifecycle designs (stubs deleted 2026-12-26;
+  `git show 5c39a310b:docs/plans/archive/<name>` for `2026-05-26-roll-compute-simplification.md`,
+  `2026-03-17-automated-roll-detection-design.md` and `2026-04-02-contract-lifecycle-automation-design.md`).
+  Kept from them: the exchange publishes the roll calendar, so use it instead of detecting rolls from bars;
+  a roll is captured as a data event, never a manual settings edit; steady state has no manual step, and
+  audit windows align to sessions, not to a fixed completeness threshold.
 - The former idea inbox: its three roll bullets were folded into the section below on 2026-12-05.
 
 ## Roll ideas absorbed from the idea inbox (2026-12-05)

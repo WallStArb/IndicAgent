@@ -756,7 +756,7 @@ Non-parametric retrieval: finds the past cases most similar to a current state. 
 
 **Status:** design, nothing built (refined 2026-12-26). Place in the order: `docs/research/intel-precedent-engine.md`.
 
-**Canonical doc:** `docs/research/intel-precedent-engine.md` (the current design). `docs/plans/archive/2026-06-20-analogengine-design.md` is the original pre-rescope design doc, superseded, kept for history only.
+**Canonical doc:** `docs/research/intel-precedent-engine.md` (the current design). The pre-rescope design is superseded (git history).
 
 **Formerly called:** "CaseSubstrate" (renamed 2026-07-13 — "Substrate" was a generic materials/infra metaphor that didn't itself pass the Whiteboard Test; "Precedent" states the question the system answers in plain English and avoids collisions "Pattern"/"History" alternatives would have hit). Before that: "AnalogEngine" (renamed 2026-07-09 — "analog" collided with the electronics/signal-processing sense of the word in a codebase already dense with that vocabulary, see `naming-system.md` §1 Whiteboard Test). Before that: "VIL" / "Vector Intelligence Layer" (internal shorthand still acceptable in code comments).
 
@@ -1073,7 +1073,7 @@ The FeatureVector is the atomic unit of v3.0. Everything downstream — IC measu
 
 **Not:** a plugin output (plugins receive FeatureVectors as input in I5-I7). Not a signal (signals are emitted when ensemble alpha crosses a threshold). Not a row in `intelligence_features` (v2.x JSONB table, superseded).
 
-**Canonical doc:** `docs/plans/archive/2026-06-20-alphaengine-architecture.md §FeatureVector Contract`
+**Canonical doc:** the `feature_vectors` schema; the original contract is history (`git show 92c33ce54:docs/plans/archive/2026-06-20-alphaengine-architecture.md`, section FeatureVector Contract)
 **Status:** active — live
 
 ---
