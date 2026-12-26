@@ -16,10 +16,14 @@ Owner 2026-12-26, relayed: "a trend regime for major sectors and major cross sec
 
 | Shown as | Rule |
 |---|---|
-| Up | 0.6 or more |
-| Down | 0.4 or less |
+| Up | Above 0.5 by the group's margin |
+| Down | Below 0.5 by the same margin |
 | Mixed | Between |
-| Turning up or down | The reading has moved over the last 21 sessions by more than a cut set on simulated data, at about one false turn per 504 sessions |
+| Turning up or down | The reading has moved over the last 21 sessions by more than the group's cut, set on simulated data |
+
+**Both cuts depend on the member count.** With a fixed 0.6 and 0.4, a group of 20 with no trend at all would read up or down half the time by chance. The margin is therefore 0.82 divided by the square root of the member count, and never below 0.10: 0.18 for 20 members, 0.12 for 50, 0.10 from 67. That keeps chance labels near 10% if members were independent. They are not, so the true rate is higher and check 7 reports it.
+
+**False turns add up over the list.** One false turn per 504 sessions in each group would be one every 13 to 17 sessions across the 29 to 39 groups shown. The turning cut is set for the whole list instead: one false turn per 63 sessions over all groups together. That makes it stricter for each group, and later.
 
 The words are for display. Tests use the number.
 
@@ -42,19 +46,21 @@ The words are for display. Tests use the number.
 | Source of group | Covers | Use |
 |---|---|---|
 | Our industry classification | 1,551 names, from 2026-09-25 | Members from that date on. Used backwards it misses 70% to 75% of each past universe |
-| Vendor industry code (SIC), one record per ticker, as of its last listed day | 71% of common stocks in 2003 to 78% in 2025 | **Members for history** |
+| Vendor industry code (SIC), one record per ticker, as of its last listed day | 67% of common stocks in 2003, 71% in 2012, 78% in 2020 and 2025 | **Members for history** |
 | ITR tags | A few single names per theme; `assigned_at` is the earliest honest date | Themes, forward only |
 
-**Join by ticker and date, never by ticker alone.** Tickers are reused and only the last holder has a record. It counts for a past universe only if the listing ended on or after that date and began on or before it. Many old records carry no start date (546 of about 1,350 coded names in 2003); those are used, counted and disclosed.
+**Join by ticker and date, never by ticker alone.** Tickers are reused and only the last holder has a record. It counts for a past universe only if the listing ended on or after that date and began on or before it. Many old records carry no start date (546 of about 1,350 coded names in 2003), so an earlier company could be given the last holder's code. Such a name is coded only if its daily bars run unbroken (no gap over 14 days), or one identity record spans, from the universe date to the end of the listing. Otherwise it is uncoded. Of those 546, 468 pass on bars.
 
 **The code has two more flaws, both reported with every reading.**
 
-- **Survivorship.** It covers 97% to 99% of the names we still track and only 62% to 69% of the rest, which include the dead. So check 4 compares the whole-market reading from coded names with the one from all names.
+- **Survivorship.** It covers 97% to 99% of the names we still track and at most 62% to 69% of the rest, which include the dead. Check 4 compares the whole-market reading from coded names with the one from all names. It tests the market as a whole only: a tilt inside one sector would not show, because an uncoded name's sector is unknown.
 - **Hindsight.** The code is the one a company ended with, not the one it had at the time. A test that uses it says so. Filing headers may carry the code as filed (todo 810, unverified).
 
 SIC codes are mapped to our sectors and industries by one declared table, checked against our own classification on live names.
 
-**Size floor: 20 members.** Below that a group reports its parent. Today 24 of 86 classification nodes reach it. By SIC, 17 to 27 broad industries do, and semiconductors have 48 to 64 members in every year sampled.
+**Size floor: 20 members.** Below that a group reports its parent. Today 24 of 86 classification nodes reach it. By SIC, 17 to 27 broad industries do, and semiconductors have 48 to 64 members in every year sampled (counted before the unbroken-bars rule, so slightly high).
+
+**A usable return** needs a close 126 sessions ago and a last close. A member that stops trading during the month keeps its vote, measured to its last close with any recorded final payment, until the next month-end list drops it. It is counted as stopped. A bankrupt company's last loss may be missing, but it is normally already a down vote. A member with under 126 sessions of history has no vote and counts as left out.
 
 **A fund or yield stands in when:**
 
@@ -118,7 +124,7 @@ A fund is never spliced into a member series; the answer names its source.
 
 ## How fast can a change be seen?
 
-Simulated median delay in sessions, at one false alarm per 504 sessions. The ideal detector is told the size of the shift and sees normal days. Our scan is told nothing.
+Simulated median delay in sessions for one group, at one false alarm per 504 sessions. Watching the whole list needs a stricter cut, so real delays are longer. The ideal detector is told the size of the shift and sees normal days. Our scan is told nothing.
 
 | Shift | Ideal, normal days | Our scan, normal days | Our scan, clustered volatility |
 |---|---|---|---|
@@ -144,7 +150,7 @@ Real returns look like the last column. So a doubling of volatility is typically
 
 ## How many regimes?
 
-**This design has no number to choose.** Each state is a continuous value. The thirds in the disclosure table are a reporting convention, the same for every state, and not a claim that three regimes exist. Up, down, mixed and turning are display words with conventional cuts (0.6 and 0.4), not four regimes.
+**This design has no number to choose.** Each state is a continuous value. The thirds in the disclosure table are a reporting convention, the same for every state, and not a claim that three regimes exist. Up, down, mixed and turning are display words with cuts set by member count, not four regimes.
 
 **How it was chosen before**
 
@@ -265,10 +271,10 @@ Nothing here is stored in `feature_vectors`, so the rebuild needs:
 | 1 | 200 random sessions per measure, inputs cut at what was known | 0 differences |
 | 2 | Two full runs | Identical |
 | 3 | SIC map against our classification, live names | 90% agree on sector |
-| 4 | Whole-market reading, coded names against all names | Within 0.03 on 95% of days; the mean gap reported |
+| 4 | Whole-market reading, coded names against all names (survivorship, market-wide only) | Within 0.03 on 95% of days; the mean gap reported |
 | 5 | Members with a usable return, each group and day | 95%; the rest counted, never filled |
 | 6 | Sector reading against the sector fund's own 126-session trend | Rank correlation 0.7; larger gaps explained |
-| 7 | Turning rule and scan on simulated data | False alarms near one per 504 sessions; lag reported |
+| 7 | Turning rule and scan on simulated data | False turns near one per 63 sessions over the whole list; chance up and down labels by member count, and lag, reported |
 
 A failed check blocks that group. If 3 or 4 fails, history falls back to sector funds, labelled as funds. The checks show the reading is right and causal, not that it is useful. The second-stage measures repeat checks 1, 2, 5 and 7; yields are also checked against `T10Y2Y`, and two states correlated above 0.80 cannot both be tested.
 
@@ -294,7 +300,7 @@ Until it lands, 5.2 stands as written.
 
 ## Order
 
-1. Second review, then the ledger entry.
+1. The ledger entry (both reviews are done).
 2. Build the trend reading outside the 442 closure (`code_identity.import_closure` first) and run the checks. Turn on the economic series timer.
 3. Second-stage measures; the live reading once 650 is done.
 4. After the 442 read: delete the old code and its readers (`vocabulary_drift.py`, the freshness route, the APR keys), move `_compute_vix_pct_rank` beside `tag_calibrator`, hand the column list to todo 844, and update the pages that describe what runs today: `CLAUDE.md`'s pipeline line, glossary, ITR, layer map, system overview, canonical truth registry.

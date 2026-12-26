@@ -11,7 +11,8 @@ claimable: false
 
 [Design](../../../docs/plans/2026-12-26-macro-sector-regime-layer-design.md), revised 2026-12-26. First deliverable: for each
 sector, industry and other major group, the share of its members trending up (0 to 1, with up, down, mixed and turning),
-from the monthly universe with dead names and vendor industry codes (joined by ticker and listing dates, never ticker alone). Funds stand in only where we hold no members.
+from the monthly universe with dead names and vendor industry codes (joined by ticker and listing dates;
+a name with no start date needs unbroken bars or one identity span, else it is uncoded). Funds stand in only where we hold no members.
 Volatility, correlation, dispersion and macro states come second. Computed on read, no table. The stored market labels
 and their code go; the per-name volatility HMM stays.
 
@@ -23,7 +24,7 @@ when the old code is deleted.
 ## Gate for the rebuild
 
 - [x] Independent opus review of the first revision (37c13b00a): fix first, fixed 2026-12-26.
-- [ ] Second review, of the member-based design.
+- [x] Second review, of the member-based design (5dd05ee6f): two text fixes, made 2026-12-26; no further round.
 - [ ] Ledger entry as listed in the design, amending unified design 5.2, before 442 registers.
 - [ ] SIC to sector and industry map, and the trend reading with fixture tests, outside the 442 closure (check
       `code_identity.import_closure`). Windows and cuts are APR keys.
