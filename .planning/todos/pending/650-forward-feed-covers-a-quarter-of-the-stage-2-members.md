@@ -205,7 +205,7 @@ R1, R2 and R4 to R8 are fixed on main as written; R3 above 50 mis-stamped rows a
 - [x] F1, blocks T5 and flag `--apply`: a split can be applied twice with every check green. `unrecorded()` in
       `ops_massive_split_gap.py` uses up the exact-date row and never reports a leftover near-date row of the same factor
       (SNDK, VIXM, SITM are exposed). Report it as `duplicate_split`.
-- [ ] F2 (on `wip/166a8e-650-f2`, reviewed "land"), blocks the 5m part of T5: 5m selection (`bar_selection.py`) and the grid stop only for `identity_doubt`, not
+- [x] F2 (on `wip/166a8e-650-f2`, reviewed "land"), blocks the 5m part of T5: 5m selection (`bar_selection.py`) and the grid stop only for `identity_doubt`, not
       for the month's unresolved names (unrecorded splits, unlisted names).
       Apply migration 707 before T5's 5m policy (the writer role cannot read the load record).
 - [ ] Before T5 acceptance by the selection gate: it skips held sessions without counting them, so a frozen
@@ -217,7 +217,7 @@ R1, R2 and R4 to R8 are fixed on main as written; R3 above 50 mis-stamped rows a
 - [ ] T5 5m policy: a Massive-primary open default row leaves `read_seam` (`ops_massive_load`) with no
       non-Massive seam, so a month with any unselected slot exits 3 and is never recorded. Settle with the
       policy row.
-- [ ] F3 (on `wip/166a8e-650-f3`, limit in migration 708), settle with T5: the month-end guard excuses `unresolved_load` names with a warning and no limit (146 members of
+- [x] F3 (on `wip/166a8e-650-f3`, limit in migration 708), settle with T5: the month-end guard excuses `unresolved_load` names with a warning and no limit (146 members of
       2026-10-30, BN among them). Refuse above an APR limit; run `--attach-cik` first.
 - [x] F4, before the first `--end-span`: releasing the hold on "span ended" alone can derive another security's raw rows.
       Refuse while Massive raw on or after `valid_to` is still selectable.
@@ -241,7 +241,7 @@ only; no canonical write and no policy change.
 
 ### Found while fixing F1 to F5 (2026-12-25)
 
-- [ ] F6, blocks T5: 1d derivation never re-checks the splits after a load. The doubt is stored at load time
+- [x] F6, blocks T5: 1d derivation never re-checks the splits after a load. The doubt is stored at load time
       (`ops_massive_load._split_doubts` into `ohlcv_feed_load.unresolved`) while derivation reads the split rows live, so
       a second row added later divides twice before anything looks. Run `gap_against_database` on the newest splits
       capture at derivation and hold every listed name before writing.
@@ -253,9 +253,8 @@ only; no canonical write and no policy change.
 
 ### Lane state 2026-12-25 19:00 EST (lead's order)
 
-1. F6 is on `wip/166a8e-650-f6` (28c70a342), reviewed, not landed: rebase, full suite, land after the first reference
-   capture run (2026-12-26 06:00 EST). Then tick F6.
-2. F2, F3, capture-universe (`wip/650-capture-universe`, landing only after a live-policy dry run with 0 bar changes on
+1. F6, F2 and F3 landed 12-26 by the lead (migrations 707, 708 applied).
+2. capture-universe (`wip/650-capture-universe`, landing only after a live-policy dry run with 0 bar changes on
    the added names), 649 (`wip/166a8e-649-splits-1225`, with migration 698, dry run shown first), T5 dry run, read by the
    lead before Part C ends (about 02:00 EST 12-27).
 3. CBSH: a 1.05 split executing 2026-12-01 is unrecorded and canonical 1d steps at it. Record it through the witnessed
