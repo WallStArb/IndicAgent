@@ -52,6 +52,55 @@ def last_session_before(day: date) -> date:
     return max(nyse_sessions(day - timedelta(days=MATCH_DAYS), day - timedelta(days=1)))
 
 
+def match_rows(
+    mapped: Sequence[tuple],
+    recorded: Mapping[str, Sequence[tuple[date, float]]],
+) -> list[tuple]:
+    """The one rule for which row holds which split. ``mapped`` is (item, symbol, execution date,
+    factor) in execution order, ``recorded`` market split rows only. Returns (item, symbol, day,
+    factor, status, recorded date or "") for every split no row dates on the last session before
+    it executes, and for every row of the same factor left over near one."""
+    used: set[tuple[str, int]] = set()  # (symbol, index into recorded[symbol])
+    pending: list[tuple] = []  # listed splits no row dates exactly
+    out: list[tuple] = []
+
+    def unused_near(symbol: str, day: date, factor: float) -> list[tuple[int, date]]:
+        return [
+            (i, effective)
+            for i, (effective, have) in enumerate(recorded.get(symbol, []))
+            if (symbol, i) not in used
+            and abs((day - effective).days) <= MATCH_DAYS
+            and math.isclose(factor, have, rel_tol=1e-6)
+        ]
+
+    for item, symbol, day, factor in mapped:
+        dated = next(
+            (
+                i
+                for i, effective in unused_near(symbol, day, factor)
+                if effective == last_session_before(day)
+            ),
+            None,
+        )
+        if dated is None:
+            pending.append((item, symbol, day, factor))
+        else:
+            used.add((symbol, dated))
+    for item, symbol, day, factor in pending:
+        status, stored = UNRECORDED, ""
+        if near := unused_near(symbol, day, factor):
+            i, stored = min(near, key=lambda pair: abs((day - pair[1]).days))
+            used.add((symbol, i))
+            status = MISDATED
+        out.append((item, symbol, day, factor, status, stored))
+    # only after every listed split has taken its row: a second split's own row is not a leftover
+    for item, symbol, day, factor in mapped:
+        for i, stored in unused_near(symbol, day, factor):
+            used.add((symbol, i))
+            out.append((item, symbol, day, factor, DUPLICATE, stored))
+    return out
+
+
 def unrecorded(
     splits: Iterable[Mapping],
     spans: Sequence[tuple[str, str, date, date | None]],
@@ -65,20 +114,9 @@ def unrecorded(
     for symbol, ticker, first, end in spans:
         by_ticker.setdefault(ticker, []).append((symbol, first, end))
     gap, unmapped = [], []
-    used: set[tuple[str, int]] = set()  # (symbol, index into recorded[symbol])
     seen: set[tuple] = set()  # the vendor may list one split twice
     ordered = sorted(splits, key=lambda row: row["execution_date"])
-    pending: list[tuple] = []  # listed splits no row dates exactly
     mapped: list[tuple] = []
-
-    def unused_near(symbol: str, day: date, factor: float) -> list[tuple[int, date]]:
-        return [
-            (i, effective)
-            for i, (effective, have) in enumerate(recorded.get(symbol, []))
-            if (symbol, i) not in used
-            and abs((day - effective).days) <= MATCH_DAYS
-            and math.isclose(factor, have, rel_tol=1e-6)
-        ]
 
     def add(split: Mapping, symbol: str, day: date, factor: float, status: str, stored) -> None:
         row = (
@@ -112,30 +150,8 @@ def unrecorded(
             unmapped.append(split)
             continue
         mapped.append((split, symbol, day, factor))
-        dated = next(
-            (
-                i
-                for i, effective in unused_near(symbol, day, factor)
-                if effective == last_session_before(day)
-            ),
-            None,
-        )
-        if dated is not None:
-            used.add((symbol, dated))
-            continue
-        pending.append((split, symbol, day, factor))
-    for split, symbol, day, factor in pending:
-        status, stored = UNRECORDED, ""
-        if near := unused_near(symbol, day, factor):
-            i, stored = min(near, key=lambda item: abs((day - item[1]).days))
-            used.add((symbol, i))
-            status = MISDATED
+    for split, symbol, day, factor, status, stored in match_rows(mapped, recorded):
         add(split, symbol, day, factor, status, stored)
-    # only after every listed split has taken its row: a second split's own row is not a leftover
-    for split, symbol, day, factor in mapped:
-        for i, stored in unused_near(symbol, day, factor):
-            used.add((symbol, i))
-            add(split, symbol, day, factor, DUPLICATE, stored)
     return gap, unmapped
 
 

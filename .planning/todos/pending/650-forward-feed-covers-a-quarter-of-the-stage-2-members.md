@@ -112,9 +112,10 @@ SNDK, VIXM and SITM are recorded for the Alpaca seam and are superseded at the s
 splits since 11-16 are unrecorded (1 on an active name) and 74 are on tickers no span covers. Record none before the
 switch.
 
-- Until the switch, do not apply a candidate's date without checking it: `_LAST_OLD_SCALE_SQL` takes the last Massive 1d
-  session before the ex-date, and raw now runs past the 11-16 seam. Bound it at the archive end
-  (`src/intelligence/bars/archive_end.py`) and remove the bound at the switch.
+- Date a split row at the last session before the ex-date (the gap script's rule, which the split auditor shares).
+  Never cap it at the archive end: from 11-16 canonical is Alpaca, and a row dated 11-13 for a later ex-date leaves
+  the real step, adds one at the seam, and a second row beside it divides twice. Alpaca bars on the old scale between
+  the archive end and the ex-date need their own `alpaca/sip_rth` route row (as SITM).
 - AAOX: an unrecorded reverse split of about 1:16 around 12-02 (Alpaca adjusted bars are exactly 16x the Massive raw
   for 11-16 to 11-30). Its 5m 11-16..11-30 is held as a hole by a source-policy row until the split is recorded
   (ledger 2026-12-17a).

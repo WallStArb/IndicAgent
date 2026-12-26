@@ -14,20 +14,20 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parents[3]))
 
+from scripts.infrastructure.massive.massive_reference_capture import CaptureError
 from services.split_feed_auditor import (
     _CANDIDATE_COLUMNS,
     AuditError,
     candidate_rows,
     check_capture_age,
     judge_splits,
+    newest_splits,
     write_candidates,
 )
 from src.intelligence.bars.corporate_actions import SplitRatioRule
 from src.intelligence.bars.massive_splits import (
-    CaptureError,
     MappedSplit,
     VendorSplitRecord,
-    load_split_capture,
     map_splits,
 )
 
@@ -55,8 +55,6 @@ def _judge(splits, active=("AAA",), recorded=None, spin_offs=(), unmapped=(), me
         window_start=D("2026-11-16"),
         record_lookback_days=7,
         row_grace_days=2,
-        rel_tol=0.02,
-        archive_end=D("2026-11-13"),
     )
 
 
@@ -80,27 +78,31 @@ def test_spin_off_ratios_are_never_split_gaps_and_stock_dividends_are():
     assert _judge([stock]).overdue == [stock]
 
 
-def test_a_row_dated_for_the_seam_counts_and_an_old_one_does_not():
+def test_only_a_row_on_the_session_before_the_ex_date_holds_a_split():
     split = [_split(ex="2026-12-10")]
-    assert _judge(split, recorded={"AAA": [(D("2026-11-13"), 8.0)]}).recorded == split
-    assert _judge(split, recorded={"AAA": [(D("2024-11-13"), 8.0)]}).overdue == split
-    assert _judge(split, recorded={"AAA": [(D("2026-11-13"), 2.0)]}).overdue == split
+    assert _judge(split, recorded={"AAA": [(D("2026-12-09"), 8.0)]}).recorded == split
+    seam = _judge(split, recorded={"AAA": [(D("2026-12-01"), 8.0)]})
+    assert seam.misdated == split and not seam.recorded and seam.warns and not seam.failed
+    assert _judge(split, recorded={"AAA": [(D("2026-11-13"), 8.0)]}).overdue == split
+    assert _judge(split, recorded={"AAA": [(D("2026-12-09"), 2.0)]}).overdue == split
+    near = [_split(ex="2026-12-10", old=20, new=21, kind="stock_dividend")]
+    assert _judge(near, recorded={"AAA": [(D("2026-12-09"), 1.03)]}).overdue == near
 
 
-def test_one_row_satisfies_one_split():
+def test_one_row_holds_one_split_and_a_second_row_for_it_fails():
     first, second = _split(ex="2026-11-18"), _split(ex="2026-12-10")
     row = [(D("2026-11-17"), 8.0)]
     judged = _judge([first, second], recorded={"AAA": row})
     assert judged.recorded == [first] and judged.overdue == [second]
-    pair = row + [(D("2026-11-18"), 8.0)]  # the same split from a second source
-    assert _judge([first, second], recorded={"AAA": pair}).overdue == [second]
     both = _judge([first, second], recorded={"AAA": row + [(D("2026-12-09"), 8.0)]})
     assert both.recorded == [first, second] and not both.failed
+    twice = _judge([first], recorded={"AAA": row + [(D("2026-11-18"), 8.0)]})
+    assert twice.duplicate == [first] and twice.failed  # both rows divide the same prices
     assert _judge([first, first], recorded={"AAA": row}).overdue == []  # listed twice
 
 
 def test_a_split_before_the_window_takes_its_own_row_first():
-    before, after = _split(ex="2026-11-10"), _split(ex="2026-12-10")
+    before, after = _split(ex="2026-11-10"), _split(ex="2026-11-18")
     judged = _judge([before, after], recorded={"AAA": [(D("2026-11-09"), 8.0)]})
     assert judged.overdue == [after] and not judged.recorded
 
@@ -137,58 +139,54 @@ def test_a_reused_ticker_is_not_credited_to_a_dead_name():
     assert not mapped and unmapped == [record]
 
 
-def _capture(root: Path, pages: list[dict], *, day="2026-12-24", corrupt=False) -> None:
+def _capture(root: Path, results: list[dict], *, next_url=None) -> None:
     (root / "manifest").mkdir(parents=True, exist_ok=True)
-    (root / "splits").mkdir(exist_ok=True)
-    lines = []
-    for number, body in enumerate(pages, start=1):
-        data = json.dumps(body).encode()
-        path = f"splits/{day}_p{number}.json.gz"
-        (root / path).write_bytes(gzip.compress(data))
-        lines.append(
-            {
-                "endpoint": "splits",
-                "key": "all",
-                "page": number,
-                "status": 200,
-                "path": path,
-                "sha256": "0" * 64 if corrupt else hashlib.sha256(data).hexdigest(),
-                "fetched_at": f"{day}T13:00:00+00:00",
-            }
-        )
-    (root / "manifest" / f"{day}.jsonl").write_text("\n".join(map(json.dumps, lines)))
-
-
-def _page(next_url=None):
-    result = {
-        "ticker": "AAA",
-        "execution_date": "2026-12-10",
-        "split_from": 1,
-        "split_to": 2,
-        "adjustment_type": "forward_split",
+    (root / "splits" / "20261224").mkdir(parents=True, exist_ok=True)
+    body = {"status": "OK", "results": results}
+    body |= {"next_url": next_url} if next_url else {}
+    data = json.dumps(body).encode()
+    path = "splits/20261224/p1.json.gz"
+    (root / path).write_bytes(gzip.compress(data))
+    record = {
+        "endpoint": "splits",
+        "key": "all",
+        "url": "https://x/splits",
+        "page": 1,
+        "status": 200,
+        "path": path,
+        "sha256": hashlib.sha256(data).hexdigest(),
+        "bytes": len(data),
+        "next_url": next_url,
+        "fetched_at": "2026-12-24T13:00:00+00:00",
     }
-    body = {"status": "OK", "results": [result]}
-    return body | ({"next_url": next_url} if next_url else {})
+    (root / "manifest" / "20261224.jsonl").write_text(json.dumps(record) + "\n")
 
 
-def test_capture_reads_the_newest_complete_one(tmp_path):
-    _capture(tmp_path, [_page()], day="2026-12-01")
-    _capture(tmp_path, [_page("x"), _page()])
-    capture = load_split_capture(tmp_path)
-    assert capture.captured_on == TODAY and len(capture.splits) == 2
+_ROW = {
+    "ticker": "AAA",
+    "execution_date": "2026-12-10",
+    "split_from": 1,
+    "split_to": 2,
+    "adjustment_type": "forward_split",
+}
 
 
-@pytest.mark.parametrize("pages,corrupt", [([_page("x")], False), ([_page()], True)])
-def test_a_partial_or_altered_capture_raises_and_no_older_one_stands_in(tmp_path, pages, corrupt):
-    _capture(tmp_path, [_page()], day="2026-12-01")
-    _capture(tmp_path, pages, corrupt=corrupt)
+def test_the_capture_is_read_by_the_capture_tools_loader(tmp_path):
+    _capture(tmp_path, [_ROW])
+    captured_on, records = newest_splits(tmp_path, D("2026-11-09"))
+    assert captured_on == TODAY and [r.factor for r in records] == [2.0]
+
+
+@pytest.mark.parametrize("results,next_url", [([], None), ([_ROW], "more")])
+def test_an_empty_or_truncated_list_raises(tmp_path, results, next_url):
+    _capture(tmp_path, results, next_url=next_url)
     with pytest.raises(CaptureError):
-        load_split_capture(tmp_path)
+        newest_splits(tmp_path, D("2026-11-09"))
 
 
 def test_no_capture_and_a_stale_one_raise(tmp_path):
     with pytest.raises(CaptureError):
-        load_split_capture(tmp_path)
+        newest_splits(tmp_path, D("2026-11-09"))
     check_capture_age(D("2026-12-21"), TODAY, 3)
     with pytest.raises(AuditError):
         check_capture_age(D("2026-12-20"), TODAY, 3)
@@ -196,10 +194,13 @@ def test_no_capture_and_a_stale_one_raise(tmp_path):
 
 def test_candidate_rows_are_in_the_calendar_market_format(tmp_path):
     split = _split(ex="2026-12-10", old=2, new=1, kind="reverse_split")
-    rows = candidate_rows([split], {("AAA", D("2026-12-10")): D("2026-11-13")})
+    fed = {("AAA", D("2026-12-10"))}
+    rows = candidate_rows([split], fed, D("2026-11-16"))
     path = tmp_path / "c.csv"
     write_candidates(path, rows)
     with path.open() as handle:
         (row,) = list(csv.DictReader(handle))
     assert tuple(row) == _CANDIDATE_COLUMNS
-    assert row["factor"] == "0.5" and row["effective_date"] == "2026-11-13"
+    # the session before the ex-date, never capped at the archive end: canonical is Alpaca there
+    assert row["factor"] == "0.5" and row["effective_date"] == "2026-12-09"
+    assert "alpaca/sip_rth" in row["evidence"]

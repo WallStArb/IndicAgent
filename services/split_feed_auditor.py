@@ -7,8 +7,11 @@ newest split capture on disk, maps each record with an execution date from
 ``infra.split_feed_auditor.earliest_ex_date`` to yesterday onto the name that held the ticker, and
 judges it. There is no lookback: a split stays listed until a row exists.
 
-- recorded: a current `corporate_action` split row on the name with the same factor, dated within
-  `record_lookback_days` of the window. Nothing to do.
+- recorded: a current market split row of the same factor dated the last session before the
+  ex-date (the one rule, ops_massive_split_gap.match_rows). Nothing to do.
+- misdated: such a row only near that session (the Alpaca seam rows are). Warns for an active name.
+- duplicate: a second row of the factor near a split already held; both divide the same prices.
+  Fails the job for an active name.
 - pending: active name, ex-date within `row_grace_days`. Warns, exits 0.
 - overdue: active name, past the grace. Fails the job.
 - review: active name, a ratio no board declares and not on the spin-off list. Warns; record it as
@@ -22,9 +25,7 @@ judges it. There is no lookback: a split stays listed until a row exists.
 - unspanned_active: an unmapped ticker that is an active name's (the symbol before any `~`), so
   the name is fed and no span says whose split this is. Fails the job.
 
-One recorded split satisfies one vendor record; a second source's row for it does not count again.
-
-A capture that is missing, partial or older than `max_capture_age_days` fails the job; it never
+A capture that is missing, partial, truncated, empty or older than `max_capture_age_days` fails the job; it never
 reads as "no splits". The job never writes `corporate_action`: it writes candidate files in the
 `calendar_market` row format, and the witness, the review and the apply stay manual. Factor is
 `split_to / split_from`.
@@ -51,6 +52,8 @@ import structlog
 project_root = Path(__file__).parent.parent
 sys.path.insert(0, str(project_root))
 
+from scripts.infrastructure.massive import massive_reference_capture as rc
+from scripts.ops.bars import ops_massive_split_gap as split_gap
 from services.batch_support.db import load_config_service_sync
 from src.config.settings import Settings
 from src.core.service_utils import setup_service_logging
@@ -62,10 +65,8 @@ from src.intelligence.bars.massive_splits import (
     MappedSplit,
     VendorSplitRecord,
     is_spin_off,
-    load_split_capture,
     map_splits,
-    match_recorded,
-    row_dates,
+    parse_record,
     split_kind,
 )
 from src.observability.metrics import JOB_COMPLETED_TOTAL, flush_and_shutdown_metrics, point_gauge
@@ -80,7 +81,7 @@ SPLIT_FEED_SPLITS = point_gauge(
     "split_feed_auditor_splits",
     "Split records by class from a successful judge of split_feed_auditor: recorded, pending, "
     "overdue (fails the run), review, held (inactive names), held_member, spin_off, unmapped, "
-    "unspanned_active (fails the run). A run that fails before judging sets nothing; liveness and failures are "
+    "misdated, duplicate (fails the run for an active name), unspanned_active (fails the run). A run that fails before judging sets nothing; liveness and failures are "
     "job_completed_total{job_name=split-feed-auditor}",
 )
 _REFERENCE_ROOT = project_root / "data" / "massive" / "reference"
@@ -99,7 +100,6 @@ _CANDIDATE_COLUMNS = (
 _KEY_RECORD_LOOKBACK = "infra.split_feed_auditor.record_lookback_days"
 _KEY_GRACE = "infra.split_feed_auditor.row_grace_days"
 _KEY_EARLIEST = "infra.split_feed_auditor.earliest_ex_date"
-_KEY_REL_TOL = "infra.split_feed_auditor.factor_rel_tol"
 _KEY_MAX_AGE = "infra.split_feed_auditor.max_capture_age_days"
 
 _INSTRUMENTS_SQL = (
@@ -117,18 +117,12 @@ _LISTING_END_SQL = """
     SELECT symbol, last_session FROM listing_end l
     WHERE NOT EXISTS (SELECT 1 FROM listing_end s WHERE s.supersedes = l.listing_end_id)
 """
-_RECORDED_SQL = """
-    SELECT symbol, factor, effective_date
-    FROM corporate_action_current
-    WHERE action_type IN ('split', 'reverse_split')
-"""
-# The last session still on the old scale: the last stored Massive 1d session before the ex-date,
-# bounded at the archive end while canonical takes Massive no further (drop the bound at part C).
-_LAST_OLD_SCALE_SQL = """
-    SELECT max((timestamp AT TIME ZONE 'America/New_York')::date)
-    FROM ohlcv_raw
-    WHERE symbol = %s AND timeframe = '1d' AND vendor = 'massive'
-      AND (timestamp AT TIME ZONE 'America/New_York')::date < %s
+_HAS_MASSIVE_SQL = """
+    SELECT EXISTS (
+        SELECT 1 FROM ohlcv_raw
+        WHERE symbol = %s AND timeframe = '1d' AND vendor = 'massive'
+          AND (timestamp AT TIME ZONE 'America/New_York')::date < %s
+    )
 """
 
 
@@ -145,6 +139,10 @@ class Judgement:
     held: list[MappedSplit]
     held_member: list[MappedSplit]
     spin_off: list[MappedSplit]
+    misdated: list[MappedSplit]
+    duplicate: list[MappedSplit]
+    duplicate_active: list[MappedSplit]
+    misdated_active: list[MappedSplit]
     unmapped: list[VendorSplitRecord]
     unmapped_named: list[VendorSplitRecord]
     unspanned_active: list[VendorSplitRecord]
@@ -152,11 +150,11 @@ class Judgement:
 
     @property
     def failed(self) -> bool:
-        return bool(self.overdue or self.unspanned_active)
+        return bool(self.overdue or self.unspanned_active or self.duplicate_active)
 
     @property
     def warns(self) -> bool:
-        return bool(self.pending or self.review)
+        return bool(self.pending or self.review or self.misdated_active)
 
     def counts(self) -> dict[str, int]:
         """Records per class, the one source of the judged log line and the gauge (todo 683)."""
@@ -168,6 +166,8 @@ class Judgement:
             "held": len(self.held),
             "held_member": len(self.held_member) + len(self.unspanned_member),
             "spin_off": len(self.spin_off),
+            "misdated": len(self.misdated),
+            "duplicate": len(self.duplicate),
             "unmapped": len(self.unmapped),
             "unspanned_active": len(self.unspanned_active),
         }
@@ -186,25 +186,43 @@ def judge_splits(
     window_start: date,
     record_lookback_days: int,
     row_grace_days: int,
-    rel_tol: float,
-    archive_end: date,
 ) -> Judgement:
     """Classify the records from `window_start` on. Pure: the caller loads every input. Earlier
     records down to the lookback are matched too, so they take their own rows first."""
     floor = window_start - timedelta(days=record_lookback_days)
-    held, missing = match_recorded(
-        (s for s in splits if s.record.execution_date >= floor),
+    unique = {
+        (s.symbol, s.record.execution_date, round(s.record.factor, 6)): s
+        for s in sorted(splits, key=lambda s: (s.record.execution_date, s.symbol))
+        if s.record.execution_date >= floor
+    }
+    matched = split_gap.match_rows(
+        [(s, s.symbol, s.record.execution_date, s.record.factor) for s in unique.values()],
         recorded,
-        lambda day: row_dates(day, archive_end, record_lookback_days),
-        rel_tol,
-        record_lookback_days,
     )
-    out = Judgement([], [], [], [], [], [], [], [], [], [], [])
-    out.recorded.extend(s for s in held if s.record.execution_date >= window_start)
-    for split in missing:
-        day = split.record.execution_date
+    out = Judgement([], [], [], [], [], [], [], [], [], [], [], [], [], [], [])
+    not_held = {id(s) for s, *_, status, _stored in matched if status != split_gap.DUPLICATE}
+    out.recorded.extend(
+        s
+        for s in unique.values()
+        if id(s) not in not_held and s.record.execution_date >= window_start
+    )
+    missing = []
+    for split, symbol, day, _factor, status, _stored in matched:
         if day < window_start:
             continue
+        active = instruments.get(symbol, False)
+        if status == split_gap.UNRECORDED:
+            missing.append(split)
+        elif status == split_gap.MISDATED:
+            out.misdated.append(split)
+            if active:
+                out.misdated_active.append(split)
+        else:
+            out.duplicate.append(split)
+            if active:
+                out.duplicate_active.append(split)
+    for split in missing:
+        day = split.record.execution_date
         kind = split_kind(split, rule, spin_offs)
         if kind == SPIN_OFF:
             out.spin_off.append(split)
@@ -247,17 +265,28 @@ def check_capture_age(captured_on: date, today: date, max_age_days: int) -> None
 
 def candidate_rows(
     splits: list[MappedSplit],
-    last_old_scale: dict[tuple[str, date], date | None],
+    fed: Collection[tuple[str, date]],
+    archive_end: date,
     note: str = "",
     odd: Collection[MappedSplit] = (),
 ) -> list[dict[str, str]]:
-    """Rows in the calendar_market format. The effective date is the last stored Massive 1d session
-    before the ex-date (blank, with the route blank, when the name has none); the witness and the
-    level step are left to the reviewer."""
+    """Rows in the calendar_market format, dated the last session before the ex-date (the gap
+    script's rule). Blank, with the route blank, when the name has no Massive 1d bar before it
+    (``fed``). The witness and the level step are left to the reviewer."""
     rows = []
     for split in splits:
         record = split.record
-        session = last_old_scale.get((split.symbol, record.execution_date))
+        day = record.execution_date
+        session = split_gap.last_session_before(day) if (split.symbol, day) in fed else None
+        if session is None:
+            basis = "no stored massive 1d session: route unknown"
+        else:
+            basis = "effective date is the last session before the ex-date"
+            if session >= archive_end:
+                basis += (
+                    f"; canonical is Alpaca from {archive_end}: its old-scale bars through this "
+                    "date need an alpaca/sip_rth route row of their own (as SITM, todo 649)"
+                )
         rows.append(
             {
                 "symbol": split.symbol,
@@ -268,17 +297,12 @@ def candidate_rows(
                 "reason": (
                     f"{record.split_from:g}-to-{record.split_to:g} "
                     f"{record.adjustment_type or 'split'} per the Massive split capture, ex-date "
-                    f"{record.execution_date.isoformat()}"
+                    f"{day.isoformat()}"
                 ),
                 "evidence": note
                 + ("RATIO NO BOARD DECLARES, possibly a spin-off; " if split in odd else "")
                 + "vendor list only, witness and level check pending; "
-                + (
-                    "effective date is the last stored massive/sip_flat 1d session before the "
-                    "ex-date or the archive end"
-                    if session
-                    else "no stored massive 1d session: route unknown"
-                ),
+                + basis,
             }
         )
     return rows
@@ -297,14 +321,21 @@ def read_spin_offs(path: Path) -> set[tuple[str, date]]:
         return {(r["symbol"], date.fromisoformat(r["date"])) for r in csv.DictReader(handle)}
 
 
-def _last_old_scale(
-    cur: psycopg.Cursor, splits: list[MappedSplit], archive_end: date
-) -> dict[tuple[str, date], date | None]:
-    out: dict[tuple[str, date], date | None] = {}
+def newest_splits(reference_root: Path, since: date) -> tuple[date, list[VendorSplitRecord]]:
+    """(capture date, records from ``since``) of the newest split capture, through the capture
+    tool's loader: a partial, truncated or empty list raises."""
+    captured_on = rc.newest_list_capture(reference_root, "splits").fetched_on
+    rows = split_gap.captured_splits(reference_root, since)
+    return captured_on, [parse_record(row) for row in rows]
+
+
+def _fed(cur: psycopg.Cursor, splits: list[MappedSplit]) -> set[tuple[str, date]]:
+    out = set()
     for split in splits:
         day = split.record.execution_date
-        cur.execute(_LAST_OLD_SCALE_SQL, (split.symbol, min(day, archive_end)))
-        out[(split.symbol, day)] = cur.fetchone()[0]
+        cur.execute(_HAS_MASSIVE_SQL, (split.symbol, day))
+        if cur.fetchone()[0]:
+            out.add((split.symbol, day))
     return out
 
 
@@ -332,7 +363,6 @@ def audit(conn: psycopg.Connection, reference_root: Path, out_dir: Path, today: 
     cfg = load_config_service_sync(conn)
     record_lookback = int(cfg.get_sync(_KEY_RECORD_LOOKBACK, 7))
     grace = int(cfg.get_sync(_KEY_GRACE, 2))
-    rel_tol = float(cfg.get_sync(_KEY_REL_TOL, 0.02))
     max_age = int(cfg.get_sync(_KEY_MAX_AGE, 3))
     start = date.fromisoformat(str(cfg.get_sync(_KEY_EARLIEST, "2026-11-16")))
     rule = SplitRatioRule(
@@ -341,17 +371,16 @@ def audit(conn: psycopg.Connection, reference_root: Path, out_dir: Path, today: 
         rel_tol=float(cfg.get_sync("infra.backfill.split_ratio_rel_tol", 0.002)),
     )
 
-    capture = load_split_capture(reference_root)
-    check_capture_age(capture.captured_on, today, max_age)
+    floor = start - timedelta(days=record_lookback)
+    captured_on, records = newest_splits(reference_root, floor)
+    check_capture_age(captured_on, today, max_age)
     _logger.info(
         "split_feed_auditor.capture_read",
-        manifest=capture.manifest,
-        captured_on=str(capture.captured_on),
-        n_splits=len(capture.splits),
+        captured_on=str(captured_on),
+        n_splits=len(records),
         start=str(start),
     )
-    floor = start - timedelta(days=record_lookback)
-    window = [r for r in capture.splits if floor <= r.execution_date < today]
+    window = [r for r in records if r.execution_date < today]
 
     with conn.cursor() as cur:
         cur.execute(_SPANS_SQL)
@@ -362,10 +391,7 @@ def audit(conn: psycopg.Connection, reference_root: Path, out_dir: Path, today: 
         instruments = dict(cur.fetchall())
         cur.execute(_MEMBERS_SQL)
         members = {r[0] for r in cur.fetchall()}
-        cur.execute(_RECORDED_SQL)
-        recorded: dict[str, list[tuple[date, float]]] = {}
-        for symbol, factor, effective in cur.fetchall():
-            recorded.setdefault(symbol, []).append((effective, float(factor)))
+        recorded = split_gap.market_split_rows(conn)
 
         mapped, unmapped = map_splits(window, spans, last_sessions)
         judgement = judge_splits(
@@ -380,12 +406,10 @@ def audit(conn: psycopg.Connection, reference_root: Path, out_dir: Path, today: 
             window_start=start,
             record_lookback_days=record_lookback,
             row_grace_days=grace,
-            rel_tol=rel_tol,
-            archive_end=resolve_archive_end(),
         )
         proposed = judgement.pending + judgement.overdue + judgement.review
         held_names = judgement.held_member + judgement.held
-        last_old = _last_old_scale(cur, proposed + held_names, resolve_archive_end())
+        fed = _fed(cur, proposed + held_names)
 
     for name, splits, note in (
         ("split_candidates", proposed, ""),
@@ -394,7 +418,7 @@ def audit(conn: psycopg.Connection, reference_root: Path, out_dir: Path, today: 
         if splits:
             path = out_dir / f"{name}_{today.isoformat()}.csv"
             odd = [s for s in splits if split_kind(s, rule, set()) == ODD_RATIO]
-            write_candidates(path, candidate_rows(splits, last_old, note, odd))
+            write_candidates(path, candidate_rows(splits, fed, resolve_archive_end(), note, odd))
             _logger.info("split_feed_auditor.file_written", path=str(path), rows=len(splits))
     return judgement
 
@@ -446,11 +470,18 @@ def main(argv: list[str] | None = None) -> None:
                 "or add a spin-off to the exclusions. This job never writes corporate_action.",
             )
             status = "candidates"
+        if judgement.misdated or judgement.duplicate:
+            _logger.warning(
+                "split_feed_auditor.misdated_rows",
+                misdated=_describe(judgement.misdated),
+                duplicate=_describe(judgement.duplicate),
+            )
         if judgement.failed:
             _logger.error(
                 "split_feed_auditor.gap_found",
                 overdue=_describe(judgement.overdue),
                 unspanned_active=_describe_records(judgement.unspanned_active),
+                duplicate_active=_describe(judgement.duplicate_active),
                 note="active-name splits past the grace days with no corporate_action row, or "
                 "on an active name no span covers",
             )

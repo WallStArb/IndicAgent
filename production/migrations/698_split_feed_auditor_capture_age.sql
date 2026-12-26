@@ -1,8 +1,9 @@
 -- Migration 698: the split feed auditor reads the Massive split capture (todo 649).
 --
 -- A capture older than this fails the job, so a missing capture never reads as "no splits".
--- Retires infra.split_feed_auditor.lookback_days: every split since the earliest ex-date is
--- judged until a row exists. config_history keeps its record.
+-- Retires infra.split_feed_auditor.lookback_days (every split since the earliest ex-date is
+-- judged until a row exists) and factor_rel_tol (the gap script's rule matches the factor
+-- exactly). config_history keeps their record.
 
 BEGIN;
 
@@ -30,8 +31,8 @@ WHERE c.config_key = 'infra.split_feed_auditor.max_capture_age_days'
     WHERE h.config_key = c.config_key AND h.changed_by = 'migration_698'
 );
 
-DELETE FROM config_state WHERE config_key IN ('infra.split_feed_auditor.lookback_days');
+DELETE FROM config_state WHERE config_key IN ('infra.split_feed_auditor.lookback_days', 'infra.split_feed_auditor.factor_rel_tol');
 
-DELETE FROM config_schema WHERE config_key IN ('infra.split_feed_auditor.lookback_days');
+DELETE FROM config_schema WHERE config_key IN ('infra.split_feed_auditor.lookback_days', 'infra.split_feed_auditor.factor_rel_tol');
 
 COMMIT;
