@@ -96,7 +96,7 @@ HELD = {
     "deferred_without_gate": 49,
     "gate_names_closed_todo": 5,
     "row_status": 8,
-    "row_without_link": 5,
+    "row_without_link": 3,
     "idea_doc_unlinked": 3,
     "plan_without_owner": 3,
     "archive_not_prereg": 115,

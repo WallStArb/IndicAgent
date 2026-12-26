@@ -86,7 +86,7 @@ One function that reads no strategy return replaces the power scripts now writte
 
 ### 4.3 Holding, entry and exit time
 
-Owner wish: optimize holding times and entry and exit times. The origin and the declared grid are in the [hypothesis queue](2026-12-04-post-sweep-hypothesis-queue.md#holding-horizon-and-entry-and-exit-timing-study) and its preregistration draft. Three refinements:
+Owner wish: optimize holding times and entry and exit times. The origin and the declared grid are in the [idea notes](idea-notes.md#holding-horizon-and-entry-and-exit-timing-study) and its preregistration draft. Three refinements:
 
 - Two forms exist. A grid charges every cell and shows the whole surface. A nested form chooses the holding period inside each training fold from a fixed menu, as the ridge penalty is chosen, so the search is one counted attempt. The nested form needs its own certificate, a memory that covers the longest horizon on the menu, and a report that does not show the per-horizon results; showing them makes each one a look. Recommendation: nested form first for slower books; the grid for `intraday_periodicity`, where the question is the timing itself.
 - When the forecast pays and how the order is filled are different questions. The first reads returns and is counted. The second (spread by time of day, auction cost) can be measured from quotes without reading a strategy return.

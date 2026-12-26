@@ -69,6 +69,8 @@ Platform part done 2026-12-24: `docs/ideas/platform-blueprint.md` is the one pla
 
 Owner 2026-12-24, typed in the lead window: "if it came from an older doc we can get rid of the older doc if all the ideas/conepts are taken out and put into a new doc".
 
+"Queue" in this table means `docs/ideas/idea-notes.md`, which holds those sections since 2026-12-26.
+
 | Old file | Now | Where its content is |
 |---|---|---|
 | `docs/ideas/signal-published-prior-shortlist.md` | deleted | hypothesis queue: published-prior rules, detail, declined, sources; queue sections 2, 3 and 6 |
