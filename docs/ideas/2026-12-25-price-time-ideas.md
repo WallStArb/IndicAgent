@@ -281,6 +281,27 @@ a tape manifest line for 2025-12-24, the boundary day (row and name counts only)
 repo documents, among them `retail_immediacy_provision` (SPY, QQQ, IWM last-bar momentum) and `cross_sectional_relative_value`
 (names include EWT, EWY, FXI, INDA), both overlapping the ETF ideas, and the 1d selection counts.
 
+## The queue against the daily blend (2026-12-26)
+
+Which older ideas the daily blend (todo 442) already uses. Matched by member name and definition
+(`tests/unit/research/fixtures/member_memory_199.json`), not by measured correlation. No look, no real return.
+
+| Group | Queue ideas |
+|---|---|
+| Inputs already in the blend, in this or a close form | corpus features through a combiner; low risk (H-B); 52-week high (F9); volume and order flow (F10) and volume shock; short-term reversal (F4, short lags); one-day overnight and gap parts of F2; range percentile; microstructure spread proxies; named levels and zones; momentum acceleration; daily return skew; cross-sectional ranks |
+| Price only, not in the blend, screened and short of power or cost | residual momentum; same-month seasonality; dividend month; residual lag curve; daytime-reversal frequency; discordant semibeta; auction share; night persistence; neighbour lead-lag; end-of-day reversal; stock-bond rebalancing; leveraged hedging; month-end cash; closing-auction reversal; closed-market ETFs |
+| Price only, not in the blend, never power screened | auction-to-auction hold and timing grid (intraday, drafted); cross-timeframe family and divergence; 5m realized skew; ETF and group lead-lag (F3); period-end marking and flows (F5, F6); options expiry (F8); time-series momentum across assets; industry momentum; immediacy in less liquid ETFs; Treasury auction cycle; 1d volume profile; change in HMM probability; extended hours; spread pairs; leveraged pair decay |
+| Waits on data that can be dated, or filings (later, per the owner) | short interest (parked on null size); earnings premium and drift; news; fundamentals; 10-K text and late filings; insiders; 13F; biotech; sentiment; sector and theme exposure (classification starts 2026-09-25, so no history to test) |
+| Not a signal | regime states, combiners, construction rules, platform items |
+
+**A second blend does not pass.** The uncovered ideas with a usable published size are five: residual momentum (0.45),
+seasonality (0.40, or 0.68 on one agent's reading), daytime reversal (0.35), dividend month (0.35), semibeta (0.30).
+With ideal weights the best case (0.68, zero correlation, 17 years) has power 0.53; at correlation 0.05 it is 0.41, over 13
+years 0.24, and with the lower seasonality figure 0.19. Fitted weights do worse.
+
+**Wider universe:** the published sizes already assume a broad universe, so more names bring us toward them, not past them.
+It helps the daily blend most. It does not rescue an idea that fails on cost: the added names are dearer to trade.
+
 ## What would change the odds most
 
 A longer daily history with dead names (30 years lowers the Sharpe needed from 1.03 to 0.74; needs a paid source, owner
