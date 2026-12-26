@@ -1,0 +1,9 @@
+[Unit]
+Description=Daily borrow flags, before the US open so the day's short availability is on file (todo 860)
+
+[Timer]
+OnCalendar=*-*-* 12:30:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

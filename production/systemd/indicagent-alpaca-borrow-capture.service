@@ -1,0 +1,11 @@
+[Unit]
+Description=IndicAgent daily Alpaca borrow-flag snapshot, files only (scripts/infrastructure/alpaca/alpaca_borrow_capture.py)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=bg
+WorkingDirectory=/home/bg/dev/indicagent
+ExecStart=/home/bg/dev/indicagent/.venv/bin/python -m scripts.infrastructure.alpaca.alpaca_borrow_capture
+TimeoutStartSec=10min
