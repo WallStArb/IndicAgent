@@ -23,6 +23,7 @@ week when it ends. Ranks below say what each todo gets us.
 | 01-01 | 442 ready to run | registration entry filled and reviewed, rehearsal passes at the bind commit, static-size check settled | hold lift, registration |
 | 01-08 | 442 counted and read | ledger result entry (K1.2 = 1) | follows the hold lift |
 | 01-08 | Massive captured | every 843 family verified on both hosts or given a written reason; 830 hashes exit 0; 01-06 captures pulled (836) | no |
+| 01-08 | One home each | ideas are one row each in the hypothesis queue (`IDEAS.md` and seeds gone); every deferred todo names its gate; `docs/plans/` holds only plans being executed | no |
 | 01-15 | After 442 | a selected book has its sealed forward test running (745); if not selected, the next counted test is named | the daily before intraday order, if no daily book passes power |
 | 01-15 | Idea speed measured | K1.3 baseline recorded | target sign-off |
 | 01-15 | Intraday gate | the 1h and 5m data gate has a dated pass or a named blocker (K2.1) | no |
