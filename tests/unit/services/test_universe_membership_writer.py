@@ -751,3 +751,9 @@ async def test_an_empty_security_type_table_refuses_the_build(tmp_path):
     with pytest.raises(RuntimeError, match="security_type holds no row"):
         await _writer(DEC31, tmp_path)._build_and_write(conn)
     conn.copy_records_to_table.assert_not_called()
+
+
+def test_excused_names_past_the_limit_refuse_the_month():
+    assert w.excused_problem(DEC30, ["A", "B"], 2) is None
+    problem = w.excused_problem(DEC30, ["A", "B", "C"], 2)
+    assert "3 candidate(s) excused" in problem and w.MAX_EXCUSED_KEY in problem
