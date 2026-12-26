@@ -78,7 +78,10 @@ The APR hash is part of the run's identity: what it covers, why it differs from 
    The wait comes from the quiesce APR keys.
    For each unit in `infra.corpus_rerun.blocking_timers` it records the enabled and active state
    to `logs/corpus_rerun_quiesce.json`, runs `sudo -n systemctl disable` and `stop`, and waits
-   until the unit's service is `inactive` or `failed`. A second call keeps the first record. It
+   until the unit's service is `inactive` or `failed`. The list does not hold
+   `indicagent-massive-nightly.timer` (2026-12-26), whose raw load would mark series stale after the pin gate
+   (`docs/operations/guarded-run-runbook.md`, hold after the pin gate): stop that timer by hand first, and start it
+   again after `--release`. A second call keeps the first record. It
    refuses while a corpus rerun, `ic_measure` or rebuild process is live. An `enabled` timer, or a
    service still running a fetch it already started, moves bars under the run; the pin gate only
    checks and refuses both. Make sure no history tool or audit holds FetcherLock. After the
