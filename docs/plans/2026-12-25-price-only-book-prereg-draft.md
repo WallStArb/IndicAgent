@@ -54,7 +54,7 @@ narrower, slower book is not ruled out on cost; its breadth and volatility would
 - Power needs a book Sharpe of 0.98 over 17 years, or 1.35 over 9: for example four members at 0.6 with correlation 0.1
   on the longer span. We have no price member believed that strong that also has a tradeable price.
 - Net fails on this universe even at a passing Sharpe: about 6% gross against a p75 charge of 15% to 21%. The published
-  opening-auction impact of [todo 855](../../.planning/todos/pending/855-auction-fill-cost-for-daily-books.md), not in
+  opening-auction impact of [todo 855](../../.planning/todos/deferred/855-auction-fill-cost-for-daily-books.md), not in
   force, is about 12.5 bp for an equal venue mix at best, about 6 to 8% a year at this turnover, against at most about 6% gross.
 
 ## Looks

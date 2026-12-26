@@ -1,6 +1,6 @@
 ---
 objective: O1
-status: pending
+status: deferred
 priority: P1
 filed: 2026-12-25
 source: edge seat finding 2026-12-25; lead "open one todo", rule before the 442 read
@@ -40,6 +40,8 @@ What each answer does:
 
 ## Open items
 
-- [ ] Lead: rule keep or replace. Owner: yes or no, only if the lead proposes replacing (it loosens a promotion gate).
+- [x] Lead ruled 2026-12-25: keep the half-spread; nothing filed, so ledger 2026-12-19a applies to 442 unchanged.
+      Revisit only with live auction fills or a dated size figure; replacing loosens a promotion gate and needs the
+      owner.
 - [ ] If revisited: a dated size figure per name, the account's `opg` access, live verification orders (owner step),
       fee rates (todo 437), the stored-open read.
