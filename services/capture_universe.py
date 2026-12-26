@@ -20,7 +20,7 @@ one a vendor is asked with. An active instrument without a live span asks with i
 
 The SQL takes no parameters so the psycopg nightly and the asyncpg derivation run the same text
 with their own driver; `capture_tickers` checks the rows. Spans stop moving when the Massive plan
-lapses (about 2026-12-10), so a name that dies later keeps a live span and is asked with an empty
+lapses (about 2027-01-09), so a name that dies later keeps a live span and is asked with an empty
 answer, never dropped.
 """
 

@@ -474,9 +474,9 @@ def test_a_name_without_history_is_judged_failing_not_missing():
     assert coverage[5] is False and coverage[3] == 0.0  # judged, with a named failing check
 
 
-def test_the_1d_verdict_names_are_the_backfill_dimension(monkeypatch):
-    """Todo 502: execute passes the backfill universe (every active name) to the 1d verdict
-    report, not the promoted compute_1d set."""
+def test_the_1d_verdict_names_are_the_capture_set(monkeypatch):
+    """Todo 502 and 650: execute passes the 1d capture set to the 1d verdict report, not the
+    promoted compute_1d set."""
     captured: dict[str, list[str]] = {}
 
     async def spy(self, conn, integ, window, names, seam_samples, run_start, **kw):
@@ -534,11 +534,10 @@ def test_the_1d_verdict_names_are_the_backfill_dimension(monkeypatch):
 
     class _Conn:
         async def fetch(self, sql, *args):
-            # _UNIVERSE_SQL embeds the dimension clause: compute_1d adds the eligibility
-            # column, backfill is every active name
+            # _UNIVERSE_SQL embeds the dimension clause: compute_1d adds the eligibility column
             if "compute_eligible_1d" in sql:
                 return [{"symbol": "PROMOTED"}]
-            if "is_active = true" in sql:
+            if sql == audit.CANONICAL_1D_SYMBOLS_SQL:
                 return [{"symbol": "PROMOTED"}, {"symbol": "CANDIDATE"}]
             return []
 

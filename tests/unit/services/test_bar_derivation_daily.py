@@ -1142,17 +1142,17 @@ def test_a_zero_volume_alpaca_bar_never_reaches_canonical():
 
 
 def test_the_daily_stage_derives_the_universe_d7_judges():
-    """2026-11-05: the daily stage and the digest rewrite derived compute_eligible_1d (1,502)
-    while D7 judged every active name (1,529, todo 502), so 27 judged names kept stale digests
-    after the d2-v5 rewrite. One dimension serves both."""
+    """2026-11-05: the daily stage derived one set while D7 judged another (todo 502), so 27
+    judged names kept stale digests. One query serves both: the 1d capture set (todo 650), which
+    holds every active name and every closed-list candidate with a live span."""
     from services import bar_reconciliation_audit as audit
-    from services.bar_derivation import _DISCOVER_DAILY_SYMBOLS_SQL, CANONICAL_1D_DIMENSION
-    from src.config.settings import dimension_where_clause
+    from services.bar_derivation import CANONICAL_1D_SYMBOLS_SQL
+    from services.capture_universe import CAPTURE_UNIVERSE_SQL
 
-    assert CANONICAL_1D_DIMENSION == "backfill"
-    assert dimension_where_clause(CANONICAL_1D_DIMENSION) in _DISCOVER_DAILY_SYMBOLS_SQL
-    assert "compute_eligible_1d" not in _DISCOVER_DAILY_SYMBOLS_SQL
-    assert audit.CANONICAL_1D_DIMENSION is CANONICAL_1D_DIMENSION
+    assert CAPTURE_UNIVERSE_SQL["1d"] in CANONICAL_1D_SYMBOLS_SQL
+    assert CANONICAL_1D_SYMBOLS_SQL.startswith("SELECT DISTINCT symbol")
+    assert "compute_eligible_1d" not in CANONICAL_1D_SYMBOLS_SQL
+    assert audit.CANONICAL_1D_SYMBOLS_SQL is CANONICAL_1D_SYMBOLS_SQL
 
 
 def test_stored_group_names_the_canonical_vendors_only():

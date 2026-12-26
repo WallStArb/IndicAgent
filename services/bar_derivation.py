@@ -106,6 +106,7 @@ from services.bar_hold import held as read_held
 from services.bar_scrub import FlagRow, scrub_symbols, write_flags
 from services.batch_support.config import cfg as _cfg
 from services.batch_support.db import load_apr_dict_async
+from services.capture_universe import CAPTURE_UNIVERSE_SQL
 from services.feed_load import VENDOR as FEED_VENDOR
 from services.feed_load import (
     FeedLoad,
@@ -114,7 +115,7 @@ from services.feed_load import (
     unrecorded_days,
     unvouched_days,
 )
-from src.config.settings import Settings, dimension_where_clause
+from src.config.settings import Settings
 from src.core.agent.base_batch import BaseBatch
 from src.intelligence.bars.archive_end import resolve_archive_end
 from src.intelligence.bars.corporate_actions import (
@@ -443,15 +444,12 @@ _DAILY_REPORT_COLUMNS = (
     "unserved_primary",
 )
 
-# The canonical 1d universe: every active name (the backfill dimension), the one set the daily
-# stage derives, the digest rewrite rewrites and D7's 1d report judges (todo 502: a promotion
-# candidate is judged, so its canonical bars and digests must be derived too). compute_eligible_1d
-# gates compute, never the data layer: deriving only it left 27 judged names on a stale rule
-# version (2026-11-05, digest_fresh 27 after the d2-v5 rewrite).
-CANONICAL_1D_DIMENSION = "backfill"
-_DISCOVER_DAILY_SYMBOLS_SQL = (
-    f"SELECT symbol FROM instruments WHERE {dimension_where_clause(CANONICAL_1D_DIMENSION)} "
-    "ORDER BY symbol"
+# The canonical 1d universe: the 1d capture set (services/capture_universe.py, todo 650), the one
+# set the daily stage derives, the digest rewrite rewrites and D7's 1d report judges (todo 502: a
+# judged name's bars and digests must be derived too). Never compute_eligible_1d: that gates
+# compute, and deriving only it left 27 judged names on a stale rule version (2026-11-05).
+CANONICAL_1D_SYMBOLS_SQL = (
+    f"SELECT DISTINCT symbol FROM ({CAPTURE_UNIVERSE_SQL['1d']}) capture ORDER BY symbol"
 )
 
 # The current raw 1d rows of the d2-v4 series ($2 vendors, $3 kinds, $4 session zones, zipped
@@ -1629,7 +1627,7 @@ class BarDerivation(BaseBatch):
             targets = (
                 list(self._symbols)
                 if self._symbols
-                else [r[0] for r in await conn.fetch(_DISCOVER_DAILY_SYMBOLS_SQL)]
+                else [r[0] for r in await conn.fetch(CANONICAL_1D_SYMBOLS_SQL)]
             )
             # Held names (services/bar_hold.py, plan 185-51): skipped scoped or not, so no run
             # applies a rewrite a decision is still pending on. Read once per run.
@@ -2042,7 +2040,7 @@ class BarDerivation(BaseBatch):
             symbols = (
                 list(self._symbols)
                 if self._symbols
-                else [r[0] for r in await conn.fetch(_DISCOVER_DAILY_SYMBOLS_SQL)]
+                else [r[0] for r in await conn.fetch(CANONICAL_1D_SYMBOLS_SQL)]
             )
             batch_id = (
                 await self._open_daily_batch(conn, apr, len(symbols)) if self._apply else None
