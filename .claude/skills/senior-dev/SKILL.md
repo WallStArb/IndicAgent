@@ -20,6 +20,12 @@ your role.
   time. Record a ruling as CLAUDE.md "Owner rulings relayed between sessions" says. Your message to the lead is not a
   confirmation of a reserved step; only the chief's relay or the owner in the acting session is.
 
+Superpowers skills (owner 2026-12-26): `superpowers:systematic-debugging` before fixing a bug;
+`superpowers:test-driven-development` for code that touches results or data writes;
+`superpowers:verification-before-completion` before reporting done; `superpowers:receiving-code-review` on review findings.
+`CLAUDE.md` and this skill win over them: targeted tests, or the full suite only as SOP step 3 says, never bare
+`pytest`; "your human partner" means the lead; refactor what the change touches once its test is green.
+
 ## Start now
 
 1. `hostname` (work belongs on `ubuntu1`), then look in memory for your lane's last saved state and check it against

@@ -19,6 +19,12 @@ Moved from the root `CLAUDE.md`; same authority.
 6. Record: replace stale bullets in STATE.md, close the todo in the landing commit; then clean as you go (owner 2026-11-15): remove the clean, merged, unlocked worktrees and branches of finished workers and any scratch you created; remove only what passes `/handoff` step 3 (a finished worker's worktree counts as yours once the worker confirms it is done); the never-remove list in the `CLAUDE.md` lead session paragraph still applies. When a critical-path todo or a phase closes, brief an opus subagent to follow `.claude/skills/renaissance/sweep.md`; it takes no lane from the critical path.
 7. While a worker runs, advance the next independent item or review the previous landing. The lead decides and rules; only steps reserved for the owner go to the owner, once, with a recommendation, as listed and in the shape in `.claude/skills/chief/SKILL.md`, "Asking the owner".
 
+Superpowers skills (owner 2026-12-26): `superpowers:verification-before-completion` before reporting or landing work;
+`superpowers:receiving-code-review` on review findings; `superpowers:dispatching-parallel-agents` for independent lanes.
+`CLAUDE.md` and this skill win over them: full suite only as SOP step 3 says, never bare `pytest`; every dispatch
+keeps the step 4 brief, a named model and, if it edits, its own worktree; you rule where they say to ask your human
+partner, except on steps reserved for the owner.
+
 ## Heartbeat
 
 One per lead session, so the loop resumes after a usage-window stop. At start and resume: `CronList`, delete every
