@@ -66,6 +66,7 @@ Families after these: the daily residual hold (todo 669) is decided before the l
 | Todo | Why |
 |---|---|
 | [437](pending/437-first-cut-cost-model-commission-and-spread.md) | Promotion needs net expectation: fee rates, shrinkage and a caller are open. |
+| [857](pending/857-load-all-names-and-keep-the-identity-map-current.md) | Owner: load every name; about 300 tickers since 11-09 have no raw bar and the Massive plan ends 01-09. |
 | [839](pending/839-sharpe-ignores-hold-overlap-and-power-bar-is-not-the-selection-bar.md) | Stored Sharpe ignores the hold overlap; plan no test date from it. |
 | [842](pending/842-stale-arbitration-quarantine-flags-drop-good-massive-bars.md) | Stale flags drop good daily bars; re-judge before the window closes if it fits. |
 | [852](pending/852-edge-seat-skill-and-lane.md) | Senior quant edge lane and its skill; Opus pass over the session skills. |
