@@ -94,6 +94,7 @@ Families after these: the daily residual hold (todo 669) is decided before the l
 | [851](pending/851-identity-holes-before-a-names-first-span.md) | Canonical 1d lacks sessions before a name's first identity span; disclose for 442, fix after the read. |
 | [854](pending/854-massive-nightly-holds-and-excluded-names.md) | Massive nightly holds to release and three names that fail the unit each night. |
 | [844](pending/844-post-442-feature-layer-batch.md) | Feature-layer batch after the read. |
+| [858](pending/858-macro-and-sector-regime-layer.md) | Point-in-time macro and sector states; gates the next feature rebuild (owner 2026-12-26). |
 
 ## P3
 
