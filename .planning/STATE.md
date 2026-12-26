@@ -28,8 +28,10 @@ Current position and standing rulings only. Phases: `ROADMAP.md`. Goals: `OBJECT
   `~/backups/oldregimes-20261226/`, verified by restore (no row differs either way), copied to the standby with hashes
   checked there, then truncated; both tables stay, empty. Nothing wrote them since 2026-08-14.
 - 2, on dropping the old per-stock trend regime values at the next rebuild: the lead reads it as conditional (remove only
-  if they do not earn their compute and storage). Measured cost and recorded evidence go to todo 858 before anything is
-  dropped.
+  if they do not earn their compute and storage). Measured (todo 858): the trend HMM columns and `regime` label take about
+  0.72 GB and about 5.3 core-hours a rebuild (estimate), nothing reads them for a decision and no sound result shows
+  value; lead: the condition is met, drop them at the next rebuild after the 442 read, `regime_coverage_auditor` moved
+  to `regime_volatility` first.
 
 ## Strategic plan (read first)
 
