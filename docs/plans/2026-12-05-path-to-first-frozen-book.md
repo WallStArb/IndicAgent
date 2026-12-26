@@ -49,9 +49,9 @@ feature rebuild before the read is ruled out below. So the first flag change use
 and the flags are derived again after the November build. The alternative, an S0 change that ignores names with no
 member month in the span, edits `snapshot.py`: it needs an Arm 1 proof and moves the StepM pin. Not recommended.
 
-Stop rule: 442 never waits for the feed. If the StepM battery has passed and T5 has not started its first canonical
-write, 442 goes first and T5 to T9 wait for the read. This lets 442 overtake the owner's top priority;
-the lead accepts that (2026-12-24). Once T5 has written, it finishes.
+Stop rule (lead 2026-12-26): 442 goes first if the owner lifts the hold by 12-29 and T5 has not started its first
+canonical write; otherwise T5 runs without waiting and 442's final dry S0 reads the switched data. Once T5 has written,
+it finishes.
 
 ## The sequence
 
