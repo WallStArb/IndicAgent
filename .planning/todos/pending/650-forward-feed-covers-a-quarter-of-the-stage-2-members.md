@@ -205,9 +205,15 @@ R1, R2 and R4 to R8 are fixed on main as written; R3 above 50 mis-stamped rows a
 - [x] F1, blocks T5 and flag `--apply`: a split can be applied twice with every check green. `unrecorded()` in
       `ops_massive_split_gap.py` uses up the exact-date row and never reports a leftover near-date row of the same factor
       (SNDK, VIXM, SITM are exposed). Report it as `duplicate_split`.
-- [ ] F2 (built on `wip/166a8e-650-f2`, awaiting review), blocks the 5m part of T5: 5m selection (`bar_selection.py`) and the grid stop only for `identity_doubt`, not
+- [ ] F2 (on `wip/166a8e-650-f2`, reviewed "land"), blocks the 5m part of T5: 5m selection (`bar_selection.py`) and the grid stop only for `identity_doubt`, not
       for the month's unresolved names (unrecorded splits, unlisted names).
       Apply migration 707 before T5's 5m policy (the writer role cannot read the load record).
+- [ ] Before T5 acceptance by the selection gate: it skips held sessions without counting them, so a frozen
+      name compares clean. Add a held count to its report.
+- [ ] T5 5m policy, non-tier names: a Massive-primary session with no Massive row is held even with an Alpaca
+      fallback, so the 186 active names outside `tier_5m` get no new canonical 5m unless each has an
+      Alpaca-primary row or joins the Massive load.
+- [ ] After applying 707, read the view once under `SET LOCAL ROLE bar_derivation_writer`.
 - [ ] T5 5m policy: a Massive-primary open default row leaves `read_seam` (`ops_massive_load`) with no
       non-Massive seam, so a month with any unselected slot exits 3 and is never recorded. Settle with the
       policy row.
