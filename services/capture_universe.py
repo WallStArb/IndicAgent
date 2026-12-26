@@ -18,16 +18,12 @@ Each row is (symbol, ticker). The symbol is the security id the tables key on (a
 two securities, `AAAP~230LKZ04`); the ticker is the market identifier its live span carries, the
 one a vendor is asked with. An active instrument without a live span asks with its symbol.
 
-The SQL takes no parameters so the psycopg nightly and the asyncpg derivation run the same text
-with their own driver; `capture_tickers` checks the rows. Spans stop moving when the Massive plan
+The SQL takes no parameters, so any driver runs the same text. Spans stop moving when the Massive plan
 lapses (about 2027-01-09), so a name that dies later keeps a live span and is asked with an empty
 answer, never dropped.
 """
 
 from __future__ import annotations
-
-from collections.abc import Iterable, Sequence
-from typing import Any
 
 from services.universe_membership_writer import PLACED_AT_L_SQL
 from src.intelligence.security_type import TYPE_RULE_ID
@@ -78,25 +74,3 @@ UNION
 ORDER BY symbol, ticker
 """,
 }
-
-
-def capture_tickers(rows: Iterable[Sequence[Any]]) -> dict[str, str]:
-    """{symbol: ticker} from a CAPTURE_UNIVERSE_SQL answer. Refuses an empty answer, a symbol with
-    two tickers and a ticker two symbols would ask with (the vendor's answer could not be told
-    apart), rather than ask for the wrong security."""
-    tickers: dict[str, str] = {}
-    for symbol, ticker in rows:
-        if tickers.setdefault(symbol, ticker) != ticker:
-            raise RuntimeError(f"{symbol} has two live tickers: {tickers[symbol]} and {ticker}")
-    if not tickers:
-        raise RuntimeError(
-            "the capture universe is empty: no closed list, no span and no active name"
-        )
-    by_ticker: dict[str, list[str]] = {}
-    for symbol, ticker in tickers.items():
-        by_ticker.setdefault(ticker, []).append(symbol)
-    shared = {ticker: symbols for ticker, symbols in by_ticker.items() if len(symbols) > 1}
-    if shared:
-        sample = ", ".join(f"{t}: {sorted(s)}" for t, s in sorted(shared.items())[:5])
-        raise RuntimeError(f"{len(shared)} tickers would ask for two securities, e.g. {sample}")
-    return tickers

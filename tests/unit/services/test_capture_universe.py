@@ -1,4 +1,4 @@
-"""The capture universe (todo 650): its SQL shape, its row check, and the live answer."""
+"""The capture universe (todo 650): its SQL shape and the live answer."""
 
 from __future__ import annotations
 
@@ -26,24 +26,6 @@ def test_the_1d_set_is_the_writers_closed_list_bound_to_L_and_the_rules_types():
     assert all(f"'{kind}'" in sql for kind in RULE.eligible_types)
 
 
-def test_capture_tickers_maps_each_symbol_to_its_ticker():
-    rows = [("AAPL", "AAPL"), ("AAAP~230LKZ04", "AAAP"), ("AAPL", "AAPL")]
-    assert cu.capture_tickers(rows) == {"AAPL": "AAPL", "AAAP~230LKZ04": "AAAP"}
-
-
-@pytest.mark.parametrize(
-    ("rows", "message"),
-    [
-        ([], "empty"),
-        ([("AAA~1", "AAA"), ("AAA~1", "AAB")], "two live tickers"),
-        ([("AAA~1", "AAA"), ("AAA~2", "AAA")], "1 tickers would ask for two securities"),
-    ],
-)
-def test_capture_tickers_refuses_an_answer_it_cannot_ask_with(rows, message):
-    with pytest.raises(RuntimeError, match=message):
-        cu.capture_tickers(rows)
-
-
 @pytest.mark.requires_db
 def test_the_live_sets_hold_the_names_the_guard_needs():
     """Recorded facts (2026-11-29): AAPL is active; AACO is an eligible closed-list candidate with
@@ -59,7 +41,7 @@ def test_the_live_sets_hold_the_names_the_guard_needs():
         sets = {tf: conn.execute(sql).fetchall() for tf, sql in cu.CAPTURE_UNIVERSE_SQL.items()}
     if len(sets["1d"]) < 10_000:
         pytest.skip("the stage 2 closed list is not in this database")
-    daily, intraday = cu.capture_tickers(sets["1d"]), cu.capture_tickers(sets["5m"])
+    daily, intraday = dict(sets["1d"]), dict(sets["5m"])
     assert daily["AAPL"] == "AAPL" and "AACO" in daily
     assert daily["AAAP~230LKZ04"] == "AAAP"
     assert "AAPL" in intraday and len(intraday) < len(daily)
