@@ -1,5 +1,5 @@
 ---
-gate: "met: the step 7 rebuild is done (STATE). The lead deletes this with the Alpaca-era code it concerns, or reopens it"
+gate: "met: the step 7 rebuild is done. Canonical 5m after 2026-11-16 is still Alpaca, so it may still apply: the lead closes it or takes it with todo 584"
 priority: P0
 filed: 2026-10-29
 source: data lane diagnosis of the 186-26 intraday D-32 gate

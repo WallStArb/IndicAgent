@@ -1,5 +1,5 @@
 ---
-gate: "no corpus run is live; then route it through `MarketCalendar` and prove identical slots"
+gate: "the 442 read is done and no corpus run is live (`src/core` is in counted closures); then route it through `MarketCalendar` and prove identical slots"
 ---
 
 # 344 - `_slots_nyse` (intraday) still maintains its own NYSE calendar, unlike the new `_slots_nyse_daily`

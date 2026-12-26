@@ -1,5 +1,5 @@
 ---
-gate: "met: the step 7 rebuild is done (STATE). The lead deletes this with the Alpaca-era code it concerns, or reopens it"
+gate: "the intraday run (todo 584) is done; then the reader switch and the `LOAD_COVERAGE_*` deletion land together"
 priority: P2
 filed: 2026-11-05
 source: lead (indicagent-4d), from the 186-32 data-gate executor's live findings

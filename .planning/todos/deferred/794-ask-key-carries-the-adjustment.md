@@ -1,6 +1,6 @@
 ---
 objective: O1
-gate: "Alpaca history pulls resume"
+gate: "the 20-name fill of ledger 2026-12-17e has run (the nightly change it needs has landed)"
 priority: P2
 filed: 2026-12-17
 source: ledger 2026-12-17e, opus review finding M2 (0f15f1); lead ruling 2026-12-17

@@ -65,12 +65,12 @@ The plan end (2027-01-09) cuts the forward feed. A family that a forward span wo
 2027-01-09:
 
 - short interest: FINRA's free twice-monthly files;
-- 8-K filing dates: held on disk; EDGAR is closed as a source (todo 735, owner 2026-12-05);
+- 8-K filing dates: held on disk; the SEC itself is a forward source (the owner approved the SEC as a source on 2026-12-24, todo 845);
 - news: none free, so it needs renewal at go-live (owner's rule: renew only if needed then).
 
 ## Which held Massive data can be dated honestly
 
-Owner rulings 2026-12-05: EDGAR is closed as a source (todo 735; reversed 2026-12-24, when the owner approved the SEC as a source, todo 845; lines below that call EDGAR closed predate it), and "if we have data already from Massive we can use it". A held dataset is usable in a counted test only where each figure can be dated to when it was knowable. The restatement probe (captures 20261110 against 20261204, 24 days) found 136,721 of 424,592 income-statement rows changed, 8,173 of them a changed value with `filing_date` unchanged, so a backtest on the statements as held reads revised numbers at their original dates. Forward-only dating (a value counts as known from the first capture that held it) is honest but has no history before 2026-11-10, so it supports no vintage test.
+Owner rulings 2026-12-05: EDGAR is closed as a source (todo 735; reversed 2026-12-24, when the owner approved the SEC as a source, todo 845), and "if we have data already from Massive we can use it". A held dataset is usable in a counted test only where each figure can be dated to when it was knowable. The restatement probe (captures 20261110 against 20261204, 24 days) found 136,721 of 424,592 income-statement rows changed, 8,173 of them a changed value with `filing_date` unchanged, so a backtest on the statements as held reads revised numbers at their original dates. Forward-only dating (a value counts as known from the first capture that held it) is honest but has no history before 2026-11-10, so it supports no vintage test.
 
 | Dataset | Availability rule | Passes | Basis |
 |---|---|---|---|
@@ -160,7 +160,7 @@ Shared builds:
 
 - Families 1 and 3 share one loader pattern: raw files to a point-in-time table, keyed on the time
   each fact became available, with one writer each.
-- EDGAR is closed (todo 735, owner 2026-12-05). Family 2's B is the 8-K item parser and event table
+- EDGAR was closed when this was written; the owner approved the SEC as a source on 2026-12-24, todo 845, so this needs re-judging. Family 2's B is the 8-K item parser and event table
   alone; family 4 has no honest data.
 - Every input-member family also waits on the runner's horizon-5 feature route and its battery
   cells (todos 669, 586, 588). That cost is common to all of them and is not in B.
@@ -243,7 +243,7 @@ Only the announcement-premium member passes the dating test (event dates from th
   - no-look: item 2.02 events found for at least 80 percent of universe name-quarters in the held years (2010 to 2012, 2020 on); the
     filing-time-of-day unknown, so the end-of-date rule is used;
   - counted and promotion as family 1.
-- Forward source: none held after the Massive plan ends (2027-01-09); EDGAR is closed, so a detection waits.
+- Forward source: none held after the Massive plan ends (2027-01-09); the SEC may now be one (todo 845), to be re-judged.
 
 ### 3. News attention
 
@@ -284,7 +284,7 @@ The only held source is the restated statements, ratios and float (table above),
 - **Looks:** 4 members x h21 x 2 panels = 8 series, on vintage_1.
 - **Mechanism:** risk or mispricing of profitability and earnings quality. Prior, not evidence:
   Novy-Marx (2013); Sloan (1996). Value has been weak since 2007.
-- **Build:** not started and not planned: no honest data (EDGAR closed, todo 735).
+- **Build:** not started and not planned: no honest data was held while EDGAR was closed. The SEC is a source since 2026-12-24 (todo 845), so this needs re-judging.
 - **Kill:**
   - no-look: coverage of at least 70 percent of universe name-quarters from 2011;
   - counted and promotion as family 1.

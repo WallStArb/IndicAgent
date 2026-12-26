@@ -1,6 +1,6 @@
 ---
 objective: O1
-gate: "before any run of a spec that uses `us_session_equity` (family 2)"
+gate: "before any run of a spec that uses `us_session_equity` (family 2); the edit to `snapshot.py` waits for the 442 read"
 priority: P2
 filed: 2026-12-19
 source: opus review of the semantic and entity layer (2026-12-19), numbers re-verified by query the same day; lead ruling pending

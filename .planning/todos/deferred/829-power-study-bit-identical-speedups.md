@@ -1,6 +1,6 @@
 ---
 objective: O1
-gate: "the next power study"
+gate: "the 442 read and both Part C blocks are done and the closure freeze has lifted; then before the next power study"
 priority: P2
 filed: 2026-12-18
 source: opus re-evaluation of the 442 power study (logs/lead/power-study-opus-reeval-1217.md), lead ruling 2026-12-18
