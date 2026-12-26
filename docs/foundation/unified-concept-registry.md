@@ -5,13 +5,13 @@
 **Status:** current for architecture and mechanics. The `feature` domain migration (Phase 170) is COMPLETE (2026-08-10, migration 311): `feature_registry` and `feature_transition_log` were dropped and `concept_registry` is the sole feature-lifecycle system. Domains are typed since migration 530 (2026-10-28, phase 187 plan 11): `feature`, `family`, `member`, `combiner`, `construction_rule`, `book` and `method` (no rows yet). The `construction` domain was split by kind (members, families, books; five old deprecated verdict rows became families) and the `ensemble_strategy` domain was retired: its five rows and their gate, transition and annotation rows were dumped and deleted after `docs/research/summary-cards/legacy-ensemble-strategy-registry.md` recorded their theses and observations. Re-verify row counts with `SELECT domain, count(*) FROM concept_registry GROUP BY 1` before citing them.
 **Redesign adopted 2026-09-26** (`docs/plans/2026-09-26-unified-research-to-production-design.md` section 10, built in phase 187): typed domains (feature, family, member, combiner, construction_rule, book, method), append-only versioned recipes (`concept_recipe`), attempts with typed results and `informed_by`, a derived research stage, summary cards for old verdicts, and a clean rebuild carrying only live concepts. Feature lifecycle moves from IC gates to data-quality gates; `ensemble_strategy` retires.
 **Phase introduced:** 160 (MVP, four tables), extended Phase 170 (feature-domain schema gaps: `concept_parent`, cascade trigger, cycle guard, control/group columns, shadow-recovery counters), extended 2026-09-02 (`construction` domain, migration 329)
-**Last Updated:** 2026-12-12
+**Last Updated:** 2026-12-26
 
 ---
 
 ## What It Is
 
-The **Unified Concept Registry (UCR)** is the system-wide home for evidence-gated lifecycle governance of research artifacts — features, ensemble weighting strategies, and (eventually) other recipe-shaped candidates like HMM variants or confluence patterns. It answers a different question than APR or ITR: not "what value should this parameter hold" or "what is this instrument," but **"does this recipe deserve to keep running, based on what it has actually proven."**
+The **Unified Concept Registry (UCR)** is the system-wide home for evidence-gated lifecycle governance of research artifacts — features, families, members, combiners, construction rules and books. It answers a different question than APR or ITR: not "what value should this parameter hold" or "what is this instrument," but **"does this recipe deserve to keep running, based on what it has actually proven."**
 
 UCR governs **recipes, not their outputs.** A feature definition is governed here; a bar's computed feature value in `feature_vectors` is a fact table, untouched by this system. A concept of any domain is governed here; what it computes lives in that domain's own fact table. This separation is load-bearing — conflating "is this recipe valid" with "what did this recipe compute" is exactly the confusion this registry exists to prevent.
 
@@ -66,7 +66,7 @@ The tables below (MVP + Phase 170 additions, plus `concept_evaluation` and `conc
 | `child_concept_id`, `parent_concept_id` | UUID, FK both sides | PK `(child, parent)`; CHECK rejects self-edges |
 | `created_at` | TIMESTAMPTZ | |
 
-No ordinality column — no live consumer depends on parent order. A `BEFORE INSERT OR UPDATE` trigger (`fn_concept_parent_cycle_guard`) rejects any edge that would create a cycle, required because the cascade-deprecation trigger below recurses across this same table. **Known concurrency limit:** the cycle check reads only committed edges — two concurrent transactions each inserting one leg of a two-edge cycle can both pass. Not closed, because `concept_parent`'s only writer today is a single-transaction migration seed; any future runtime writer must take an advisory lock first (documented in the trigger's own comment).
+No ordinality column — no live consumer depends on parent order. A `BEFORE INSERT OR UPDATE` trigger (`fn_concept_parent_cycle_guard`) rejects any edge that would create a cycle, required because the cascade-deprecation trigger below recurses across this same table. **Known concurrency limit:** the cycle check reads only committed edges — two concurrent transactions each inserting one leg of a two-edge cycle can both pass. Its runtime writer, the S6 ledger (`src/intelligence/research/ledger.py`), takes `pg_advisory_xact_lock` as its first statement for this reason; any other writer must do the same (documented in the trigger's own comment).
 
 **`concept_gate`** — per-concept promotion/demotion gate, with the eval-state cache folded in (MVP simplification vs. the ten-table reference architecture).
 

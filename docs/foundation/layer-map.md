@@ -27,7 +27,9 @@ loaded once by a migration, or it is retained history.
 
 ## Reference
 
-What an instrument is and how it is classified, point in time. Onboarding follows
+What an instrument is and how it is classified, point in time. `instruments` itself predates the
+migrations, so the test does not place it: `src/config/instrument_onboarding.py` inserts a row and
+`services/instrument_flags_writer.py` owns its flags. Onboarding follows
 `docs/foundation/instrument-onboarding-sop.md`; registries: ITR
 (`docs/foundation/instrument-tag-registry.md`), SCH
 (`docs/foundation/security-classification-hierarchy.md`), CVR
@@ -55,8 +57,9 @@ What an instrument is and how it is classified, point in time. Onboarding follow
 ## Capture
 
 Every vendor answer, kept. Raw is permanent and last-wins with a revision log (capture law 528);
-nothing a vendor serves is dropped. Today: the Massive archive (raw loaded through 2026-11-18; canonical selects it only to the 2026-11-16 seam) and the
-Alpaca nightly (`scripts/ops/bars/ops_bar_nightly.py`, 04:40Z).
+nothing a vendor serves is dropped. Today two nightlies run: Massive
+(`scripts/ops/bars/ops_massive_nightly.py`; canonical selects Massive only to the 2026-11-16 seam) and
+Alpaca (`scripts/ops/bars/ops_bar_nightly.py`). Times are in the `.timer` files.
 
 | Table | Writer | Notes |
 |---|---|---|

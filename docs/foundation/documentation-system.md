@@ -2,7 +2,7 @@
 
 **Version:** 4.0
 **Status:** current
-**Last Updated:** 2026-12-23
+**Last Updated:** 2026-12-26
 
 ---
 
@@ -12,7 +12,7 @@ This document is the complete design specification for how documentation is stru
 
 The documentation system is not a style guide. It is a specification of what kinds of documents exist, where each kind lives, what a document must prove before it is trusted, and what happens when it decays.
 
-**See also:** `docs/foundation/renaissance-grade-standards.md` — Documentation Is Living principle
+What to keep, stub or delete at the end of a phase is `.claude/rules/doc-disposition.md`.
 
 ---
 
@@ -48,7 +48,7 @@ When a doc's described system changes, the doc's status drops to `draft` automat
 
 At Renaissance, bad data is removed from the training set. A doc that fails verification is immediately downgraded to `draft` and flagged. It is not left as `current` with an inline caveat. Inline accuracy warnings are noise annotations on noise — they do not fix the problem.
 
-The global caveat in `docs/README.md` applies to workspace folders only (`ideas/`, `plans/`, `research/`). `foundation/` docs carry no such escape hatch.
+The workspace folders (`ideas/`, `plans/`, `research/`) are not trusted without checking. `foundation/` docs carry no such escape hatch.
 
 ### Shadow Mode for Documentation
 
@@ -102,14 +102,16 @@ draft  →  design  →  current  →  archived
 
 Documentation quality is only durable if violations are visible.
 
-### Enforced checks (2026-11-13 state)
+### Enforced checks (2026-12-26 state)
 
 - **Glossary enforcement (blocking):** `tools/check_glossary.py` against
   `tools/glossary_baseline.json` runs as pre-commit guard 7 (`tools/pre-commit.hook`, opt-in
   install) and as the CI job "Glossary enforcement" (`.github/workflows/ci.yml`); new hits of
   retired terms fail the build.
 - **Doc-consuming unit tests (blocking in CI):** `tests/unit/test_doc_schema_numbers.py`
-  (undated claims in `docs/foundation` and canonical `docs/plans`), and
+  (the `feature_vectors` column counts typed into docs),
+  `tests/unit/test_no_dangling_references.py` (a cited repo path or unit exists),
+  `tests/unit/test_layer_map.py` (every table a migration creates is placed once in `layer-map.md`) and
   `tests/unit/test_todo_priorities_link_integrity.py` (every pending todo has a PRIORITIES row
   and every link resolves).
 - **Advisory, not wired:** the two greps below are the intended advisory checks; they are not
@@ -137,8 +139,7 @@ Leaving a `current` doc unmodified when its described code changes is a review r
 
 ## See Also
 
-- **Renaissance Standards:** `docs/foundation/renaissance-grade-standards.md` — Cleanliness, anti-patterns
-- **Design Principles:** `docs/foundation/design-principles.md` — Architectural + coding principles
+- **Design Principles:** `docs/foundation/design-principles.md` — Component and code principles
 - **Naming System:** `docs/foundation/naming-system.md` — Vocabulary conventions
 - **Glossary:** `docs/foundation/glossary.md` — Canonical terminology
 

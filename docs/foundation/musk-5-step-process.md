@@ -2,7 +2,7 @@
 
 **Version:** 1.1
 **Status:** current
-**Last Updated:** 2026-09-04
+**Last Updated:** 2026-12-26
 
 ## Overview
 
@@ -37,8 +37,8 @@ The greatest risk comes from requirements authored by credible people: executive
 - `discuss-phase` runs before `plan-phase` — the problem is stated and challenged before the solution is designed
 - Every phase inherits prior assumptions and must challenge them explicitly before new work begins
 - The glossary must name a concept before we build it — if you can't define it precisely, the requirement isn't understood
-- The APR parameter lifecycle (`[initial_estimate]` → `ml_learned` → `user_override`) is requirements iteration in code — parameters evolve as evidence contradicts prior assumptions
-- IC evidence is required before promoting a signal to active — "we think this works" is not a requirement
+- An APR value starts as `[initial_estimate]` and is revised as evidence contradicts it, with every write recorded
+- A book is promoted on counted evidence (StepM selection, positive net expectation, one forward confirmation) - "we think this works" is not a requirement
 
 ---
 
@@ -75,8 +75,8 @@ This step only applies to what remains after steps 1 and 2. Optimizing before de
 - Hot/cold path separation simplifies by giving each layer exactly one job — compute, persistence, and transport optimized independently without coupling
 - `_alpha_pass` (then in the `regime_writer` service, now `src/intelligence/features/kernels/_hmm.py`; formerly `_causal_decode`) was vectorized — `_compute_log_emit` batch-precomputes log emissions before the alpha-pass loop — only after the HMM algorithm was validated as necessary
 - APR replaces magic numbers — but only in modules that survive the deletion check; migrating constants in code that should be deleted is Step 3 before Step 2
-- Simple > Clever (design-principles.md §12) — readability is the primary optimization target; algorithmic cleverness is secondary
-- Holistic thinking: reducing signal count while adding model complexity nets zero — the ensemble must be simplified together
+- Simple over clever (`design-principles.md`): readability is the primary optimization target
+- Holistic thinking: fewer features with a more complex combiner nets zero; judge the book as a whole
 
 ---
 
@@ -109,7 +109,6 @@ Automation is the final force multiplier — it makes a validated, simplified pr
 **IndicAgent Manifestation:**
 - The corpus orchestrator was built after each pipeline step was manually verified to produce correct output — automation followed validation, not the reverse (its successor, `services/corpus_rerun.py`, followed the same order in 186-31)
 - systemd services + Prometheus lag monitoring — automation layered on services that were proven correct in manual operation first
-- APR ML learning targets — parameter tuning is automated only after manual calibration proves the parameter matters and the range is sensible
 - `BaseWriter` DLQ — automated error isolation, but only because the error taxonomy was understood through manual debugging first
 
 ---
@@ -133,15 +132,14 @@ The five steps are only valuable in order. Violations are predictable:
 
 | Step | Core Question | IndicAgent Enforcement |
 |---|---|---|
-| 1. Requirements Less Dumb | Does this need to exist, and who owns it? | `discuss-phase`; glossary; IC evidence gate |
-| 2. Delete | What can be removed entirely? | Archive over optimize; shadow demotion; v3.0 rebuild |
+| 1. Requirements Less Dumb | Does this need to exist, and who owns it? | `discuss-phase`; glossary; counted evidence |
+| 2. Delete | What can be removed entirely? | Delete over optimize; the v2.x path deleted |
 | 3. Simplify | Are we optimizing the right things holistically? | Hot/cold separation; APR; Simple > Clever |
 | 4. Accelerate | Are we moving in the right direction faster? | Shadow mode first; `BaseBatch`; atomic commits |
-| 5. Automate | Has this been validated enough to run without human oversight? | Corpus pipeline; systemd; APR ML targets |
+| 5. Automate | Has this been validated enough to run without human oversight? | Corpus rerun runner; systemd |
 
 ## See Also
 
 - [Renaissance Principles](principles.md) — What we fight for
 - [Product Laws](product-laws.md) — What we fight against
-- [Design Principles](design-principles.md) — How we build (includes 5-Step Pre-Flight)
-- [Ship or Sink Rules](ship-or-sink-rules.md) — Development workflow
+- [Design principles](design-principles.md) - How we build

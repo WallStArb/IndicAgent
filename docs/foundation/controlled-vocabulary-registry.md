@@ -3,7 +3,7 @@
 **Canonical name:** Controlled Vocabulary Registry (CVR)
 **Informal alias:** "vocab system" (colloquial — acceptable in casual conversation, not in architecture docs or code comments)
 **Status:** current — Phase 161 shipped complete 2026-07-18
-**Last Updated:** 2026-12-19
+**Last Updated:** 2026-12-26
 **Phase introduced:** 161
 
 ---
@@ -66,26 +66,26 @@ Three tables (Phase 161), one read-side service, one drift auditor. No dashboard
 
 ### Namespaces
 
-State at 2026-12-19: 16 namespaces, 88 rows, listed with their readers (code that reads the table or the cached service; query the database for the codes).
+The namespaces and their readers (code that reads the table or the cached service). Counts and codes are in the database:
 
 ```sql
 SELECT namespace, count(*) FROM controlled_vocabulary GROUP BY 1 ORDER BY 1;
 ```
 
-| Namespace | Rows | Reader found |
-|---|---|---|
-| `asset_class` | 3 | `src/config/vocabulary_drift.py` |
-| `bar_kind` | 22 | `services/ohlcv_ingress_contract.py` (raw SQL), `src/intelligence/bars/selection.py` (precedence by sort_order) |
-| `bar_vendor` | 5 | `services/ohlcv_ingress_contract.py`, `src/intelligence/bars/vendor_kind.py` |
-| `composition` | 3 | `src/config/vocabulary_drift.py`, `src/intelligence/research/recipe.py` |
-| `economic_series_basis`, `economic_series_kind`, `economic_series_source` | 5, 3, 3 | none found in code (the code sets sat in a migration check constraint and `services/economic_series_writer.py`) |
-| `reference_vendor` | 3 | `services/reference_raw_writer.py` |
-| `regime_cross_sectional_equity` | 9 | `src/config/vocabulary_drift.py` |
-| `regime_cross_sectional_rates` | 6 | `src/config/vocabulary_drift.py` |
-| `regime_hmm` | 5 | `src/config/vocabulary_drift.py` |
-| `regime_volatility` | 3 | `src/config/vocabulary_drift.py`; `src/intelligence/features/kernels/_hmm.py` hardcodes the labels |
-| `research_combiner`, `research_construction_rule`, `research_timeframe` | 3, 5, 4 | `src/intelligence/research/recipe.py` hashes the codes as `cvr_codes`; `src/intelligence/research/ledger.py` validates them |
-| `timeframe` | 6 | `src/config/vocabulary_drift.py` |
+| Namespace | Reader found |
+|---|---|
+| `asset_class` | `src/config/vocabulary_drift.py` |
+| `bar_kind` | `services/ohlcv_ingress_contract.py` (raw SQL), `src/intelligence/bars/selection.py` (precedence by sort_order) |
+| `bar_vendor` | `services/ohlcv_ingress_contract.py`, `src/intelligence/bars/vendor_kind.py` |
+| `composition` | `src/config/vocabulary_drift.py`, `src/intelligence/research/recipe.py` |
+| `economic_series_basis`, `economic_series_kind`, `economic_series_source` | none found in code (the code sets sat in a migration check constraint and `services/economic_series_writer.py`) |
+| `reference_vendor` | `services/reference_raw_writer.py` |
+| `regime_cross_sectional_equity` | `src/config/vocabulary_drift.py` |
+| `regime_cross_sectional_rates` | `src/config/vocabulary_drift.py` |
+| `regime_hmm` | `src/config/vocabulary_drift.py` |
+| `regime_volatility` | `src/config/vocabulary_drift.py`; `src/intelligence/features/kernels/_hmm.py` hardcodes the labels |
+| `research_combiner`, `research_construction_rule`, `research_timeframe` | `src/intelligence/research/recipe.py` hashes the codes as `cvr_codes`; `src/intelligence/research/ledger.py` validates them |
+| `timeframe` | `src/config/vocabulary_drift.py` |
 
 Groups: `regime_hmm` has `trending`, `bullish_bias`, `bearish_bias` and `transition`; `timeframe` has `intraday_plus_hourly`; the two cross-sectional namespaces define further groups (query `vocabulary_group`).
 
@@ -99,7 +99,7 @@ Archived-SLA namespaces (`signal_outcome`, `entry_type`, `signal_status`, `sessi
 
 ## `VocabularyService` — read side
 
-`src/config/vocabulary_service.py`. Used by `vocabulary_drift.py` and `services/reference_raw_writer.py`; the ingress contract, the research ledger and the API route read the table with raw SQL instead. Mirrors `ConfigService` exactly: fully cached at `initialize()` (one prewarm `SELECT` per table, 88 rows across all namespaces), zero DB calls on the hot path, embedded as a library by any consumer; not a network service, not a new DAG node.
+`src/config/vocabulary_service.py`. Used by `vocabulary_drift.py` and `services/reference_raw_writer.py`; the ingress contract, the research ledger and the API route read the table with raw SQL instead. Mirrors `ConfigService` exactly: fully cached at `initialize()` (one prewarm `SELECT` per table), zero DB calls on the hot path, embedded as a library by any consumer; not a network service, not a new DAG node.
 
 ```python
 vocab = VocabularyService(db_dsn, pool=pool)
@@ -112,7 +112,7 @@ vocab.group_codes("regime_hmm", "trending")  # frozenset() if unknown group
 vocab.known_namespaces()          # frozenset of every namespace with >=1 cached code
 ```
 
-No lazy miss-then-fetch fallback: the corpus is small (88 rows) and the design mandates zero hot-path DB calls, so a cache miss is answered from memory (fallback to the raw code/group name), never a DB round-trip.
+No lazy miss-then-fetch fallback: the corpus is small and the design mandates zero hot-path DB calls, so a cache miss is answered from memory (fallback to the raw code/group name), never a DB round-trip.
 
 The three vocabulary tables are **written only at migration time** — `VocabularyService` is a pure read-side projection, never a writer.
 
@@ -141,7 +141,7 @@ observed codes (live column, recent window)  −  registered codes (VocabularySe
 
 There is also a standalone **`regime_group` guard** (not a `controlled_vocabulary` namespace itself): it checks `market_regimes.regime_group` values against the hardcoded `{'equity', 'rates'}` set, to catch a future third cross-sectional regime group appearing before either `regime_cross_sectional_*` namespace was extended to cover it.
 
-**Observability-only, never a hard gate** — a detected drift never fails the pipeline run; only a genuine runtime error (DB unreachable, etc.) propagates as a real failure.
+**Observability-only, never a hard gate** — a detected drift never fails the audit run; only a genuine runtime error (DB unreachable, etc.) propagates as a real failure.
 
 ---
 
@@ -182,7 +182,7 @@ A namespace earns its place in CVR when **either** path holds.
 | Confidence-weighted, falsifiable instrument classification | [ITR](instrument-tag-registry.md) (`instrument_tags`) | A different epistemic kind of row — hypothesis with evidence, not a fixed definition |
 | Tunable numeric values | APR (`config_state`) | CVR governs symbolic codes, not numbers |
 | Archived-SLA vocabulary (`signal_outcome`, `entry_type`, `signal_status`, `session_type`) | Not seeded anywhere live | The tables these would govern are v2.x, archived, no live consumer |
-| Evidence-gated research artifact lifecycle (features, ensemble strategies, HMM variants) | Concept Registry (`concept_registry`) | A different registry type entirely — see [Concept Governance Registries](../research/concept-governance-registries.md) |
+| Evidence-gated research artifact lifecycle (features, families, members, books) | Concept Registry (`concept_registry`) | A different registry type entirely — see [Concept Governance Registries](../research/concept-governance-registries.md) |
 
 ---
 

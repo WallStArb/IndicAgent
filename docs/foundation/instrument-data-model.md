@@ -67,7 +67,7 @@ Two fields matter far beyond the rest:
   filter cited throughout this codebase (`instruments.contract_details->>'asset_class'`, no
   top-level column). **Drift-audited**: `VocabularyDriftAuditor` (`src/config/vocabulary_drift.py`)
   runs `SELECT DISTINCT contract_details->>'asset_class' FROM instruments WHERE is_active = true`
-  against CVR's `asset_class` namespace every pipeline run and alerts on any unregistered value.
+  against CVR's `asset_class` namespace when it is run (by hand, no timer) and reports any unregistered value.
 - **`sector`**: legacy free text. It is not a source of truth; classification is read from SCH
   ([security classification hierarchy](security-classification-hierarchy.md), "Read layer").
 
