@@ -112,7 +112,7 @@ class Fake:
             require_quiet=require_quiet,
             download=download,
             load=load,
-            excluded_in_use=lambda: self.held,
+            held_in_use=lambda: self.held,
         )
 
 

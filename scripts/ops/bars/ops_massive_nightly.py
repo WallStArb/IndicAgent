@@ -162,7 +162,7 @@ class Steps:
     require_quiet: Callable[[], None]  # raises InstallRefused
     download: Callable[[str, Window], int]  # (dataset, days) -> 0 on success
     load: Callable[[str, int, int], int]  # (timeframe, year, month) -> 0 on success
-    excluded_in_use: Callable[[], list[str]]  # active or tier_5m names held from compute
+    held_in_use: Callable[[], list[str]]  # active or tier_5m names held from compute
 
 
 def _pending(
@@ -303,7 +303,7 @@ def run_night(steps: Steps, *, apply: bool, out: Callable[[str], None] = print) 
             return Night(1, "partial")
         if _late(steps, completed, fetched):
             return Night(1, "manual_load")
-        if held := steps.excluded_in_use():
+        if held := steps.held_in_use():
             out(
                 f"EXCLUDED: {len(held)} active or tier names held from compute (identity doubt): {held}"
             )
@@ -343,17 +343,17 @@ def build_steps(args: argparse.Namespace) -> Steps:
     manifest_path = manifest_dir / md.MANIFEST_NAME
     cfg = md.S3Config(_env_file=args.env_file)
     datasets = list(md.DATASETS)
-    excluded: set[str] = set()  # by any of this night's loads
+    flagged: set[str] = set()  # by any of this night's loads
 
-    def excluded_in_use() -> list[str]:
-        if not excluded:
+    def held_in_use() -> list[str]:
+        if not flagged:
             return []
         with psycopg.connect(get_settings().database_url, autocommit=True) as conn:
             rows = conn.execute(
                 "SELECT symbol FROM instruments WHERE is_active AND symbol = ANY(%(names)s) "
                 "UNION SELECT symbol FROM universe_membership "
                 "WHERE tier_5m AND symbol = ANY(%(names)s)",
-                {"names": sorted(excluded)},
+                {"names": sorted(flagged)},
             )
             return sorted(row[0] for row in rows)
 
@@ -440,7 +440,7 @@ def build_steps(args: argparse.Namespace) -> Steps:
             print(f"REFUSING: {year}-{month:02d} starts before the archive end; load it by hand")
             return 2
         _, identity_file, check = identity.write_exclusions(args.data_root, manifest_dir)
-        excluded.update(check.flagged)
+        flagged.update(check.flagged)
         for symbol, reason in sorted(check.flagged.items()):
             log.warning("night.name_excluded", symbol=symbol, reason=reason)
         log.warning("night.names_unlisted", n=len(check.unlisted), symbols=sorted(check.unlisted))
@@ -477,7 +477,7 @@ def build_steps(args: argparse.Namespace) -> Steps:
         require_quiet=require_quiet,
         download=download,
         load=load,
-        excluded_in_use=excluded_in_use,
+        held_in_use=held_in_use,
     )
 
 

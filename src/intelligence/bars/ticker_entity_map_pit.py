@@ -192,6 +192,9 @@ class PitPlan:
     cik_renames_split: int = 0
     # symbol -> the live composite FIGI its P1 spans attach to (spans on an existing instrument)
     attached_figi: Mapping[str, str] = field(default_factory=dict)
+    # the planner that made the plan: stamped on instrument rows and on the map document
+    rule_id: str = PIT_RULE_ID
+    map_version: str = PIT_MAP_VERSION
 
     def residual_report(self) -> list[dict[str, Any]]:
         rows: dict[tuple[int, str], dict[str, Any]] = {}
@@ -460,14 +463,20 @@ def _minus(base: Interval, cuts: Sequence[Interval]) -> list[Interval]:
     return [p for p in pieces if p[0] < p[1]]
 
 
+def security_key(composite: str | None, cik: str | None, ticker: str) -> tuple[str, str] | None:
+    """A record's key: its composite FIGI, else its CIK with its ticker string, else none."""
+    if composite:
+        return (COMPOSITE_FIGI, composite)
+    return (CIK_TICKER, f"{cik}:{ticker}") if cik else None
+
+
 def _key(run: _Run) -> tuple[str, str]:
-    if run.composite:
-        return (COMPOSITE_FIGI, run.composite)
-    assert run.cik is not None  # a run exists only for a record with a composite FIGI or a CIK
-    return (CIK_TICKER, f"{run.cik}:{run.ticker}")
+    key = security_key(run.composite, run.cik, run.ticker)
+    assert key is not None  # a run exists only for a record with a composite FIGI or a CIK
+    return key
 
 
-def _tag(kind: str, value: str) -> str:
+def symbol_tag(kind: str, value: str) -> str:
     return value[-8:] if kind == COMPOSITE_FIGI else str(int(value.split(":", 1)[0]))
 
 
@@ -675,7 +684,7 @@ def plan_pit_map(snapshots: Iterable[PitSnapshot], live: LiveState) -> PitPlan:
         else:
             symbol = last_run.ticker
             if symbol in taken:
-                symbol = f"{symbol}~{_tag(kind, value)}"
+                symbol = f"{symbol}~{symbol_tag(kind, value)}"
         if (key not in reused and symbol in taken) or symbol in assigned:
             raise PitPlanError(f"symbol {symbol} for {key} is already taken")
         taken.add(symbol)
