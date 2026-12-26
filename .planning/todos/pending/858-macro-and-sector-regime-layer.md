@@ -51,3 +51,12 @@ when the old code is deleted.
       ([859](859-test-cadence-certified-shapes.md)).
 
 Done when the seven checks pass, the column list is with 844 and the old code is gone.
+
+## Follow-up round (owner 2026-12-26, relayed by the chief)
+
+Words as typed: "i saw signals working conditionally or differently based on macro trends or regimes example risk off regime our buy
+for a morning ooen up gap mught eork in a risk on regime better than bearishbregime signals". The main use is conditioning a
+signal on a state (option B), not a view-only map or a book tilt. So risk on/off matters beside group trend, and a state used
+at the open must be known before it: the prior session's close, never that day's data. The gap example is intraday, so it
+waits for the intraday gate; a daily-bar form can be declared first.
+
