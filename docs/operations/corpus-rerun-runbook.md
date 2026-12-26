@@ -1,6 +1,6 @@
 # Corpus rerun runbook
 
-Author: 186-31 executor. Informed by: `.planning/phases/186-old-ensemble-chain-retirement-and-ic-engine-re-scope/186-31-PLAN.md`, todo 593, todo 584.
+Author: 186-31 executor. Informed by: plan 186-31 (executed; in git history), todo 593, todo 584.
 
 The 584 corpus rerun, the fresh IC measure and the canary run as one DAG of oneshot steps under one
 `corpus_run` id, driven by `services/corpus_rerun.py`. It starts only when the data gate passes
