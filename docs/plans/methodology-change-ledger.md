@@ -3639,4 +3639,48 @@ Not changed: the 5m tier floors, the membership floors, and any recorded count o
 
 Lead design detail, not shown to the owner: a book's own predicate replaces the `book_eligible` column and its allow-list test; until that predicate is built, conditions 1 to 3 are held by registration and review, not by code. This entry adopts that predicate only from the design doc; its other owner decisions (a broad table of every listed name, later listings) stay open.
 
+## 2026-12-26c: the full-width E17 static-size precondition for todo 442 is run before the hold-lift ask (lead ruling; reads raw returns, not a look)
+
+This declares the static-size precondition for todo 442 at full width, at the run commit `578452d18`, gate unchanged
+(static sd 0.038, market mean 0.04). It is the run's own refusal, run early: inside the counted run an excess ends the row
+`refused` and uses up the one run. The practice run's "exceeds" came from 300 names chosen to be odd and records no size.
+
+What is read and printed: the raw returns of the run's price panel. No member value is read and nothing is joined to a
+signal. Printed and kept: the verdict, which component, the panel's shape, split count and snapshot hash; no size. Every
+verdict is appended to `check-history.jsonl`; none is overwritten.
+
+Verdicts and consequences, fixed before anyone sees one:
+
+- **Within:** this condition of the hold-lift ask is met. Every other condition of the ask still applies.
+- **Exceeds:** final. It is not retaken on any later panel. The book is not launched and the lift is not asked; the gate
+  is not raised and no name or segment is dropped. Two routes, either of which goes to the owner: retire this version, or
+  declare one new certificate whose static cells are twice today's (static sd 0.076, market mean 0.08), with whatever
+  batteries its hashes move. There is no third rung: if that certificate fails, or the book exceeds it, the version is
+  retired.
+- **Not measurable** (the estimator finds a cell with too little cross-section, which the run would also refuse): not a
+  statement about size. Nothing is launched; the cause is found, any fix is declared here, and the check is taken again.
+- **Check failed** (the script stops before a verdict): nothing was learned; it is reissued once the cause is fixed.
+
+When: after the todo 650 switch (which rewrites split history), in the same quiet window as the repeat rehearsal, not
+01:00 to 05:00Z, writing timers stopped. A **within** verdict goes stale on any later bar, dividend, split or feature write
+inside the panel's span and is then taken again under this entry. The script refuses once an exceeds verdict is on record.
+
+Measured before the check, on availability and synthetic returns only, **on the pre-switch panel** (5,609 sessions by
+13,121 columns, 605 split columns, snapshot `c09bcad0bec1`, equal in shape to the 12-25 rehearsal). Both are rerun on the
+post-switch panel before the check and the new numbers supersede these. Neither gates the check; if the rerun shows a
+skipped or cross-validation-affected refit from 2009-11-27, the lead rules on it before the lift is asked.
+
+- **Ridge floor** (todo 442): from the first tested session, 2009-11-27, none of 194 refits is skipped or loses any
+  inner fold (lowest cells-to-floor ratio 2.33). From the series start, 2004-01-02, 15 of 264 refits are skipped (no
+  forecast) and 3 more lose part of the inner cross-validation, all between 2004-01-02 and mid 2005. This replaces the
+  2026-12-24 counts from the old panel. `min_obs_fraction` is unchanged.
+- **False refusal, static sd only:** synthetic returns on the panel's real availability, t(4) tails, unequal volatility
+  across names, true cross-name static sd as stated, 20 draws each: refused 0 of 20 at 0.019, 0 of 20 at 0.030, 13 of 20
+  at 0.038 (the gate itself). The draws have no market factor, so they say nothing about the market-mean component; no
+  volatility clustering; and no link between a name's mean and its lifetime, so they do not bound what real data does.
+
+Script: `logs/lead/442-static-full-1226.py` (local), sha256
+`8b3eed637257ad4f27fed02eda5e66817b70e2d116a7f02fcc3fca24696cfa17`; its `check` mode refuses without this entry on
+`origin/main`.
+
 Looks charged: none. The 2026-12-22 hold is unchanged.
