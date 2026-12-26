@@ -38,6 +38,8 @@ weights shrunk toward its declared signs. New candidate found: insider open-mark
       as written fails. No believable list yet reaches 0.5, so the step's rule applies: look for more unlike members
       (deferred [603](../deferred/603-base-feature-scouting-and-data-adjacency-register.md)); the bar stays. A list that
       passes the screen is then checked with the real statistic (`src/intelligence/research/power.py`).
+- [x] Price-only screen (owner: price and time first), 2026-12-25: five published members give power at most 0.04
+      and negative net at the open ([draft](../../../docs/plans/2026-12-25-price-only-book-prereg-draft.md), not to be filed).
 - [ ] No-look counts. Done 2026-12-24 for the 10-K join, dividend-month prediction and momentum coverage
       (`logs/lead/next-signals-counts-1224.md`; dividend figures are provisional until
       [846](846-dividend-data-fix.md), and the 10-K join uses today's company numbers). Open: rank overlap with the

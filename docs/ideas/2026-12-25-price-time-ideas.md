@@ -105,6 +105,11 @@ no real return.
   on 62% of name-sessions of a 33-session 2026 scan (mean unsigned gap 5.5 bp over 233 names, rows over 100 bp set
   aside; the close always matched), and the signed effect sought is 2.9 to 4.5 bp a night. A lasting per-name error mimics it. We know of no held source of official opens before 2025:
   the trade-window pull covers 2025 and 2026 only. Vendor definitions of the daily open were not found.
+- **Possible control, not reviewed:** the same test on the return from the close to 09:35 (first 5m bar) does not use
+  the stored open, back to 2003: an effect that survives there is not made by open errors. One that vanishes is not
+  proof it was, since a daytime reversal could erase a real effect by 09:35. Missed splits and dividends survive the
+  control, drift after the open shows in it, it needs the 5m data gate, and it is a real-return look on a target other
+  than open to open, so it needs a declared look, a ruling and the hold lifted.
 - **Cost (undetermined).** Night only, rank weights, half the published size: break-even about 0.72 bp per dollar traded,
   0.62 after sales fees. With the design 9.2 impact term, `sigma * sqrt(Q / ADV)`, at an assumed 200 bp daily
   volatility and coefficient 1, a $25k order costs 2.0 bp in a $250M-a-day name and 1.0 bp in a $1B name; a $5k order
