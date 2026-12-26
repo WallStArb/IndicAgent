@@ -63,7 +63,7 @@ def book_sharpe(weights: np.ndarray, sharpes: np.ndarray, corr: np.ndarray) -> f
 def traded_per_session(
     persist: np.ndarray, weights: np.ndarray, rows: int = 2500, names: int = 600, burn: int = 500
 ) -> float:
-    """Dollars traded per session by the five-cohort book of the combined score."""
+    """Dollars traded per session by the five-cohort book of the weighted member scores."""
     rng = np.random.default_rng(852)
     score = rng.standard_normal((len(persist), names))
     combined = np.empty((rows, names))
