@@ -68,3 +68,4 @@ GOVX,2024-01-31,share_count,Yahoo split calendar 2024-01-31 x0.06667; executes i
 SPRB,2025-08-07,share_count,Yahoo split calendar 2025-08-07 x0.01333; executes inside a hole in the ticker's bars,0.01333333333
 RGC~1829667,2025-06-16,share_count,Yahoo split calendar 2025-06-16 x38; share-count split; canonical step 2.294 under a split-day move,38
 TNXP~00LG8XM5,2024-06-10,share_count,Yahoo split calendar 2024-06-10 x0.03125; share-count split; canonical step 3.055 under a split-day move,0.03125
+CBSH,2026-12-01,issuer_declaration,"Commerce Bancshares release 2026-10-30: 5% common stock dividend, record date 2026-12-01, payable 2026-12-22; https://investor.commercebank.com/news-info/financial-news-releases/press-release/2026/Commerce-Bancshares-Inc--Declares-Stock-Dividend-and-Quarterly-Cash-Dividend-on-Common-Stock/default.aspx",1.05

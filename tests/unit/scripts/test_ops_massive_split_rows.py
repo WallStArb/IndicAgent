@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime
 
+import pytest
+
 from scripts.ops.bars import ops_massive_split_rows as mod
 from scripts.ops.bars.ops_split_calendar_audit import massive_rows
 from src.intelligence.bars.corporate_actions import SplitRatioRule
@@ -119,3 +121,42 @@ def test_a_split_row_near_the_execution_date_blocks():
     )
     assert not proposed
     assert blocked[0]["reason"] == "recorded_nearby"
+
+
+def test_an_issuer_declared_small_ratio_is_proposed_without_reading_a_close(tmp_path):
+    """CBSH 1.05 (lead ruling 2026-12-26): the tape cannot confirm so small a step, so the
+    issuer's declaration is the witness and is stored with the row."""
+
+    def closes(ticker, day):
+        raise AssertionError("an issuer-witnessed split reads no close")
+
+    proposed, blocked = mod.build(
+        [_row("SD", 1.05)],
+        [_split("SD", 1.05)],
+        _SERVED,
+        closes,
+        params=_PARAMS,
+        rule=_RULE,
+        witnessed={("SD", _DAY): 1.05},
+        issuer={("SD", _DAY)},
+    )
+    assert not blocked
+    path = tmp_path / "proposed.csv"
+    mod.audit.write_csv(path, proposed, mod.audit.PROPOSED_COLUMNS)
+    [row] = massive_rows(
+        path, _RULE, excluded=(), witnessed={("SD", _DAY): 1.05}, issuer={("SD", _DAY): "url"}
+    )
+    assert (row["effective_date"], row["factor"]) == (date(2026, 11, 18), 1.05)
+    assert row["detail"]["witness_evidence"] == "url"
+    assert row["detail"]["tape_level_step"] is None
+    with pytest.raises(ValueError, match="no issuer declaration"):
+        massive_rows(path, _RULE, excluded=(), witnessed={("SD", _DAY): 1.05}, issuer={})
+
+
+def test_the_committed_witnessed_list_holds_cbsh_as_an_issuer_declaration():
+    key = ("CBSH", date(2026, 12, 1))
+    assert mod.writer.witnessed_splits(mod.writer.WITNESSED_SPLITS)[key] == 1.05
+    assert (
+        "investor.commercebank.com"
+        in mod.writer.issuer_declarations(mod.writer.WITNESSED_SPLITS)[key]
+    )

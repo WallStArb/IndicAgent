@@ -501,6 +501,20 @@ def witnessed_splits(path: Path) -> dict[tuple[str, date], float]:
     return {key: float(line["factor"]) for key, line in _operator_rows(path)}
 
 
+ISSUER_DECLARATION = "issuer_declaration"
+
+
+def issuer_declarations(path: Path) -> dict[tuple[str, date], str]:
+    """(symbol, execution date) -> the evidence of the witnessed lines the issuer itself declared
+    (reason `issuer_declaration`; lead ruling 2026-12-26). Such a split needs no tape step: a
+    stock dividend of a few percent is under what two closes can show."""
+    return {
+        key: line["evidence"].strip()
+        for key, line in _operator_rows(path)
+        if line["reason"].strip() == ISSUER_DECLARATION
+    }
+
+
 DISPOSITION_CLASSES = ("real_move", "identity")
 
 
@@ -1189,6 +1203,7 @@ def massive_rows(
     excluded: Collection[tuple[str, date]] | None = None,
     witnessed: Mapping[tuple[str, date], float] | None = None,
     reverse_residual_ratio: float | None = None,
+    issuer: Mapping[tuple[str, date], str] | None = None,
 ) -> list[dict[str, Any]]:
     """The proposed rows file of ops_massive_split_audit.py as corporate_action rows (todo 600).
 
@@ -1209,11 +1224,18 @@ def massive_rows(
         excluded = operator_list(SPIN_OFF_EXCLUSIONS)
     if witnessed is None:
         witnessed = witnessed_splits(WITNESSED_SPLITS)
+    if issuer is None:
+        issuer = issuer_declarations(WITNESSED_SPLITS)
     rows: list[dict[str, Any]] = []
     decided: set[tuple[str, date]] = set()
     with path.open() as fh:
         for line in csv.DictReader(fh):
-            empty = [c for c in MASSIVE_ROWS_COLUMNS if not (line.get(c) or "").strip()]
+            declared = (line.get("tape") or "") == "issuer_witness"  # reads no close
+            empty = [
+                c
+                for c in MASSIVE_ROWS_COLUMNS
+                if not (line.get(c) or "").strip() and not (declared and c == "tape_level_step")
+            ]
             if empty:
                 raise ValueError(f"{path.name}: {empty} missing on a line")
             symbol, day = line["symbol"].strip(), date.fromisoformat(line["effective_date"])
@@ -1224,12 +1246,15 @@ def massive_rows(
                 "tape_step",
                 "level_step",
                 "yahoo_witness",
+                "issuer_witness",
                 "tape_vendor",
             ):
                 raise ValueError(f"{where}: {line['status']}/{line['tape']} is not a proposed row")
             factor = float(line["factor"])
             execution = date.fromisoformat(line["execution_date"])
-            if line["tape"] == "yahoo_witness":
+            if declared and (symbol, execution) not in issuer:
+                raise ValueError(f"{where}: no issuer declaration on the witnessed list")
+            if line["tape"] in ("yahoo_witness", "issuer_witness"):
                 seen = witnessed.get((symbol, execution))
                 if seen is None or not math.isclose(seen, factor, rel_tol=_WITNESS_FACTOR_TOL):
                     raise ValueError(f"{where}: factor {factor!r} is not witnessed ({seen!r})")
@@ -1284,7 +1309,8 @@ def massive_rows(
                         "families": line["families"].split(","),
                         "reference_raw_ids": line["reference_raw_ids"].split(";"),
                         "tape": line["tape"],
-                        "tape_level_step": float(line["tape_level_step"]),
+                        "tape_level_step": (None if declared else float(line["tape_level_step"])),
+                        **({"witness_evidence": issuer[symbol, execution]} if declared else {}),
                         # Not rows_file: that key marks a todo 592 operator row.
                         "proposed_file": path.name,
                         "proposed_sha256": digest,

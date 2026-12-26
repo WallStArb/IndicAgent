@@ -129,6 +129,7 @@ def build(
     dispositions: Collection[tuple[str, date]] = (),
     spin_offs: Collection[tuple[str, date]] = (),
     recorded: Mapping[str, Sequence[date]] = MappingProxyType({}),
+    issuer: Collection[tuple[str, date]] = (),
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """(proposed lines, blocked rows) over the unrecorded gap rows; the branches are
     ops_split_record_gap.proposed_rows' on the unadjusted tape."""
@@ -159,6 +160,22 @@ def build(
         if execution > served:
             refuse("announced")
             continue
+        seen = witnessed.get((symbol, execution))
+        named = seen is not None and math.isclose(
+            seen, vendor.factor, rel_tol=writer._WITNESS_FACTOR_TOL
+        )
+        match = SimpleNamespace(
+            symbol=symbol,
+            vendor=vendor,
+            vendor_effective_date=split_gap.last_session_before(execution),
+            attribution=ATTRIBUTION,
+        )
+        if named and (symbol, execution) in issuer:  # the declaration is the witness
+            line = audit.proposed_line(
+                match, served_at, {"tape": "issuer_witness", "tape_level_step": ""}
+            )
+            proposed.append(line | {"status": "proposed", "guard_skip": ""})
+            continue
         if closes is None:
             refuse("tape_not_read")
             continue
@@ -166,10 +183,6 @@ def build(
         if before is None or after is None:
             refuse("no_bar")
             continue
-        seen = witnessed.get((symbol, execution))
-        named = seen is not None and math.isclose(
-            seen, vendor.factor, rel_tol=writer._WITNESS_FACTOR_TOL
-        )
         verdict = gap.classify_step(vendor.factor, before, after, params, witnessed=named)
         step = math.log(after[1] / before[1])
         ratio = recognised_split_ratio(vendor.factor, rule)
@@ -187,12 +200,6 @@ def build(
         else:
             refuse("needs_witnessed_entry")
             continue
-        match = SimpleNamespace(
-            symbol=symbol,
-            vendor=vendor,
-            vendor_effective_date=split_gap.last_session_before(execution),
-            attribution=ATTRIBUTION,
-        )
         line = audit.proposed_line(match, served_at, {"tape": tape, "tape_level_step": step})
         proposed.append(line | {"factor": ratio, "status": "proposed", "guard_skip": ""})
     return proposed, blocked
@@ -282,6 +289,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             dispositions=writer.operator_list(record_gap.DISPOSITIONS),
             spin_offs=writer.operator_list(writer.SPIN_OFF_EXCLUSIONS),
             recorded=recorded_split_dates(conn),
+            issuer=writer.issuer_declarations(writer.WITNESSED_SPLITS),
         )
         misdated = misdated_rows(conn, rows)
         args.out_dir.mkdir(parents=True, exist_ok=True)
