@@ -62,5 +62,6 @@ A harness or code change follows the same registries as the system it steers:
 ## Where things live
 
 - Signals: `logs/harness/` (append-only JSONL), written by the harness logger (todo 685); code signals and ratchets by the code health report (todo 686).
+- `/simplify` before code commits: `tools/check_simplify.py` requires a `Simplify:` body line at push; `tools/simplify_rate.py` counts by day whether the skill ran (1 of 23 in the 7 days to 2026-12-26; check 2027-01-02).
 - Retro notes: one dated section per retro in the todo or phase that carries the change; standing results in `.planning/STATE.md` only while they are current.
 - The `lead-loop` skill names the retro step; this doc is the method.

@@ -125,12 +125,15 @@ def added_lines(root: Path, revisions: list[str]) -> Iterator[tuple[str, str]]:
             yield path, line[1:]
 
 
-def pushed_revisions() -> list[str]:
-    """What a pre-push hook is about to publish; empty when stdin is not git's ref list."""
+def pushed_revisions() -> list[str] | None:
+    """What a pre-push hook is about to publish: None when stdin is not git's ref list, empty
+    when the push only deletes."""
     if not stat.S_ISFIFO(os.fstat(sys.stdin.fileno()).st_mode):
-        return []
-    matches = (_REF_LINE.fullmatch(line.strip()) for line in sys.stdin)
-    heads = [m.group(1) for m in matches if m and m.group(1).strip("0")]  # zeros: a deletion
+        return None
+    matches = [m for line in sys.stdin if (m := _REF_LINE.fullmatch(line.strip()))]
+    if not matches:
+        return None
+    heads = [m.group(1) for m in matches if m.group(1).strip("0")]  # zeros: a deletion
     return [*heads, "--not", "--remotes"] if heads else []
 
 
@@ -164,6 +167,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.tree:
         problems = findings(tracked_lines(root), {})
     else:
+        # a delete-only push scans the hand-run range too: an extra scan is harmless here
         revisions = [args.range] if args.range else pushed_revisions() or ["origin/main..HEAD"]
         problems = findings(added_lines(root, revisions), env_secrets(root))
     for problem in problems:

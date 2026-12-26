@@ -68,7 +68,13 @@ doc_tests() {
     tests/unit/test_rebuild_preconditions.py
 }
 
-step secrets python tools/check_secrets.py
+# git's ref list reaches a pre-push hook once, on stdin; two steps read it.
+refs=
+[ -p /dev/stdin ] && refs=$(cat)
+on_refs() { printf '%s\n' "$refs" | "$@"; }
+
+step secrets on_refs python tools/check_secrets.py
+step simplify-line on_refs python tools/check_simplify.py
 step ruff ruff check .
 step black black --check .
 step vulture vulture
