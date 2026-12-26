@@ -65,7 +65,7 @@ One row per state per session, computed from data available by that session's cl
 **Splits and distributions.** Prices are canonical `market_data_ohlcv` closes, which are split-adjusted from `corporate_action`. A later split rescales a name's whole past, which cancels in a return and in close over average, so it adds no lookahead. (`runner.py` says stored features use "unsplit bars"; that means symbol segments cut at a suspect dividend, not share splits.)
 
 - Five of the 11 sector funds (XLB, XLE, XLK, XLU, XLY) split 2 for 1 with ex-date 2025-12-05. All five are recorded, and their canonical closes show no step.
-- XLF is a real trap. On 2016-09-19 it handed out its real estate holdings, worth $4.44 a share. The canonical close falls from 23.62 to 19.31, and the Yahoo and IBKR dividend records that `total_return` prefers lack the event; only Massive has it. Applied, the day's return is +0.7%, not -20%. The layer needs this distribution, or financials' trend is wrong for 126 sessions.
+- XLF is a real trap. On 2016-09-19 it handed out its real estate holdings, worth $4.44 a share. The canonical close falls from 23.62 to 19.31, and the Yahoo and IBKR dividend records that `total_return` prefers lack the event; only Massive has it. Applied, the day's return is +0.7%, not -20%. The layer needs this distribution, or financials' trend is wrong for 126 sessions. It enters as a declared override in the layer's definition version: this one event is read from the Massive dividend record (ex-date 2016-09-19), and check 11 judges total returns, since a price-only second source shows the same fall.
 - Massive dividend amounts are as declared, so they go through `split_adjusted_amounts` before use.
 
 **Storage.** `market_regimes` keeps its name and purpose with new columns; the old rows are handled by owner decision 3. Keep `regime_group` (now `macro` or `sector`) and `ts`; add `state_name`, `state_value`, `state_rank`, `available_at` and `definition_version`; drop `tf`, `regime_label` and `regime_prob_vector`. The key is group, state, version, `ts`. Each run writes a `provenance_batch` row. A changed definition is a new version beside the old one, never an overwrite; the writer's existing replace guard covers restated bars.
@@ -106,7 +106,7 @@ Measured on sessions before `oos_start`. These constants are fixed by this table
 | 8 | `credit_return` against the 60-session fall in `BAA10Y`, from 2014 | Rank correlation at least 0.5 |
 | 9 | Redundancy: absolute rank correlation of each pair of macro states, over the sessions where both have values | At most 0.80 |
 | 10 | Freshness alarm, tested by withholding a day | Fires when a state is more than one session behind |
-| 11 | Jumps: every one-day move above 12% in the 16 funds, after splits and distributions | Each matches a second source within 0.5%; 0 unexplained |
+| 11 | Jumps: every one-day total-return move above 12% in the 16 funds, after splits and distributions | Each matches a second source within 0.5%; 0 unexplained |
 | 12 | Split-shaped breaks open in the member-years breadth reads (the existing A3 sweep) | 0 |
 
 When check 9 fails, a required state always stays. An optional state that clashes with a required one is dropped; of two optional states, the later in the table is dropped. If two required states clash, both stay, the pair is recorded as redundant, and a counted test may use only one of them.
