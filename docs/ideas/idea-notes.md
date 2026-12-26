@@ -4,51 +4,30 @@
 [hypothesis queue](2026-12-04-post-sweep-hypothesis-queue.md): an idea's status, blockers and looks are its row's, the
 order of work is [PRIORITIES](../../.planning/todos/PRIORITIES.md)'s, and neither is kept here. Moved from the queue
 document on 2026-12-26; written 2026-12-04 to 2026-12-05 except where a section is dated. "Queue family N" is a label
-that todos, drafts and code cite, not a rank. Priors are published results or judgment, never evidence: counted testing
+that todos, drafts and code cite, not a rank; the ledgers' family numbers name other families. Priors are published results or judgment, never evidence: counted testing
 restarted from zero on the rebuilt corpus (ledger 2026-12-03b).
 
-## What the queue must deliver
+## The bar on vintage_1
 
-When the counted all-tf answer lands (the lead's timeline in `.planning/STATE.md`), the next
-counted test starts the same day. The answer is one `select_books` read over the 4,898 vintage_1
-attempts (ledger 2026-12-04b).
-That read feeds the plan in `docs/plans/2026-12-04-post-alltf-ic-sequence.md`: book construction
-from any selected cells, then the S8 book test. That sequence comes first and is not ranked here;
-its next steps, to the first frozen book, are `docs/plans/2026-12-05-path-to-first-frozen-book.md` (future state: owner 2026-12-05, finding edge comes first and capital later).
-This queue holds what runs next to it and after it.
+Every family on the historical span is tested in one StepM universe, vintage_1. It holds 1,896 counted looks (ledger
+2026-12-16a). The one-sided Bonferroni bound at FWER 0.05 is about z 4.04 there and about 4.26 once the declared intraday
+sweeps bring it near 4,900; a family's own 4 to 10 series barely move it. StepM prices correlated cells below Bonferroni,
+so the real bar is lower, but still far above the 2.73 a 16-series universe asks for.
 
-Since 2026-12-05 this queue is the single order of families after the answer. The former
-family-order note (`docs/plans/2026-11-24-family-order-after-1d-corpus.md`) keeps only the rules
-that bind. H-B low risk (`docs/plans/archive/2026-12-18-low-risk-family-prereg-draft.md`) is the first
-persistent family: ledger 2026-11-28a registers it after the first sweep, and it opens the
-horizon-5 route every input-member family below uses. The families here are cited as queue family
-N; the ledger's family numbers name other families.
-
-## The cost that dominates: the bar on vintage_1
-
-After the sweep, vintage_1's StepM universe holds about 4,898 series. The one-sided Bonferroni bound
-at FWER 0.05 is z 4.26 there. It is 4.26 at 4,908 and 4.30 at 5,898, so a family's own 4 to 10
-series barely move it. StepM prices the correlated sweep cells below Bonferroni, so the real bar is
-lower, but it is still far above the 2.73 a 16-series universe asked for.
-
-Two consequences:
-
-- A family pays in its probability of clearing about z 4 over the in-sample span, not in its series
-  count. A published effect that historically reads t 3 is unlikely to be selected. A new
-  information source with a strong mechanism has the better odds.
-- Every family on the historical span belongs on vintage_1. A vintage is a data span, and new
-  columns over the same span do not make a new one. A separate selection universe for new-data
-  families would be a methodology change: a ledger entry, the owner's veto, and decided before any
-  look. I recommend against it. The honest cost is the bar, and the forward span (a new vintage,
-  spent once) is where a selected book is confirmed.
+- A family pays in its probability of clearing about z 4 over the in-sample span, not in its series count. A published
+  effect that historically reads t 3 is unlikely to be selected. A new information source with a strong mechanism has the
+  better odds.
+- A vintage is a data span, and new columns over the same span do not make a new one. A separate selection universe for
+  new-data families would be a methodology change: a ledger entry, the owner's veto, and decided before any look.
+  Recommended against (2026-12-04): the honest cost is the bar, and the forward span, spent once, is where a selected
+  book is confirmed.
 
 ## The forward source a family needs
 
 A family whose data has no source after the Massive plan ends (2027-01-09) can be tested on the vintage, but a
-detection cannot start its forward span until a feed exists, so it cannot reach capital (O4). At
-equal V it ranks below a family with a feed. Queue families 1, 5, 6 and 7 keep a feed (FINRA files,
-the corpus, the 5m tier, daily OHLCV); queue families 2 and 3 do not. The order with this term is
-1, then 5, 6 and 7, then 2 and 3, then 8 and 9.
+detection cannot start its forward span until a feed exists, so it cannot reach capital (O4). Between equal
+families, prefer the one with a feed. Queue families 1, 5, 6 and 7 keep a feed (FINRA files, the corpus, the 5m
+tier, daily OHLCV); queue families 2 and 3 do not.
 
 ## Rulings that bind the charters (lead indicagent-45, 2026-12-05)
 
@@ -63,21 +42,6 @@ the corpus, the 5m tier, daily OHLCV); queue families 2 and 3 do not. The order 
   owner ruling before the preregistration freezes. The idea stays, gated
   (`docs/ideas/biotech-net-cash-runway.md`).
 - The ledger entries for both wait for the owner's confirmation in the lead's session.
-
-## Ranking formula
-
-V = (S x p) / C, an ordinal judgment, not a measurement:
-
-- S: the net annualized Sharpe of the book if the effect is real here at half its published size,
-  after the measured spreads (todo 553). Costs enter only here and never in a test statistic.
-- p: the probability that the family's best member clears the vintage_1 StepM bar. It is the prior
-  that the effect is real in this span, times the power at about z 4 over the span the data covers.
-- C = 1 + L/10 + H/24 + B/40, where:
-  - L is the series the family adds;
-  - H is heavy-slot hours;
-  - B is build hours before the first look.
-
-S and p are priors, not evidence. They order the queue; they do not predict a result.
 
 ## Plan-end check (Massive plan ends 2027-01-09, owner correction 2026-12-19)
 
@@ -142,23 +106,14 @@ The machine generates hypotheses, tests them at scale, and proposes new ideas in
 - Proposal: the machine's output is a list of candidate members for existing families and of candidate new families, each with its data need, look count and decay risk.
 - Test: every proposal enters through a pre-registration and a ledger declaration before its first real-data read (E18, E21); the grammar's in-fold selection is fixed before the panel is read, and a proposal chosen because a person saw a result says so.
 - Operation (owner, relayed about 00:14Z 2026-12-23: "doing it by hand manually is difficult for me"): agents do the legwork of propose, pre-register, test and report; the owner gets only short plain yes or no questions, few and batched.
-- Schedule: built now beside the compute as build-ahead lanes, landed in the re-pin window after the scope-all stage's compute; the first generated families run after the named families in this queue.
 
 ## The old families, refreshed (owner 2026-12-05)
 
-Before them sits the first new research design, the combined-feature book: one book over every admitted daily feature, fitted walk-forward and judged as one attempt (todo 442, owner decision 2026-12-05). Every test, these included, reports by liquidity, size and idiosyncratic-volatility segment (todo 747).
-
 The owner ruled on 2026-12-05 that the old families are refined and refreshed on the new data with
 all counters fresh. No result of theirs is evidence (ledger 2026-12-03b): each refresh is a new
-attempt on vintage_1 that names its provenance. Their place in this order (lead indicagent-45,
-2026-12-05):
-
-| # | Family | Note | Where it sits |
-|---|---|---|---|
-| 1 | Daily residual (residual momentum and short-term reversal) | Pre-registration frozen for the rebuilt corpus (amendment A5, ledger 2026-12-03h) | First family after the books from the selection set; its StepM gating cells run before its selection (todo 731, about 8 h) |
-| 2 | H-B low risk | Draft; registers after the first sweep (ledger 2026-11-28a) | After the daily residual; it opens the horizon-5 route every input-member family below uses |
-| 3 | Queue families 1, 5, 6, 7, 2, 3, 8, 9 | Ranked below | In that order |
-| 4 | H-C seasonality, family 9, family 10 | Earlier pre-registrations, void with their runs | Behind a fresh pre-registration and their inputs: family 9 and family 10 need the close member input (todo 653); each waits behind the families with a forward feed |
+attempt on vintage_1 that names its provenance. Every test, these included, reports by liquidity, size and
+idiosyncratic-volatility segment (todo 747). H-B low risk registers after the first sweep (ledger 2026-11-28a) and opens
+the horizon-5 route every input-member family uses.
 
 The ledger checks, the seen-data disclosures and the requirement statements each refresh must carry
 are in [Refresh checks for the older families](#refresh-checks-for-the-older-families); the rules that bind every family are in
@@ -166,7 +121,7 @@ are in [Refresh checks for the older families](#refresh-checks-for-the-older-fam
 
 ## Data and power at a glance (2026-12-05)
 
-Minimum detectable mean IC at the vintage_1 bar (z 4.26) is 4.26 x 0.03 x sqrt(h / T): 0.03 is an assumed per-session cross-sectional IC standard deviation (about 1,000 to 2,000 names; not measured on these series), h the horizon in sessions and T the scored sessions. The numbers size the families against each other; they are not a power analysis of any recorded series.
+Minimum detectable mean IC at z 4.26 (the bar near 4,900 looks; it is about 4.04 at the 1,896 counted now) is 4.26 x 0.03 x sqrt(h / T): 0.03 is an assumed per-session cross-sectional IC standard deviation (about 1,000 to 2,000 names; not measured on these series), h the horizon in sessions and T the scored sessions. The numbers size the families against each other; they are not a power analysis of any recorded series.
 
 | # | Family | Held data | Dating rule | Minimum detectable effect |
 |---|---|---|---|---|
@@ -182,28 +137,33 @@ Minimum detectable mean IC at the vintage_1 bar (z 4.26) is 4.26 x 0.03 x sqrt(h
 
 Pre-registration drafts, not registrations, nothing counted from them: family 1 in `docs/plans/2026-12-04-family1-short-interest-prereg-draft.md`; families 2, 5, 6 and 7 as skeletons in `docs/plans/archive/2026-12-05-families-2-5-6-7-prereg-skeletons.md`; the special situations lane (the charter is `docs/ideas/biotech-net-cash-runway.md`) in `docs/plans/archive/2026-12-05-special-situations-biotech-prereg-draft.md`, whose catalyst rule version 1 and its 200 audit labels are in `docs/plans/archive/2026-12-05-catalyst-rule-v1-audit.md`.
 
-## Ranked queue
+## Priors by family (2026-12-05)
 
-| # | Family | V | S | p | L | H | B | Dating test |
-|---|---|---|---|---|---|---|---|---|
-| 1 | Short interest: days to cover and its change | 0.073 | 0.6 | 0.25 | 4 | 1 | 24 | passes |
-| 2 | Earnings events, announcement premium member only (8-K item 2.02 filing dates; the EPS-surprise drift member is out) | 0.024 | 0.4 | 0.10 | 2 | 1 | 16 | passes (event dates); drift member fails |
-| 3 | News attention: news versus no-news drift | 0.025 | 0.5 | 0.10 | 4 | 1 | 24 | conditional (news revision probe first) |
-| 4 | Fundamentals: gross profitability, accruals and earnings yield | not ranked | | | | | | fails: only restated statements are held; out of every counted test until a dating rule exists |
-| 5 | Cross-timeframe divergence: an intraday read against the 1d read | 0.021 | 0.4 | 0.10 | 4 | 3 | 16 | yes (corpus) |
-| 6 | Realized skewness and semivariances from 5m into the 1d target | 0.016 | 0.25 | 0.12 | 4 | 6 | 8 | yes (5m tier) |
-| 7 | `generated_family` grammar over daily OHLCV (todo 440) | 0.014 | 0.6 | 0.10 | 2 | 24 | 80 | yes (daily OHLCV) |
-| 8 | Spread family: cointegration, Kalman and OU (todo 559) | 0.010 | 0.5 | 0.05 | 4 | 2 | 40 | yes (bars) |
-| 9 | Regime-conditioned selection through an S7 regime slot (todo 548 part A) | 0.008 | 0.3 | 0.05 | 4 | 2 | 24 | yes (corpus) |
+Judgments made on 2026-12-05, not measurements and not evidence; they predict no result and order nothing. S is the net
+annualized Sharpe of the book if the effect is real here at half its published size, after the measured spreads (todo
+553; costs never enter a test statistic). p is the probability that the family's best member clears the vintage_1 bar.
+L is the series the family adds, H heavy-slot hours, B build hours before the first look.
+
+| # | Family | S | p | L | H | B | Dating test |
+|---|---|---|---|---|---|---|---|
+| 1 | Short interest: days to cover and its change | 0.6 | 0.25 | 4 | 1 | 24 | passes |
+| 2 | Earnings events, announcement premium member only (8-K item 2.02 filing dates; the EPS-surprise drift member is out) | 0.4 | 0.10 | 2 | 1 | 16 | passes (event dates); drift member fails |
+| 3 | News attention: news versus no-news drift | 0.5 | 0.10 | 4 | 1 | 24 | conditional (news revision probe first) |
+| 4 | Fundamentals: gross profitability, accruals and earnings yield | | | | | | fails: only restated statements are held; out of every counted test until a dating rule exists |
+| 5 | Cross-timeframe divergence: an intraday read against the 1d read | 0.4 | 0.10 | 4 | 3 | 16 | yes (corpus) |
+| 6 | Realized skewness and semivariances from 5m into the 1d target | 0.25 | 0.12 | 4 | 6 | 8 | yes (5m tier) |
+| 7 | `generated_family` grammar over daily OHLCV (todo 440) | 0.6 | 0.10 | 2 | 24 | 80 | yes (daily OHLCV) |
+| 8 | Spread family: cointegration, Kalman and OU (todo 559) | 0.5 | 0.05 | 4 | 2 | 40 | yes (bars) |
+| 9 | Regime-conditioned selection through an S7 regime slot (todo 548 part A) | 0.3 | 0.05 | 4 | 2 | 24 | yes (corpus) |
 
 Shared builds:
 
 - Families 1 and 3 share one loader pattern: raw files to a point-in-time table, keyed on the time
   each fact became available, with one writer each.
 - EDGAR is closed (todo 735, owner 2026-12-05). Family 2's B is the 8-K item parser and event table
-  alone; family 4 has no honest data and is not ranked.
+  alone; family 4 has no honest data.
 - Every input-member family also waits on the runner's horizon-5 feature route and its battery
-  cells (todos 669, 586, 588). That cost is common to all of them and sits outside V.
+  cells (todos 669, 586, 588). That cost is common to all of them and is not in B.
 
 ### 1. Short interest
 
@@ -254,7 +214,7 @@ Shared builds:
   - counted: not selected by StepM closes the family;
   - promotion: net expectation at or below zero means no forward span;
   - forward: needs the FINRA source built first.
-- **Why first:** a new information source with the strongest published mechanism of the set, a
+- **Strengths:** a new information source with the strongest published mechanism of the set, a
   monthly turnover that survives costs, and a free forward feed.
 
 ### 2. Earnings events from 8-K item 2.02 (usable only on held Massive data, subject to a point-in-time rule)
@@ -396,7 +356,7 @@ The only held source is the restated statements, ratios and float (table above),
   without waiting for costs, but state the measured spreads for the book's execution window, its turnover
   and the break-even arithmetic in the registration. A detection most likely fails promotion unless a
   pre-declared buy-hold band cuts turnover (Novy-Marx and Velikov 2016); adding the band later is its own
-  counted look. This is why the family ranks low on S.
+  counted look. This is why its S is low.
 - **Seen data to disclose:** `jump_diffusion_decomposition` is DEAD (jump ratio added no partial IC beyond
   `garch_ratio` and `hurst`; a per-symbol test on a SPY 15m pilot, not a cross-sectional weekly one);
   corpus `ret_skew_z` has seen IC; todo 445's counted 5m look (run 2026-09-28: 240 features at 2 horizons
@@ -422,8 +382,7 @@ The only held source is the restated statements, ratios and float (table above),
 
 The owner reopened it, and the frozen verdict stands (0 of 6 ETF pairs, 0 of 471). It needs the
 time-series construction (todo 548 part B), which the runner lacks (R1 only). p is low because the
-mechanism was tested and failed in another vehicle. It ranks above 9 only because its build also
-unlocks style spreads.
+mechanism was tested and failed in another vehicle. Its build also unlocks style spreads.
 
 ### 9. Regime-conditioned selection
 
