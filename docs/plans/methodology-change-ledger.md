@@ -3618,3 +3618,13 @@ Not permitted by this entry: any other price at or after `alpha.validation.oos_s
 Disclosure: up to 210 rows are read; the outputs are one log ratio per proposed row and one verdict per row read. With the factor, each log ratio gives that name's return across its split, so 2026-12-25e's "2026 stays unseen for returns" no longer holds for these name-dates. The names are chosen by the split gap and not by any research result. A preregistration whose forward span includes these dates lists this entry under `informed_by`.
 
 Looks charged: none. The 2026-12-22 hold is unchanged.
+
+## 2026-12-26a: a captured 1d name is judged to the last delivered session (tightens a gate; lead ruling; todo 650)
+
+Before: both 1d verdict writers ended an inactive name's judgement at the earlier of its membership month-end, the
+archive end and its own last stored bar, so a feed that stopped could not fail `freshness_1d` or
+`session_coverage`. After: a name in the capture set is judged to the last delivered session unless it has a
+`listing_end` row; the membership-end clip applies only to names outside the capture set. Stopped names that have
+no `listing_end` row fail until each is ruled.
+
+Looks charged: none. No counted result, book or threshold changes.

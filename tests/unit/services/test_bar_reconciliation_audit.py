@@ -562,8 +562,8 @@ def test_the_1d_verdict_names_are_the_capture_set(monkeypatch):
         audit.BarReconciliationAudit.execute(object.__new__(audit.BarReconciliationAudit), _Pool())
     )
     assert sorted(captured["names"]) == ["CANDIDATE", "PROMOTED"]  # the unpromoted name is judged
-    # an inactive name is judged only to its end, as ops_member_verdicts_1d judges it
-    assert captured["last_sessions"] == {"CANDIDATE": date(2024, 1, 2)}
+    # a captured name is judged to the last delivered session, never clipped to its last bar
+    assert not captured.get("last_sessions")
     # todo 678: the spread_leg pair check runs in this nightly audit, not in a script nothing calls
     # todo 650: the six checks on dead IBKR inputs are gone and every other check still runs
     assert captured["checks"] == [
@@ -2761,9 +2761,10 @@ async def test_split_basis_checks_degrade_without_ex_date_column():
 
 
 @pytest.mark.requires_db
-def test_an_inactive_name_ends_at_or_before_its_last_bar_and_an_active_one_has_no_end():
-    """Recorded facts: AACO is an inactive closed-list candidate with no bar since 2026-11-13;
-    AAPL is active. Read only; skips without a database or without those names."""
+def test_a_captured_name_without_a_bar_since_11_13_gets_no_early_end():
+    """Recorded facts: AACO is an inactive closed-list candidate with a live span and no bar since
+    2026-11-13; AAPL is active. Neither is clipped, so AACO fails freshness. Read only; skips
+    without a database."""
     import asyncio
 
     import asyncpg
@@ -2782,7 +2783,21 @@ def test_an_inactive_name_ends_at_or_before_its_last_bar_and_an_active_one_has_n
         finally:
             await conn.close()
 
-    ends = asyncio.run(read())
-    if "AACO" not in ends:
-        pytest.skip("the stage 2 names are not in this database")
-    assert ends["AACO"] <= date(2026, 11, 13) and "AAPL" not in ends
+    assert asyncio.run(read()) == {}
+
+
+def test_only_a_name_outside_the_capture_set_is_clipped():
+    """Todo 650: clipping a captured name to its last bar would hide a feed that stops."""
+    import asyncio
+
+    asked = []
+
+    class Conn:
+        async def fetch(self, sql, *args):
+            if sql == audit.CANONICAL_1D_SYMBOLS_SQL:
+                return [{"symbol": "LIVE"}]
+            asked.append(args[1])
+            return [{"symbol": "DEAD", "last": date(2024, 1, 2)}]
+
+    ends = asyncio.run(audit.inactive_last_sessions(Conn(), ["LIVE", "DEAD"]))
+    assert asked == [["DEAD"]] and ends == {"DEAD": date(2024, 1, 2)}

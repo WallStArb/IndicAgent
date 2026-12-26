@@ -393,8 +393,12 @@ GROUP BY i.symbol
 
 
 async def inactive_last_sessions(conn: Any, names: Sequence[str]) -> dict[str, date]:
-    """The one end-of-judgement rule both 1d verdict writers use (this audit and
-    ops_member_verdicts_1d). An active name is absent: it is judged to the last session."""
+    """Where judgement of a name outside the capture set ends (ops_member_verdicts_1d). A captured
+    name is absent, as is an active one: it is judged to the last delivered session unless it has a
+    listing_end row, so a feed that goes missing fails (lead ruling 2026-12-26). This audit judges
+    only captured names, so it passes no ends."""
+    captured = {r["symbol"] for r in await conn.fetch(CANONICAL_1D_SYMBOLS_SQL)}
+    names = [name for name in names if name not in captured]
     served_to = read_archive_end_pin().archive_end - timedelta(days=1)
     rows = await conn.fetch(INACTIVE_LAST_SESSIONS_SQL, served_to, list(names))
     return {r["symbol"]: r["last"] for r in rows if r["last"] is not None}
@@ -1472,7 +1476,6 @@ class BarReconciliationAudit(BaseBatch):
                 checks["unexplained_seams"].result.samples,
                 now,
                 holds=holds,
-                last_sessions=await inactive_last_sessions(conn, captured),
             )
             checks["untraced_quarantined_1d"] = verdicts.untraced_hidden
             checks[STALE_UNLISTED_CHECK] = _Judged(
