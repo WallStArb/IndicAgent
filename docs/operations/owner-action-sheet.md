@@ -23,7 +23,7 @@
 | 17 | Rule on the scouting ladder's five design questions (todo 603; section 17 below) | before the ladder's first measured pass is registered | rulings |
 | 18 | Rule on the multi-clock book certificates' five design questions (todo 748; section 18 below) | before the certificate blocks run in the heavy slot | rulings |
 | 19 | Rule on retiring the trend HMM and dropping twelve of the thirteen HMM columns (section 19 below) | before the next re-pin that moves the rebuild key | rulings |
-| 20 | Put Cloudflare Access (or remove the ingress) in front of the published web hostnames, and change the default Grafana admin password (section 20 below) | now | security |
+| 20 | Put Cloudflare Access (or remove the ingress) in front of the published web hostnames, and change the default Grafana admin password (section 20 below) | after the 442 read (todo 833) | security |
 
 ## 1. Split feed auditor timer (todo 650, was 649)
 
