@@ -16,7 +16,7 @@ Dashed boxes are not built.
 ```mermaid
 flowchart LR
     subgraph ingest
-        V[Massive archive<br/>Alpaca nightly] --> RAW[(ohlcv_raw)]
+        V[Massive nightly<br/>Alpaca nightly] --> RAW[(ohlcv_raw)]
         RAW --> SEL[bar_selection<br/>bar_derivation]
         POL[(bar_source_policy)] --> SEL
         SEL --> CAN[(market_data_ohlcv)]
@@ -32,7 +32,8 @@ flowchart LR
 
 - ingest: vendor answers are stored whole in `ohlcv_raw`; the canonical table is a rebuildable selection
   from raw plus the source policy. Rules per timeframe and date: `docs/foundation/canonical-truth-registry.md`.
-  Capture entry point: `scripts/ops/bars/ops_bar_nightly.py`.
+  Capture entry points: `scripts/ops/bars/ops_bar_nightly.py` (Alpaca) and
+  `scripts/ops/bars/ops_massive_nightly.py` (Massive).
 - feature: kernels in `src/intelligence/features/kernels/`, written by `services/backfill_feature_factory.py`.
   The corpus run (next section) is the counted way to rebuild the stored features.
 - measure: `services/ic_measure.py` writes `feature_ic_scores`. Rules: `docs/foundation/ic-measurement-methodology.md`.
@@ -126,9 +127,9 @@ Foundation:
 [documentation system](documentation-system.md), [Musk 5-step process](musk-5-step-process.md),
 [performance investigation SOP](performance-investigation-sop.md),
 [compressed column migration](timescaledb-compressed-column-migration.md), [business requirements](business-requirements.md),
-[product laws](product-laws.md), [renaissance-grade standards](renaissance-grade-standards.md),
-[ship or sink rules](ship-or-sink-rules.md), [APR calibration backlog](apr-calibration-backlog.md),
-[corpus run lifecycle](corpus-run-lifecycle.md).
+[product laws](product-laws.md), [APR calibration backlog](apr-calibration-backlog.md),
+[corpus run lifecycle](corpus-run-lifecycle.md), [counted-answer runbook](counted-answer-runbook.md),
+[look counting](look-counting.md).
 
 Operations:
 [infrastructure](../operations/operations-infrastructure.md), [database](../operations/operations-database.md),
@@ -136,7 +137,6 @@ Operations:
 [security](../operations/operations-security.md), [promotion protocol](../operations/operations-promotion-protocol.md),
 [corpus rerun runbook](../operations/corpus-rerun-runbook.md), [guarded run runbook](../operations/guarded-run-runbook.md),
 [corpus first-run disclosures](../operations/corpus-first-run-disclosures.md),
-[post-rerun measurement plans](../operations/post-rerun-measurement-plans.md),
 [post-rerun regime and concept prep](../operations/post-rerun-regime-and-concept-prep-runbook.md),
 [stage 2 membership rebuild](../operations/stage2-membership-rebuild-runbook.md),
 [Massive step 7](../operations/massive-step7-runbook.md), [owner action sheet](../operations/owner-action-sheet.md),

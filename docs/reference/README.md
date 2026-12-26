@@ -3,7 +3,7 @@
 
 **Version:** 2.9
 **Status:** current
-**Last Updated:** 2026-12-12
+**Last Updated:** 2026-12-26
 
 Technical reference for APIs and configuration.
 
@@ -20,8 +20,8 @@ Kafka topic names are defined in `src/core/stream_keys.py`; current service stat
 ## Configuration
 
 **[Configuration Reference](configuration.md)**
-Settings.py, environment variables, contract definitions
+`settings.py`, environment variables, contract definitions
 
 ---
 
-**Back to:** [Documentation Home](../README.md)
+The full list of files here, with one line each, is in the [documentation home](../README.md).

@@ -3,7 +3,7 @@
 **Canonical name:** Adaptive Parameter Registry (APR)
 **Informal alias:** param store (colloquial — acceptable in casual conversation, not in architecture docs or code comments)
 **Status:** current
-**Last Updated:** 2026-09-04
+**Last Updated:** 2026-12-26
 **Phase introduced:** 109 (infrastructure), extended Phase 121+ (plugin thresholds), Phase 125 (full migration)
 
 ---
@@ -12,9 +12,9 @@
 
 The **Adaptive Parameter Registry (APR)** is the system-wide home for all tunable numeric values — detection thresholds, indicator periods, confidence weights, governance gates, and UX preferences. Every value that a human operator, ML discovery, or user might want to change without a code deployment lives here.
 
-"Adaptive" is the key distinction from a generic config store: APR parameters are not static configuration. They start as `[initial_estimate]` or `[conventional]` human opinions and evolve through evidence — ML discovery writes calibrated values back after sufficient sample sizes and p < 0.05. The full conversation between human judgment and empirical evidence is preserved in `config_history`.
+"Adaptive" is the key distinction from a generic config store: APR parameters are not static configuration. They start as `[initial_estimate]` or `[conventional]` human opinions and are revised on evidence. A learned value needs sufficient sample size and p < 0.05; no automated writer of learned values exists today (`ml_discovery` in `changed_by` is reserved for one).
 
-Hard-coded numeric constants anywhere in `src/` are an architecture violation unless they are structural (DAG topology, table schemas, ring counts) or genuinely invariant mathematical definitions (π, tick size, contract multipliers).
+Hard-coded numeric constants anywhere in `src/` or `services/` are an architecture violation unless they are structural (DAG topology, table schemas, ring counts) or genuinely invariant mathematical definitions (π, tick size, contract multipliers).
 
 The APR parameter lifecycle is:
 
@@ -24,20 +24,11 @@ seed → operator_tuning → ml_learned → user_override → ml_learned again
 
 Every write is recorded in `config_history` with `changed_by` and `reason`. The full conversation between human judgment and empirical evidence is preserved.
 
-### Relationship to the ECL
-
-The Adaptive Parameter Registry and the Extrinsic Confidence Layer (ECL) are complementary systems:
-
-- **ECL** — governs what extrinsic context vectors (CTF score, HMM regime weight) travel on signals as observable metadata. Defines the boundary between intrinsic confidence and extrinsic annotation.
-- **APR** — governs the numeric thresholds and weights that control signal generation. Makes those thresholds visible and learnable by the ML optimization loop.
-
-ECL vectors like `threshold.global.min_ctf_score` and `threshold.global.min_regime_weight` live in the APR — they are observable APR parameters, not hard-coded opinions.
-
 ---
 
 ## Infrastructure
 
-Four tables. `ConfigService` (`src/config/config_service.py`) is embedded in-process by
+Four tables, plus `config_guarded_key` (below). `ConfigService` (`src/config/config_service.py`) is embedded in-process by
 every consuming service — reads/writes against `config_state`/`config_history` work with
 zero standalone infrastructure. **Nothing
 propagates a write to other processes:** the outbox publisher and dispatcher were removed
@@ -52,8 +43,8 @@ keeps its cached value until restarted. The standalone HTTP API daemon (port 900
 
 | Column | Type | Description |
 |--------|------|-------------|
-| `config_key` | TEXT PRIMARY KEY | Full dotted key, e.g. `threshold.ofi_continuation.min_bars` |
-| `value_type` | TEXT NOT NULL | `'float'`, `'int'`, `'bool'`, `'json'`, `'str'` |
+| `config_key` | TEXT PRIMARY KEY | Full dotted key, e.g. `feature.period.rsi.fast` |
+| `value_type` | TEXT NOT NULL | `'float'`, `'int'`, `'bool'`, `'json'`, `'str'` or `'string'` |
 | `default_value` | TEXT | Seed value as string |
 | `min_value` | FLOAT | Lower bound for numeric types |
 | `max_value` | FLOAT | Upper bound for numeric types |
@@ -158,14 +149,14 @@ value = await config_service.get("namespace.concept.param", default=fallback)
 value = config_service.get_sync("namespace.concept.param", default=fallback)
 ```
 
-**ML discovery write:**
+**Write:**
 
 ```python
 await config_service.set(
-    "threshold.ofi_continuation.min_bars",
-    learned_value,
-    changed_by="ml_discovery",
-    reason=f"n={n}, bootstrap_ci_lower={ci_lower:.3f}, p={p:.4f}",
+    "feature.period.rsi.fast",
+    new_value,
+    changed_by="user",
+    reason="why, with the evidence",
 )
 ```
 
@@ -178,9 +169,9 @@ All keys follow `<domain>.<concept>.<param>`. The domain prefix groups parameter
 Example key structure (three representative examples):
 
 ```
-threshold.trend_following.regime_min    # float gate — ML discovery is the natural writer
-feature.rsi.period                      # int indicator period — user or ML learning target
-ui.signals.default_timeframe            # str user preference — never an ML target
+feature.period.rsi.fast                       # int indicator period
+alpha.selection.stepm.fwer                    # float gate constant
+infra.run_guarded.mem_floor_gib.ic_measure    # int operational limit
 ```
 
 `ConfigService.OPS_PREFIXES` is the registry of valid prefixes.
@@ -195,7 +186,7 @@ Every parameter has the same lifecycle regardless of domain:
 
 **2. User or operator preference** -- written from the dashboard or via `ConfigService.set(changed_by="user")`. Overrides the seed. History preserves the reason.
 
-**3. ML-learned** -- ML discovery writes a new value after reaching significance (`p < 0.05`, `n >= N`). The old value is not deleted -- it becomes history. The new value is live immediately via Kafka hot reload.
+**3. ML-learned** -- reserved: no writer exists. A learned value may be written only after reaching significance (`p < 0.05`, `n >= N`), through `ConfigService.set` with its evidence in `reason`. The old value is not deleted -- it becomes history. Other processes read the new one at restart, as with any write.
 
 **4. Override** -- user or operator writes again if they disagree with the learned value. Written with `changed_by="user_override"`. ML discovery continues to monitor and may write again if the data is compelling.
 
@@ -330,10 +321,6 @@ These are intended ML learning targets; no writer for them exists.
 
 ---
 
-## Implementation Status
-
-`ConfigService.OPS_PREFIXES` is the authoritative list of runtime-writable prefixes.
-
 ## Storage decision (2026-12-19)
 
-APR stays a database table. Result-moving values are already recorded with each run (feature rebuild keeps `apr_snapshot` and `apr_hash`, the ic_measure unit identity carries the result-moving keys, `research_run` holds `budget_m` and `screen_alpha`, and `alpha.validation.oos_start` is write-once). Moving the values to a file hashed into the run record would merge the APR hash into the code key, so every value change would re-key code and undo the ic_measure split. The gap is review, not storage: some `config_history` rows were written directly with no diff and no review (migration 632's backfill covered 187 older rows). Planned: a guard on result-moving keys (a list table plus a trigger that refuses a non-migration write to them; it must be checked against the migration 632 guard first; todo 812) and recording every APR value a counted run reads, contribution settings first (todo 813, key-move batch). Closure note: `feature_factory_config.py`, `snapshot.py`, `apr_read.py`, `config_schema.py` and `config_service.py` read APR inside pinned closures, so a new `config_schema` column or a change to how they read waits for the key-move batch; the guard touches none of them. Review: `logs/lead/registry-table-vs-file-review-1219.md`; semantic layer verdict: `docs/ideas/platform-semantic-and-entity-layer.md`.
+APR stays a database table. Result-moving values are already recorded with each run (feature rebuild keeps `apr_snapshot` and `apr_hash`, the ic_measure unit identity carries the result-moving keys, `research_run` holds `budget_m` and `screen_alpha`, and `alpha.validation.oos_start` is write-once). Moving the values to a file hashed into the run record would merge the APR hash into the code key, so every value change would re-key code and undo the ic_measure split. The gap is review, not storage: some `config_history` rows were written directly with no diff and no review (migration 632's backfill covered 187 older rows). Built: a guard on result-moving keys, `config_guarded_key` plus the trigger `trg_config_history_guarded_writer`, which refuses a non-migration write to them (migration 689, applied 2026-12-19, todo 812). Planned: recording every APR value a counted run reads, contribution settings first (todo 813, key-move batch). Closure note: `feature_factory_config.py`, `snapshot.py`, `apr_read.py`, `config_schema.py` and `config_service.py` read APR inside pinned closures, so a new `config_schema` column or a change to how they read waits for the key-move batch; the guard touches none of them. Review: `logs/lead/registry-table-vs-file-review-1219.md`; semantic layer verdict: `docs/ideas/platform-semantic-and-entity-layer.md`.

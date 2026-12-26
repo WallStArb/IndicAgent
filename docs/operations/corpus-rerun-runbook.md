@@ -1,6 +1,6 @@
 # Corpus rerun runbook
 
-Author: 186-31 executor. Informed by: `.planning/phases/186-old-ensemble-chain-retirement-and-ic-engine-re-scope/186-31-PLAN.md`, todo 593, todo 584.
+Author: 186-31 executor. Informed by: plan 186-31 (executed; in git history), todo 593, todo 584.
 
 The 584 corpus rerun, the fresh IC measure and the canary run as one DAG of oneshot steps under one
 `corpus_run` id, driven by `services/corpus_rerun.py`. It starts only when the data gate passes
@@ -31,7 +31,7 @@ The lifecycle of a run (gates, hold, resume, who writes what) is owned by `docs/
 | `infra.corpus_rerun.data_gate.max_missing_1d_session_fraction` | 0.01 | data gate, 1d sessions per name-year |
 | `infra.corpus_rerun.data_gate.min_session_bar_fraction` | 0.9 | data gate, a session's 5m bars over its own slots |
 | `infra.corpus_rerun.data_gate.held_name_years` | the two POWI years (migration 607) | data gate named exceptions: JSON list of `{symbol, year, evidence}`; a held name-year that would fail does not gate and is reported with its evidence. Unseeded it reads empty (the strict side) |
-| `infra.corpus_rerun.blocking_timers` | six bar-moving timers (alpaca-nightly, bar-derivation daily and grid, bar-reconciliation-audit, dividend-event-writer-yahoo, regime-coverage-auditor; read the live key) | pin gate |
+| `infra.corpus_rerun.blocking_timers` | seven bar-moving timers (alpaca-nightly, bar-derivation daily and grid, bar-reconciliation-audit, dividend-event-writer-yahoo, regime-coverage-auditor, massive-nightly; read the live key) | pin gate |
 | `infra.corpus_rerun.max_null_fraction` | 0.05 | feature_complete's G6: post-warmup NULL share per (tf, column) (migration 582) |
 
 The 1d residual tolerance is not an APR key: `RESIDUAL_1D_MISSING_FRACTION` (5 percent) in

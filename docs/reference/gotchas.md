@@ -2,13 +2,13 @@
 
 **Version:** 2.18
 **Status:** current
-**Last Updated:** 2026-10-08 (plan 185-43: fetch bookkeeping table dropped, split history, the fetcher replaces the pipeline CLI and lease)
+**Last Updated:** 2026-12-26
 
 Real issues that burned once — reference when touching the relevant area. Add here when you get burned.
 
 ## asyncpg
 
-- **JSONB**: asyncpg returns `dict` directly — no `json.loads()`. Pass dicts for jsonb columns — never `json.dumps()`.
+- **JSONB**: asyncpg returns `dict` only on a pooled connection from `create_pool()` (codec registered); there, pass dicts for jsonb columns, never `json.dumps()`. A bare `asyncpg.connect()` returns raw JSON text; call `src.core.database_manager._setup_codecs(conn)` first.
 - **Timestamps**: asyncpg returns `datetime` objects, not strings.
 - **UUIDs**: always `str()` before JSON/Kafka serialization.
 - **LEFT JOIN NULL trap**: `dict.get(key, default)` fails when a LEFT JOIN produces a row where the key exists but is NULL — use `val if (val := row.get(key)) is not None else default`.
@@ -18,7 +18,7 @@ Real issues that burned once — reference when touching the relevant area. Add 
 
 ## Database
 
-- **TimescaleDB migration**: Never use pg_dump/restore for hypertables — chunks do not restore cleanly. Use raw volume copy: `docker run --rm -v old-vol:/src:ro -v new-vol:/dst alpine sh -c "cd /src && cp -a . /dst/"`. Also: `pg_dump` with `2>&1` corrupts `--Fc` binary output — always redirect stderr separately.
+- **TimescaleDB migration**: never use pg_dump/restore for hypertables, chunks do not restore cleanly. The volume copy is in `docs/operations/operations-database.md`, "Hypertable Migration". Also: `pg_dump` with `2>&1` corrupts `--Fc` binary output, always redirect stderr separately.
 - **psycopg2 → psycopg (psycopg3) migration (2026-08-03), two silent behavior changes**: (1) a bare `with conn:` on an already-open connection **closes** it on exit under psycopg — psycopg2's `with conn:` only committed/rolled back and left it open. Any caller-owned connection reused across multiple calls (e.g. a per-feature loop calling the same helper many times on one connection) will die after the first call. Fix: `with conn.transaction():` — commits/rolls back identically, never closes (confirmed empirically). (2) `conn.commit()`/`cur.commit()` with no explicit offsets/args commits whatever the driver's *last actual fetch/position* was — it does **not** pick up a prior bare `seek()`/state change with nothing else in between. Concretely bit us in `KafkaConsumerClient.skip_lag_if_needed()` (unrelated confluent-kafka API, same root shape): `commit()` right after `seek(OFFSET_END)` silently committed the stale pre-seek offset. Always resolve the target explicitly and pass it, don't rely on implicit "current position." `execute_values`/`execute_batch` have no direct psycopg3 equivalent — `execute_batch(cur, sql, rows)` → `cur.executemany(sql, rows)` (psycopg 3.1+ batches this internally); `execute_values`' single UPDATE-FROM-(VALUES) statement has no drop-in replacement, rewrite as a plain per-row `UPDATE ... WHERE <composite key> = %s` and call via `executemany()`. `psycopg2.extras.RealDictCursor` → `conn.cursor(row_factory=psycopg.rows.dict_row)` (works combined with a named/server-side cursor too). `psycopg2.extras.register_uuid()` has no equivalent and isn't needed — psycopg adapts `uuid.UUID` natively. Named server-side cursors + `.itersize` chunked streaming (the OOM-prevention pattern in `ic_engine.py`) ported with zero API change — confirmed identical semantics.
 - **Disable compression order**: Must `SELECT decompress_chunk(...)` on all compressed chunks BEFORE `ALTER TABLE SET (timescaledb.compress = false)` — the ALTER fails if any chunk is still compressed.
 - **Migration numbering**: always `ls production/migrations/ | sort -V | tail -3` to confirm the actual current max before assigning a new number — a doc's claimed "next migration" can be stale if a migration landed without every cross-reference being updated.
@@ -97,7 +97,7 @@ key. Procedure: `docs/operations/corpus-rerun-runbook.md`.
 ## Tooling
 
 - **`grep` on this box is ugrep**: patterns like `'^*'` error out ("invalid syntax") — escape the asterisk when filtering git output (`grep -v '^\*'`).
-- **`py-spy` isn't on the default `sudo.ws` PATH**: use the full path, e.g. `echo '<pw>' | /usr/bin/sudo.ws -S /home/bg/.local/bin/py-spy dump --pid <pid>`.
+- **`py-spy` isn't on the default `sudo.ws` PATH**: use the full path, `sudo /home/bg/.local/bin/py-spy dump --pid <pid>`; never put the password in the command line.
 - **`ps`'s `%CPU` column is a lifetime average, not current activity**: a multi-day compute run can look "stuck" by it long after heavy compute ended. Sample `/proc/<pid>/stat` `utime+stime` twice a few seconds apart for the instantaneous rate, or `py-spy dump --pid <pid>` for the actual stack (then confirm in `pg_stat_activity` whether the backend is executing or lock-waiting).
 - **GSD phase directory padding**: `gsd-sdk` returns `phase_dir` without zero-padding (e.g., `67-observability-alerting-automation`) but actual directories use padded names (`067-*`). If init returns `plan_count: 0` but plan files exist, check both directory variants.
 - **`gsd-sdk query roadmap.annotate-dependencies` can report success without writing anything**: for phases created via `phase.insert` (decimal/INSERTED phases), it may return `"updated": false` with a correct wave count while ROADMAP.md's `Plans:` section still shows the `- [ ] TBD` placeholder. Verify the ROADMAP.md section directly after running it; manually write the wave/plan breakdown if the placeholder is still there.
@@ -117,7 +117,7 @@ key. Procedure: `docs/operations/corpus-rerun-runbook.md`.
 ## Scratch and run directories
 
 - **Scratch lives in one place:** `data/scratch/<todo-id>`. Nothing under `cache/`, `.planning/tmp` or `/tmp`; the closing commit of the todo deletes its scratch dir.
-- **A named run dir under `logs/` has an end of life:** its README names the owner and the todo or step that closes it, and says if a script reads it. At close, write the summary card, keep the sha256 files and the evidence the card cites, delete the rest. The nightly ubuntu2 mirror (`data_mirror.sh`, no `--delete`) already holds `logs/`, so a delete on ubuntu1 does not free space on ubuntu2. The step 7 collapse is todo 621.
+- **A named run dir under `logs/` has an end of life:** its README names the owner and the todo or step that closes it, and says if a script reads it. At close, write the summary card, keep the sha256 files and the evidence the card cites, delete the rest. The backup mirror excludes `logs/`, so a deleted log is gone.
 
 ## OHLCV prices are split-adjusted
 
@@ -126,10 +126,8 @@ Before step 7 (2026-11-16) `market_data_ohlcv` held IBKR `TRADES` bars, split-ad
 its 4:1 split). Returns and ratios are unaffected. Anything that depends on the absolute price
 level at the time (option strikes, round-number levels, tick-size regimes, "price below $5"
 filters) is wrong for every name that later split, unless it un-adjusts with a split history
-first. `corporate_action` (D5, read `corporate_action_current`) records splits only from the
-point the split detector and the refetch path started writing (one row on 2026-10-08, ETHA's
-2026-10-02 split); history before that is not recorded, so a pre-2026-10 split cannot be
-un-adjusted from the database yet.
+first. `corporate_action_current` holds the split history (from the Massive reference splits and the
+calendar audit); a split it does not record cannot be un-adjusted.
 
 ## Raw bar layer (phase 191): one table, last-wins, windows
 
@@ -158,8 +156,9 @@ pattern if a future swap ever needs a window again.
 fixture row a test writes on a real symbol and date becomes a canonical bar (27 rows on SPY 2024-01-02 to
 01-04 would have stored close 100.5 for 472.65; found 2026-10-03, in the phase 185 observation store that
 `ohlcv_raw` replaced). Such rows are removable, but the exposure is the same until the derivation reads
-them. The derivation excludes requests whose caller starts with `test-`; point every
-test that appends at `indicagent_test`. Todo 494 tracks the CI guard.
+them. The derivation excludes requests whose caller starts with `test-`; a test that
+writes runs on the disposable cluster (`docs/operations/operations-infrastructure.md`, integration test
+cluster). Todo 494 tracks the CI guard.
 
 ## Grants are invisible to unit tests
 
@@ -167,7 +166,7 @@ test that appends at `indicagent_test`. Todo 494 tracks the CI guard.
 `INSERT ... ON CONFLICT DO UPDATE` needs UPDATE and every unit test passed while the first apply failed on
 all symbols (migration 435). On a compressed hypertable grant at table level: a column grant propagates to
 the compressed hypertable, which has no such columns. Cover a new write path with an integration test that
-runs the real statement under the real role on `indicagent_test`.
+runs the real statement under the real role on the disposable cluster.
 
 ## The integration baseline lags the migrations above its cutoff
 
@@ -177,18 +176,16 @@ seed file carries it (`seed_config_*.sql`), and a migration numbered below the c
 reserved 404 to 408) never reaches the test database. Check this before trusting a green integration run
 (todo 495).
 
-## Moved from CLAUDE.md (5.60.0 trim): backfill
+## Clocks
 
 - Clock surfaces differ: host `uptime`/`journalctl` print EDT; Postgres and container logs are UTC. Correlate with `date -u` before computing elapsed times.
-- Timers: `systemctl list-timers | grep indicagent`. The D7 audit (`indicagent-bar-reconciliation-audit.timer`, 02:00 EDT), the Yahoo dividend writer and the regime coverage auditor fire.
 
-## Moved from CLAUDE.md (5.60.0 trim): data and code patterns
+## Data and code patterns
 
 - Dividends (todo 428): stored bars are price-only. `dividend_events` (Yahoo daily, owner-approved) is read through `dividend_events_reconciled`; outside `dividend_event_coverage` a name's dividends are unknown, never zero. Any research spec that holds across a session boundary declares `panel.total_return` (`src/intelligence/research/dividends.py`); intraday-only families do not.
 - Raw `market_data_ohlcv` was a continuous calendar grid with synthetic-fill and IBKR flat-carry-forward placeholder bars (~82% of intraday rows) before the 185-25 swap and the step 7 rebuild (2026-11-16); the table now holds real rows only, and the tradeable view still filters `volume > 0`. Raw-table access outside the allow-list needs a `tests/unit/test_market_data_ohlcv_boundary.py` entry with a reason; deleting an allow-listed script requires removing its entry in the same commit.
 - Instrument filters: `instruments.contract_details->>'asset_class'` is `'equity'` (ETFs), `'futures'` or `'fx'`; there is no top-level column. Eligibility dimensions `compute_eligible` / `compute_eligible_1d` / `live_tradeable` (migration 337) are read via `get_active_contracts(dimension=)`; `is_active` alone conflates backfill, compute and live scope.
-- Onboarding instruments: `docs/foundation/instrument-onboarding-sop.md`. Never screen names on history or returns, never hand-write `instruments`, never deactivate a dead name (185 D8).
-- asyncpg: JSONB comes back as `dict` only on a pooled connection from `BaseBatch`'s `create_pool()` (codec registered). A bare `asyncpg.connect()` returns raw JSON text; call `src.core.database_manager._setup_codecs(conn)` first. UUIDs go through `str()` before Kafka. Derive column dtypes from `conn.prepare(sql).get_attributes()`, never from fetched rows (an all-NULL early chunk silently mistypes and a downstream `dtype.kind in "fc"` filter drops the column with no error).
+- asyncpg: derive column dtypes from `conn.prepare(sql).get_attributes()`, never from fetched rows (an all-NULL early chunk silently mistypes and a downstream `dtype.kind in "fc"` filter drops the column with no error).
 - pandas 3: `DatetimeIndex.asi8` returns the index's own unit, not epoch-ns. Use `pd.DatetimeIndex(values).to_numpy(dtype="datetime64[ns]").astype(np.int64)` (the helper lived in `feature_matrix.py`, deleted 2026-11-24, todo 554; see git history).
 - Never `SELECT tbl.*` a full corpus into a DataFrame (200+ columns x millions of rows; chunking or `del df` only moves the OOM, todo 234). Build the matrix from asyncpg rows (the pattern was `fetch_feature_matrix` in `feature_matrix.py`, deleted 2026-11-24, todo 554; see git history).
 - Never log per-row inside a loop over the full corpus; accumulate a counter and log once per partition or run.
@@ -199,7 +196,7 @@ reserved 404 to 408) never reaches the test database. Check this before trusting
 - Monitoring config bind mounts: a single-file mount (`./alertmanager-rules.yml:/etc/prometheus/...`) keeps the old inode after a `git pull` replaces the file, so the container serves a stale copy and a reload shows the old rules. The compose file mounts the `production/` directory for Prometheus, the collector and Alertmanager; a container created before that change keeps its old mounts and command through `docker restart`, so recreate it once (`cd production && docker compose up -d prometheus otel-collector alertmanager`). The collector reads its config only at start, so it needs `docker restart indicagent-otel-collector` after a config change; Prometheus needs `curl -X POST localhost:9090/-/reload`. Verify the loaded rule names at `:9090/api/v1/rules`, never by the reload's exit code.
 - Service logs rotate daily (~00:3x UTC): an empty current `.log` does not mean the process died; check `.log.1` and `.log.N.gz`.
 
-## Moved from CLAUDE.md (5.60.0 trim): processes, git and research
+## Processes, git and research
 
 - Killing a ProcessPoolExecutor service orphans its forkserver workers (still holding DB connections and writing). After `kill <main_pid>`, run `ps -eo pid,cmd | awk '/<script.py>/ && !/awk/ {print $1}' | xargs kill` and confirm zero remain. Never `pkill -f`/`pgrep -f` a pattern that appears in your own command line (kills the invoking shell, exit 144; bracket the pattern). Then find any backend still running the killed query (`pg_stat_activity`, state `active`, wait `ClientWrite`) and `pg_terminate_backend()` it: it keeps its chunk locks and blocks the restart's writes.
 - The D7 audit (`services/bar_reconciliation_audit.py`) judges its intraday names in `infra.bar_integrity.intraday_workers` forkserver workers (read-only connections, no writes); killing the audit orphans them with the procedure above, matching `forkserver` and the audit's module name, and a worker error fails the run (no partial verdicts). In the report's timings the per-check and `load` seconds are summed worker seconds (above wall time); `wall_total` is the loop's wall clock and `fact_collect` is in-memory fact collection, not a database write.
@@ -213,7 +210,6 @@ reserved 404 to 408) never reaches the test database. Check this before trusting
 - A migration applied live via `psql -f` has no forcing function to get committed; commit it in the same breath as applying it.
 - Planning: `gsd-sdk query phase.add` numbers from `.planning/phases/` directories, not ROADMAP.md (check `grep -n "### Phase" .planning/ROADMAP.md | tail`; add by hand on a collision). ROADMAP.md plan checkboxes plus `NN-SUMMARY.md` presence are the granular truth; STATE.md phase entries lag (todo 383), so check `git log --oneline` before calling a phase unexecuted. STATE.md Strategic Plan edits replace stale bullets with plain corrected facts, no stacked `CORRECTED <date>` blocks. Orchestrator executor subagents are in-process and die with their session (`/clear` keeps the process alive); hand off via memory, per-task atomic commits make any plan resumable.
 - Docs: `docs/research/` docs can be filename-stable (edited in place); check for a stale `YYYY-MM-DD-<name>.md` fork before citing or editing. Before archiving anything in `docs/plans/` or `docs/research/`, `grep -rl <filename>` first.
-- Performance investigations of slow hypertable batch writes: follow `docs/foundation/performance-investigation-sop.md`; measure (`pg_stat_activity.wait_event`, `iostat -x 1`, `EXPLAIN ANALYZE`) before theorizing, never trust a read-only test for a write-path question, check chunk count and compression status first (todos 149, 161).
 - Validating a test statistic: check the H0 mean and sd of t and rejection counts against a binomial bound at each level, never one-sided p ranges alone (E16's bias hid behind p 0.28-0.77). Commit the pass criterion before the result exists.
 - Shift nulls have (sessions - L) / tau effective draws, not one per shift: a persistent signal (tau 40-60) gets about 60-90 and cannot resolve p < 0.00167.
 - Ad hoc multiprocess scripts: build the pool with `make_worker_pool(n, blas_threads_per_worker=1)` or export `OMP_NUM_THREADS=1`; a bare pool spawns 24 BLAS threads per numpy worker.
@@ -234,7 +230,7 @@ reserved 404 to 408) never reaches the test database. Check this before trusting
 
 numpy's OpenBLAS is `DYNAMIC_ARCH`: the CPU picks the kernel at import (`OPENBLAS_VERBOSE=2` prints `Core: ...`). The committed goldens (`test_null_panels`, `test_production_path_golden`, `test_regime_kernel`) were recorded on an AVX-512 host, which takes SkylakeX. With `OPENBLAS_CORETYPE=Haswell`, `Zen` or `Sandybridge` the same code fails them (SkylakeX, and Cooperlake which maps to it, pass), because the kernels sum in a different order. GitHub's `ubuntu-latest` hands out AVX-512 and AVX2-only runners, so Unit Tests went red on 33e2c8f94, de01d3a51 and b5c4a75f7 with no code change. CI now prints the kernel and deselects the golden-digest tests with a warning when the core is neither SkylakeX nor Cooperlake, and fails when the probe prints no core; never regenerate the goldens to match another kernel, and the capture replay of `tools/gate.py` on the host is the determinism gate (todo 679). ubuntu1 and ubuntu2 are both Ryzen AI 9 HX 370 with `avx512f`, so a host with the same numpy wheel takes SkylakeX on both; ubuntu2 has no `.venv` today. `OPENBLAS_CORETYPE=SkylakeX` is not a fix: an AVX2-only runner has no AVX-512 kernel to take (untested there, likely an illegal instruction).
 
-## Moved from CLAUDE.md (5.65.0 trim): landing, suites and dashboard
+## Landing, suites and dashboard
 
 - Full unit suite: about 70 s idle at `-n auto`, 8 min at `-n 4` beside a heavy job; `-n 0` for pdb.
 - `tools/gate.py` runs the mechanical part of Done-Coding steps 1-4 (diff class, migration-number clash, suite, proof; `--compare-all` on request).

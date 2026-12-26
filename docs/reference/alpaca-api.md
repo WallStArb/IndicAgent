@@ -44,7 +44,7 @@ fallback; before the archive end the Alpaca answers are raw only.
 - **Account type decides feed access.** Business accounts are "professional
   subscribers" and cannot receive consolidated (SIP) data at all; they fall
   back to the non-consolidated tiers. The account must be personal, or the
-  SIP-based roles here (nightly verifier, intraday depth) are void.
+  SIP-based roles here (canonical 5m and 1d after the archive end) are void.
 - **The SIP tier is the Polygon.io consolidated feed behind Alpaca's API**
   (Polygon.io renamed itself Massive.com on 2025-10-30; APIs unchanged, same
   company). Alpaca's own docs name Polygon as the consolidated-data provider
@@ -75,7 +75,7 @@ fallback; before the archive end the Alpaca answers are raw only.
   measured property, not an assumption: the boundary-D basis study covers it,
   and nightly basis checks catch late CA arrival.
 - **Volume is the weak-fungibility field.** Consolidated vs venue-specific
-  volume differs systematically (`ibkr_venue` rows get volume NULLed by design).
+  volume differs systematically.
   Any spec consuming volume requires the basis study to cover volume fields
   explicitly, not just closes.
 - **Market calendar** API, 1970-2029: candidate cross-check for

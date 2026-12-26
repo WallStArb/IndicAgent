@@ -12,7 +12,7 @@ marked **unverified** gets measured in a probe before it enters a plan.
 
 ## Credential
 
-- Key `IndicAgent` created 2026-10-10 (portal user `HLAK4R4E`), stored in
+- Key `IndicAgent` created 2026-10-10, stored in
   `.env` as `DATABENTO_API_KEY` (gitignored; never in docs, memory, or
   code). The key is the sole credential; consumed via
   `src/config/Settings` when an integration lands, never `os.environ`.
@@ -31,8 +31,8 @@ marked **unverified** gets measured in a probe before it enters a plan.
 - Prices are int64 fixed-point at 1e-9.
 - **`ohlcv-1d` is UTC-date based, not exchange-session.** Their docs say
   outright that session-hour daily bars require aggregating a finer schema
-  yourself. Databento 1d is therefore never a drop-in rival to IBKR's 1d
-  primary.
+  yourself. Databento 1d is therefore never a drop-in replacement for the
+  canonical session 1d.
 - Datasets relevant to US equities:
   - `EQUS.MINI`: derived top-of-book (BBO/TBBO/MBP-1/Trades plus the
     OHLCV schemas), proprietary blend of ATS and RegNMS direct feeds,

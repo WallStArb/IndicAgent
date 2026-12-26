@@ -1,6 +1,6 @@
 # Look counting
 
-**Status:** current. Mechanics only, written 2026-12-12 against `tools/sweep_nlooks.py`, `services/ic_sweep_recorder.py`, `src/intelligence/research/ledger.py` and `scripts/research/select_books.py`. The rules stay in `docs/plans/2026-09-26-unified-research-to-production-design.md` section 7 and in `docs/plans/methodology-change-ledger.md` (E18, E21 rule 6); this doc cites them and does not restate their dates or counts. Current counts are kept in `.planning/STATE.md` and the ledger entries.
+**Status:** current. Mechanics only, written 2026-12-12, launcher check corrected 2026-12-26, against `tools/sweep_nlooks.py`, `services/ic_sweep_recorder.py`, `src/intelligence/research/ledger.py` and `scripts/research/select_books.py`. The rules stay in `docs/plans/2026-09-26-unified-research-to-production-design.md` section 7 and in `docs/plans/methodology-change-ledger.md` (E18, E21 rule 6); this doc cites them and does not restate their dates or counts. Current counts are kept in `.planning/STATE.md` and the ledger entries.
 **See also:** `docs/foundation/counted-answer-runbook.md` (the order of steps), `docs/foundation/glossary.md` (`attempt`, `vintage`).
 
 Counting is one step on the way from an idea to capital: [How an idea is tested](../../README.md#how-an-idea-is-tested) has the whole path and why a single-feature cell is evidence for a book, not a book.
@@ -52,7 +52,7 @@ The count is declared in the ledger before the measurement batch that records it
 - A second entry declares the read itself: the counted answer is one `select_books --battery` read, declared before the read runs (ledger 2026-12-04b, amended for 1d in 2026-12-12a). A reader confirms the order from the git history of the ledger file against the log of the record and the read.
 - Rules for what may inform the declaration: the column list comes from the registry and the recorded cells, never from an IC value (2026-12-04b item 2, 2026-12-12a item 8). An interim read of the attempts is a diagnostic, informs nothing, and is not cited.
 - The ledger line declares the total; the recorder is given `--declared-n-looks <increment>` (the total minus the base total already recorded; the chain computes `INC=$((N_LOOKS - BASE_N))`) and checks that against the batch.
-- The recorder enforces the equality, not the ledger's presence: `record_blocks` raises `LedgerRefusal` unless `declared_n_looks` equals the batch, where the batch is the blocks to record plus the blocks already recorded, before the first write. The launcher repeats the check earlier for a full record (`sweep_nlooks_judge`), and skips it when `--features` is given.
+- The recorder enforces the equality, not the ledger's presence: `record_blocks` raises `LedgerRefusal` unless `declared_n_looks` equals the batch, where the batch is the blocks to record plus the blocks already recorded, before the first write. The launcher repeats the check earlier, before any bar is read (`sweep_nlooks_judge`), for a full record and for a `--features` record (todo 775).
 
 ## How the battery and select_books attest the count
 

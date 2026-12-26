@@ -1,7 +1,7 @@
 # Infrastructure -- Systemd, Docker, and Servers
 
 **Version:** 2.9
-**Last Updated:** 2026-07-27
+**Last Updated:** 2026-12-26
 **Status:** current
 
 ---
@@ -16,8 +16,8 @@ Two servers, two remotely managed tunnels named after the hostnames. Each server
 
 | Server | Role | LAN | Tunnel | SSH hostname | Laptop alias |
 |---|---|---|---|---|---|
-| ubuntu1 | primary | <ubuntu1-address> | ubuntu1 (`abcb8d19-...`) | ssh1.<domain> | ia1 |
-| ubuntu2 | backup | <ubuntu2-address> | ubuntu2 (`ade02e25-...`) | ssh2.<domain> | ia2 |
+| ubuntu1 | primary | <ubuntu1-address> | ubuntu1 | ssh1.<domain> | ia1 |
+| ubuntu2 | backup | <ubuntu2-address> | ubuntu2 | ssh2.<domain> | ia2 |
 
 Hardware (verified 2026-11-13): ubuntu1 has 64 GB RAM (59 GiB usable), 24 threads (AMD Ryzen AI 9 HX 370) and a 1.9 TB disk (1.6 TB free); numeric stack Python 3.14.4, numpy 2.4.6, scipy 1.18.1, pandas 3.1.1. ubuntu2 has 29 GiB RAM and a 914 GB disk and holds the WAL-archive, base-backup and mirror duties (the streaming standby was retired 2026-12-05). Postgres memory settings are sized for this box per the D-38 compose values (shared_buffers 14 GB, work_mem 256 MB, effective_cache_size 40 GB since 2026-11-14, was 17340 MB).
 
@@ -27,9 +27,7 @@ Ingress rules live in Cloudflare, not in `/etc/cloudflared/config.yml` (ignored 
 
 ## Architecture
 
-IndicAgent runs on a single server (`<ubuntu1-address>`, a fixed address set in netplan since the
-2026-11-12 move to the new server; the previous server, now the backup at `<ubuntu2-address>`, was `.53` until the
-2026-09-23 power outage) with:
+IndicAgent runs on one primary server; the backup host holds the backups. The primary has:
 
 - **Services:** systemd-managed daemons and oneshot timers (count them from `production/systemd/`, `production/standby/` and `tools/systemd-user/`; the list in `production/dag_manifest.yaml` is the DAG subset)
 - **Infrastructure:** Docker containers (TimescaleDB, Redpanda, observability stack)
@@ -37,14 +35,6 @@ IndicAgent runs on a single server (`<ubuntu1-address>`, a fixed address set in 
 - **Telemetry:** OTel push-based to Collector, Prometheus scrape, Grafana dashboards
 
 The streaming path was removed (audit A1); data arrives by nightly batch backfill, and git history holds the old design. This supersedes the 2026-11-01 owner decision to keep the dormant block (todo 579); the deletion follows the 2026-12-05 cleanup rule.
-
-**Streaming feature writer is disabled and has no table (todo 584 item 3, 2026-11-04):**
-the retired feature-vector writer persists the legacy v1 FeatureVector contract, and migration
-570 dropped the only table that matched it; `feature_vectors` is now the kernel-registry table
-the rebuild writer fills through `bulk_load`. Its former producer, `feature_vector_pipeline`, computed
-with the v2.x feature factory, not the kernels (deleted in R2 item 5b). On feed return it
-first needs a producer that emits kernel outputs and a writer
-that persists them through `FEATURE_VECTORS_COLUMNS` and `feature_vector_row_values`.
 
 **Why systemd (not Docker for services):**
 - Direct host integration (no container overhead for compute services)
@@ -59,7 +49,7 @@ that persists them through `FEATURE_VECTORS_COLUMNS` and `feature_vector_row_val
 
 ### Service Types
 
-**Daemon Services (Type=simple):** Long-running services that process Kafka streams
+**Daemon Services (Type=simple):** Long-running services: the API, the dashboard and the auditors
 
 **Oneshot Services (Type=oneshot):** Timer-triggered scripts that exit after completion
 
@@ -163,9 +153,8 @@ The implementation is `BaseDaemon` in `src/core/agent/base.py`.
 The manifest lists each unit with its layer (lower is upstream: sentinels first, then ingestion,
 stream routing, bar processing, oneshot analytics, audit and config, the API and dashboard, and the
 service auditor last). Read the unit list and layer numbers from the file; they are not copied
-here because they drift. The manifest omits some data-moving timer units (the Alpaca nightly,
-the bar derivation timers, the dividend event writers, the split feed and regime coverage
-auditors); the repo's `production/systemd/` and `production/standby/`
+here because they drift. The manifest omits the units `tests/unit/test_dag_manifest.py` names in
+its allow-list (the Massive nightly and its reference capture among them); the repo's `production/systemd/` and `production/standby/`
 directories and `tools/systemd-user/` hold the full set of unit files. Table-to-writer lives in
 `docs/foundation/layer-map.md`, not in the manifest.
 
@@ -173,7 +162,7 @@ directories and `tools/systemd-user/` hold the full set of unit files. Table-to-
 
 ### Manual/on-demand batch services (no systemd timer)
 
-Some batch services are deliberately not in `_DAG_ORDER` above and have no systemd unit or timer, for example `tag_calibrator.py`. The cross-sectional spread tracker was deleted in 186-19 (as were the alpha scorer and the counterfactual tracker); the long-short construction role is the research package's R1 rule, and the decile spec is in `docs/research/summary-cards/legacy-ctf-momentum-decile-ls.md`.
+Some batch services are deliberately not in the manifest and have no systemd unit or timer, for example `tag_calibrator.py`.
 
 ### Split feed auditor (daily, todo 650)
 
@@ -231,13 +220,7 @@ systemctl status indicagent-alpaca-nightly.timer
 
 ### Environment Variables
 
-**Critical:** All services must have consistent `INDICAGENT_ENV`. Mismatch causes topic naming divergence and silent data flow failure.
-
-```bash
-INDICAGENT_ENV=dev
-DATABASE_URL=postgresql://postgres:postgres@localhost:5432/indicagent
-KAFKA_BOOTSTRAP_SERVERS=localhost:19092
-```
+Services load `.env`; the variables, defaults and consumers are in `docs/reference/configuration.md`.
 
 ### File Locations
 
@@ -253,7 +236,7 @@ KAFKA_BOOTSTRAP_SERVERS=localhost:19092
 
 ## Host kernel tunables
 
-Host sysctls live in `/etc/sysctl.d/99-indicagent.conf` on each server (not in the repo); a rebuilt host must reproduce these values. Memory-related lines on ubuntu1 (verified 2026-11-14): `vm.dirty_background_bytes = 1073741824`, `vm.dirty_bytes = 4294967296`, `vm.max_map_count = 1048576` and `vm.swappiness = 10` (added 2026-11-14; the Ubuntu default of 60 had pushed 4 of 8 GB of idle pages, including dormant redpanda, into swap while 36 GiB of RAM was available; `sudo sysctl -p /etc/sysctl.d/99-indicagent.conf` applies it, no reboot). Pending, scheduled by the lead after step 7: huge pages for `shared_buffers`, runbook `docs/operations/massive-step7-runbook.md` Part G.
+Host sysctls live in `/etc/sysctl.d/99-indicagent.conf` on each server (not in the repo); a rebuilt host must reproduce these values. Memory-related lines on ubuntu1 (verified 2026-11-14): `vm.dirty_background_bytes = 1073741824`, `vm.dirty_bytes = 4294967296`, `vm.max_map_count = 1048576` and `vm.swappiness = 10` (added 2026-11-14; the Ubuntu default of 60 had pushed 4 of 8 GB of idle pages, including an idle redpanda, into swap while 36 GiB of RAM was available; `sudo sysctl -p /etc/sysctl.d/99-indicagent.conf` applies it, no reboot). Pending, scheduled by the lead after step 7: huge pages for `shared_buffers`, runbook `docs/operations/massive-step7-runbook.md` Part G.
 
 ## Host thermal cap
 
@@ -284,7 +267,7 @@ Measured 2026-11-27, host at rest (`docker stats`, `pg_settings`, `free -g`):
 
 Instrument checks so far, not budget rows: a 300 MiB allocation that SIGKILLed itself left a 0.31 GiB peak and exit 137 through the wrapper; a real wrapped `pytest` of `tests/unit/test_run_resource.py` peaked at 0.07 GiB.
 
-What the numbers allow today: the always-on components measured above sum to 17.0 GiB, so at most 42.4 GiB of the 59.4 GiB remains for the kernel and one job. That figure overstates the room: Postgres' resident size already contains its 14 GiB of `shared_buffers`, which `free` also counts in buff/cache and shared, and MemAvailable at rest read 38.8 to 40.7 GiB, at or just under the 40 GiB floor, with 1.4 of 8 GiB of swap in use. The launch floor therefore sits at the host's resting MemAvailable: every heavy launch has near-zero margin until the floor is revisited from the measured peaks. The launch gate `MEM_FLOOR_KB` (40 GiB of MemAvailable, `guarded_run_common.sh`) stays as it is until the measured peaks exist. When the pilot, `stage_1d`, the IC measure, a battery block and the unit suite each have one recorded peak, this section gets the derived launch floor, a ruled `MemoryMax` for the APR key, and the floor change if the measurements call for one (a part B style edit with its own gates).
+What the numbers allow today: the always-on components measured above sum to 17.0 GiB, so at most 42.4 GiB of the 59.4 GiB remains for the kernel and one job. That figure overstates the room: Postgres' resident size already contains its 14 GiB of `shared_buffers`, which `free` also counts in buff/cache and shared, and MemAvailable at rest read 38.8 to 40.7 GiB, at or just under the 40 GiB default, with 1.4 of 8 GiB of swap in use. The launch floor is per workload, in APR `infra.run_guarded.mem_floor_gib.*`, set from each workload's measured peak; `MEM_FLOOR_KB` (40 GiB, `guarded_run_common.sh`) is the default for a launcher that reads no key.
 
 ## Docker Infrastructure
 
@@ -428,8 +411,8 @@ Not while a run is in flight.
    uv pip install -r requirements.txt
    ```
 
-4. **Restart** the long-running services that are enabled. The streaming units and the service
-   auditor are disabled, and restarting a disabled unit starts it, so leave them out.
+4. **Restart** the long-running services that are enabled. The service auditor is
+   disabled, and restarting a disabled unit starts it, so leave it out.
    ```bash
    sudo systemctl restart indicagent-api
    ```
@@ -469,32 +452,9 @@ psql -U postgres -h localhost -d indicagent -c \
 
 ---
 
-## Observability Stack
+## Observability stack
 
-**Telemetry is push-based** -- services push OTLP to the Collector, no per-service scrape endpoints.
-
-| Component | Port | Purpose |
-|-----------|------|---------|
-| OTel Collector | `:4317` (gRPC), `:4318` (HTTP), `:8889` (Prometheus) | Central telemetry hub |
-| Prometheus | `:9090` | Scrapes Collector `:8889` only; evaluates alert rules |
-| Grafana | `:3001` | Dashboards -- datasources: Prometheus, Tempo, Loki |
-| Loki | `:3100` | Log aggregation (receives from OTel Collector) |
-| Tempo | internal only | Distributed traces (receives from OTel Collector) |
-| Alertmanager | `:9093` | Alert routing -- receives from Prometheus |
-
-**Verification:**
-```bash
-# Prometheus rules loaded
-docker exec indicagent-prometheus wget -qO- http://localhost:9090/api/v1/rules
-
-# OTel Collector receiving
-docker logs indicagent-otel-collector --tail 20
-
-# Grafana datasources
-# Config in production/grafana/provisioning/datasources/
-```
-
-**Alert rules:** `production/alertmanager-rules.yml` (must be volume-mounted -- Prometheus silently loads zero rules if missing)
+Components, ports, dashboards and alert rules: `docs/operations/operations-observability.md`.
 
 ---
 
@@ -544,19 +504,6 @@ sudo systemctl daemon-reload
 sudo systemctl restart indicagent-<service>
 ```
 
-### High Consumer Lag
-
-```bash
-# Identify lagging consumer
-docker exec redpanda rpk group list
-docker exec redpanda rpk group describe <group-name>
-
-# Common causes:
-# - Service crashed/stalled: check systemd status
-# - DB slow: check query times in logs
-# - Backlog from restart: wait for catch-up
-```
-
 ---
 
 ## See Also
@@ -564,6 +511,6 @@ docker exec redpanda rpk group describe <group-name>
 - **Foundation:** `docs/foundation/principles.md` -- Renaissance principles
 - **Database:** `docs/operations/operations-database.md` -- TimescaleDB operations
 - **Observability:** `docs/operations/operations-observability.md` -- Metrics, tracing, dashboards
-- **Security:** `docs/operations/operations-security.md` -- Security procedures
+- **Security:** `docs/operations/operations-security.md` -- Where access state and secrets are recorded
 - **Deployment:** `docs/development/setup.md` -- Initial machine setup
 - **Unit files:** `production/systemd/*.service` -- Service templates

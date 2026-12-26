@@ -1,7 +1,7 @@
 # Database — TimescaleDB Operations
 
 **Version:** 2.11
-**Last Updated:** 2026-10-27 (bar data layer and backfill sections only)
+**Last Updated:** 2026-12-26
 **Status:** current
 
 ---
@@ -13,13 +13,13 @@
 
 TimescaleDB operations: tables, migrations, backfill, compression, backup, and advanced gotchas for IndicAgent's cold storage layer.
 
-**Architecture:** the streaming path is dormant; data arrives by nightly batch (the Alpaca nightly into `ohlcv_raw`; Massive raw loaded 2026-11-11; IBKR was removed 2026-11-13), then the canonical selection `market_data_ohlcv`. Compute reads the views, never the raw table. Writers persist in batch; the real-time path never touches the database directly.
+**Architecture:** data arrives by nightly batch (Massive and Alpaca into `ohlcv_raw`), then the canonical selection `market_data_ohlcv`. Compute reads the views, never the raw table. Writers persist in batch. The streaming path is removed (audit A1).
 
 ---
 
 ## Tables
 
-High level; the schema is in `production/migrations/` and the owners are in `docs/foundation/canonical-truth-registry.md`.
+High level; every table and its writer is in `docs/foundation/layer-map.md`, and which vendor is truth is in `docs/foundation/canonical-truth-registry.md`. Retention and compression are in `docs/reference/db-maintenance.md`.
 
 | Group | Tables | Retention |
 |---|---|---|
@@ -38,7 +38,7 @@ Time columns: `market_data_ohlcv` and `ohlcv_raw` use `timestamp` (not `ts`); `f
 
 ## Bar data layer (phases 185 and 191, current as of 2026-10-27)
 
-This section is current; the banner above applies to the rest of the file. Terms (observation,
+Terms (observation,
 canonical bar, scrub flag, quarantine, corporate action, listing venue, bar content digest,
 derived grid) are defined in `docs/foundation/glossary.md`; owners are in
 `docs/foundation/canonical-truth-registry.md`.
@@ -106,7 +106,7 @@ Readers of the raw layer exclude rows a test wrote: `ohlcv_request.caller NOT LI
 
 ### Nightly bar chain
 
-Four timers. Sources are chosen per date by `bar_source_policy_current`:
+Timers, in order of time (UTC); the `.timer` files own the times. Sources are chosen per date by `bar_source_policy_current`:
 
 - 1d (d2-v6, rebuilt at step 7, 2026-11-16): Massive from 2003-09-10 to the archive end,
   Alpaca SIP (`sip_rth`) after it, no fallback and no IBKR; a zero-volume bar never serves
@@ -122,18 +122,23 @@ Four timers. Sources are chosen per date by `bar_source_policy_current`:
    selected into canonical in the same transaction; 1d is raw capture only. Its log is
    `logs/ops_bar_nightly.log` (structlog at info, per-window errors as `ops_bar_nightly.window_failed`);
    journald holds only the unit's start, stop and the one summary line with the error count.
-3. `indicagent-bar-derivation-daily.timer` (05:20 UTC) runs `bar_derivation --stage daily
+2. `indicagent-bar-derivation-daily.timer` (05:20 UTC) runs `bar_derivation --stage daily
    --changed-only --apply`, deriving the night's 1d into canonical. Without it the audit at
    06:00 UTC reads every name one session short (a night's `lineage_missing`,
    `policy_conformance`, `canonical_recompute` and `coverage_cache` findings, one per name).
-4. `indicagent-bar-derivation-grid.timer` (05:45 UTC) runs `bar_derivation --stage grid
+3. `indicagent-bar-derivation-grid.timer` (05:45 UTC) runs `bar_derivation --stage grid
    --changed-only --apply`, deriving 15m/1h from the night's 5m.
-5. `indicagent-bar-reconciliation-audit.timer` (06:00 UTC) runs the D7 audit
+4. `indicagent-bar-reconciliation-audit.timer` (06:00 UTC) runs the D7 audit
    (`services/bar_reconciliation_audit.py`), with retries at 10, 14, 18 and 22:00 UTC that do nothing
    once the day's run has completed.
 
-`indicagent-massive-nightly.timer` (`scripts/ops/bars/ops_massive_nightly.py`) is in the repo and
-not installed; the Massive plan is live to 2027-01-09 but the nightly is not installed; canonical bars use Massive to the 2026-11-16 seam and the tapes are under `data/massive/tapes/` (see `docs/reference/data-adjacency-register.md`).
+5. `indicagent-massive-reference-capture.timer` (11:00 UTC) takes the vendor's active-ticker and split lists.
+6. `indicagent-massive-nightly.timer` (12:00 UTC, first run 2026-12-26) runs `scripts/ops/bars/ops_massive_nightly.py
+   --apply`: the flat files the archive lacks, then their raw load. Under the policy in force a session after the
+   2026-11-16 seam stays raw only. The timer is not in `infra.corpus_rerun.blocking_timers`, so a corpus run does not
+   hold it: `docs/operations/corpus-rerun-runbook.md`, step 2. Known unit failures: todo 854.
+
+The plan's end date and the tapes: `docs/reference/data-adjacency-register.md`.
 
 D7 checks (findings go to `integrity_monitor` and OTel, never the exit code):
 `unexplained_seams`, `dividend_freshness`, `nightly_skipped`, `stray_sources`, `switches`, `isolated_wick`,
@@ -384,26 +389,8 @@ The v2.x reset, replay and historical-pipeline scripts this section used to list
 
 ## Compression
 
-Compression policies are per hypertable (`compress_after`, read from
-`timescaledb_information.jobs` on 2026-12-12): `ohlcv_raw` 60 days; `market_data_ohlcv` and
-`market_regimes` 30 days; `macro_features`, `config_history`, `dlq_events` and `remediation_ledger`
-7 days; `service_health_events` 2 days.
-
-### Check compression status
-
-```sql
-SELECT h.hypertable_name, s.total_chunks, s.number_compressed_chunks
-FROM timescaledb_information.hypertables h,
-     LATERAL hypertable_compression_stats(format('%I.%I', h.hypertable_schema, h.hypertable_name)::regclass) s;
-```
-
-### Manually compress
-
-```sql
--- After a large load. Keep the policy's 30 days: the nightly derivation still writes recent chunks.
-SELECT compress_chunk(c, if_not_compressed => true)
-FROM show_chunks('market_data_ohlcv', older_than => INTERVAL '30 days') c;
-```
+The policies per table, the routine compression checks and manual compression are in
+`docs/reference/db-maintenance.md`.
 
 ### Bulk UPDATE on compressed data
 
@@ -418,48 +405,14 @@ SET timescaledb.max_tuples_decompressed_per_dml_transaction = 0;
 
 Not supported on hypertables — omit `CONCURRENTLY`.
 
-### Recompress after backfill
-
-After any large backfill, check for anomalously large compressed chunks:
-
-```sql
-SELECT chunk_name, pg_size_pretty(total_bytes)
-FROM timescaledb_information.chunks
-WHERE hypertable_name = 'market_data_ohlcv'
-ORDER BY total_bytes DESC
-LIMIT 10;
-
--- Recompress a specific chunk
-CALL recompress_chunk('_timescaledb_internal._hyper_1_42_chunk');
-```
-
 ---
 
-## VACUUM
+## Vacuum and chunk settings
 
-Cannot run inside a transaction block. Use standalone command:
-
-```bash
-docker exec timescaledb psql -U postgres -d indicagent -c "VACUUM ANALYZE market_data_ohlcv;"
-```
-
-### Autovacuum on hypertables
-
-`ALTER TABLE` settings only apply to the parent, not existing chunks. To cover all chunks:
-
-```sql
-DO $$
-DECLARE r record;
-BEGIN
-  FOR r IN SELECT chunk_schema, chunk_name FROM timescaledb_information.chunks
-           WHERE hypertable_name = 'market_data_ohlcv' AND hypertable_schema = 'public'
-  LOOP
-    EXECUTE format('ALTER TABLE %I.%I SET (autovacuum_vacuum_scale_factor = 0.01)', r.chunk_schema, r.chunk_name);
-  END LOOP;
-END $$;
-```
-
-**Important:** Use `record` type (not `text`) to avoid ambiguous column name conflicts with `chunk_name`.
+`VACUUM` cannot run inside a transaction block; the commands and the autovacuum values in force are in
+`docs/reference/db-maintenance.md`. `ALTER TABLE` settings apply to the parent, not to existing chunks: to
+cover those, loop over `timescaledb_information.chunks` and run
+`ALTER TABLE <chunk_schema>.<chunk_name> SET (...)` on each.
 
 ### TRUNCATE Behavior
 
@@ -517,7 +470,7 @@ SELECT reltuples::bigint FROM pg_class WHERE relname = 'market_data_ohlcv';
 
 ## Backups
 
-Backups are base backups plus the WAL archive on `ubuntu2`; restore and drill procedures are in
+Backups are base backups plus the WAL archive on the backup host; restore and drill procedures are in
 `docs/operations/operations-disaster-recovery.md`. **Do not use `pg_dump` for hypertables**: chunks
 do not restore cleanly.
 
@@ -531,21 +484,9 @@ pg_dump -U postgres -h localhost -d indicagent -Fc -f backup.dump 2>dump_errors.
 
 ---
 
-## Compression Settings Verification
-
-`compression_enabled=true` ≠ policy exists. Verify:
-
-```sql
-SELECT hypertable_name, config
-FROM timescaledb_information.jobs
-WHERE application_name LIKE 'Columnstore%';
-```
-
----
-
 ## Materialized Views
 
-A materialized view appears in `pg_stat_user_tables` but cannot be TRUNCATEd; refresh it with `REFRESH MATERIALIZED VIEW <name>`. The only one now is `remediation_success_rates`.
+A materialized view appears in `pg_stat_user_tables` but cannot be TRUNCATEd; refresh it with `REFRESH MATERIALIZED VIEW <name>`. None exists on 2026-12-26 (`pg_matviews`).
 
 ---
 

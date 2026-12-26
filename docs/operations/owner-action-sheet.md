@@ -1,6 +1,6 @@
 # Owner action sheet
 
-**Status:** open items; closed items keep one line under their number, which other documents cite. Checked 2026-12-12. Each open item is the owner's to run or decide; record the outcome in the todo or ledger entry it names. The Massive dates live in `docs/plans/archive/2026-11-15-massive-plan-lapse-deadlines.md` and are not repeated; this sheet adds the commands and the other owner items. Decisions waiting on the owner stay listed in `.planning/STATE.md`.
+**Status:** open items; closed items keep one line under their number, which other documents cite. Checked 2026-12-12; items 4 and 9 checked 2026-12-26. Each open item is the owner's to run or decide; record the outcome in the todo or ledger entry it names. The Massive dates live in `docs/plans/archive/2026-11-15-massive-plan-lapse-deadlines.md` and are not repeated; this sheet adds the commands and the other owner items. Decisions waiting on the owner stay listed in `.planning/STATE.md`.
 **Author:** Claude (indicagent-3c) on the lead's brief; recommendations marked "lead" are the lead's, the rest are drafted for the lead to confirm. Sections 11 and 12 added by indicagent-3b on 2026-12-05. Section 16 by indicagent-3b on 2026-12-06.
 
 | # | Item | Deadline | Kind |
@@ -8,11 +8,12 @@
 | 1 | Done 2026-11-26: split feed auditor timer installed (todo 650, was 649) | - | sudo steps |
 | 2 | Done: Massive plan settled (live to 2027-01-09); nothing for the owner (todo 600) | - | spend decision |
 | 3 | Closed 2026-12-05 (owner): no alert receiver; one person who checks the Claude Code CLI often, so the temperature guards and the sessions' status lines are the channel | - | none |
-| 4 | Cooling and the move from 4 to 8 workers | none; gates the worker count | hardware |
+| 4 | Cooling work, optional (section 4 below) | none | hardware |
 | 5 | Ledger 2026-11-23b veto, todos 547 and 586 | moot since 2026-12-03 (ledger 2026-12-03b) | rulings |
 | 6 | Open owner questions in one list (addendum 2026-11-25, updated 2026-11-28) | 6.1 moot since 2026-12-03; 6.4 done | rulings |
 | 7 | Done 2026-11-28: the two auditor units run as bg (todo 479) | - | sudo steps |
 | 8 | Todo 383 upstream feedback and todo 509 `shadow_registry` | none | rulings |
+| 9 | Start the service auditor (todo 693, section 9 below) | none | sudo steps |
 | 10 | Install the forward-span read guard hook (todo 536) | before the first book's forward span is read | settings edit |
 | 11 | Closed 2026-12-23: the owner dropped the Alpaca feed, so the batched-ask probe is not run | - | - |
 | 12 | Done 2026-12-05: O5 withdrawn by the owner (find edge first; capital is a future state behind the OMS, PMS and portfolio arm); O1's revised done-criterion stands as the 12-03 order | - | objectives |
@@ -23,7 +24,7 @@
 | 17 | Rule on the scouting ladder's five design questions (todo 603; section 17 below) | before the ladder's first measured pass is registered | rulings |
 | 18 | Rule on the multi-clock book certificates' five design questions (todo 748; section 18 below) | before the certificate blocks run in the heavy slot | rulings |
 | 19 | Rule on retiring the trend HMM and dropping twelve of the thirteen HMM columns (section 19 below) | before the next re-pin that moves the rebuild key | rulings |
-| 20 | Put Cloudflare Access (or remove the ingress) in front of the published web hostnames, and change the default Grafana admin password (section 20 below) | after the 442 read (todo 833) | security |
+| 20 | Access control on the published hostnames (section 20 below) | after the 442 read (todo 833) | security |
 
 ## 1. Split feed auditor timer (todo 650, was 649)
 
@@ -70,7 +71,7 @@ Done 2026-11-28: the regime coverage auditor unit runs as `bg`.
 
 ## 9. Service auditor start and parity auditor removal (todo 693, 2026-11-28)
 
-Both need sudo; run them in this order, from the main checkout after `git pull`.
+Step 1 needs sudo; run it from the main checkout after `git pull`. On 2026-12-26 the unit is installed and disabled.
 
 1. Install and start the report-only service auditor (127955ee6). It is the only exporter of `indicagent_service_up`, so `ServiceDown` cannot fire until it runs; the new `ServiceUpAbsent` rule is loaded only after this step.
 
@@ -83,7 +84,7 @@ sudo systemctl enable --now indicagent-service-auditor
 
 Verify: `systemctl is-active indicagent-service-auditor` prints `active`, and within a minute `curl -s 'localhost:9090/api/v1/query?query=indicagent_service_up'` lists the enabled daemons.
 
-2. Remove the deleted feature parity auditor's installed unit and timer (the repo files are gone; the timer was never enabled). The commands are in todo 693, section "Owner sudo step", kept there because live docs may not name a deleted unit; the todo stays open until this step is done, because its "Done when" requires it.
+2. Done: the deleted feature parity auditor's unit and timer are no longer installed (checked 2026-12-26 with `systemctl list-unit-files`).
 
 ## 10. Forward-span read guard hook (todo 536, 2026-11-29)
 
@@ -181,13 +182,7 @@ Nothing here touches the pin: retiring columns, per-timeframe keys and a new ker
 
 ## 20. Access control on the published hostnames (security)
 
-Deferred by the owner until after the 442 read (2026-12-24, todo 833); this supersedes "now" below.
-
-`production/cloudflare/tunnels.yml` publishes the API, dashboard, Grafana, Prometheus and Alertmanager; none of them but Grafana asks for a login, and Grafana and PostgreSQL are set up with default credentials (`docs/operations/operations-security.md`). This repository does not record whether Cloudflare Access fronts the hostnames, and the deployed ingress can differ from the file.
-
-Owner ruling 2026-12-12 (relayed by the lead): keep the `api.<domain>` route.
-
-Steps: in the Cloudflare dashboard, check for an Access application on each web hostname, and add one where it is missing. To remove a hostname instead, delete its ingress line from `tunnels.yml`, run `.venv/bin/python scripts/ops/cloudflare/apply_tunnel_ingress.py --dry-run ubuntu1`, compare what it would change with the dashboard (it prints only the rule counts), then run the same command without `--dry-run`. Name the tunnel: without a name every tunnel is overwritten and ssh access can be lost. The apply replaces the whole ubuntu1 ingress with the file's, so a hostname removed only in the dashboard comes back. Change the default Grafana admin password. The PostgreSQL password is LAN-only and baked into every unit and script; change it only in a planned window with no run in flight, as its own todo. Recommendation: do the Access check now, before anything else on this sheet.
+Deferred by the owner until after the 442 read (2026-12-24, todo 833). Owner ruling 2026-12-12 (relayed by the lead): keep the `api.<domain>` route. The findings, steps and recommendation are in `logs/lead/security-access-state.md` (gitignored; this repository is public).
 
 ## 21. Recorded owner confirmations (moved from STATE)
 

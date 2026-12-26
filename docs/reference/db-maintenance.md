@@ -2,7 +2,7 @@
 # Database Maintenance Runbook
 
 **Version:** 4.0
-**Last Updated:** 2026-12-12
+**Last Updated:** 2026-12-26
 **Status:** current
 
 TimescaleDB handles most routine maintenance automatically (compression, retention). This doc covers what is automated, what requires manual intervention, and the scheduled cadence for health checks. Compressed-hypertable column type migrations follow a separate, mandatory pattern — see `docs/foundation/timescaledb-compressed-column-migration.md` (the `VACUUM` after recompress step) — this doc does not duplicate that content. Diagnosing a slow batch job against a hypertable (chunk count, compression status) follows `docs/foundation/performance-investigation-sop.md` — this doc covers scheduled/routine maintenance, not incident diagnosis.
@@ -14,7 +14,7 @@ only. Bars, raw vendor answers and feature rows have none.
 
 ## Automated policies (no action needed)
 
-Read from `timescaledb_information.jobs` on 2026-12-12:
+Read from `timescaledb_information.jobs` on 2026-12-26:
 
 | Table | Compression after | Retention |
 |---|---|---|
@@ -22,7 +22,6 @@ Read from `timescaledb_information.jobs` on 2026-12-12:
 | `market_data_ohlcv`, `market_regimes` | 30 days | none |
 | `config_history` | 7 days | none |
 | `macro_features` | 7 days | 1 year |
-| `remediation_ledger` | 7 days | 90 days |
 | `dlq_events` | 7 days | 30 days |
 | `service_health_events` | 2 days | 7 days |
 
@@ -102,7 +101,7 @@ WHERE schemaname = 'public'
 ORDER BY idx_scan ASC, pg_relation_size(indexrelid) DESC;
 ```
 
-**Action thresholds:**
+**Action thresholds** (plain tables only: a hypertable parent always shows `idx_scan = 0`, because its chunks count their own scans):
 - Index with `idx_scan = 0` after 2+ weeks of normal use - candidate for removal (confirm query patterns first)
 - Index size > 500MB - check for bloat with `pgstattuple` extension
 
@@ -184,13 +183,11 @@ FROM show_chunks('market_data_ohlcv', older_than => INTERVAL '30 days') c;
 ## Quick Reference: DB Shell
 
 ```bash
-# Direct psql (always include password and host)
+# The password comes from ~/.pgpass, which matches only with -h localhost
 psql -U postgres -h localhost -d indicagent
 
 # Via Docker
 docker exec timescaledb psql -U postgres -d indicagent
 ```
 
-> **Gotcha:** Plain `psql -U postgres` fails — password and host are required.
-
-Table owners are listed in `docs/foundation/canonical-truth-registry.md`.
+Table owners are listed in `docs/foundation/layer-map.md`.

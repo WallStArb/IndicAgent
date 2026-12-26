@@ -34,7 +34,7 @@ This is the single criterion. The three governing tests are tools for applying i
 Write the name on a whiteboard in a mathematics seminar. Would a quant immediately understand what the object IS? `RegimeCoherenceEvaluator` passes. `RegimeComputeAgent` fails. `context` passes. `ctx` fails.
 
 **The Survival Test**
-If you replaced the implementation tomorrow — swap the LLM for a neural net, swap Kafka for a message queue — would the name still be correct? `BarAggregator` survives. `BarAggregator` does not — `Compute` describes mechanism.
+If you replaced the implementation tomorrow - swap the LLM for a neural net, swap Kafka for a message queue - would the name still be correct? `BarAggregator` survives. `BarComputeAgent` does not - `Compute` describes mechanism.
 
 **The Portability Test** *(Ring 0 only)*
 Could this name be extracted into a shared library and used unchanged in a credit risk system or options pricing engine? `BaseDaemon` passes. `AIContext` fails — it names a trading intelligence construct.
@@ -163,7 +163,7 @@ Rules:
 
 ---
 
-## 4. The Eight Surfaces
+## 4. The Nine Surfaces
 
 One concept name mechanically derives all surface names. No judgment calls, no lookup tables.
 
@@ -224,8 +224,8 @@ Domain abbreviations permitted in topic strings when universally understood in q
 | Table | `snake_case` stable relation name | `signal_ledger`, `intelligence_features` |
 | View | `<source_table>_<qualifier>` | `signal_ledger_full`, `ohlcv_15m` |
 | Migration | `NNN_description.sql` | `095_signal_ledger_split.sql` |
-| Timestamp column | Always `ts` | `ts` |
-| Timeframe column | Always `tf` | `tf` |
+| Timestamp column | `ts` in new tables | `ts`; the bar tables use `timestamp`, `feature_vectors` uses `bar_ts` |
+| Timeframe column | `tf` in new tables | `tf`; the bar tables use `timeframe` |
 | All other columns | Full `snake_case` noun phrase | `exit_reason`, `pnl_r` |
 
 Table naming uses stable relation names, not strictly grammatical pluralization. Event-store and ledger tables (`signal_ledger`, `llm_calls`) follow conventions already established.
@@ -289,9 +289,7 @@ path is a claim about what resource it addresses, not about the operation perfor
 **Prefix rule:** every router mounts under `/api` (`app.include_router(<router>, prefix="/api",
 ...)`) with exactly one exception — `health.router` mounts bare at `/health`. Health/liveness
 checks are an infrastructure surface polled directly by load balancers and orchestrators, not a
-domain resource (see CLAUDE.md: "API health router prefix is `/health` not `/api/health`" — this
-section is that rule's canonical home; CLAUDE.md's line is a pointer, not a second source of
-truth).
+domain resource. This section is that rule's home.
 
 **Current conformance note (2026-08-10):** 1 of 29 route handlers uses a typed `response_model=`
 (`NarrativeResponse`); the rest return raw `dict`. The table above is the target convention for
@@ -454,9 +452,9 @@ A quantity that is structurally a magnitude tier (a continuous score threshold-b
 
 ### Rule
 
-Only terms from the tables above may appear as scale qualifiers in column names, APR keys, and variable names. Numbers in names are valid **only** when the number defines the statistical concept — `rsi_14` means "14-period RSI"; changing it to 9 or 21 produces a different statistic, not a recalibrated version of the same one <!-- src: src/intelligence/schemas.py rsi_14 field -->. When the number is a tunable calibration parameter, use a gradient term instead: `momentum_z_fast` column + `feature.momentum.window_fast` APR key <!-- src: src/intelligence/features/feature_vector.py momentum_z_fast field; production/migrations/155_foundation_hardening.sql --> — the tunable-calibration side of the `momentum_z_5` → `momentum_z_fast` rename recorded in the historical note below. (The former `return_fast` + `alpha.ic.lookahead.{tf}.fast` exemplar retired with the old IC stack, phase 186 plan 23.) See CLAUDE.md §APR for the full pattern.
+Only terms from the tables above may appear as scale qualifiers in column names, APR keys, and variable names. Numbers in names are valid **only** when the number defines the statistical concept - `rsi_14` means "14-period RSI"; changing it to 9 or 21 produces a different statistic, not a recalibrated version of the same one. When the number is a tunable calibration parameter, use a gradient term instead: `momentum_z_fast` column + `feature.momentum.window_fast` APR key <!-- src: src/intelligence/features/feature_vector.py momentum_z_fast field; production/migrations/155_foundation_hardening.sql --> - the tunable-calibration side of the `momentum_z_5` → `momentum_z_fast` rename recorded in the historical note below. (The former `return_fast` + `alpha.ic.lookahead.{tf}.fast` exemplar retired with the old IC stack, phase 186 plan 23.) See `.claude/rules/apr.md` for the full pattern.
 
-**Historical note:** `momentum_z_5` was this section's original immutable-case example. It no longer exists — migration 155 renamed it to `momentum_z_fast` once the "5" was recognized as a tunable calibration window rather than a fixed statistical definition, and it is now backed by `feature.momentum.window_fast` in APR <!-- src: production/migrations/155_foundation_hardening.sql; src/intelligence/schemas.py momentum_z_fast field -->. This is the rule working as intended, not a counterexample to it — but it means `momentum_z_5` can no longer illustrate the immutable side of the contrast, hence the swap to `rsi_14` above.
+**Historical note:** `momentum_z_5` was this section's original immutable-case example. It no longer exists - migration 155 renamed it to `momentum_z_fast` once the "5" was recognized as a tunable calibration window rather than a fixed statistical definition, and it is now backed by `feature.momentum.window_fast` in APR <!-- src: production/migrations/155_foundation_hardening.sql -->. This is the rule working as intended, not a counterexample to it - but it means `momentum_z_5` can no longer illustrate the immutable side of the contrast, hence the swap to `rsi_14` above.
 
 **Prohibited:** inventing terms outside these tables (`near`, `ultra`, `short`, `long`). `tight`/`wide` are permitted *only* within the Credit spread state domain-specific scale above — never as a generic magnitude qualifier elsewhere (use `low`/`high` for any non-credit magnitude tiering). If a new gradient term is genuinely needed — generic or domain-specific — update this table first; this section is the single source of truth.
 
@@ -567,9 +565,9 @@ These are the non-code file categories that appear at the project root and in su
 
 ### The Renaissance Deletion Principle
 
-> **A file with no permanent operational use is deleted the day its job is complete. Git history is the archive. There are no archive folders.**
+> **A file with no permanent operational use is deleted the day its job is complete. Git history is the archive.**
 
-An `archive/` subdirectory signals uncertainty about whether work is truly finished. That uncertainty is noise. Delete the file; the commit that removed it records what it was and why.
+Code, tools and scripts have no `archive/` folder: delete the file, and the commit that removed it records what it was and why. Documents are the one exception, under `.claude/rules/doc-disposition.md` (a stub in `docs/plans/archive/`).
 
 ### Migration Files
 
@@ -602,7 +600,7 @@ Long-running or periodic operational scripts that are part of the deployed syste
 | Pattern | Example |
 |---------|---------|
 | `<verb>_<concept>.py` | `render_research_ledger.py`, `repro_frozen.py` |
-| `<concept>_<verb>.sh` | `db_setup.sh` |
+| `<concept>_<verb>.sh` | `corpus_stage_launch.sh` |
 
 Subdirectories add their own prefix on top of the pattern (`scripts/ops/alpha/ops_canary_integrity_assert.py`) — the directory name, not the filename, carries the layer.
 
@@ -612,9 +610,9 @@ One-off scripts used during a phase (data migrations, schema repairs, investigat
 
 ### Schema Reference Files — `production/schemas/`
 
-Monolithic schema snapshots (`create_schema.sql`, `signal_ledger_migration.sql`) are an anti-pattern once a migration sequence exists. The migrations ARE the schema. A snapshot that is not continuously maintained diverges from reality and becomes noise.
+Monolithic schema snapshots (`create_schema.sql`, `signal_ledger_migration.sql`) are an anti-pattern once a migration sequence exists. A snapshot that is not continuously maintained diverges from reality and becomes noise.
 
-**Rule:** No schema snapshot files. The current schema is reconstructed by applying all migrations in sequence. If a snapshot is needed for onboarding, generate it from the live database — do not commit a hand-maintained copy.
+**Rule:** No schema snapshot files. The live database is the schema; a lost one is restored from backup, never by replaying the migrations (`docs/operations/operations-database.md`). If a snapshot is needed, generate it from the live database.
 
 ### Systemd Unit Files — `production/systemd/`
 
