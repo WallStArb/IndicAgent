@@ -3684,3 +3684,9 @@ Script: `logs/lead/442-static-full-1226.py` (local), sha256
 `origin/main`.
 
 Looks charged: none. The 2026-12-22 hold is unchanged.
+
+## 2026-12-26d: disclosure of reads past `oos_start` by the regime-design agent (no look charged; no rule changed)
+
+On 2026-12-26 a design subagent working on the macro and sector regime layer (todo 858) queried `market_regimes` past `alpha.validation.oos_start` (label, weekday and hour counts, and row dates) and counts and dates of `macro_features`, with `psql -f`, which the forward-span guard does not see, so no `forward_span_look` row exists. Its brief barred such reads. No return, IC, signal or book result was read. The design (`docs/plans/2026-12-26-macro-sector-regime-layer-design.md`) states which of its figures are unbounded. A preregistration whose forward span covers these dates and uses these states lists this entry under `informed_by`.
+
+Looks charged: none. The 2026-12-22 hold is unchanged.
