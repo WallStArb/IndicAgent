@@ -3618,3 +3618,25 @@ Not permitted by this entry: any other price at or after `alpha.validation.oos_s
 Disclosure: up to 210 rows are read; the outputs are one log ratio per proposed row and one verdict per row read. With the factor, each log ratio gives that name's return across its split, so 2026-12-25e's "2026 stays unseen for returns" no longer holds for these name-dates. The names are chosen by the split gap and not by any research result. A preregistration whose forward span includes these dates lists this entry under `informed_by`.
 
 Looks charged: none. The 2026-12-22 hold is unchanged.
+
+## 2026-12-26b: a book may trade names under $25M a day if its own cost and capacity clear (loosens a promotion rule; owner ruling relayed; amends 2026-12-19a declaration 2)
+
+The owner ruled, relayed by the chief of staff and typed in the chief window 2026-12-26 about 11:37 EST: "small names abodutely yes". The step as the chief described it: "may a strategy trade stocks under $25M a day, if it still works after that stock's own costs and size limits? Yes: thinner stocks become tradeable; this loosens a rule (ledger 2026-12-19a) and can be tightened again later. Cost: pricier to trade, hold less money; our cost estimate for them rests on only three days and is probably too low."
+
+Change. 2026-12-19a kept every promoted book at a $25M book-eligibility floor and ruled that names below it are research-only. That floor no longer applies to promotion as a fixed rule. Which names a book may trade is its own declared eligibility predicate (design: `docs/plans/2026-12-26-per-strategy-universe-design.md`).
+
+Conditions for a book that trades any name under $25M a day (lead):
+1. The predicate (security types, dollar-volume entry and exit, minimum price) is in the registration and the spec hash before any real-data read. Each predicate tried is a counted look.
+2. The registration states a position-size limit per name. Promotion needs positive net expectation computed with positions held within that limit and each name's cost taken at the book's own execution window; a book that does not clear it is not promoted. Costs still never enter a test statistic.
+3. The cost figures of 2026-12-19a rest on three quote days with no stress day. Before such a book is promoted, its spread estimate is re-measured on more days, including a stressed one, and the registration states how many.
+4. Data-quality gates are unchanged and are the same for every name.
+
+Scope, 5m books included: 2026-12-19a declaration 6 (a $5M to $25M name is not tradable at the 5m horizon at a $25k position, "the reason the book floor stays at $25M") and the same ruling in the 5m tier amendment (`docs/plans/2026-11-15-stage2-5m-tier-and-intraday-universe.md`) no longer set a promotion floor; their arithmetic is the reason condition 2's size limit must bind.
+
+Voided in 2026-12-19a with the floor: the `book_eligible` column of declaration 2 and its allow-list test, the `book_eligible` parts of declarations 9(a) and 9(c) and of order steps 2 and 3, and the rule that promoted-book readers read `book_eligible`. Its tier floors, rule ids, cost statistic, turnover rule and every other step stand.
+
+Not changed: the 5m tier floors, the membership floors, and any recorded count or result. The daily blend (todo 442) is not filed; its registration states its promotion universe before filing.
+
+Lead design detail, not shown to the owner: a book's own predicate replaces the `book_eligible` column and its allow-list test; until that predicate is built, conditions 1 to 3 are held by registration and review, not by code. This entry adopts that predicate only from the design doc; its other owner decisions (a broad table of every listed name, later listings) stay open.
+
+Looks charged: none. The 2026-12-22 hold is unchanged.

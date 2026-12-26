@@ -87,7 +87,7 @@ Families after these: the daily residual hold (todo 669) is decided before the l
 | [799](pending/799-book-launch-check-compares-the-power-records-bar-inputs.md) | Launch check gaps, the rehearsal gate included. |
 | [826](pending/826-platform-prior-ideas-into-one-design-input.md) | Consolidate architecture and idea docs into one source. |
 | [827](pending/827-project-housekeeping.md) | Housekeeping: dead code, worktrees, logs. |
-| [837](pending/837-5m-tier-floors-to-10m-and-5m-with-a-25m-book-floor.md) | New tier floors and a universe chosen per strategy, after the read; three owner decisions open. |
+| [837](pending/837-5m-tier-floors-to-10m-and-5m-with-a-25m-book-floor.md) | New tier floors and a universe chosen per strategy, after the read; small names ruled yes (ledger 2026-12-26b), two owner decisions open. |
 | [841](pending/841-otel-metrics-init-never-fails-loud.md) | A dead collector leaves services silent. |
 | [849](pending/849-empty-history-spans-past-the-first-stored-bar.md) | Empty spans hide holes after a name's first bar and move POWI's proven start. |
 | [851](pending/851-identity-holes-before-a-names-first-span.md) | Canonical 1d lacks sessions before a name's first identity span; disclose for 442, fix after the read. |

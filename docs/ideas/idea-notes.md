@@ -324,8 +324,8 @@ The only held source is the restated statements, ratios and float (table above),
   `regime_volatility` disclosure.
 - **Build:** the kernels are missing but small.
 - **Data gate, all true before registration** (written 2026-11-15). Do not take conditions 1 to 7 as met;
-  recheck each. Ledger 2026-12-19a moved the tier floors to $10M enter and $5M exit, keeps $25M and $12.5M
-  only as the `book_eligible` flag for promotion, and makes the widened tier a new universe that is not yet
+  recheck each. Ledger 2026-12-19a moved the tier floors to $10M enter and $5M exit, had kept $25M and $12.5M
+  as a promotion floor until ledger 2026-12-26b removed it, and makes the widened tier a new universe that is not yet
   rebuilt (it waits for the 442 counted read). The 5m data gate is pending. Condition 8 is open (todo 583).
   1. The 5m tier rule in force is adopted (`docs/plans/2026-11-15-stage2-5m-tier-and-intraday-universe.md`
      as changed by ledger 2026-12-19a), with its writer rule id.

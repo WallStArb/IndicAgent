@@ -1,6 +1,6 @@
 # Per-strategy universe: design
 
-**Status:** proposed 2026-12-26, not adopted, nothing built. Owning todo: [837](../../.planning/todos/pending/837-5m-tier-floors-to-10m-and-5m-with-a-25m-book-floor.md).
+**Status:** proposed 2026-12-26, nothing built; decision 1 and its predicate adopted (ledger 2026-12-26b), decisions 2 and 3 open. Owning todo: [837](../../.planning/todos/pending/837-5m-tier-floors-to-10m-and-5m-with-a-25m-book-floor.md).
 No return was read and no look taken. Counts marked (day files) used closes and volumes to 2026-12-23, after `oos_start`, for dollar volume only; only counts were printed.
 
 Owner 2026-12-26, relayed: "we should have many names in our universe volune as a filter doesnt apply to all strategies especially domething like daily leadlag or relative value pairs etc"; then "if we have all active lusted stocks that shouldcbe like 8000 live nanes".
@@ -100,7 +100,7 @@ Todo 650 is unaffected: its capture set and `tier_5m` activation stay, and step 
 
 ## Owner decisions
 
-1. **May a book trade names under $25M a day if its own cost and capacity clear?** Ledger 2026-12-19a says such names never reach a book, so this loosens a promotion rule. Recommended: yes. Without it the predicate still works for research, but nothing below $25M can be promoted.
+1. **Ruled yes, ledger 2026-12-26b. May a book trade names under $25M a day if its own cost and capacity clear?** Ledger 2026-12-19a says such names never reach a book, so this loosens a promotion rule. Recommended: yes. Without it the predicate still works for research, but nothing below $25M can be promoted.
 2. **Carry every listed common stock, ADR and ETF in the table (about 10,800 today, no dollar or price floor) after the 442 read?** Recommended: yes, with features computed only when a spec asks. The other choice is a $0.1M floor, about 8,000 names.
 3. **Admit listings after 2026-11-09?** Recommended: yes, from the daily capture, once a feed after 2027-01-09 is settled.
 
