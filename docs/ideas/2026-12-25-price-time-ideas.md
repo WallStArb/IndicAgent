@@ -95,6 +95,59 @@ still leaves about 3.7 bp a day of entry cost against 1.9 to 3.4 bp earned, so t
 including `overnight_gap` and family F2's one-line outcome, and it summarized stored-versus-print price gaps on 33
 sessions after `oos_start` (no returns, no signals). Records conflict on whether F2 ran.
 
+## Gap statistic: not designed yet (2026-12-25 evening)
+
+The second statistic was to be designed around night persistence, night leg only. It stops at price validity, so no
+statistic is specified. The owner's ruling stands: the idea waits on data and a cost rule, it is not retired. No look,
+no real return.
+
+- **Price (blocks).** The night leg exits at the open. The stored open matched the listing venue's official opening print
+  on 62% of name-sessions of a 33-session 2026 scan (mean unsigned gap 5.5 bp over 233 names, rows over 100 bp set
+  aside; the close always matched), and the signed effect sought is 2.9 to 4.5 bp a night. A lasting per-name error mimics it. We know of no held source of official opens before 2025:
+  the trade-window pull covers 2025 and 2026 only. Vendor definitions of the daily open were not found.
+- **Cost (undetermined).** Night only, rank weights, half the published size: break-even about 0.72 bp per dollar traded,
+  0.62 after sales fees. With the design 9.2 impact term, `sigma * sqrt(Q / ADV)`, at an assumed 200 bp daily
+  volatility and coefficient 1, a $25k order costs 2.0 bp in a $250M-a-day name and 1.0 bp in a $1B name; a $5k order
+  0.9 and 0.45 bp. It passes only for small orders in the largest names, if the square-root form holds at that size.
+  Real small orders cannot show their own impact, and trades alone cannot measure it.
+- **What reopens it:** the signed gap between stored and official open, by name, on the 2025 sessions held (all before
+  `oos_start`; inputs only, no signal weighting) shows no lasting per-name error, and a ruling that this carries back to
+  earlier years; or official opens for the history. Then the statistic is specified as listed above.
+- **Meanwhile:** the leg effect may still choose the auction for orders a book already places (no added turnover).
+- **For the lead:** F2's status conflicts across records (queue says run and ruled not evidence; the archived
+  preregistration and verdict ledger say never run). Settle it before any `informed_by` line.
+
+So no gap or flow candidate screened here has been shown to clear both power and cost. That is not yet the "none exists"
+finding the proposed targets allow for: night persistence has its cost undetermined.
+
+## Auction fills are costed with the wrong model (not ready to file)
+
+Ledger 2026-12-19a charges a market-on-open book the quoted half-spread of 09:30 to 10:00. An order filled at the
+official auction print does not cross that spread. The design (9.2) lists opening auction slippage as the fill cost of
+daily books, lists impact `k * sigma_daily * sqrt(Q / ADV)` as a separate term, and leaves impact to the capital tier.
+
+This bears on every daily book's promotion, 442 included. For scale only: the mean over the four buckets above $25M, at
+$25k an order, 200 bp daily volatility and coefficient 1 (assumed ADV $35M, $70M, $160M, $600M), is about 3.2 bp of
+impact against 17.4 bp charged at the median name and 32.7 bp at p75, which is the figure promotion reads. On the
+[slower 442 draft](../plans/2026-12-25-442-slower-book-prereg-draft.md)'s arithmetic at persistence 0.95 that is about
+2% a year against 11.3% (21.3% at p75). Persistence and volatility are unmeasured. A cheaper charge would remove the
+need for a close-execution target; it would still take a separate costed attempt on `book_eligible` names with its own
+certificate.
+
+The half-spread stays until an amendment meets all of these (independent review 2026-12-25):
+
+1. **Order size and impact fixed numerically** before the 442 read: size from a declared capital and the book's largest
+   trades, not chosen freely (the same impact is 1.4 bp at $5k); `k`, its source, its band, the volatility estimator.
+   The square-root form is fitted to orders worked through the day, so it is a placeholder for a single auction print
+   and needs a cap on the share of auction volume.
+2. **The stored-open error charged, weighted by the book's trades.** A constant per-name error cancels between entry and
+   exit; an error that leans with the trade does not, and reversal members are exposed. At persistence 0.95 each 1 bp of
+   adverse gap costs about 0.65% a year, so 5.5 bp would take 3.6%. This reads the book's weights, so it is its own
+   declared read, with an upper bound for the years without official opens (all before 2025).
+3. **Auction routing and fills verified.** No auction order type is in the repo (`alpaca_paper_lifecycle.py` sends
+   day orders). Missed and non-auction fills are charged the half-spread.
+4. **The owner's yes**, since it loosens a promotion gate. No test statistic changes.
+
 ## 1. Night and day persistence
 
 - **Claim:** names that rose overnight over the last 21 sessions keep rising overnight and falling by day (Lou, Polk and
@@ -105,7 +158,8 @@ sessions after `oos_start` (no returns, no signals). Records conflict on whether
   common stock above $100M a day; one combined series.
 - **Estimate:** Sharpe about 1.2 gross at half the published size. E17 subtracts each name's own past mean, so a permanent
   tilt is removed: in synthetic data 35% to 100% of the effect survives, and power runs from 1% to 85%.
-- **Cost:** breaks even near 1.1 bp per dollar traded (night only). Our auction cost is not measured.
+- **Cost:** breaks even near 0.72 bp per dollar traded with rank weights (night only; 1.1 bp is the decile figure). Our
+  auction cost is not measured.
 - **Blockers:** the rule wants open-to-open targets, so close-to-open needs a ledger entry; new certificate. A missed
   split or unknown dividend lands wholly in the night leg.
 - **Prior looks:** family F2 (2026-10-29, ruled not evidence); one-day open and gap features are 442 members.

@@ -47,6 +47,8 @@ weights shrunk toward its declared signs. New candidate found: insider open-mark
       rule, and `spec.py` refuses a tier universe on a daily panel, so a spec change may do it without the rebuild. A
       daily $25M book needs that change either way.
 - [ ] Costed construction and net expectation on simple returns ([437](437-first-cut-cost-model-commission-and-spread.md)).
+      The open half-spread is the wrong model for auction fills; what a replacement needs is in the
+      [price and time ideas](../../../docs/ideas/2026-12-25-price-time-ideas.md).
       A slower version of 442 (no-trade band or partial trading) is written before the 442 read or not at all as a blind
       choice.
 - [x] Tradeable 442 variant fixed before the 442 read, 2026-12-25, and parked
