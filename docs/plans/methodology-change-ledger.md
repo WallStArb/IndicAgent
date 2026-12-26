@@ -3621,10 +3621,18 @@ Looks charged: none. The 2026-12-22 hold is unchanged.
 
 ## 2026-12-26a: a captured 1d name is judged to the last delivered session (tightens a gate; lead ruling; todo 650)
 
-Before: both 1d verdict writers ended an inactive name's judgement at the earlier of its membership month-end, the
-archive end and its own last stored bar, so a feed that stopped could not fail `freshness_1d` or
-`session_coverage`. After: a name in the capture set is judged to the last delivered session unless it has a
-`listing_end` row; the membership-end clip applies only to names outside the capture set. Stopped names that have
-no `listing_end` row fail until each is ruled.
+Before: only `ops_member_verdicts_1d` clipped, ending an inactive member at the earlier of its membership month-end,
+the archive end and its last stored bar, so a feed that stopped could not fail there. The nightly audit never
+clipped. After: in both writers a captured name has no early end unless it has a `listing_end` row; the clip stays
+for names outside the capture set. `session_coverage` runs to the last delivered session; `freshness_1d` to the
+last completed session, lag 2.
+
+Consequences: the nightly's judged names grow from 1,529 (active) to 11,439 (capture set), and stopped members
+without a `listing_end` row fail `d2_landed` and the corpus data gate until ruled. On 12-26 there are 254 captured
+inactive names without one whose Massive raw 1d ends before 12-22 (34 before 11-16, 52 in 11-16 to 11-30, 168 in
+December). No `listing_end` row is written from a list built on canonical bars.
+
+T5 acceptance (ruled before the run): every verdict failure is listed with its evidence, either no raw bar in the
+span or a named hold. Any failing name that has raw bars and no canonical bars for them stops the apply.
 
 Looks charged: none. No counted result, book or threshold changes.
