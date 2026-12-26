@@ -48,6 +48,8 @@ weights shrunk toward its declared signs. New candidate found: insider open-mark
       $25M book floor. It may not be the cheapest: ledger 2026-12-19a says `book_eligible` reproduces today's `tier_5m`
       rule, and `spec.py` refuses a tier universe on a daily panel, so a spec change may do it without the rebuild. A
       daily $25M book needs that change either way.
+      Proposed 2026-12-26: a [per-strategy predicate](../../../docs/plans/2026-12-26-per-strategy-universe-design.md) gives it
+      with no rebuild.
 - [ ] Costed construction and net expectation on simple returns ([437](437-first-cut-cost-model-commission-and-spread.md)).
       The open half-spread is the wrong model for auction fills; what a replacement needs is in the
       [price and time ideas](../../../docs/ideas/2026-12-25-price-time-ideas.md).

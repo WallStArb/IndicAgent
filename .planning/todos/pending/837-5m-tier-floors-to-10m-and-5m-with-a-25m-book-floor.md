@@ -31,3 +31,13 @@ A route to a tradeable daily book, not the only one: ledger 2026-12-19a says `bo
 so the $25M set exists as today's `tier_5m`, but `spec.py` refuses a tier universe on a daily panel. A daily $25M book
 needs that spec change with or without this todo ([847](847-next-tradeable-daily-book.md)). The code still reads 25M and
 12.5M (`universe_membership.py`).
+
+## Proposed 2026-12-26: universe chosen per strategy
+
+[Design](../../../docs/plans/2026-12-26-per-strategy-universe-design.md), not adopted (owner direction 2026-12-26). It
+would replace the `book_eligible` column with a predicate in the spec: walking the stored dollar volumes at $25M and
+$12.5M reproduces `tier_5m` on all 404,814 rows. The tier floors above and the rebuild stay; the rebuild would also drop
+the dollar and price floors from the table and keep today's rule as a flag.
+
+- [ ] Owner rules on the design's three decisions; then the ledger amendment to 2026-12-19a declaration 2.
+- [ ] After the 442 read: the spec predicate (no rebuild), then the broad table inside this todo's rebuild.
