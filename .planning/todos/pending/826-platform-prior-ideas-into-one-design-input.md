@@ -46,6 +46,8 @@ Third area, `docs/research/archive/`: landed. Also landed 2026-12-23: `docs/arch
 
 The idea inbox became an index on 2026-12-24 and was deleted with the seeds folder on 2026-12-26; its triggers are in the queue and the blueprint.
 
+One home each, 2026-12-26 (`wip/lead-docs-design`, not independently reviewed): the hypothesis queue is its table, with the reasoning in `docs/ideas/idea-notes.md`; every row has a status word and a link; every deferred todo has a gate; ROADMAP's order moved to PRIORITIES; 56 archived plans deleted with their ideas mapped in the commit body. `HELD` in `tests/unit/test_planning_one_home.py` lists what is left: 59 archived files that are not preregistrations, and the lean SOP draft. After the 442 read: the seven run documents become stubs.
+
 `docs/plans/` header-only batch 2026-12-24: the 11-27 H-B and 11-29 batched-capture drafts stubbed (ideas folded into the 12-18 draft and the Massive feed plan), the 11-17 status dated, action sheet item 11 closed. Waiting: the 12-02 G0 doc goes with `scripts/ops/bars/ops_alpaca_batch_probe.py` (a code delete, after the Part C launch); the 12-05 determinism doc waits on todo 746's ledger entry; the 11-15 membership amendment and the `CLAUDE.md` Alpaca lines are proposals for the lead and owner.
 
 Open: the rows marked waiting or after the 442 read, and 10 doc paths named in `concept_registry` rows that are not on main (checked 2026-12-24, read-only; 5 completed todos, 3 plans dated 09-25, one 09-02 plan, one research note; all in git history, fixing them is a database write).
