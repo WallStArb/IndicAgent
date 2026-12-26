@@ -1,82 +1,111 @@
-# Regime layer: a regime for any group
+# Regime layer: a trend regime for every sector, industry and group
 
-**Status:** proposed, revised 2026-12-26 (second version, replaces the first in place; the first is `fe21316e0:docs/plans/2026-12-26-macro-sector-regime-layer-design.md`). Nothing built. Owning todo: [858](../../.planning/todos/pending/858-macro-and-sector-regime-layer.md).
-No look taken; no return, IC, feature or regime label was read. This revision read registry rows, fund bar dates and counts before `oos_start` (2025-12-24), and counts of classified filings to 2025-11.
+**Status:** proposed, revised 2026-12-26 after an independent review and the owner's scope notes. It replaces the first version (`fe21316e0`, same path) in place. Nothing built. Owning todo: [858](../../.planning/todos/pending/858-macro-and-sector-regime-layer.md).
 
-Owner 2026-12-26, relayed: "opus should devide if what we have is worth keeping/refactoring or take the ideas and build on nee quant strategies"; "the concept is having regimes that can answer what is semi conductor volatlity what is the rate rate regime we arevin what is developed europe market regime etc [...] some on macro level some based on our industry or other groupings like we have in itr"; and "do we want it? [...] do some strategies work better in bullish rate environment or maybe cetain macro regimes favor industrials or consumer cyclicals or dursbals"; and "some signals might not work in all regimes but might work well in specific regimes or when regimes are transitioning".
+**What was read.** No return, IC, feature value or book result, and no look taken. The agent that wrote the first version did count `market_regimes` labels and rows past `oos_start` (2025-12-24), against its brief (ledger 2026-12-26d); a forward test using those states lists that entry. This revision read registry rows, universe rows to 2025-11-28, vendor industry codes, whether daily bars exist before `oos_start`, and filing counts to 2025-12. Its simulations use made-up data only.
+
+Owner 2026-12-26, relayed: "a trend regime for major sectors and major cross sectikns like industry etc" (first word read from a typo); "semis etc were just an example of the conceptusl grouping that we track its regime as a who (cross sectionsl)"; "do we want it? [...] do some strategies work better in bullish rate environment or maybe cetain macro regimes favor industrials or consumer cyclicals"; "some signals might not work in all regimes but might work well in specific regimes or when regimes are transitioning"; and rebuilding is as open as refactoring.
 
 ## Verdict
 
-**Yes, we want it, small.** Rebuild it as one set of functions that answers the same questions for any group: how volatile, which way is it trending, is that rising or falling, and did it change recently. Keep the per-name volatility HMM. Delete the stored market labels and the code behind them.
+**Yes. Build the group trend reading first, from the members of each group.** Volatility, correlation, dispersion and macro states come second. Keep the per-name volatility HMM. Delete the stored market labels and the code behind them.
 
-- **Does a strategy work better in some regimes?** Worth having. Every book reports it at no look cost, and it warns us when a book is one macro bet in disguise. It will rarely prove anything on its own.
-- **Can a signal work only in one regime, or only at a change?** Yes, and we can test it honestly, but the effect must be strong. The version with enough cases uses each stock's own regime, not the market's.
-- **Do macro regimes favor certain sectors?** Worth one or two cheap, declared tests, not a reason to build the layer. Twenty years holds too few rate cycles to settle it.
+## The trend regime
 
-## Three questions, answered
+**The reading.** For each group and day: the share of its members whose own total return over the last 126 sessions is above zero. It runs from 0 to 1, and every member has one vote, so a few giant companies cannot speak for an industry the way they do in a fund.
 
-| Question | Data | Membership | Can we compute it |
-|---|---|---|---|
-| How volatile are semiconductors? | SMH daily closes; the instrument tag registry (ITR) already names it as the reference for `semi_cycle` | The fund's own holdings at the time, so nothing is applied backwards | Yes, bars from 2011-12-20, first ranked value about 2013-01. SOXX starts 2003-09 but lacks about 157 sessions in 2008 to 2010, so it is not used or spliced |
-| What rate regime are we in? | 10-year and 2-year yields (`DGS10`, `DGS2`) | None needed | Yes, usable from 2005-06-29 by release date. Today's answer needs the economic series timer switched on |
-| What regime is developed Europe in? | VGK, which includes the UK and Switzerland; EZU is the euro area only | The fund's own holdings | Yes, bars from 2005-03-10, ranked from about 2006-04. Priced in dollars, so it mixes shares and currency; FXE is shown beside it |
-
-The rate answer has four parts: 10-year change, 2-year change (the policy direction), curve slope, and rate volatility. The first two give the usual names, bull or bear and steepener or flattener, for display only. That is todo 481's fix.
-
-## Groups
-
-A group is an ITR tag that names one **reference series**: a fund, or one fund less another. The map lives in ITR's `factor_series`, not in code, so adding a group is one registry row. Macro states that are not instrument groups (yields, sector correlation) are named formulas. Every answer carries the map version and the windows used. The windows below are parameters in the Adaptive Parameter Registry (APR), set once before any result.
-
-- **Coverage today:** 46 of the 47 ITR exposure tags have a fund with bars, and in 33 the oldest starts by 2008. 18 tags already name a series. The rest are chosen by hand: the oldest fund under `commodity_broad` is EWZ, which is Brazil.
-- **First list:** US market, rates, credit, dollar, commodities; the 11 sectors; semiconductors, biotech, software, homebuilders, transports; developed Europe, Japan, emerging markets.
-- **Gaps:** the security classification has no region, and ITR's `intl_developed` mixes Europe with Japan, Canada and Korea, so Europe needs its own entry. No tagged fund covers consumer durables; homebuilders (ITB) is the nearest. XLI is industrials, XLY consumer cyclicals.
-- **Themes:** AI or quantum funds are recent and chosen with hindsight, and the pre-2017 `AIQ` bars belong to another fund. Description from the fund's start only, no test.
-
-**Membership has three routes; only the first gives history for a group.**
-
-1. **Fund price.** Dead companies are inside it. The fund's index can change, and we chose the fund today; both are disclosed.
-2. **Members we list ourselves.** Industry classification starts 2026-09-25. ITR's `valid_from` is not proof of dating: six human tags say 2000-01-01 and were assigned in December 2026. Use `assigned_at` as the earliest date, so this route runs forward only.
-3. **Measured exposure of a name to a group.** The name's trailing 252-session loading on the group funds, fitted jointly after SPY. It works at any past date, dead names included. The stored ITR loadings do not: each run overwrites the last.
-
-## Methods
-
-**Everything uses a fixed, finite window.** A fitted book must declare its memory (E17, design 4.5). HMMs, recursive change detectors and all-history ranks have no finite memory, so they cannot be a book input under that rule.
-
-| | State | Trend | Change |
-|---|---|---|---|
-| Macro | US market volatility over 20 sessions; 10-year and 2-year change over 60; curve slope; 20-session volatility of daily 10-year changes; credit, the 60-session return of HYG less IEF (bars from 2007-04); average correlation of the nine original sector funds over 63 | 126-session total return over its volatility; and each state's rank now less 21 sessions ago | Variance scan on SPY returns and on daily yield changes |
-| Industry, region | Volatility of the group fund | Own trend, and trend less SPY's | Variance scan on returns less SPY's |
-| Events | Filings of a class per filer, against the same weeks a year earlier | Change in that rate | The same scan on counts |
-
-Each state is reported raw and as its rank in the trailing 252 sessions. A rank says "high for the past year", so after a year of crisis it reads normal; the raw value is shown beside it.
-
-**When a value is known.** At the later of the session close and the input's own release time. An intraday reader sees only values already known at its decision time. A yield more than five business days old counts as missing. Nothing is filled. The longest reach is about 400 sessions (trend, its rank and that rank's direction).
-
-**Variance scan.** Take every split 10 to 63 sessions back. Compare variance after the split with variance over the 252 sessions before it, and keep the split with the largest likelihood ratio. It returns a score, a date and a direction, with a reach of 315 sessions. The cut for display is set on simulated data with clustered volatility and no shift, at one false alarm per 504 sessions, never on returns that follow. Listing which groups changed, and in what order, is the answer to "where is the regime changing".
-
-**What can be dated, and what cannot.** These are floors: the delay of an ideal detector told the size of the shift, on independent normal days, at one false alarm per 504 sessions. Our scan will be slower, and check 7 measures by how much. A rise of a quarter is beyond its 63-session window, so it will mostly miss those.
-
-| Shift | Sessions to detect, at least |
+| Shown as | Rule |
 |---|---|
-| Volatility doubles | 8 |
-| Volatility up half | 28 |
-| Volatility up a quarter | 107 |
-| Drift changes by a Sharpe of 2 | 784, about 3 years |
-| Drift changes by a Sharpe of 1 | about 12 years |
+| Up | 0.6 or more |
+| Down | 0.4 or less |
+| Mixed | Between |
+| Turning up or down | The reading has moved over the last 21 sessions by more than a cut set on simulated data, at about one false turn per 504 sessions |
 
-So we date changes in volatility and event rates. Correlation gets a level and a direction, no date. We describe direction as a trailing trend and never claim to date its turn. The trend HMM illustrates this: its states split on volatility, and its up and down labels match the day's direction 51% of the time.
+The words are for display. Tests use the number.
 
-**How each method fails**
+**Beside it, always:** the share of members beating the median stock over the same window. In a strong market nearly every group reads up; this second number says which groups lead. Also the group's equal-weighted 126-session return, the member count, and the share of members left out.
 
-| Failure | Where it bites | Guard |
+**What it tells us:** which groups are rising or falling, how widely, which lead, and whether that is spreading or fading.
+
+**What it does not:**
+
+- **It is late.** A steady rise that becomes an equally steady fall crosses the line about three months later. "Turning" says a turn is under way, not that one is coming.
+- **It is not a forecast.** That rising groups keep rising is a published idea we have not tested, and our runner removes sector moves (below).
+- **Small groups are noisy.** With 20 independent members the reading swings by about 11 points by chance, with 60 by about 6, and more when members move together.
+
+**When.** History from mid-2004 can be computed now: every common stock in four sampled year-end universes (2005, 2012, 2020, 2025) has a daily bar, dead names included. A live daily reading waits for todo 650, because bars for names outside the active list stop at 2026-11-13.
+
+## Members, and when a fund stands in
+
+`universe_membership` already says, month by month since 2003-12, which stocks were tradeable, dead ones included. What is missing is which group each belonged to.
+
+| Source of group | Covers | Use |
 |---|---|---|
-| Full-sample fitting | Any HMM, clustering or cut chosen on the whole history | Nothing is fitted; windows fixed before a result |
-| Smoothed states read as live | HMM smoothing, offline break dating | Forward-only; a scan date is known only on the day it was computed |
-| Label switching | HMM states and clusters at each refit | No fitted states here; the kept HMM orders states by volatility, but its cut still moves at a refit |
-| Detection lag | All change methods | Delay reported with every change date |
-| Fake regimes | A two-state model finds stable states in pure noise (phase 171: 34 of 34) | Any fitted challenger must beat scrambled data and these measures |
+| Our industry classification | 1,551 names, from 2026-09-25 | Members from that date on. Used backwards it misses 70% to 75% of each past universe |
+| Vendor industry code (SIC), from company records requested at past dates | 77% to 79% of common stocks in every year since 2003 | **Members for history** |
+| ITR tags | A few single names per theme; `assigned_at` is the earliest honest date | Themes, forward only |
 
-**Events.** 119 classified 8-K event types are on disk for 2020 on, about 45,000 filings a year. They are dated by filing date, and the vendor tagged them in one later pass, so hindsight in the tags cannot be excluded. Joining them to industries at past dates has no source yet. Events are a queue row, not part of the gate.
+**The code has two flaws, both reported with every reading.**
+
+- **Survivorship.** It covers 98% to 99% of the names we still track and only 67% to 70% of the rest, which include the dead. So check 4 compares the whole-market reading from coded names with the one from all names.
+- **Hindsight.** Only 48 of 20,169 tickers show more than one code, so the vendor may stamp today's code on past dates. A test that uses it says so. Filing headers may carry the code as filed (todo 810, unverified).
+
+SIC codes are mapped to our sectors and industries by one declared table, checked against our own classification on live names.
+
+**Size floor: 20 members.** Below that a group reports its parent. Today 24 of 86 classification nodes reach it. By SIC, 18 to 27 broad industries do, and semiconductors have 49 to 64 members in every year sampled.
+
+**A fund or yield stands in when:**
+
+| Case | Why |
+|---|---|
+| Regions such as developed Europe | We hold no foreign members. VGK gives the trend, with the share of eight country funds rising beside it (2005 on) |
+| Rates, credit, dollar, commodities | They have no members. Yields (`DGS10`, `DGS2`), HYG less IEF, UUP, DBC |
+| Themes and groups under 20 members | Too few votes. Fund from its own start, description only |
+| Any group, as a cross-check | A fund carries its dead holdings, so a large gap from the member reading is a warning |
+
+A fund is never spliced into a member series; the answer names its source.
+
+## Second: the other measures
+
+| Measure | From members | Macro version |
+|---|---|---|
+| Volatility | 20-session volatility of the equal-weighted group return | US market; daily changes in the 10-year yield |
+| Correlation | Average pairwise over 63 sessions | Average among the 11 sectors, from sector member returns |
+| Dispersion | Spread of member returns over 21 sessions | Spread among sectors |
+| Direction | Any measure now less 21 sessions ago | 10-year and 2-year change over 60 sessions; curve slope; credit over 60 |
+| Change date | Variance scan on the group return less the market | The same on the market and yields |
+
+- **The owner's three examples.** Semiconductors: trend and volatility from its 49 to 64 members. Rates: 10-year and 2-year change, slope and rate volatility, from 2005-06; this is todo 481's fix. Developed Europe: funds, as above, in dollars.
+- **Rules for all.** Each is shown raw and as its rank in the trailing 252 sessions. A value counts from the later of the close and its input's release. An intraday reader sees only what was known. A yield older than five business days is missing, and nothing is filled. Members are those of the last month-end before the day.
+- **Fixed windows only.** The longest reach is about 400 sessions. A fitted book must declare its memory (E17), which an HMM or an all-history rank cannot. Windows and cuts are parameters in the registry (APR), set before any result.
+
+**Variance scan.** Try every split 10 to 63 sessions back, compare variance after it with the 252 sessions before, keep the most likely split. It returns a score, a date and a direction.
+
+## How fast can a change be seen?
+
+Simulated, at one false alarm per 504 sessions. The ideal detector is told the size of the shift and sees normal days. Our scan is told nothing.
+
+| Shift | Ideal, mean sessions | Our scan, normal days, median | Our scan, clustered volatility, median |
+|---|---|---|---|
+| Volatility doubles | 7 | 6 | 20 |
+| Volatility up half | 17 | 14 | 68 |
+| Volatility up a quarter | 41 | 36 | 179 |
+| Return shifts by a Sharpe of 2 | 137 | | |
+| Return shifts by a Sharpe of 1 | 229 | | |
+
+Real returns look like the last column. So a doubling of volatility is typically seen in about a month, and smaller rises often come too late to use. A change in direction takes six months to a year even for the ideal detector, and with a false alarm every two years many alarms would be wrong. We date volatility changes and describe direction with the trend reading; we do not claim to call turns.
+
+**How methods fail**
+
+| Failure | Guard here |
+|---|---|
+| Fitting on the whole history | Nothing is fitted; windows fixed first |
+| Smoothed states and back-dated breaks | Forward only; a change is known on the day it was computed |
+| Labels swapping at a refit | No fitted states; the kept HMM orders states by volatility, but its cut still moves |
+| Lag | Reported with every turn and change date |
+| Regimes found in noise (phase 171: 34 of 34) | A fitted challenger must beat scrambled data and these measures |
+
+**Events.** 119 classified 8-K event types are on disk from 2020, tagged by the vendor in one later pass. A group's event rate can use the same members and scan. It waits.
 
 ## How many regimes?
 
@@ -104,7 +133,7 @@ Two cautions on the trend HMM's 3. It is the smallest count that study's rule al
 | Item | Verdict | Why |
 |---|---|---|
 | `cross_sectional_regime_model.py`, the label grid, `alpha.regime.groups` | Delete | Weekend rows no current bar supports, wrong intraday windows, no research reader; grid shape never tested (todo 135) |
-| `breadth_vol` | Carry the idea | Volatility returns now. Breadth waits: it used today's tag list, and it is the one heavy input |
+| `breadth_vol` | Carry the idea | Its breadth used today's tag list; the member trend reading replaces it |
 | `curve_credit` | Rebuild | "Steep" is mostly the 10-year yield falling. Yields replace it |
 | `fx_dollar_carry`, `commodity_momentum_ts` | Delete | One-bar shocks; "contango" reads no futures curve |
 | `causal_rank`, `tf_window` | Delete with their callers | Unlimited memory; intraday copies nobody reads |
@@ -113,117 +142,130 @@ Two cautions on the trend HMM's 3. It is the smallest count that study's rule al
 | Nine market-wide columns in `feature_vectors` (`vix_z`, `flight_quality`, `flight_quality_trailing`, `yield_slope_z`, `tip_tlt_ret_z`, `hyg_lqd_ret_z`, three `sb_corr` columns) | Leave storage | The same for every name, so they cannot rank names. None is in the daily blend |
 | `equity_beta_z`, `rate_beta_z` | Keep | Differ by name; the blend uses them |
 | Economic series store | Keep, turn on | Release dates are measured for the yields (todo 482) |
-| `tag_calibrator` loadings | Not for research | Overwritten in place; route 3 replaces them |
-| ITR and industry classification | Keep as the source of group names | Not a source of past membership |
+| `tag_calibrator` loadings | Not for research | Overwritten in place, so no history |
+| ITR and industry classification | Keep as the source of group names and of members from 2026-09-25 | Not a source of past membership |
 | `macro_features` | Delete after export, owner decides | Nine days of June 2026, no reader |
 
 ## What the old ideas are worth
 
 | Idea | Verdict |
 |---|---|
-| Average correlation and dispersion (2026-09-23 breadth design, never run) | The best of them. It says how many separate bets a book really has. In as a state, and the first conditioning test |
-| Rate quadrants, participation (RSP less SPY), 52-week extremes | Quadrants in. The other two wait; each is a further look on much the same thing as breadth |
-| Early transition detection by HMM entropy (2026-03) | Right question; the variance scan replaces it |
-| Several HMMs per name; Hurst and percentile regimes | Closed for this layer. Several failed the scrambled-data control; some of those benchmarks had a lookahead, so the queue keeps the retests |
-| Persistence inside regime buckets, "0 of 270" | Weak prior, not a finding: 108 cells were testable, the labels cannot be reproduced and the looks are void. Do not repeat it with buckets |
-| Group-to-group lead-lag | Stays in the queue as F3, one look per declared pair and lag |
-| Regime-specialist models, regime-split tag loadings | Drop. They split an already small sample |
+| February 2026: moving-average trend (SMA 20 and 50 with ADX), Supertrend, Kalman trend | The question was right. They were per name, on minutes, with untested cuts. The group reading replaces them |
+| February 2026: GARCH volatility, four levels | Fixed coefficients on one-minute bars, never fitted. Its ratio survives as a feature column. A fitted GARCH is a later challenger to the 20-session measure, not a starting point |
+| February 2026: first HMM, and BOCPD change detection | The HMM's trend states turned out to be volatility states. BOCPD has unlimited memory; the scan replaces it |
+| February 2026: blocking signals by regime | Do not repeat. By March it suppressed every signal, so nothing could be measured. Regimes report first and never gate |
+| Average correlation and dispersion (2026-09-23 design, never run) | The best of the later ideas: how many separate bets a book really has. First conditioning test |
+| Rate quadrants | In, as numbers |
+| Participation (RSP less SPY), 52-week extremes | Wait. Close cousins of the trend reading |
+| Transition detection by HMM entropy (2026-03) | Right question; turning and the scan replace it |
+| Several HMMs per name; Hurst and percentile regimes | Closed for this layer. The queue keeps the retests |
+| Persistence inside regime buckets, "0 of 270" | A weak prior, not a finding: 108 cells were testable and the looks are void |
+| Group lead-lag | Stays in the queue as F3, one look per declared pair and lag |
+| Regime-specialist models, regime-split tag loadings | Drop. They split a small sample |
 
-## Use 1: does a strategy work better in a regime?
+## Does a signal or strategy work better in a regime?
 
-**Disclosure, no look.** Each book reports its tested daily series by the bottom, middle and top third of each state's 252-session rank: US volatility, US trend, sector correlation, 10-year change, 2-year change, slope and credit. That is 21 cells in place of design 5.2's 31, plus the share of return those states explain. It never gates or picks a book. A pattern seen there and then used is a new look that names the table.
+**Disclosure, no look.** Each book reports by the bottom, middle and top third of seven states: US trend reading, US volatility, sector correlation, 10-year change, 2-year change, slope and credit. It never gates or picks. A state with fewer than 10 separate top or bottom episodes is disclosure only and cannot be tested. A pattern seen there and then used is a new look that names the table.
 
-**A test, one look per state.** The book's weights may lean on one declared state through the S7 slot (todo 548), after a base book exists. First: sector correlation. Second, if wanted: the 10-year change, the owner's bullish-rates question.
+**A test, one look per state.** A book holding signals plus signals times state can pass on the signals alone, so that is not the test. The tested book holds **only the state part**: the base book's weights times the state less its own trailing mean. It earns nothing if the signals work equally well everywhere. The declared statistic is its t; its overlap with the base book is reported. The base book is a separate look, taken first.
 
-**Power.** Take 20 years and a book whose Sharpe is 1 in the best third and 0 in the worst, a very large difference. The expected t is 1.8. A single declared 5% test finds it 57% of the time; at the counted bar (about 4.04) it is 1%. If known perfectly, a dependence that size lifts a Sharpe of 0.50 to about 0.66. So conditioning is an improvement to a book that already works, not a way to find one.
+**"Only in one regime" and "only at a change"** are the same test, with the state being in or out of the window. A transition is the turning or scan score as known at the close, traded at the next open. Never use a date marked afterwards, such as an official recession date.
 
-## Signals that work only in one regime, or only at a change
+**Power over 20 years**
 
-**Rule for both.** Declare the signal, the state and the active window first. The book holds nothing outside the window, and its idle days stay in the test. Never test the active days alone, and never pick the regime from a results table without counting every cell looked at. Report the always-on signal beside it, and the same book with the state series shifted in time: if the shifted one does as well, the regime added nothing.
+| Effect | One declared 5% test | At the counted bar (about 4.04) |
+|---|---|---|
+| Sharpe 1 in the best third, 0.5 in the middle, 0 in the worst | 57% | 1% |
+| Works only in one third of days | 80% needs an active Sharpe of 1.2 | 2.3 |
+| Works only in the 21 sessions after a change (an eighth of days) | 1.7 | 3.3 |
 
-**A transition without hindsight** is the variance scan's score as known at the close, traded at the next open. The position follows the score, so no cut is needed. Never use dates marked afterwards: the scan's own split date, or official recession dates, which come out months to over a year late.
+Comparing the raw returns of the two books instead would cut the first figure from 57% to 25%, which is why the state part is tested alone. The last row assumes 20 real changes and 10 false ones. The lag makes it harder: after a doubling of volatility we are typically 20 sessions late, so an effect lasting 21 is gone. Only effects that last months are candidates.
 
-**The delay eats the signal.** After a volatility doubling the scan is at least 8 sessions late, so an effect lasting 21 sessions keeps at most about 60% of its life. After a rise of a half it is at least 28 late, and nothing is left. Turns in direction cannot be caught at all. Only effects that build slowly or last months after the change are candidates.
+**Where the power is.** The market changes state perhaps 20 times in 20 years; thousands of stocks and dozens of groups change far more often, though together in a crisis. So the better test uses each stock's own state or its group's trend. Power for that must be simulated.
 
-| 20 years, market-level state | Share of days active | Sharpe while active needed for 80% power, one declared 5% test | At the counted bar |
+**Looks.** One per signal set, state and window declared. Testing the blend's 199 members one by one in 7 states and 3 windows would be 4,179 looks and lift the bar from 4.04 to 4.31. One state-part book over all of them is one look.
+
+The same book with the state series shifted in time is disclosure: no look, no pass or fail. If it does as well, that is a warning. Acting on it is a new look.
+
+**Order, after a base book exists:** sector correlation, then the 10-year change (the owner's bullish-rates question), then each stock's group trend. Each needs simulated power of at least 0.5 first.
+
+## Do groups keep trending, and do macro regimes favor sectors?
+
+**The runner cannot test either today.** S1 subtracts the market, each name's group and five common factors, which removes most of the group move. It would take a panel of group returns measured against their average, a certified test shape for so few series (todo 859; a battery has taken about 35 hours), and a ledger entry for the target.
+
+- **Groups keep trending:** one look, on that panel.
+- **"Names in a rising group rise":** one look in today's runner, but S1 may erase it. First plant an effect half the published size in simulated data and run it through the real S1. Power below 0.5 means no test. The check costs no look.
+- **Macro regimes favor sectors:** history is short. Since 2005 there are about three Fed tightening cycles, three easing cycles, two recessions, one inflation surge and a dozen swings in the 10-year yield (general knowledge, not our data). A sector must beat the others by about 7% a year more in rising than falling swings to be found 80% of the time in one 5% test.
+
+Published evidence, from secondary summaries: rotating on Fed policy beat the market by [3.8% a year before costs, 1973 to 2005](https://www.cxoadvisory.com/economic-indicators/sector-rotation-based-on-monetary-policy/); perfect knowledge of the business cycle earned [2.3% a year, 1948 to 2007, not significant after timing errors and costs](https://www.cxoadvisory.com/economic-indicators/perfect-sector-rotation).
+
+So for sectors by rates, start with public industry portfolios, which include durables, against the 10-year yield from 1962 to 2003. It stops there so our own years stay a second sample. One declared look, with about 57% power for a Sharpe of 0.3 in one 5% test. Only if it holds, one look on our groups from 2005: cyclicals over defensives when the yield is falling, the reverse when rising.
+
+## Other concepts worth pursuing
+
+Ranked by fit to what we can test and hold. None has been run. Each is a new row in the [hypothesis queue](../ideas/2026-12-04-post-sweep-hypothesis-queue.md) and costs one look when declared. "Group panel" means it also needs the small-panel test shape above.
+
+| # | Concept | Data | Held? |
 |---|---|---|---|
-| On in one third of days | 33% | 0.96 | 1.9 |
-| On for 21 sessions after a change | 12.5% | 1.6 | 3.1 |
+| 1 | **Stocks out of step with their group.** A stock falling while most of its group rises: does it catch up? Thousands of cases, and today's runner can test it | Daily bars, universe, SIC codes | Yes |
+| 2 | **Narrow against broad group moves.** An industry carried by a few large names is weaker than one where most members rise | The same, plus dollar volume. Group panel | Yes |
+| 3 | **Supplier and customer industries.** News reaches a supplier's industry after its customer's. The published link table fixes the pairs, so no scan | Government input-output tables, each used from its release date. Group panel | Prices yes; tables no, free to get |
+| 4 | **Insider buying across an industry.** Many insiders buying at once says more than one | Form 4 filings, from late 2006, with a gap in 2014. Group panel | Yes; needs dated company links (todo 810) |
+| 5 | **Why yields are moving.** Split the 10-year yield into its real part and expected inflation; stocks may react differently to each | `DGS10`, `DFII10`, usable from 2005-10 | Yes. Two more states |
+| 6 | **Group sales and margin trend.** Share of an industry's members with improving results | Statements as first filed. Group panel | Partly: from 2011, but the vendor overwrites restated figures, so not yet honest for past dates |
+| 7 | **Term premium and funding stress.** Is the bond market or the lending market under strain | `THREEFYTP10`, overnight lending rates | Yes, but usable only from 2016 and 2018. Description only |
 
-The second row stands in for a score-weighted position. It assumes 20 real changes and 10 false alarms, which is what one false alarm per 504 sessions gives over 20 years. A third of its active time is therefore noise, and the true effect must be larger still.
-
-**Where the power is.** The market changes regime perhaps 20 times in 20 years; thousands of stocks each change many times. So run the scan on each name's own return after the market, and let the signal's weight depend on that score. It varies across names, so S1 does not remove it by construction, and it has far more cases. They cluster in crises, so the gain must be measured in simulation. The same holds for "only in one regime", using the name's own volatility state; the drafted rolling beta test (todo 800) is already that form.
-
-**Looks.** One per signal, state and window declared. Trying the blend's 199 members in 7 states over 3 windows would be 4,179 looks and would lift the bar from 4.04 to 4.31. Instead, give one book every signal and its product with one state, and let the ridge combiner weigh them: one look, answering "does this state matter to any of these signals".
-
-**First two, after a base book:** sector correlation (use 1), then the per-name change score. Each needs a simulated power figure of at least 0.5 before it gets a test card.
-
-## Use 2: do macro regimes favor sectors?
-
-**The runner cannot test this today.** S1 subtracts the market, each name's group and five common factors, which removes most of the sector move. It would take:
-
-- a panel of the sector funds only, 9 with full history, each return measured against their average and not through S1;
-- a certified test shape for so small a panel (todo 859; a battery has taken about 35 hours);
-- a ledger entry for the new target.
-
-**Rate history is short.** From general market history, not our data: since mid-2005 there are about three Fed tightening cycles, three easing cycles, two recessions, one inflation surge, and roughly a dozen swings in the 10-year yield. With six rising and six falling swings of about 20 months, a sector must beat the others by about 7% a year more in one kind than the other to be found 80% of the time at 5% (assuming 6% a year of sector-relative volatility).
-
-**Published evidence is mixed** (secondary summaries, not the papers). Rotating on Fed policy beat the market by [3.8% a year before costs, 1973 to 2005, on 14 policy shifts](https://www.cxoadvisory.com/economic-indicators/sector-rotation-based-on-monetary-policy/). With perfect knowledge of the business cycle, the usual rotation earned [2.3% a year, 1948 to 2007, not significant after timing errors and costs](https://www.cxoadvisory.com/economic-indicators/perfect-sector-rotation). At 8% tracking volatility, 2.3% is a Sharpe near 0.3: 36% power at a single 5% test over 20 years, under 1% at the counted bar.
-
-**Order.** First a long-history check outside our tradeable data: public industry portfolios, which include durables, against the 10-year yield from 1962 to the end of 2003. It stops there so our fund years stay a separate second sample. It is one declared look, recorded like the midterm one. Forty years at a Sharpe of 0.3 gives about 57% power at a single 5% test, and the published 1973 to 2005 result covers much of the same span, so it is a check and not a discovery. Only if it holds, build the test shape and spend one look on our funds from 2005: cyclicals over defensives when the 10-year yield is falling, the reverse when rising, signs fixed beforehand. Scanning 11 sectors against 7 states instead would be 154 looks counting both signs.
-
-## The owner's sector-exposure idea
-
-"Names exposed to a rising sector rise" is one member: the sum over sectors of a name's loading times the sector's trend, one look. S1 removes most of what it claims. Before it gets a test card, plant an effect of half the published industry-momentum size in simulated data and run it through the real S1 code. Power below 0.5 means no card. The check costs no looks.
-
-**Looks in general.** A hundred more looks move the bar only from about 4.04 to 4.06. The scarce things are independent episodes, battery hours and the one unsearched forward span.
+The first is the one to draft after a base book exists.
 
 ## Smallest version for the next feature rebuild
 
-These measures are not stored in `feature_vectors`, so the rebuild needs only two things:
+Nothing here is stored in `feature_vectors`, so the rebuild needs:
 
-1. **The functions,** for US market, rates, credit, sector correlation, 11 sectors, semiconductors and developed Europe, passing the checks below.
-2. **The column list:** the nine market-wide columns leave; the trend HMM columns follow the owner's answer. `hmm_vol_prob_calm` stays while `segments.py` reads it.
+1. **The trend reading** for the US market, 11 sectors and the industries with 20 members, passing the checks.
+2. **The column list:** nine market-wide columns leave; the trend HMM columns follow the owner's answer. `hmm_vol_prob_calm` stays while `segments.py` reads it.
 
 | # | Check, before `oos_start` | Pass |
 |---|---|---|
-| 1 | 200 random sessions per state, inputs cut at what was available | 0 differences |
+| 1 | 200 random sessions per measure, inputs cut at what was known | 0 differences |
 | 2 | Two full runs | Identical |
-| 3 | Sessions with a value, from each state's first | 98%; gaps listed, never filled |
-| 4 | Slope against `T10Y2Y`, from 2014 | Within 0.02 on 99% of days |
-| 5 | US volatility against the same on the Yahoo S&P 500 close | Rank correlation 0.99 |
-| 6 | One-day total returns above 12% in the funds used | Each matches a second source within 0.5% |
-| 7 | The scan on simulated data | False alarms near one per 504 sessions; measured delay reported |
-| 8 | Pairs of macro states | Rank correlation above 0.80 is recorded, and a counted test may use only one of the pair |
+| 3 | SIC map against our classification, live names | 90% agree on sector |
+| 4 | Whole-market reading, coded names against all names | Within 0.03 on 95% of days; the mean gap reported |
+| 5 | Members with a usable return, each group and day | 95%; the rest counted, never filled |
+| 6 | Sector reading against the sector fund's own 126-session trend | Rank correlation 0.7; larger gaps explained |
+| 7 | Turning rule and scan on simulated data | False alarms near one per 504 sessions; lag reported |
 
-A failed check blocks that group, and the gate if the group is on the list. The checks show the measures are right and causal, not that they are useful.
+A failed check blocks that group. If 3 or 4 fails, history falls back to sector funds, labelled as funds. The checks show the reading is right and causal, not that it is useful. The second-stage measures repeat checks 1, 2, 5 and 7; yields are also checked against `T10Y2Y`, and two states correlated above 0.80 cannot both be tested.
 
-**The XLF trap.** On 2016-09-19 XLF handed out its real estate holdings, $4.44 a share. The preferred dividend records lack it, so the close shows a false 18% fall. The layer reads that one event from the Massive record as a declared override. Five sector funds split on 2025-12-05 and are already handled.
+**The XLF trap.** On 2016-09-19 XLF handed out $4.44 a share of real estate holdings that our preferred dividend record lacks, so its close shows a false 18% fall. Any fund use reads that event from the Massive record.
 
-**Computed on read, no table.** The inputs are a few dozen daily series. A dashboard route can call the same functions and must return the as-of date, or refuse when a series is stale. This drops the first version's migration, writer and nightly timer.
+**Computed on read, no table.** One pass over daily closes. A dashboard route calls the same functions and refuses when its inputs are stale. This drops the first version's migration, writer and timer.
 
-**What waits:** the other groups (one registry row and checks 1 to 3 and 6 each), breadth (todo 650 must give every member bars), loadings, the S7 slot, the sector member, the per-name scan, every test, events and themes.
+**What waits:** the second-stage measures, regions and themes, the live reading (todo 650), events, the S7 slot and every test.
+
+## Ledger entry this needs
+
+Before the daily blend (442) registers, one entry amends unified design 5.2 and states:
+
+1. The seven states and their thirds replace the four `market_regimes` groups and their 31 cells.
+2. **More than one conditioning variant is allowed,** each its own look. Rule 3 allows one. Its state list (volatility, breadth, curve, dollar) gains sector correlation, yield changes, credit, group trend and each name's own state.
+3. The tested book is the state part alone.
+4. Kept per state: share of P&L, mean, HAC t, hit rate, effective observations and the regime-explained share. For 442 these come from the stored tested series (`research_run_series.d_s`), after the read. IC by state, and the split by member and family, need the book's arrays. The one permitted replay (2026-12-25h) prints only the member table, so 442 goes without them; later books report them.
+5. Under 10 episodes, disclosure only.
+6. The 2026-11-09 amendment on regime-stratified IC names the `market_regimes` groups. They are replaced by these states. Each stratified cell stays a counted attempt.
+7. The checks above and the rule for choosing a number of regimes.
+
+Until it lands, 5.2 stands as written.
 
 ## Order
 
-1. Independent review. Then the ledger entry adopting the checks and amending design 5.2, before the daily blend (442) registers. The blend's table is made after its read from the daily series its run record stores (`research_run_series.d_s`, the tested timing series, not gross return), with the states and thirds fixed here. The split by member and family waits.
-2. Turn on the economic series timer.
-3. Build the functions outside the 442 closure (`code_identity.import_closure` first), and run the checks.
-4. After the 442 read: delete the old code and its readers (`vocabulary_drift.py`, the freshness route, the APR keys), move `_compute_vix_pct_rank` beside `tag_calibrator`, update the glossary's `regime` and `regime_group`, and hand the column list to todo 844.
+1. Second review, then the ledger entry.
+2. Build the trend reading outside the 442 closure (`code_identity.import_closure` first) and run the checks. Turn on the economic series timer.
+3. Second-stage measures; the live reading once 650 is done.
+4. After the 442 read: delete the old code and its readers (`vocabulary_drift.py`, the freshness route, the APR keys), move `_compute_vix_pct_rank` beside `tag_calibrator`, hand the column list to todo 844, and update the pages that describe what runs today: `CLAUDE.md`'s pipeline line, glossary, ITR, layer map, system overview, canonical truth registry.
 
-This gate holds the intraday rebuild (todo 584) only through the column list. It does not hold 650 or 442.
-
-## Other plans this changes
-
-The dependent todos, idea notes, research notes, unified design 5.2 and owner action sheet item 19 were updated in the same commit.
-
-**Changed when the old code is deleted,** because they describe what still runs: `CLAUDE.md`'s pipeline line, the glossary, the ITR, layer map, system overview and canonical truth registry pages.
-
-## Superseded from the first version
-
-The restructured table with its writer and timer; breadth as a required state; the 12-check gate; and the first two owner decisions, now ruled by the head quant: themes wait, and the gate holds the intraday rebuild as above.
+The gate holds the intraday rebuild (todo 584) only through the column list. It does not hold 650 or 442. The dependent todos, idea notes and plans point here.
 
 ## Owner decisions
 
 1. **May the old regime rows (5.2 million) and `macro_features` (5,977) be deleted,** after export to a file, a count and hash check, and a copy on the standby host? They cannot be rebuilt. Recommended: yes. Until then they stay, unread.
-2. **May the seven trend HMM columns and the `regime` label go in the next rebuild,** replaced by the trend measures here? Recommended: yes.
+2. **May the seven trend HMM columns and the `regime` label go in the next rebuild,** replaced by the trend reading? Recommended: yes.

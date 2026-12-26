@@ -108,7 +108,7 @@ HELD = {
 _ROW_STATUS = re.compile(r"(?:not started|drafted|filed|running|read|parked|dropped)\b")
 _LINK = re.compile(r"\]\(([^)\s]+)\)")
 _ROW_FLOOR = 90  # a lower count is a broken parse
-_ROWS = 153  # rows are never deleted; raise this when one is added
+_ROWS = 160  # rows are never deleted; raise this when one is added
 
 
 @functools.cache

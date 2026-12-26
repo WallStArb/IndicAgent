@@ -33,4 +33,4 @@ advance and counted, tried after 442.
 
 ## 2026-12-26: the regime layer design
 
-The trend measures in the [design](../../../docs/plans/2026-12-26-macro-sector-regime-layer-design.md) are the refinement the owner asked for on 2026-12-24. The seven trend columns and the `regime` label leave at the next rebuild only on the owner's yes. `hmm_vol_prob_calm` cannot drop while `segments.py` reads it.
+The group trend reading in the [design](../../../docs/plans/2026-12-26-macro-sector-regime-layer-design.md) are the refinement the owner asked for on 2026-12-24. The seven trend columns and the `regime` label leave at the next rebuild only on the owner's yes. `hmm_vol_prob_calm` cannot drop while `segments.py` reads it.

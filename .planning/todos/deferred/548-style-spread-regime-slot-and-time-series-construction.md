@@ -42,4 +42,4 @@ New 2026-10-27. The owner's participation-state idea (RSP/SPY and style spreads)
 
 ## 2026-12-26: the regime layer design
 
-The first state for the slot is average sector correlation, then the 10-year yield change, one look each ([design](../../../docs/plans/2026-12-26-macro-sector-regime-layer-design.md)). RSP/SPY waits. The states come from [858](../pending/858-macro-and-sector-regime-layer.md).
+Proposed, not in force until the ledger entry amending design 5.2, which today allows one variant and a fixed state list: average sector correlation first, then the 10-year yield change, one look each, testing the state part of the book alone ([design](../../../docs/plans/2026-12-26-macro-sector-regime-layer-design.md)). RSP/SPY waits. The states come from [858](../pending/858-macro-and-sector-regime-layer.md).

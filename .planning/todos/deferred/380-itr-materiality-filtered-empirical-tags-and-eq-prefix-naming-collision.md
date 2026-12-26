@@ -188,4 +188,4 @@ Verified 2026-11-24: part 2 was re-scoped to a doc note (b2bc962ee). Part 1 is o
 
 ## 2026-12-26: the regime layer design
 
-Part 1 loses its consumer: `cross_sectional_regime_model.py` is to be deleted ([858](../pending/858-macro-and-sector-regime-layer.md)). The [new layer](../../../docs/plans/2026-12-26-macro-sector-regime-layer-design.md) reads one reference series per tag, not tag members.
+Part 1 loses its consumer: `cross_sectional_regime_model.py` is to be deleted ([858](../pending/858-macro-and-sector-regime-layer.md)). The [new layer](../../../docs/plans/2026-12-26-macro-sector-regime-layer-design.md) takes members from industry codes for history, and from ITR tags only forward from `assigned_at`.
