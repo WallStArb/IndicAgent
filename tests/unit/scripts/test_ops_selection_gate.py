@@ -517,3 +517,24 @@ def test_every_read_of_a_windowed_compare_is_bounded_by_the_window():
 def test_start_and_end_bound_a_compare_only(argv):
     with pytest.raises(SystemExit):
         gate.main(argv)
+
+
+def test_held_sessions_are_counted_so_a_frozen_name_does_not_read_as_compared(monkeypatch):
+    """Todo 650 T5: a held session is left out of the comparison, so the report says how many."""
+    monkeypatch.setattr(gate, "unvouched_sessions", lambda *_: {date(2024, 6, 3)})
+    cur = _WindowCur()
+    cur.rows = [(DAY1, "SPY", "5m", "ibkr", "named", 9.0, 11.0, 8.5, 10.0, 100)]
+    diff = gate.compare_window(
+        cur,
+        "market_data_ohlcv",
+        "SPY",
+        "5m",
+        gate.compare_bounds(date(2024, 6, 1), date(2024, 7, 1)),
+        policy=[PolicyRow("5m", None, date(1990, 1, 1), None, "ibkr", None)],
+        kind_order={"named": 1},
+        horizon=DAY1,
+    )
+    assert diff.sessions_held == 1
+    report = gate.build_report([diff], {"timeframes": ["5m"]})
+    assert report["totals"]["sessions_held"] == 1
+    assert gate.merge_reports([report])["totals"]["sessions_held"] == 1

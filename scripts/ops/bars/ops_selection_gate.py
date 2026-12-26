@@ -214,6 +214,8 @@ class SeriesDiff:
     # sessions whose bar_session_choice row (migration 480) disagrees with the selection's
     # choice, or is missing or stale: residue, the durable record must equal the selection
     session_choices_unrecorded: int = 0
+    # sessions left out because selection holds them (no recorded load vouches): never compared
+    sessions_held: int = 0
 
     @property
     def n_real(self) -> int:
@@ -596,6 +598,7 @@ _SUMMED_KEYS = (
     "session_dropped_slots",
     "sessions_partial",
     "session_choices_unrecorded",
+    "sessions_held",
 )
 
 
@@ -853,6 +856,7 @@ def build_report(diffs: Sequence[SeriesDiff], meta: Mapping[str, Any]) -> dict[s
         "session_dropped_slots": sum(d.session_dropped_slots for d in diffs),
         "sessions_partial": sum(d.sessions_partial for d in diffs),
         "session_choices_unrecorded": sum(d.session_choices_unrecorded for d in diffs),
+        "sessions_held": sum(d.sessions_held for d in diffs),
         "by_timeframe": {},
     }
     for d in diffs:
@@ -974,6 +978,7 @@ def compare_window(
     diff = compare_series(
         symbol, timeframe, canonical, selected, sample_limit=sample_limit, counts=counts
     )
+    diff.sessions_held = len(held_days)
     diff.unmapped_canonical = unmapped
     diff.session_choices_unrecorded = unrecorded_choices(expected, recorded)
     return diff
