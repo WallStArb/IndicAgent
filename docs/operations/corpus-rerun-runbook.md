@@ -80,8 +80,9 @@ The APR hash is part of the run's identity: what it covers, why it differs from 
    to `logs/corpus_rerun_quiesce.json`, runs `sudo -n systemctl disable` and `stop`, and waits
    until the unit's service is `inactive` or `failed`. The list does not hold
    `indicagent-massive-nightly.timer` (2026-12-26), whose raw load would mark series stale after the pin gate
-   (`docs/operations/guarded-run-runbook.md`, hold after the pin gate): stop that timer by hand first, and start it
-   again after `--release`. A second call keeps the first record. It
+   (`docs/operations/guarded-run-runbook.md`, hold after the pin gate): first run `sudo systemctl disable --now indicagent-massive-nightly.timer` and check that
+   `indicagent-massive-nightly.service` is not running; after the release (`--release`, or the IC measure launcher's own
+   on a clean exit) run `sudo systemctl enable --now indicagent-massive-nightly.timer`. A second call keeps the first record. It
    refuses while a corpus rerun, `ic_measure` or rebuild process is live. An `enabled` timer, or a
    service still running a fetch it already started, moves bars under the run; the pin gate only
    checks and refuses both. Make sure no history tool or audit holds FetcherLock. After the

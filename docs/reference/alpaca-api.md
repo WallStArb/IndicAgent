@@ -75,7 +75,7 @@ fallback; before the archive end the Alpaca answers are raw only.
   measured property, not an assumption: the boundary-D basis study covers it,
   and nightly basis checks catch late CA arrival.
 - **Volume is the weak-fungibility field.** Consolidated vs venue-specific
-  volume differs systematically .
+  volume differs systematically.
   Any spec consuming volume requires the basis study to cover volume fields
   explicitly, not just closes.
 - **Market calendar** API, 1970-2029: candidate cross-check for
