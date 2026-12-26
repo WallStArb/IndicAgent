@@ -957,7 +957,7 @@ HRP-lite family allocation, Bayesian variant averaging):
 `docs/research/measurement-adaptive-combiner-weights.md`** -- corrects the original "cheapest of
 the five" cost claim (verified false live, 2026-08-07: only one `feature_ic_scores_history`
 snapshot exists, nothing to fit a halflife against yet) and tracks the trigger condition at
-[`.planning/seeds/adaptive-combiner-weights-trailing-ic-trigger.md`](../../.planning/seeds/adaptive-combiner-weights-trailing-ic-trigger.md).
+its row of [the hypothesis queue](../ideas/2026-12-04-post-sweep-hypothesis-queue.md).
 Not ready to execute; queued, not deleted.
 
 **Jump/Diffusion Decomposition -- CONFIRMED DEAD, 2026-08-07 (counterparty: participants who

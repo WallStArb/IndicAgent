@@ -110,7 +110,7 @@ Each preregistration states a probability and an effect size before its result. 
 
 ### 4.6 Machine-generated ideas
 
-Automated ideation multiplies attempts, and the statistics can bear it (section 2). What must hold: a proposer never sees IC, verdicts or returns; each proposal is a timestamped spec with a mechanism; every evaluation goes through the runner and the ledger; heavy-slot time, not the look count, is the budget. The design is `docs/ideas/base-feature-scouting-and-the-research-ladder.md`; the alpha queue is `docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md`. Signal ideas live there, not here.
+Automated ideation multiplies attempts, and the statistics can bear it (section 2). What must hold: a proposer never sees IC, verdicts or returns; each proposal is a timestamped spec with a mechanism; every evaluation goes through the runner and the ledger; heavy-slot time, not the look count, is the budget. The design is [base feature scouting](base-feature-scouting-and-the-research-ladder.md) (todo 603); the alpha queue is `docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md`. Signal ideas live there, not here.
 
 ## 5. From statistic to money
 
@@ -213,7 +213,7 @@ Owner 2026-12-23: live data streams will be reintroduced. Today data is a nightl
 
 ### Data plumbing
 
-Owner 2026-12-23: "normalization reconciliation etc". Most of this runs today for bars; the owner file per fact is `docs/foundation/canonical-truth-registry.md`.
+Owner 2026-12-23: "normalization reconciliation etc". Most of this runs today for bars; the owner file per fact is `docs/foundation/canonical-truth-registry.md`. Data that is not price (filings, insider trades, statements): [one data layer](platform-new-data-layer.md), design only.
 
 | Concern | Today | Still design |
 |---|---|---|
@@ -229,7 +229,7 @@ Owner 2026-12-23: "normalization reconciliation etc". Most of this runs today fo
 
 ### Semantic layer
 
-Owner 2026-12-23: "semantic layer", "ontology layer or service". One shared set of definitions of entities, metrics and relationships that services, APIs and agents all use, so a name means one thing. Detail and trigger: `docs/ideas/platform-semantic-and-entity-layer.md`.
+Owner 2026-12-23: "semantic layer", "ontology layer or service". One shared set of definitions of entities, metrics and relationships that services, APIs and agents all use, so a name means one thing. Detail: [semantic and entity layer](platform-semantic-and-entity-layer.md). Trigger: the first counted test that reads filing text or fields, or 10-K or 8-K data as a feature input; its first step, the data dictionary, is done.
 
 - A layer, not a service: versioned definitions in the registries, served read-only through the API. It becomes a service only if a consumer needs relationship queries (principle 3). No ontology store or catalog product.
 - The glossary wins on a term. API schemas, metrics and agent tools use its names. "Ontology" is prose only until it has a glossary entry.
@@ -404,7 +404,7 @@ No source is deleted on this table alone. The research stubs above were deleted 
 
 ## 14. Deferred ideas
 
-Ideas from earlier documents that are neither built into this design nor rejected (lead ruling 2026-12-23: kept here so their sources can go). None is planned; each waits for a consumer or an owner word.
+Ideas from earlier documents that are neither built into this design nor rejected (lead ruling 2026-12-23: kept here so their sources can go). None is planned; each waits for a consumer or an owner word. For the checks each model class needs when it first arrives, see the [model validation kit](model-validation-kit.md) (reference).
 
 Risk limits (from the AegisAgent vision, 2026-03):
 
@@ -482,7 +482,7 @@ From the archived research notes (merged 2026-12-23):
 - When judging how diversified holdings are, count how often they lose together in the worst sessions, which average correlation understates.
 - A more complex combiner or model replaces a simpler one only if a comparison declared before the read shows it better on the same sessions; a tie keeps the simpler one. The comparison is counted like any other attempt.
 
-From the idea inbox (`.planning/IDEAS.md`, merged 2026-12-24; the disclosure and break test was captured 2026-10-28, the book-stage, survivorship and sequential items 2026-11-09, the first two are undated; earlier text `git show c28961cec:.planning/IDEAS.md`):
+From the idea inbox (merged 2026-12-24, deleted 2026-12-26; the disclosure and break test was captured 2026-10-28, the book-stage, survivorship and sequential items 2026-11-09, the first two are undated; earlier text `git show c28961cec:.planning/IDEAS.md`):
 
 - One orthogonality or redundancy gate: the same operation (residualize, measure incremental value, threshold) recurs at the feature, regime, prediction and portfolio layers (partial IC, incremental R2, effective N from eigenvalues). Share only the math, as a Ring 0 module, never a service or governance contract. Waits until the regime substitution test and the portfolio effective-N work have both shipped real, proven implementations. Earlier text: `git show 483a90e2a:docs/research/unified-orthogonalization-layer.md`; the effective-N design, not to be re-derived: `git show eac9f6c6a:docs/research/archive/analog-engine-correlation.md`.
 - Backpressure: watch queue depth, adjust concurrency, and under load drop 4h and 1d processing first to protect 1m and 5m latency. It was written to apply to whatever is live, whatever the tier; since audit A1 removed the streaming path, nothing live needs it (noted 2026-12-24).

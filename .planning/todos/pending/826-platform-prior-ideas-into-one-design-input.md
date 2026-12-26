@@ -20,8 +20,8 @@ Owner ruling 2026-12-23 (relayed by the chief, about 02:03Z): "we can delete old
 Plan (lead):
 
 1. Write the plan first (`superpowers:writing-plans`), in `docs/plans/`.
-2. Inventory every document under `docs/ideas/`, `docs/research/`, `docs/plans/`, `.planning/IDEAS.md` and `.planning/research/` with one disposition each: keep as is (protected or canonical), merge, stub, delete. One batch per area, saved as it goes.
-3. Source of truth: design and platform ideas in `docs/ideas/platform-blueprint.md`; alpha and signal ideas in the table of `docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md`; `.planning/IDEAS.md` only points. No third home.
+2. Inventory every document under `docs/ideas/`, `docs/research/`, `docs/plans/` and `.planning/research/` with one disposition each: keep as is (protected or canonical), merge, stub, delete. One batch per area, saved as it goes.
+3. Source of truth: design and platform ideas in `docs/ideas/platform-blueprint.md`; alpha and signal ideas in the table of `docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md`. No third home.
 4. Merge area by area, each area one commit: ideas first, then deletion, references repaired.
 5. An independent opus review of each area before its deletion lands: no idea lost, no protected document touched (ledger, preregistrations, adopted designs, frozen records, anything a gate or look count reads).
 
@@ -44,7 +44,7 @@ Second area, top-level `docs/research/`: 12 superseded documents deleted, ideas 
 
 Third area, `docs/research/archive/`: landed. Also landed 2026-12-23: `docs/archive`, `architecture`, `agents`, `platform`, `data`, `concepts` and the rigor playbook removed; the path document is the single sequence; the priorities review's closes, merges and defers applied.
 
-`.planning/IDEAS.md` landed 2026-12-24 (an index; ideas in the blueprint and the queue table; opus review, fixes applied).
+The idea inbox became an index on 2026-12-24 and was deleted with the seeds folder on 2026-12-26; its triggers are in the queue and the blueprint.
 
 `docs/plans/` header-only batch 2026-12-24: the 11-27 H-B and 11-29 batched-capture drafts stubbed (ideas folded into the 12-18 draft and the Massive feed plan), the 11-17 status dated, action sheet item 11 closed. Waiting: the 12-02 G0 doc goes with `scripts/ops/bars/ops_alpaca_batch_probe.py` (a code delete, after the Part C launch); the 12-05 determinism doc waits on todo 746's ledger entry; the 11-15 membership amendment and the `CLAUDE.md` Alpaca lines are proposals for the lead and owner.
 

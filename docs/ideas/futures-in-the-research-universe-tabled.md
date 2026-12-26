@@ -47,9 +47,9 @@ Archived, kept for history. Check each before reusing; the roll agents they desc
 - `docs/plans/archive/2026-03-17-automated-roll-detection-design.md` and
   `docs/plans/archive/2026-04-02-contract-lifecycle-automation-design.md`: the earlier detection and
   lifecycle designs.
-- `.planning/IDEAS.md`: the three roll bullets were folded into the section below on 2026-12-05.
+- The former idea inbox: its three roll bullets were folded into the section below on 2026-12-05.
 
-## Roll ideas absorbed from IDEAS.md (2026-12-05)
+## Roll ideas absorbed from the idea inbox (2026-12-05)
 
 Folded here when the idea inbox was compressed; they are ideas, not plans.
 
