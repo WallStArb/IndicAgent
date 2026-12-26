@@ -79,7 +79,7 @@ from services.bar_selection import (  # noqa: E402
     read_split_inputs,
     read_split_rows,
     select_and_write,
-    unvouched_massive_sessions,
+    unvouched_sessions,
 )
 from services.ohlcv_ingress_contract import read_unreviewed_basis  # noqa: E402
 from src.config.config_service import ConfigService  # noqa: E402
@@ -958,11 +958,13 @@ def compare_window(
         ex_dated=ex_dated,
     )
     # selection leaves these sessions as they are (bar_selection), so canonical differs by design
-    held_days = unvouched_massive_sessions(
+    held_days = unvouched_sessions(
         cur,
         symbol,
         timeframe,
+        candidates,
         (session_date(ts) for ts, row in selected.items() if row[0][0] == VENDOR_MASSIVE),
+        policy,
     )
     if held_days:
         canonical = {t: r for t, r in canonical.items() if session_date(t) not in held_days}
