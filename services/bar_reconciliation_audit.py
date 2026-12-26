@@ -1430,7 +1430,7 @@ class BarReconciliationAudit(BaseBatch):
             window = _Window.build(now, params)
             compute = await self._universe(conn, dimension_where_clause("compute", "i"))
             compute_1d = await self._universe(conn, dimension_where_clause("compute_1d", "i"))
-            # The canonical 1d universe the daily stage derives (bar_derivation): judged as derived.
+            # The 1d capture set: judged here. The daily stage derives a superset (todo 856).
             captured = [r["symbol"] for r in await conn.fetch(CANONICAL_1D_SYMBOLS_SQL)]
             previous_verdict_at = await conn.fetchval(_NEWEST_VERDICT_SQL, _MONITOR_TYPE_VERDICT)
 

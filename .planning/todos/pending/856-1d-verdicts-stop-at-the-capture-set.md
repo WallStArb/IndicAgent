@@ -19,4 +19,4 @@ The daily stage derives canonical 1d for the capture set and every name with Mas
 ## Done
 
 Every derived name is judged, or a ledger line rules which are not and why; the nightly's added runtime is measured
-(about 0.46 s a name for the per-name load).
+(the daily derivation ran about 0.8 s a name on 12-25, about 3 h for 13,209 names, under its 6 h timeout).
