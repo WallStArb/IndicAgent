@@ -156,16 +156,6 @@ def test_an_issuer_declared_small_ratio_is_proposed_without_reading_a_close(tmp_
     assert row["detail"]["tape_level_step"] is None
     with pytest.raises(ValueError, match="no issuer declaration"):
         massive_rows(path, _RULE, excluded=(), witnessed={("SD", _DAY): 1.05}, issuer={})
-
-
-def test_the_committed_witnessed_list_holds_cbsh_as_an_issuer_declaration():
-    key = ("CBSH", date(2026, 12, 1))
-    assert mod.writer.witnessed_splits(mod.writer.WITNESSED_SPLITS)[key] == 1.05
-    assert (
-        "investor.commercebank.com"
-        in mod.writer.issuer_declarations(mod.writer.WITNESSED_SPLITS)[key]
-    )
-
     with pytest.raises(ValueError, match="the tape can see"):
         massive_rows(
             path,
@@ -175,3 +165,12 @@ def test_the_committed_witnessed_list_holds_cbsh_as_an_issuer_declaration():
             issuer={("SD", _DAY): "url"},
             min_ratio=1.01,
         )
+
+
+def test_the_committed_witnessed_list_holds_cbsh_as_an_issuer_declaration():
+    key = ("CBSH", date(2026, 12, 1))
+    assert mod.writer.witnessed_splits(mod.writer.WITNESSED_SPLITS)[key] == 1.05
+    assert (
+        "investor.commercebank.com"
+        in mod.writer.issuer_declarations(mod.writer.WITNESSED_SPLITS)[key]
+    )
