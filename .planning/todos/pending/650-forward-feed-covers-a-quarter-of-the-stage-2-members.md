@@ -205,7 +205,7 @@ R1, R2 and R4 to R8 are fixed on main as written; R3 above 50 mis-stamped rows a
 - [x] F1, blocks T5 and flag `--apply`: a split can be applied twice with every check green. `unrecorded()` in
       `ops_massive_split_gap.py` uses up the exact-date row and never reports a leftover near-date row of the same factor
       (SNDK, VIXM, SITM are exposed). Report it as `duplicate_split`.
-- [ ] F2, blocks the 5m part of T5: 5m selection (`bar_selection.py`) and the grid stop only for `identity_doubt`, not
+- [ ] F2 (built on `wip/166a8e-650-f2`, awaiting review), blocks the 5m part of T5: 5m selection (`bar_selection.py`) and the grid stop only for `identity_doubt`, not
       for the month's unresolved names (unrecorded splits, unlisted names).
 - [ ] F3, settle with T5: the month-end guard excuses `unresolved_load` names with a warning and no limit (146 members of
       2026-10-30, BN among them). Refuse above an APR limit; run `--attach-cik` first.

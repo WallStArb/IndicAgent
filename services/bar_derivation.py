@@ -107,7 +107,13 @@ from services.bar_scrub import FlagRow, scrub_symbols, write_flags
 from services.batch_support.config import cfg as _cfg
 from services.batch_support.db import load_apr_dict_async
 from services.feed_load import VENDOR as FEED_VENDOR
-from services.feed_load import FeedLoad, left_unresolved, read_loads, unrecorded_days
+from services.feed_load import (
+    FeedLoad,
+    left_unresolved,
+    read_loads,
+    unrecorded_days,
+    unvouched_days,
+)
 from src.config.settings import Settings, dimension_where_clause
 from src.core.agent.base_batch import BaseBatch
 from src.intelligence.bars.archive_end import resolve_archive_end
@@ -222,6 +228,13 @@ _SESSION_MARGIN_DAYS = 3
 # defaulted: a missing key fails the run.
 _MATCH_S_KEY = "infra.selection_gate.request_load_match_s"
 
+# The sessions from the archive end whose canonical 5m is Massive's, per name.
+_MASSIVE_5M_DAYS_SQL = """
+/* massive_5m_days */
+SELECT DISTINCT symbol, ("timestamp" AT TIME ZONE 'America/New_York')::date AS session
+  FROM market_data_ohlcv_tradeable
+ WHERE timeframe = '5m' AND vendor = $1 AND "timestamp" >= $2
+"""
 _DISCOVER_SYMBOLS_SQL = """
 SELECT DISTINCT symbol FROM market_data_ohlcv_tradeable WHERE timeframe = '5m' ORDER BY symbol
 """
@@ -960,6 +973,18 @@ def _month_digest_rows(
 _STAGE_LOCK_SQL = "SELECT pg_advisory_lock(hashtextextended($1, 0))"
 
 
+async def _unvouched_5m(conn: Any, archive_end: date) -> dict[str, set[date]]:
+    """{symbol: sessions} of the canonical Massive 5m no recorded load vouches for. Selection
+    writes none, but a later load can leave a name unresolved over bars already written."""
+    days: dict[str, set[date]] = {}
+    for row in await conn.fetch(_MASSIVE_5M_DAYS_SQL, FEED_VENDOR, _utc_day(archive_end)):
+        days.setdefault(row["symbol"], set()).add(row["session"])
+    if not days:
+        return {}
+    loads = await read_loads(conn, "5m")
+    return {s: bad for s, of in days.items() if (bad := unvouched_days(of, s, loads))}
+
+
 async def acquire_stage_lock(dsn: str, stage: str) -> asyncpg.Connection:
     """Open a dedicated session, opted out of idle_session_timeout (todo 543), and wait for the
     stage's advisory lock on it; the caller closes the connection to release."""
@@ -1089,6 +1114,7 @@ class BarDerivation(BaseBatch):
             # A 5m name in identity doubt may hold another security's rows: derive nothing from
             # them. Other 5m holds (slot_coverage_gap) do not stop the grid.
             doubted = identity_doubted(await read_held(conn, "5m"))
+            unvouched = await _unvouched_5m(conn, resolve_archive_end())
             batch_id: str | None = None
             if self._apply:
                 batch_id = await open_batch(
@@ -1112,8 +1138,17 @@ class BarDerivation(BaseBatch):
                     ):
                         chunk = targets[offset : offset + symbol_batch]
                         for symbol in chunk:
-                            if symbol in doubted:
-                                self.logger.warning("bar_derivation.grid_held", symbol=symbol)
+                            if symbol in doubted or symbol in unvouched:
+                                self.logger.warning(
+                                    "bar_derivation.grid_held",
+                                    symbol=symbol,
+                                    cause=(
+                                        "identity doubt"
+                                        if symbol in doubted
+                                        else f"Massive 5m from {min(unvouched[symbol])} in no "
+                                        "recorded, identity-checked load"
+                                    ),
+                                )
                                 totals["held"] += 1
                                 continue
                             result = await self._run_symbol(

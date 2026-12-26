@@ -3,10 +3,12 @@
 A row says a load of the month's whole scope exited 0, which day files it read and which names had
 no resolved identity at that load. ``ohlcv_raw`` cannot say this: a load that stopped part way
 leaves rows, and a renamed or excluded name leaves none, which reads as "did not trade". One writer,
-``record_feed_load``, called by the loader. Three readers of ``ohlcv_feed_load_current``: the Massive
+``record_feed_load``, called by the loader. Readers of ``ohlcv_feed_load_current``: the Massive
 nightly asks again for every month without one (``completed_days``), and the month-end guard of
-``services/universe_membership_writer.py`` takes a day file as an answer only on a recorded day, and
-the 1d derivation reads Massive after the archive end only on such a day (``unrecorded_days``).
+``services/universe_membership_writer.py`` takes a day file as an answer only on a recorded day, the 1d
+derivation reads Massive after the archive end only on such a day (``unrecorded_days``), and 5m
+selection, its gate and the grid take a Massive session from the archive end on only as such a day
+(``unvouched_days``).
 """
 
 from __future__ import annotations
@@ -27,9 +29,16 @@ VENDOR = "massive"
 IDENTITY_REASON_MARK = "identity: "
 
 
+_TABLE_SQL = "SELECT to_regclass('ohlcv_feed_load') IS NOT NULL"
+_LOADS_SQL = (
+    "SELECT month, file_days, unresolved FROM ohlcv_feed_load_current "
+    "WHERE vendor = {} AND timeframe = {}"
+)
+
+
 def table_exists(conn: Any) -> bool:
     """Whether migration 702 is applied: asked before a load, not after its hours of work."""
-    return conn.execute("SELECT to_regclass('ohlcv_feed_load') IS NOT NULL").fetchone()[0]
+    return conn.execute(_TABLE_SQL).fetchone()[0]
 
 
 def record_feed_load(
@@ -66,19 +75,26 @@ class FeedLoad(NamedTuple):
 async def read_loads(conn: Any, timeframe: str) -> dict[tuple[int, int], FeedLoad]:
     """{(year, month): its newest recorded load}, over asyncpg; none on a database migration 702
     has not reached, so nothing after the archive end is vouched for there."""
-    if not await conn.fetchval("SELECT to_regclass('ohlcv_feed_load') IS NOT NULL"):
+    if not await conn.fetchval(_TABLE_SQL):
         return {}
-    rows = await conn.fetch(
-        "SELECT month, file_days, unresolved FROM ohlcv_feed_load_current "
-        "WHERE vendor = $1 AND timeframe = $2",
-        VENDOR,
-        timeframe,
-    )
+    rows = await conn.fetch(_LOADS_SQL.format("$1", "$2"), VENDOR, timeframe)
+    return _by_month((r["month"], r["file_days"], r["unresolved"]) for r in rows)
+
+
+def read_loads_on(cur: Any, timeframe: str) -> dict[tuple[int, int], FeedLoad]:
+    """``read_loads`` over a psycopg cursor."""
+    cur.execute(_TABLE_SQL)
+    probe = cur.fetchall()
+    if not probe or not probe[0][0]:
+        return {}
+    cur.execute(_LOADS_SQL.format("%s", "%s"), (VENDOR, timeframe))
+    return _by_month(cur.fetchall())
+
+
+def _by_month(rows: Iterable[Sequence[Any]]) -> dict[tuple[int, int], FeedLoad]:
     return {
-        (r["month"].year, r["month"].month): FeedLoad(
-            frozenset(r["file_days"]), _reasons(r["unresolved"])
-        )
-        for r in rows
+        (month.year, month.month): FeedLoad(frozenset(days), _reasons(unresolved))
+        for month, days, unresolved in rows
     }
 
 
@@ -105,11 +121,19 @@ def unrecorded_days(
         for day in {o.bar_date for o in observations} | set(stored_days)
         if day >= archive_end and resolve_policy(policy_rows, symbol, day).primary_source == VENDOR
     }
-    out = []
-    for day in sorted(days):
+    return sorted(unvouched_days(days, symbol, loads))
+
+
+def unvouched_days(
+    days: Iterable[date], symbol: str, loads: Mapping[tuple[int, int], FeedLoad]
+) -> set[date]:
+    """Those of ``days`` no recorded load vouches for: the day was in no load of its month, or
+    that load left the name unresolved."""
+    out = set()
+    for day in days:
         load = loads.get((day.year, day.month))
         if load is None or day not in load.file_days or symbol in load.unresolved:
-            out.append(day)
+            out.add(day)
     return out
 
 
