@@ -125,6 +125,31 @@ no real return.
 So no gap or flow candidate screened here has been shown to clear both power and cost. That is not yet the "none exists"
 finding the proposed targets allow for: night persistence has its cost undetermined.
 
+## Night persistence: dropped on power (2026-12-26)
+
+Only the night leg can pay its cost, and only in names above $250M a day. That form does not reach even odds of
+selection, so no further work runs on it. No return was read and no look taken.
+
+- **Published size:** night leg alone, halved, Sharpe 0.95 (Lou, Polk and Skouras, value-weighted deciles over thousands
+  of names). The 1.2 above is night and day together, which costs more to trade than it earns at 1 bp.
+- **Breadth:** common stock members above $250M a day were 24% to 47% of those above $100M (2005 to 2025, monthly
+  `universe_membership` counts), 39 names in 2005 and 355 in 2025.
+- **Power** (`book_power_screen.power`, z 4.04 at 1,898 looks):
+
+| Tested years | Nothing permanent, no breadth loss | Nothing permanent, square-root loss | A quarter permanent, no breadth loss | A quarter permanent, square-root loss |
+|---|---|---|---|---|
+| 18 | 0.49 | 0.05 | 0.08 | 0.01 |
+| 20 | 0.58 | 0.06 | 0.10 | 0.01 |
+
+"A quarter permanent" keeps 65% of the Sharpe after E17. The square-root column assumes Sharpe scales with the square
+root of the name count, the mean ratio being 0.35; correlated residuals soften that, and at a fourth-root loss the best
+cell is 0.22. A second statistic without the subtraction has the first two columns, so it does not rescue the idea
+either.
+
+So the stored-open check (`wip/head-quant-open-check`) is not worth a heavy slot and is not run, the second statistic is
+not designed for this idea, and todo 855 does not need an amendment for it. It reopens with a cost rule under which the
+night and day form, or names below $250M a day, pay their way, or with materially more breadth.
+
 ## Auction fills are costed with the wrong model (not ready to file)
 
 Ledger 2026-12-19a charges a market-on-open book the quoted half-spread of 09:30 to 10:00. An order filled at the
