@@ -62,6 +62,7 @@ import asyncpg
 import numpy as np
 
 from services.bar_hold import REASON_IDENTITY_DOUBT, REASON_UNRESOLVED_LOAD
+from services.batch_support.db import load_apr_dict_async
 from src.config.settings import Settings
 from src.core.agent.base_batch import BaseBatch
 from src.intelligence.bars.corporate_actions import is_market_split
@@ -314,6 +315,21 @@ class CaptureGap(NamedTuple):
     held: bool
     unresolved_days: int = 0
     excused_unresolved: bool = False
+
+
+MAX_EXCUSED_KEY = "threshold.universe_membership.max_excused_unresolved"
+
+
+def excused_problem(as_of: date, excused: Sequence[str], limit: int) -> str | None:
+    """Why month-end `as_of` excuses too many names to be built, or None. An excused name enters on
+    bars up to its last vouched day, so past a few names the month is a stale universe."""
+    if len(excused) <= limit:
+        return None
+    return (
+        f"month-end {as_of}: {len(excused)} candidate(s) excused for an unresolved load, over "
+        f"{MAX_EXCUSED_KEY}={limit}, e.g. {', '.join(excused[:_GAP_SAMPLE])}: rule their "
+        "identities and load the month again"
+    )
 
 
 def capture_gap_problem(as_of: date, gaps: Sequence[Sequence[Any]]) -> str | None:
@@ -661,6 +677,11 @@ class UniverseMembershipWriter(BaseBatch):
                 count=len(excused),
                 names=excused,
             )
+            apr = await load_apr_dict_async(conn, [MAX_EXCUSED_KEY])
+            if MAX_EXCUSED_KEY not in apr:
+                raise RuntimeError(f"{MAX_EXCUSED_KEY} missing from config_state")
+            if problem := excused_problem(month_end, excused, int(apr[MAX_EXCUSED_KEY])):
+                raise RuntimeError(f"{problem}; nothing written")
         if doubted:
             raise RuntimeError(
                 f"month-end {month_end}: {len(doubted)} candidate(s) are held for identity doubt, "

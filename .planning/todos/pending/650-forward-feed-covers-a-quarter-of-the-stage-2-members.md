@@ -217,7 +217,7 @@ R1, R2 and R4 to R8 are fixed on main as written; R3 above 50 mis-stamped rows a
 - [ ] T5 5m policy: a Massive-primary open default row leaves `read_seam` (`ops_massive_load`) with no
       non-Massive seam, so a month with any unselected slot exits 3 and is never recorded. Settle with the
       policy row.
-- [ ] F3, settle with T5: the month-end guard excuses `unresolved_load` names with a warning and no limit (146 members of
+- [ ] F3 (on `wip/166a8e-650-f3`, limit in migration 708), settle with T5: the month-end guard excuses `unresolved_load` names with a warning and no limit (146 members of
       2026-10-30, BN among them). Refuse above an APR limit; run `--attach-cik` first.
 - [x] F4, before the first `--end-span`: releasing the hold on "span ended" alone can derive another security's raw rows.
       Refuse while Massive raw on or after `valid_to` is still selectable.
