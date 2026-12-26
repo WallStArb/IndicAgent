@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import numpy as np
@@ -129,6 +129,7 @@ class FakeConn:
         apr: dict[str, str] | None = None,
     ) -> None:
         self.holds: list[dict] = []
+        self.massive_days: list[dict] = []
         self.bars = bars
         self.flags = flags or {}
         self.stored_grid = stored_grid or {}
@@ -168,6 +169,8 @@ class FakeConn:
         if "bar_hold_current" in sql:
             assert args == ("5m",)
             return self.holds
+        if "/* massive_5m_days */" in sql:
+            return self.massive_days
         if "DISTINCT symbol" in sql:
             return [(s,) for s in sorted(self.bars)]
         if "/* stored_grid */" in sql:
@@ -218,6 +221,8 @@ class FakeConn:
 
     async def fetchval(self, sql: str, *args: object) -> object:
         self.calls.append(("fetchval", sql))
+        if "to_regclass('ohlcv_feed_load')" in sql:
+            return False
         assert "bar_derivation_batch" in sql, f"unexpected fetchval: {sql}"
         return _BATCH_ID
 
@@ -680,6 +685,13 @@ def test_only_an_identity_doubt_hold_stops_the_grid(reason, outcome):
     totals = _run(conn)
     assert totals[outcome] == 1
     assert bool(_inserted_bars(conn)) == (outcome == "derived")
+
+
+def test_canonical_massive_5m_no_load_vouches_for_stops_the_grid():
+    conn = FakeConn(bars={"SPY": _five_minute_fixture()})
+    conn.massive_days = [{"symbol": "SPY", "session": date(2026, 12, 1)}]  # no load recorded
+    totals = _run(conn)
+    assert totals["held"] == 1 and not _inserted_bars(conn)
 
 
 def test_changed_only_skips_symbol_whose_5m_digests_are_current():

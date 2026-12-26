@@ -79,6 +79,7 @@ from services.bar_selection import (  # noqa: E402
     read_split_inputs,
     read_split_rows,
     select_and_write,
+    unvouched_massive_sessions,
 )
 from services.ohlcv_ingress_contract import read_unreviewed_basis  # noqa: E402
 from src.config.config_service import ConfigService  # noqa: E402
@@ -956,6 +957,18 @@ def compare_window(
         cutovers=read_cutovers(cur, symbol, timeframe, horizon),
         ex_dated=ex_dated,
     )
+    # selection leaves these sessions as they are (bar_selection), so canonical differs by design
+    held_days = unvouched_massive_sessions(
+        cur,
+        symbol,
+        timeframe,
+        (session_date(ts) for ts, row in selected.items() if row[0][0] == VENDOR_MASSIVE),
+    )
+    if held_days:
+        canonical = {t: r for t, r in canonical.items() if session_date(t) not in held_days}
+        selected = {t: r for t, r in selected.items() if session_date(t) not in held_days}
+        expected = [c for c in expected if c[0] not in held_days]
+        recorded = [c for c in recorded if c[0] not in held_days]
     diff = compare_series(
         symbol, timeframe, canonical, selected, sample_limit=sample_limit, counts=counts
     )

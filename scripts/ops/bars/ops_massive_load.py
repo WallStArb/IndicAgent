@@ -91,6 +91,7 @@ from services.bar_load import (
     resolve_kind,
     whole_volume,
 )
+from services.bar_selection import select_and_write
 from services.ohlcv_ingress_contract import read_raw_params
 from services.ohlcv_raw_writer import RawBatch, build_raw_batch, datetime_to_us
 from src.config.config_service import ConfigService
@@ -110,7 +111,7 @@ from src.intelligence.bars.massive_symbol_map import (
     tickers_on,
     unaccounted_instruments,
 )
-from src.intelligence.bars.selection import NEVER_SELECTED_KINDS
+from src.intelligence.bars.selection import NEVER_SELECTED_KINDS, SESSION_TZ
 from src.intelligence.bars.vendor_ingress import (
     MASSIVE_FILES_ROOT,
     manifest_record,
@@ -593,6 +594,50 @@ def _split_doubts() -> dict[str, str]:
     return {r["symbol"]: f"{r['status']} {r['execution_date']}" for r in rows}
 
 
+_RANKED_FROM_SQL = (
+    "SELECT EXISTS (SELECT 1 FROM bar_source_policy_current WHERE timeframe = '5m' "
+    "AND (primary_source = %(vendor)s OR fallback_source = %(vendor)s) "
+    "AND (valid_to IS NULL OR valid_to > %(day)s))"
+)
+
+
+def _select_loaded_month(plan: Mapping[str, Any], symbols_file: Path) -> None:
+    """The 5m selection of a month about to be recorded: the selection inside the load leaves every
+    Massive session no record vouches for yet (services/bar_selection.py). It runs before the
+    record, so a failure here leaves the month unrecorded and asked again."""
+    month, archive_end = plan["month"], resolve_archive_end()
+    if plan["file_days"][-1] < archive_end:
+        return
+    following = (month + timedelta(days=32)).replace(day=1)
+    start, end = (datetime(d.year, d.month, 1, tzinfo=SESSION_TZ) for d in (month, following))
+    loaded = feed_load.FeedLoad(frozenset(plan["file_days"]), plan["unresolved"])
+    with _connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(_RANKED_FROM_SQL, {"vendor": feed_load.VENDOR, "day": archive_end})
+            if not cur.fetchone()[0]:
+                return
+            params = read_raw_params(cur)
+        horizon = datetime.now(UTC)
+        written = held = 0
+        for symbol in read_symbols_file(symbols_file):
+            with conn.transaction():
+                result = select_and_write(
+                    conn,
+                    symbols=[symbol],
+                    timeframe="5m",
+                    start=start,
+                    end=end,
+                    policy_rows=None,
+                    kind_order=params.kind_order,
+                    batch_rows=params.write.batch_rows,
+                    horizon=horizon,
+                    pending_loads={(month.year, month.month): loaded},
+                )
+            written += result.new + result.changed
+            held += result.held_sessions
+    print(f"5m {month:%Y-%m} selected: {written} canonical rows written, {held} sessions held")
+
+
 def run(args: argparse.Namespace) -> int:
     """The load, and its record when an identity result came with it (module docstring)."""
     identity_file = getattr(args, "identity_file", None)
@@ -608,6 +653,8 @@ def run(args: argparse.Namespace) -> int:
     args.last_day = check.newest_day  # a file landing from here on was never checked
     status = _load_years(args)
     if status == 0:
+        if args.timeframe == "5m":
+            _select_loaded_month(plan, args.symbols_file)
         with _connect() as conn:
             feed_load.record_feed_load(conn, **plan)
         print(

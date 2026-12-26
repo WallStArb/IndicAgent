@@ -631,6 +631,7 @@ def _recorded_run(
     monkeypatch.setattr(loader.feed_load, "record_feed_load", lambda conn, **kw: written.append(kw))
     monkeypatch.setattr(loader, "_connect", contextlib.nullcontext)
     monkeypatch.setattr(loader, "_hold_doubted", lambda f: written.append(f) if f else None)
+    monkeypatch.setattr(loader, "_select_loaded_month", lambda plan, path: written.append("select"))
     args = dict(
         timeframe="1d",
         years=[2026],
@@ -730,3 +731,13 @@ def test_a_day_file_that_drops_many_mis_stamped_rows_is_not_counted_as_loaded():
     assert "2026-12-01.csv.gz" in loader.misstamp_refusal(rows)
     # the archive's one known bad file, 29 rows, still loads
     assert loader.misstamp_refusal([{"file": "2019-08-12.csv.gz"}] * 29) is None
+
+
+def test_a_5m_month_is_selected_before_it_is_recorded(monkeypatch, tmp_path):
+    symbols = tmp_path / "symbols.txt"
+    symbols.write_text("AAPL\nBAD\n")
+    code, written = _recorded_run(
+        monkeypatch, tmp_path, days=DEC, timeframe="5m", symbols_file=symbols
+    )
+    assert code == 0
+    assert written[:2] == ["load", "select"] and written[2]["timeframe"] == "5m"

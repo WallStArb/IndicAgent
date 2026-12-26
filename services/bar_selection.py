@@ -37,21 +37,27 @@ A series whose name is held for identity doubt (bar_hold reason identity_doubt, 
 as it is, neither written nor retracted: its raw rows may be another security's. Only the ruling's
 own policy write (`ruling=True`, ops_source_policy --add/--close) selects it while held.
 
+A 5m session from the archive end on that selection would take from Massive is left the same way,
+neither written nor retracted, unless a recorded load vouches for it (services/feed_load.py,
+todo 650): its identity or a split may be unresolved. `ruling` does not lift this.
+
 Since plan 191-13 the canonical row carries the winning raw row's (vendor, kind) directly, the
 same identity it held in ohlcv_raw.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
 import structlog
 
+from services import feed_load
 from services.bar_hold import REASON_IDENTITY_DOUBT
 from src.config.apr_read import read_apr_value
+from src.intelligence.bars.archive_end import resolve_archive_end
 from src.intelligence.bars.selection import (
     SESSION_TZ,
     Candidate,
@@ -72,7 +78,7 @@ from src.intelligence.bars.split_rescale import (
     split_row,
     splits_known_at,
 )
-from src.intelligence.bars.vendor_kind import BAR_VENDORS
+from src.intelligence.bars.vendor_kind import BAR_VENDORS, VENDOR_MASSIVE
 
 DIRECT_TIMEFRAMES = frozenset({"1m", "5m", "4h"}) - DERIVATION_OWNED_TIMEFRAMES
 
@@ -202,8 +208,32 @@ class SelectionResult:
     dropped: int = 0  # slots left out by the session rule (canonical rows retracted)
     excluded: int = 0  # slots holding only never-selected kinds (reported, not a failure)
     held: int = 0  # series left untouched for identity doubt
+    held_sessions: int = 0  # Massive sessions no recorded load vouches for, left untouched
     # the split horizon this run applied; callers record it. Metadata, not part of equality.
     horizon: datetime | None = field(default=None, compare=False)
+
+
+def unvouched_massive_sessions(
+    cur: Any,
+    symbol: str,
+    timeframe: str,
+    massive_sessions: Iterable[date],
+    pending_loads: Mapping[tuple[int, int], feed_load.FeedLoad] | None = None,
+) -> set[date]:
+    """Those of the sessions selection takes from Massive that it must leave as they are (module
+    docstring). 5m only: no other direct timeframe has recorded loads. `pending_loads` are loads
+    about to be recorded, which outrank the stored record of their month."""
+    if timeframe != "5m":
+        return set()
+    days = set(massive_sessions)
+    if not days:
+        return set()
+    archive_end = resolve_archive_end()
+    days = {day for day in days if day >= archive_end}
+    if not days:
+        return set()
+    loads = {**feed_load.read_loads_on(cur, timeframe), **(pending_loads or {})}
+    return feed_load.unvouched_days(days, symbol, loads)
 
 
 def _canonical_row(c: Candidate) -> tuple:
@@ -244,6 +274,7 @@ def select_and_write(
     exclude: frozenset[datetime] | set[datetime] = frozenset(),
     horizon: datetime | None = None,
     ruling: bool = False,
+    pending_loads: Mapping[tuple[int, int], feed_load.FeedLoad] | None = None,
 ) -> SelectionResult:
     """Select the canonical rows of the whole sessions [start, end) touches for `symbols` from
     ohlcv_raw and write them (module docstring). `exclude` names stamps left exactly as they
@@ -255,6 +286,8 @@ def select_and_write(
     executed by its date; `splits_known_at`). It is resolved once at call start (default now) and
     returned in the result, so a caller records it and `ops_selection_gate --compare --horizon`
     replays the same factors.
+
+    `pending_loads` is the loader's: what its load is about to record (`unvouched_massive_sessions`).
 
     Raises ValueError for a timeframe other than 1m, 5m or 4h and LookupError when a held slot
     has no policy row (nothing for that symbol is written before the raise).
@@ -268,7 +301,7 @@ def select_and_write(
         raise ValueError(f"batch_rows must be >= 1, got {batch_rows}")
     horizon = horizon if horizon is not None else datetime.now(UTC)  # resolved once per call
     n_new = n_changed = n_unchanged = n_skipped = n_unselected = n_off_grid = n_excluded = 0
-    n_fallback = n_incomplete = n_dropped = n_held = 0
+    n_fallback = n_incomplete = n_dropped = n_held = n_held_sessions = 0
     start, end = session_window(start, end)
     vendors = sorted(BAR_VENDORS)
     with conn.cursor() as cur:
@@ -290,10 +323,27 @@ def select_and_write(
             candidates = [Candidate(*row) for row in cur.fetchall()]
             cutovers = read_cutovers(cur, symbol, timeframe, horizon)
             outcome = select_slots(candidates, series_policy, kind_order, cutovers)
+            held_days = unvouched_massive_sessions(
+                cur,
+                symbol,
+                timeframe,
+                (session_date(w.timestamp) for w in outcome.winners if w.vendor == VENDOR_MASSIVE),
+                pending_loads,
+            )
+            if held_days:
+                n_held_sessions += len(held_days)
+                logger.warning(
+                    "bar_selection.unvouched_held",
+                    symbol=symbol,
+                    timeframe=timeframe,
+                    sessions=len(held_days),
+                    first=min(held_days).isoformat(),
+                )
             n_unselected += outcome.n_unselected
             n_excluded += outcome.n_excluded
             n_off_grid += outcome.n_off_grid
-            for choice in outcome.choices:
+            choices = [c for c in outcome.choices if c.session not in held_days]
+            for choice in choices:
                 n_fallback += choice.vendor != choice.ranking[0]
                 n_incomplete += not choice.complete
                 # one line per non-trivial session; the durable record is bar_session_choice, so
@@ -311,7 +361,8 @@ def select_and_write(
                     n_grid_slots=choice.n_grid_slots,
                     n_vendor_grid_slots=choice.n_vendor_grid_slots,
                 )
-            record_session_choices(cur, symbol, timeframe, outcome.sessions, outcome.choices)
+            sessions = [day for day in outcome.sessions if day not in held_days]
+            record_session_choices(cur, symbol, timeframe, sessions, choices)
             # The series' canonical rows, read once under this series' selection lock and in the
             # caller's transaction, so no writer can add a stamp between the read and the delete.
             cur.execute(_READ_CANONICAL_SQL, (symbol, timeframe, start, end))
@@ -324,7 +375,10 @@ def select_and_write(
             retract = sorted(
                 ts
                 for _symbol, _tf, ts in (*outcome.dropped, *outcome.unselected)
-                if ts not in exclude and ts in stored and stored[ts][_STORED_VENDOR] in vendors
+                if ts not in exclude
+                and ts in stored
+                and stored[ts][_STORED_VENDOR] in vendors
+                and session_date(ts) not in held_days
             )
             # chunked by the caller's batch_rows: a long ANY() array plans superlinearly
             for first in range(0, len(retract), batch_rows):
@@ -334,7 +388,11 @@ def select_and_write(
                 n_dropped += cur.rowcount
             for ts in retract:
                 del stored[ts]
-            winners = [w for w in outcome.winners if w.timestamp not in exclude]
+            winners = [
+                w
+                for w in outcome.winners
+                if w.timestamp not in exclude and session_date(w.timestamp) not in held_days
+            ]
             split_rows = read_split_rows(cur, symbol) if winners else []
             routed, ex_dated = read_split_inputs(cur, split_rows, horizon, timeframe)
             if needs_canonicalization(winners) or routed or ex_dated:
@@ -374,6 +432,7 @@ def select_and_write(
         n_dropped,
         n_excluded,
         n_held,
+        n_held_sessions,
         horizon=horizon,
     )
 

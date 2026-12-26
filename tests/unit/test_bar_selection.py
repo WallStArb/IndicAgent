@@ -761,3 +761,25 @@ def test_a_series_in_identity_doubt_is_left_alone_except_by_the_ruling(ruling, n
     conn.cur.doubted = True
     result = _run(conn, ruling=ruling)
     assert (result.new, result.held) == (new, held)
+
+
+@pytest.mark.parametrize("ruling", [False, True])
+def test_an_unvouched_massive_session_is_neither_written_nor_retracted(monkeypatch, ruling):
+    """From the archive end on, no recorded load vouches for the day (todo 650 F2); a ruling's
+    own policy write does not lift it."""
+    monkeypatch.setattr(bs, "resolve_archive_end", lambda: date(2024, 1, 1))
+    conn = _massive_conn([])
+    conn.cur.canonical = [_canon(OLD_BAR, "alpaca", "sip_rth")]
+    result = select_and_write(
+        conn,
+        symbols=["NVDA"],
+        timeframe="5m",
+        start=OLD_BAR - timedelta(days=1),
+        end=OLD_BAR + timedelta(days=1),
+        policy_rows=[MASSIVE_POLICY],
+        kind_order=MASSIVE_KINDS,
+        batch_rows=1000,
+        ruling=ruling,
+    )
+    assert result.held_sessions == 1 and result.new == result.changed == result.dropped == 0
+    assert _written(conn) is None and not _retracted(conn)
