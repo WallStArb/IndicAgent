@@ -39,7 +39,7 @@ weights shrunk toward its declared signs. New candidate found: insider open-mark
       (deferred [603](../deferred/603-base-feature-scouting-and-data-adjacency-register.md)); the bar stays. A list that
       passes the screen is then checked with the real statistic (`src/intelligence/research/power.py`).
 - [x] Price-only screen (owner: price and time first), 2026-12-25: five published members give power at most 0.04
-      and negative net at the open ([draft](../../../docs/plans/2026-12-25-price-only-book-prereg-draft.md), not to be filed).
+      and negative net at the open ([draft](../../../docs/plans/archive/2026-12-25-price-only-book-prereg-draft.md), not to be filed).
 - [ ] No-look counts. Done 2026-12-24 for the 10-K join, dividend-month prediction and momentum coverage
       (`logs/lead/next-signals-counts-1224.md`; dividend figures are provisional until
       [846](846-dividend-data-fix.md), and the 10-K join uses today's company numbers). Open: rank overlap with the
@@ -54,7 +54,7 @@ weights shrunk toward its declared signs. New candidate found: insider open-mark
       A slower version of 442 (no-trade band or partial trading) is written before the 442 read or not at all as a blind
       choice.
 - [x] Tradeable 442 variant fixed before the 442 read, 2026-12-25, and parked
-      ([draft](../../../docs/plans/2026-12-25-442-slower-book-prereg-draft.md)): five overlapping cohorts, `book_eligible` names,
+      ([draft](../../../docs/plans/archive/2026-12-25-442-slower-book-prereg-draft.md)): five overlapping cohorts, `book_eligible` names,
       close execution.
 - [ ] Fix the member list and signs before the 442 read if the power check allows; if later, disclose that the read was
       seen.

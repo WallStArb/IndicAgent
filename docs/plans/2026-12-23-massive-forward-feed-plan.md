@@ -1,5 +1,8 @@
 # Massive daily files as the forward feed: design
 
+Superseded in part, 2026-12-25: the owner runs both feeds. The Alpaca nightly is on again beside the Massive daily load, and
+"only data feed" and "the Alpaca pulls are stopped" below no longer hold (ruling and scope: `.planning/STATE.md`, "Data feed").
+
 Owner 2026-12-23: Massive is the only data feed for now. Scope and rulings: lead cbcddc. Open work and state: todo 650.
 Order, lanes and gates: T3 to T9 of `docs/plans/2026-12-05-path-to-first-frozen-book.md`. Parts A (nightly, identity
 check, split gap tool) and B (1d raw catch-up) are done; their numbers are in this file's git history.

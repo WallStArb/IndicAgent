@@ -138,7 +138,7 @@ $70M, $160M and $600M, the four-bucket mean is about 3.8 bp for NYSE names and 2
 half-spread of 17.4 bp at the median name and 32.7 bp at p75. An equal venue mix is about 12.5 bp. An earlier figure here
 (3.2 bp, from daily volatility and coefficient 1) understated it.
 
-Cost as % a year on the [slower 442 draft](../plans/2026-12-25-442-slower-book-prereg-draft.md)'s arithmetic, $1 long and
+Cost as % a year on the [slower 442 draft](../plans/archive/2026-12-25-442-slower-book-prereg-draft.md)'s arithmetic, $1 long and
 $1 short, before fees and the stored-open error; its gross at a just-selected Sharpe is about 6.2:
 
 | Persistence | Half-spread p50 / p75 | Auction impact, equal mix | NYSE names only |
@@ -196,7 +196,7 @@ held quote files.
 
 Close spreads are already measured (ledger 2026-12-19a) and every held quote file is from 2026, after `oos_start`, so no
 quote-file test is run. The 442 variant that would use the close is
-[parked](../plans/2026-12-25-442-slower-book-prereg-draft.md): held as five overlapping cohorts it fails at the open
+[parked](../plans/archive/2026-12-25-442-slower-book-prereg-draft.md): held as five overlapping cohorts it fails at the open
 at the p75 spread for persistence up to 0.99, and power is below 0.5.
 
 ## 5. Small precedent (nearest-neighbour) term

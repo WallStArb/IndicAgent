@@ -63,7 +63,8 @@ of the 2,755, while the 5m files are on disk through 12-23 (836). No unit is ins
       11 min by its own seconds column), intraday report 65 min. Linear to 2,755 names is about 3 h 10 min, inside
       the gap; that assumes every part scales with names, not measured. Next: log seconds per D7 check (the 30 min
       with no breakdown), then cut the largest.
-- [ ] A dated amendment to the stage 2 preregistration for the Massive policy.
+- [ ] A dated amendment to the stage 2 preregistration for the Massive policy
+      ([draft](../../../docs/plans/2026-12-25-stage2-massive-forward-policy-amendment-draft.md), not adopted).
 - [ ] Flag owner, `wip/650-flags` (in progress). One writer derives the flags from the newest built month and refuses a
       stale one. Its review covers every reader that widens: the Yahoo dividend writer, the reconciliation, regime
       coverage and classification audits, the split auditor, the tag calibrator, and `_DAILY_UNSEEN_SQL` in

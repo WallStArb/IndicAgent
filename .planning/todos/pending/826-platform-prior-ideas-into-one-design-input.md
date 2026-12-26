@@ -61,7 +61,8 @@ Platform part done 2026-12-24: `docs/ideas/platform-blueprint.md` is the one pla
 | Keep: built design that code cites | 10-12 raw bar table; 10-28 feature additions; 11-10 admission; 11-11 bulk load; 11-15 membership note | condensed already or cited from `src/`, `services/` |
 | Keep: live plan or unapplied draft | 11-01 slippage; 11-09 conditional IC; 11-23 integration harness; 11-24 family order; 12-04 family 1; 12-04 post-IC sequence; 12-05 path; 12-05 family skeletons and special situations; 12-06 multi-clock; 12-08 lean SOP (owner kept it); 12-10 ETF decay; 12-18 (four drafts); 12-19 (auction hold, CTF, data dictionary, earnings table); 12-22 (three); 12-23 feed plan | an open todo, queue row or owner question |
 | Stub after the 442 read | 12-06 combined-feature plan, task 5 drafts, segment design and plan; 12-07 plan 2 | run record until the read; the 12-06 prereg stays |
-| Waiting | 12-02 G0 (goes with the probe script, after Part C); 12-05 determinism comparison (todo 746 ledger entry) | |
+| Waiting | 12-05 determinism comparison (todo 746 ledger entry) | |
+| Changed 2026-12-26 | 12-02 G0 (stubbed, the probe script is gone); 12-25 slower 442 and price-only drafts (moved to archive, text intact) | parked or not to be filed |
 | Changed this pass | 11-17 persistent statistic (dated note); 11-27 H-B and 11-29 batched capture (stubbed) | |
 
 ## Stripped and deleted 2026-12-24 (old idea documents)

@@ -111,7 +111,9 @@ Cost, measured: a command that cannot reach the database adds about 50 ms (inter
 
 ## 11. Alpaca batched-ask probe
 
-Closed 2026-12-23: the owner dropped the Alpaca feed (todo 650), so the probe is not run.
+Closed 2026-12-23: the owner dropped the Alpaca feed (todo 650), so the probe is not run. The Alpaca nightly is on again since
+2026-12-25, but the probe script is deleted and nobody has asked for the probe; its questions are in
+`docs/plans/archive/2026-12-02-alpaca-batched-ask-g0-measurement.md`.
 
 ## 12. Objectives (2026-12-05)
 
