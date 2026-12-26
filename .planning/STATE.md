@@ -3,7 +3,7 @@ gsd_state_version: 1.0
 milestone: v3.5
 milestone_name: Unified Research Pipeline
 status: in_progress
-last_updated: "2026-12-25T18:00:00.000Z"
+last_updated: "2026-12-26T02:50:00.000Z"
 progress:
   total_phases: 9
   completed_phases: 1
@@ -39,12 +39,11 @@ Position:
 - Universe: stage 2 membership is 1,042,561 rows over 12,857 symbols (`universe_membership`, verified 2026-12-12). Years 2003 to 2006 and 2009 stay under the 2,950 member floor and are disclosed, not chased.
 - Pin gate: `d2_landed` passes for all 12,857 members, with held verdicts pinned in `infra.corpus_rerun.d2_landed.held_verdicts` (migrations 670, 672 and 674 on main).
 - Counted looks: 1,896 on `vintage_1` (`research_run` and `research_run_series`, run `9e302e3b-de41-4866-ac15-4aec348bceed`, verified 2026-12-16 after the measure; 3,672 1d `feature_ic_scores` rows; declared by ledger 2026-12-15d). `alpha.research.budget_m` is 30; earlier counts were reset (ledgers 2026-12-03b and 2026-12-14c). Earlier families (daily residual, H-C seasonality, family 9, family 10) are ideas to reopen with provenance, not evidence. Order of families after the counted answer: `docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md`.
-- Platform rulings (owner 2026-12-23, relayed by the chief of staff (typed before 02:51Z): "yes 1-7, no 8"; `docs/ideas/platform-blueprint.md` section 11): sealed forward test (todo 745) built now, apart from the capital phase; model-shaped books start forward after the training cutoff and promotion uses a shrunk gross figure (ledger 2026-12-23b); holding-period study after the hold lifts; read APIs and requests to the owning service are a narrow exception to topics only (in `CLAUDE.md`); risk gate designed now; platform step is the phase after the 442 read; no agent autonomy over capital or orders.
+- Platform rulings (owner 2026-12-23, relayed by the chief: "yes 1-7, no 8"; `docs/ideas/platform-blueprint.md` section 11; todo 745, ledger 2026-12-23b): sealed forward test built now; model-shaped books start forward after the training cutoff, promotion on a shrunk gross figure; holding-period study after the hold lifts; platform step is the phase after the 442 read; no agent autonomy over capital or orders.
 - Security (owner 2026-12-23, typed in the lead window: "yes to all - i will keep github respository public"): the repo stays public; the hardening steps in the lead's gitignored audit are approved, as is the read-API exception to DAG invariant 5.
-- Data feed (owner 2026-12-23 ~21:33Z, typed in the lead window: "we shoudl only be using fast Massive data for now"): Alpaca pulls stop (nightly timer disabled, 650 catch-up stopped part way, raw kept). Massive daily files become the forward feed (todo 650): part A (code, dry runs) is on main; unit not installed, and the selection policy still ranks Alpaca from 2026-11-16, so no new canonical bars until part C, which follows the landing window rule in `PRIORITIES.md` (`docs/plans/2026-12-23-massive-forward-feed-plan.md`). Quote downloads stopped (840 parked).
-- Data feed, superseding the 2026-12-23 "only Massive for now" ruling above (owner 2026-12-25 about 15:1x EST, relayed by the chief to the lead, exact): "we need to use both" and "yes massive raw data shpuld be pulled daily as well files etc". The Alpaca nightly is re-enabled (15:12); the Massive daily raw load and files are to run too (todo 650). Raw load only: no canonical write and no policy change is ordered by this.
+- Data feed (owner 2026-12-25 about 15:1x EST, relayed by the chief, exact: "we need to use both", "yes massive raw data shpuld be pulled daily as well files etc"; supersedes the 12-23 Massive-only ruling): the Alpaca nightly is re-enabled and the Massive daily raw load and files run too. Raw load only: no canonical write and no policy change is ordered. No quote downloads (840 parked). New canonical bars wait for todo 650 part C (`docs/plans/2026-12-23-massive-forward-feed-plan.md`).
 - Rulings in force: Massive is the yardstick (an incumbent-defect call needs a third witness); survivorship is measured and disclosed, never a gate; extended hours are raw only; low-value names get no more effort; materiality gates data defects (CLAUDE.md).
-- Thermal limits relaxed (owner, typed in the lead window, 2026-12-23 about 20:45Z): "we need to relax this - its never been an issue before there was a single incident", then "ok make sure this is aligned in all our docs". Guarded launch gate 75 C (was 60); hand-run vendor pulls pause above 80 C and resume or start at 75 C or less (by a new frozen copy of the hand-run script, not tracked in git); APR `infra.stepm_battery.workers` 8 (was 4). Unchanged: watchdog STOP 92, CONT 80, TERM 100, and the CPU boost-off cap. The DIMM sensors are critical at 85 C, so nothing stops a job between 85 and 92 C.
+- Thermal limits (owner 2026-12-23; `docs/operations/guarded-run-runbook.md`): guarded launch gate 75 C, hand-run vendor pulls pause above 80 C and resume at 75 C or less, `infra.stepm_battery.workers` 8; watchdog STOP 92, CONT 80, TERM 100; DIMMs are critical at 85 C, so nothing stops a job between 85 and 92 C.
 
 Owner 2026-12-24, relayed by the chief at 21:35 EST ("yes to both and use opus to recine abswers abd begacior"): O1's
 done-criterion is replaced (`OBJECTIVES.md`), and todo 650 activates only the `tier_5m` members (about 3,000 active).
@@ -83,39 +82,17 @@ Todo 820 is merged (ledger 2026-12-25b); Part C is re-declared at the final head
 Where 442 stands: todo 442 and `docs/plans/2026-12-05-path-to-first-frozen-book.md`. Unlanded:
 `wip/184-batch-prebuilt` (holds 184-13), `wip/187-18-design-draft` (with the 723 re-pin), `wip/187-17-replan-1216`. Ranked family queue: `logs/lead/family-queue-1222.md`.
 
-Ridge floor (2026-12-24): split columns raise the column count in the ridge's `min_obs_fraction` floor (`combiner_multi`). Measured on
-the real panel at `d89af426a`: 25 of 194 scored refits (late 2009 to 2011) lose their cross-validation and take lambda 100,
-7 more partly; none skipped. Ruled (lead, 2026-12-24): launch as
-is and list the refits by date in the registration entry. The paired power check first planned would take 5.5 to 11 days,
-and cross-validation picks 100 in about 70% of certified-draw refits anyway, so about 4% of refits would differ; no power
-number had been seen. The launch hold on this question is lifted (not the charged-attempt hold above). The run's own power check (gate 0.5) still applies.
+Owner rulings on order and ideas: a daily book comes before intraday (2026-12-24, "yes"). 2026-12-25, edge session: price-time ideas may be explored, canon must not rule them out; no rule changed, no hold lifted (`docs/ideas/2026-12-25-price-time-ideas.md`).
+847: 442 is hard to promote at the open unless its forecast changes very slowly (synthetic cost screen, todo 847); no change to Part C or the read; close execution is ruled only if 442 is selected.
+Security window: deferred until after the 442 read (owner 2026-12-24, todo 833).
 
-Owner 2026-12-24, typed in the lead window, to "Should we aim for a tradeable daily book before any intraday work?": "yes". A daily book comes before intraday.
+Before the 442 bind: a dry S0 build of the book's exact panel at the bind commit, and a rehearsal that passes at the final head before Part C (ledger 2026-12-24e; scope declaration and order in todo 442). The registration entry lists the ridge-floor refits by date (todo 442).
 
-Owner 2026-12-25, typed in the edge session about 14:45 EST: "am gaps and buying pressure based on fund or market mechaincs can be a demonstable edge if data proves we can predict (maybe its based on market regime?) we should.  I dont want canon to rule out new ideas - we are refining our mandate and north star is learn/adapt like Renaissance and Simons". It changes no rule yet and lifts no hold; what a count of such an idea needs is in `docs/ideas/2026-12-25-price-time-ideas.md`.
+Build-ahead lanes land in slot K or after it, never inside a run's hold (owner 2026-12-05): 442, 747, 748, 440 and 603. A proposal is a hypothesis, never evidence: pre-registration and a ledger declaration precede its first real-data read.
 
-847 slower 442 variant parked (2026-12-25): on a synthetic cost screen (volatility and gross return assumed, persistence unmeasured) 442 is hard to promote at the open unless its forecast changes very slowly (at the p75 spread it fails for persistence up to 0.99, at the median it can pay near 0.99). No change to Part C or the read; close execution is ruled only if 442 is selected.
+Timers: heavy-slot probe every 5 min (`logs/heavy_slot.state`), Alpaca nightly, derivation 05:20 and 05:45Z, bar audit 06:00Z and 10, 14, 18, 22Z, regime coverage auditor 06:00Z, Yahoo dividends 06:30Z, split feed auditor 07:45Z, ubuntu2 mirror pull 04:30Z (no `--delete`), Massive reference capture 11:00Z and nightly 12:00Z (todo 854). The service auditor reports health only (todo 693).
 
-Owner 2026-12-24 about 06:00 EST, relayed by the chief, exact: "ok keep pushing", to the chief's recommendation to move the whole security window (port binds, SSH key-only, Grafana password, Cloudflare check) until after the 442 counted result is read. Deferred until after the read; the charged-attempt hold is unchanged.
-
-Owner 2026-12-24 about 07:00 EST, relayed by the chief, exact: "yes fix and refine as jim simons would demand", to: add a second bug fix on top of the certified code and one row to the live database (migration 695) before the book run. Covers that fix and 695 only; the hold on charged attempts stays. Ledger 2026-12-24c: fix head `0470dc76e`, rule commit `9b10f74c6`, Part C re-declared at persistent StepM `ee5244e9dc8a...`.
-
-Before the 442 bind (lead 2026-12-23): a dry S0 build of the book's exact panel at the bind commit (snapshot only, no position or statistic; todo 442), because an S0 refusal at the counted run is charged.
-Scope declaration, filed before the launch (lead 2026-12-24, ordered by the owner's "push in most effective way", relayed about 05:46 EST): dry S0 build of the 442 book's panel at `d89af426a`, repeated at `0470dc76e` (same S0 code): `runner._load_panel` on `combined_features_book_h5`'s one family, then every member read through `runner.member_input` (the S2b input alignment, inputs only, no member signal or guard). It reads membership, 1d bars, the 199 stored feature columns, dividend facts and S0's configs, and applies S0's refusals. No S1, weight, statistic, ledger row or look; only hashes, shape, time, memory and the snapshot manifest are printed. A second build is compared by per-file hash. Order after E17: pass check, book smoke, admission exercised uncharged with the real certificate (moved ahead of Part C, since a runner fix after Part C starts voids it), dry S0, Part C. The security window is off this path.
-
-Build-ahead lanes land in slot K or after it, never inside a run's hold (owner 2026-12-05): 442 (combined-feature ridge book), 747 (segment disclosure), 748 (daily and intraday clocks), 440 and 603 (hypothesis generation). A proposal is a hypothesis, never evidence: pre-registration and a ledger declaration precede its first real-data read.
-
-Timers: the heavy-slot probe every 5 min (publishes `logs/heavy_slot.state`), Alpaca nightly, derivation 05:20 and 05:45Z, bar audit 06:00Z and again 10, 14, 18 and 22Z, regime coverage auditor 06:00Z, Yahoo dividends 06:30Z, split feed auditor 07:45Z; the ubuntu2 mirror pulls at 04:30Z (no `--delete`). Massive reference capture 11:00Z and nightly (`ops_massive_nightly`) 12:00Z (todo 854).
-
-Service auditor: `services/service_auditor.py` reports health only and restarts nothing (todo 693); restarts belong to each unit's systemd `Restart=` policy.
-
-Working rules (binding): while a run holds the heavy slot every other heavy job waits for a gap; a worker editing anything a timer or service runs works in a detached worktree off origin/main and pushes only `wip/*`; nothing unpushed stays on shared main; every landing gets an independent review; judge tests by the summary line or exit code; one unit suite at a time, logged in `logs/lead/suites/summary.log`; after a dashboard package change, `npm ci` before restarting `indicagent-dashboard`.
-
-## Starting a new session
-
-Read this file, then `.planning/todos/PRIORITIES.md`, `ROADMAP.md`, and the design sections for your work. Message
-the lead (ListAgents) before starting a lane. Use a detached worktree off origin/main when the shared checkout is
-dirty. Never two backfills at once; kill by PID only; never edit a module an active fingerprinted run imports.
+Working rules (binding, beyond CLAUDE.md): while a run holds the heavy slot every other heavy job waits for a gap; a worker pushes only `wip/*`; nothing unpushed stays on shared main; every landing gets an independent review. New session: read this, `todos/PRIORITIES.md`, `ROADMAP.md`, message the lead before starting a lane; never two backfills at once; kill by PID only.
 
 ## Decisions waiting on the owner
 
@@ -150,10 +127,6 @@ Everything under `data/` and `logs/` is git-ignored. Never delete `logs/research
 - `.planning/todos/PRIORITIES.md` is the sole todo priority source; the research ledger is the sole verdict source.
 - Methodology changes go through `docs/plans/methodology-change-ledger.md`.
 - Data dictionary (todo 806a, closed 2026-12-19): feature definitions live in UCR; `tools/check_data_dictionary.py --live` (baseline 0, snapshot staleness check) at every landing that touches UCR feature rows or kernels; page `docs/reference/data-dictionary.md`; migration 688 applied live; label outputs `regime` and `regime_volatility` have no row by decision.
-- CLAUDE.md edit 2026-12-19 (Version 5.64.12): the "Determinism proof" paragraph names `tools/gate.py`'s capture replay, not `repro_frozen`. Owner confirmation 2026-12-19 09:37Z via the chief, quoted: "ues", read by the chief as "yes" to a question about exactly this step; lead 81bcd1 ruled it counts under the relay rule.
-- CLAUDE.md edit 2026-12-22 (Version 5.64.13): dedupe of the lead session paragraph and the guard sentence in Role and ownership (draft `logs/lead/claude-md-dedupe-DRAFT-1219.md`, no rule removed: the timer and step 7 window clause stays). Owner confirmation typed in the lead window 2026-12-22 shortly before 09:18Z (exact time not read): "dedup claude.md".
-- Migration 689 (APR guarded-key table and `config_history` trigger, todo 812) applied live 2026-12-19. Owner replies relayed by the chief, exact: "yes if its what jim simons would demand" and, after the chief described the step plainly, "yes fix it as jim.simkns and renaissance weould demand" (no clock time given; the chief's turn ended 17:27 host time). Applied as built; hardening is todo 818.
-
 ## Key decisions (load-bearing)
 
 - The HMM seed is APR `alpha.hmm.random_state` (initially 42): changing it invalidates every regime-derived output.

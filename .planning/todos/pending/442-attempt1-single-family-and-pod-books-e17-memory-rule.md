@@ -118,3 +118,15 @@ audit would refuse, and the bind tree cannot be rebased. Migration 691 waits for
       `logs/lead/442-noexit-counts-1224.json` and `442-noexit-counts-names-1224.json`.
 - [ ] Count the member cells with no exit inside the hold, by cause (delisting, total-return segment break), and
       disclose; no fit, no look. Today they score zero. Counted once under the old rule; re-count on the option A panel.
+
+## Records moved from STATE (2026-12-25)
+
+Ridge floor (2026-12-24): split columns raise the column count in the ridge's `min_obs_fraction` floor (`combiner_multi`). Measured on
+the real panel at `d89af426a`: 25 of 194 scored refits (late 2009 to 2011) lose their cross-validation and take lambda 100,
+7 more partly; none skipped. Ruled (lead, 2026-12-24): launch as
+is and list the refits by date in the registration entry. The paired power check first planned would take 5.5 to 11 days,
+and cross-validation picks 100 in about 70% of certified-draw refits anyway, so about 4% of refits would differ; no power
+number had been seen. The launch hold on this question is lifted (not the charged-attempt hold above). The run's own power check (gate 0.5) still applies.
+
+Before the 442 bind (lead 2026-12-23): a dry S0 build of the book's exact panel at the bind commit (snapshot only, no position or statistic; todo 442), because an S0 refusal at the counted run is charged.
+Scope declaration, filed before the launch (lead 2026-12-24, ordered by the owner's "push in most effective way", relayed about 05:46 EST): dry S0 build of the 442 book's panel at `d89af426a`, repeated at `0470dc76e` (same S0 code): `runner._load_panel` on `combined_features_book_h5`'s one family, then every member read through `runner.member_input` (the S2b input alignment, inputs only, no member signal or guard). It reads membership, 1d bars, the 199 stored feature columns, dividend facts and S0's configs, and applies S0's refusals. No S1, weight, statistic, ledger row or look; only hashes, shape, time, memory and the snapshot manifest are printed. A second build is compared by per-file hash. Order after E17: pass check, book smoke, admission exercised uncharged with the real certificate (moved ahead of Part C, since a runner fix after Part C starts voids it), dry S0, Part C. The security window is off this path.
