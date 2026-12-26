@@ -444,13 +444,23 @@ _DAILY_REPORT_COLUMNS = (
     "unserved_primary",
 )
 
-# The canonical 1d universe: the 1d capture set (services/capture_universe.py, todo 650), the one
-# set the daily stage derives, the digest rewrite rewrites and D7's 1d report judges (todo 502: a
-# judged name's bars and digests must be derived too). Never compute_eligible_1d: that gates
-# compute, and deriving only it left 27 judged names on a stale rule version (2026-11-05).
+# The 1d capture set (services/capture_universe.py, todo 650): the names D7's 1d report judges.
+# Never compute_eligible_1d: that gates compute, and deriving only it left 27 judged names on a
+# stale rule version (2026-11-05).
 CANONICAL_1D_SYMBOLS_SQL = (
     f"SELECT DISTINCT symbol FROM ({CAPTURE_UNIVERSE_SQL['1d']}) capture ORDER BY symbol"
 )
+# The names the daily stage derives and the digest rewrite rewrites: the capture set (every judged
+# name must be derived, todo 502) and every name Massive serves a 1d bar for from the archive end
+# $1 (owner 2026-12-26: load all names; verdicts on the rest wait, todo 856). A name whose Massive
+# raw stops earlier has nothing new to derive.
+DERIVED_1D_SYMBOLS_SQL = f"""
+SELECT symbol FROM ({CAPTURE_UNIVERSE_SQL['1d']}) capture
+UNION
+SELECT symbol FROM ohlcv_raw
+WHERE timeframe = '1d' AND vendor = 'massive' AND kind = 'sip_flat' AND "timestamp" >= $1
+ORDER BY symbol
+"""
 
 # The current raw 1d rows of the d2-v4 series ($2 vendors, $3 kinds, $4 session zones, zipped
 # pairwise: daily_rule.RAW_DAILY_SERIES and RAW_DAILY_SESSION_ZONE). bar_date is the session date,
@@ -1627,7 +1637,10 @@ class BarDerivation(BaseBatch):
             targets = (
                 list(self._symbols)
                 if self._symbols
-                else [r[0] for r in await conn.fetch(CANONICAL_1D_SYMBOLS_SQL)]
+                else [
+                    r[0]
+                    for r in await conn.fetch(DERIVED_1D_SYMBOLS_SQL, _utc_day(params.archive_end))
+                ]
             )
             # Held names (services/bar_hold.py, plan 185-51): skipped scoped or not, so no run
             # applies a rewrite a decision is still pending on. Read once per run.
@@ -2045,7 +2058,12 @@ class BarDerivation(BaseBatch):
             symbols = (
                 list(self._symbols)
                 if self._symbols
-                else [r[0] for r in await conn.fetch(CANONICAL_1D_SYMBOLS_SQL)]
+                else [
+                    r[0]
+                    for r in await conn.fetch(
+                        DERIVED_1D_SYMBOLS_SQL, _utc_day(resolve_archive_end())
+                    )
+                ]
             )
             batch_id = (
                 await self._open_daily_batch(conn, apr, len(symbols)) if self._apply else None

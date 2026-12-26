@@ -26,6 +26,7 @@ import pytest
 
 import services.bar_derivation as bar_derivation_module
 from services.bar_derivation import BarDerivation
+from services.capture_universe import CAPTURE_UNIVERSE_SQL
 from src.intelligence.bars.daily_rule import RULE_VERSION
 from src.intelligence.bars.digest import DIGEST_ALGORITHM, bar_content_digest
 from tests.unit._apr_rows import apr_records
@@ -230,7 +231,7 @@ class FakeConn:
             return [row for rows in self.held.values() for row in rows]
         if "config_state" in sql:
             return apr_records(self.apr)
-        if "FROM instruments" in sql:
+        if sql == bar_derivation_module.DERIVED_1D_SYMBOLS_SQL or "FROM instruments" in sql:
             return [(symbol,) for symbol in sorted(self.observations)]
         if "FROM bar_source_policy" in sql:
             return self.policy
@@ -836,7 +837,7 @@ def test_changed_only_skips_symbol_without_new_answers():
     conn = FakeConn(observations=observations, stored=stored, changed_since={"TEST": False})
     result, _ = _run(conn, changed_only=True)
     assert result["totals"]["unchanged"] == 1
-    assert not any("FROM ohlcv_raw" in sql for kind, sql in conn.calls if kind == "fetch")
+    assert not any("FROM ohlcv_raw r" in sql for kind, sql in conn.calls if kind == "fetch")
     assert not conn.statements or all("ohlcv_load" not in sql for sql, _ in conn.statements)
 
 
@@ -1068,7 +1069,7 @@ def test_a_held_name_is_skipped_scoped_or_not_and_its_bars_are_never_read(tmp_pa
     assert held["outcome"] == "held"
     assert (held["new"], held["changed"], held["removed"]) == ("0", "0", "0")
     assert held["error"] == "" and "unclassified_rescale" in held["held"]  # the cause
-    read_for = [sql for kind, sql in conn.calls if kind == "fetch" and "FROM ohlcv_raw" in sql]
+    read_for = [sql for kind, sql in conn.calls if kind == "fetch" and "FROM ohlcv_raw r" in sql]
     assert len(read_for) == 1  # TEST only
 
 
@@ -1141,7 +1142,7 @@ def test_a_zero_volume_alpaca_bar_never_reaches_canonical():
     assert detail["zero_volume"] == [_D3.isoformat()]
 
 
-def test_the_daily_stage_derives_the_universe_d7_judges():
+def test_the_daily_stage_derives_every_name_d7_judges():
     """2026-11-05: the daily stage derived one set while D7 judged another (todo 502), so 27
     judged names kept stale digests. One query serves both: the 1d capture set (todo 650), which
     holds every active name and every closed-list candidate with a live span."""
@@ -1341,5 +1342,14 @@ def test_an_unscoped_run_derives_the_captured_names_the_capture_query_answers():
     observations, stored = _fixture()
     conn = FakeConn(observations=observations, stored=stored)
     result, _ = _run(conn, apply=False, symbols=None)
-    assert ("fetch", bar_derivation_module.CANONICAL_1D_SYMBOLS_SQL) in conn.calls
+    assert ("fetch", bar_derivation_module.DERIVED_1D_SYMBOLS_SQL) in conn.calls
     assert result["totals"]["derived"] == len(observations)
+
+
+def test_the_derived_names_are_the_capture_set_and_every_name_massive_serves():
+    """Owner 2026-12-26, load all names: the capture set gates verdicts, not loading."""
+    bd = bar_derivation_module
+    assert bd.CANONICAL_1D_SYMBOLS_SQL.split(" ORDER BY")[0].endswith("capture")
+    assert CAPTURE_UNIVERSE_SQL["1d"] in bd.DERIVED_1D_SYMBOLS_SQL
+    for part in ("vendor = 'massive'", "kind = 'sip_flat'", '"timestamp" >= $1'):
+        assert part in bd.DERIVED_1D_SYMBOLS_SQL
