@@ -19,7 +19,7 @@ week when it ends. Ranks below say what each todo gets us.
 | 12-27 | 442 Part C | both blocks pass and both records are committed | no |
 | 12-27 | 650 switch ready | the T5 dry run is read and apply or not is ruled | no |
 | 12-27 | Every push records `/simplify` | the pre-push check is on main | no |
-| 01-05 | 650 switched | the latest canonical 1d bar is at most one session behind (K2.2); it waits for the 442 read only if the hold is lifted by 12-29 | no |
+| 12-29 | 650 switched, ahead of the daily blend (owner 2026-12-26, relayed: "this needs fixing now") | the latest canonical 1d bar is at most one session behind (K2.2); the daily blend's static check, repeat rehearsal and hold question follow the switch, and its 01-01 and 01-08 rows move with it | no |
 | 01-01 | 442 ready to run | registration entry filled and reviewed, rehearsal passes at the bind commit, static-size check settled | hold lift, registration |
 | 01-08 | 442 counted and read | ledger result entry (K1.2 = 1) | follows the hold lift |
 | 01-08 | Massive captured | every 843 family verified on both hosts or given a written reason; 830 hashes exit 0; 01-06 captures pulled (836) | no |
