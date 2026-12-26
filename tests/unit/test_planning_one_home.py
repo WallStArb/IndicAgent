@@ -1,9 +1,20 @@
 """One fact, one home (PLANNING-SYSTEM.md): the drift between planning files a test can see."""
 
+import functools
 import re
+import subprocess
 from pathlib import Path
 
-PLANNING = Path(__file__).resolve().parents[2] / ".planning"
+import pytest
+
+from tools import todo_claims
+
+REPO = Path(__file__).resolve().parents[2]
+PLANNING = REPO / ".planning"
+PLANS = REPO / "docs" / "plans"
+IDEAS = REPO / "docs" / "ideas"
+QUEUE = IDEAS / "2026-12-04-post-sweep-hypothesis-queue.md"
+BLUEPRINT = IDEAS / "platform-blueprint.md"
 # STATE holds position and standing rulings; raise this only for a ruling, with the reason here.
 # Characters, not lines: a long line must not hide growth.
 STATE_BUDGET = 19_500
@@ -77,3 +88,115 @@ def test_the_patterns_see_what_they_guard():
     assert not _WAITING.search("no longer waits on todo 482")
     assert "482" not in _files("pending", "deferred")  # closed, deleted
     assert _waited("ROADMAP.md"), "the ROADMAP patterns matched nothing"
+
+
+# Defects held on 2026-12-26. Growth fails; a fix lowers the number in the same commit. Never raise one.
+HELD = {
+    "retired_home": 2,
+    "deferred_without_gate": 49,
+    "gate_names_closed_todo": 5,
+    "row_status": 8,
+    "row_without_link": 5,
+    "idea_doc_unlinked": 3,
+    "plan_without_owner": 3,
+    "archive_not_prereg": 115,
+    "plan_home_cites_lead_logs": 2,
+}
+_ROW_STATUS = re.compile(r"(?:not started|drafted|filed|running|read|parked|dropped)\b")
+_LINK = re.compile(r"\]\(([^)\s]+)\)")
+_ROW_FLOOR = (
+    90  # 100 rows on 2026-12-26; rows are never deleted, so a lower count is a broken parse
+)
+
+
+@functools.cache
+def queue_rows() -> tuple[tuple[str, ...], ...]:
+    """The cells of every idea row in the hypothesis queue's tables."""
+    rows, in_table = [], False
+    for line in QUEUE.read_text().splitlines():
+        if not line.startswith("|"):
+            in_table = False
+        elif line.startswith("| Idea | What it is |"):
+            in_table = True
+        elif in_table and not line.startswith("|---"):
+            rows.append(tuple(cell.strip() for cell in line.strip().strip("|").split("|")))
+    assert len(rows) >= _ROW_FLOOR, f"only {len(rows)} queue rows parsed; the table heading moved?"
+    return tuple(rows)
+
+
+def _linked_files(text: str, base: Path) -> set[Path]:
+    """The repo files a text's relative Markdown links point at."""
+    targets = (link.split("#")[0] for link in _LINK.findall(text) if "://" not in link)
+    return {(base / target).resolve() for target in targets if target}
+
+
+def queue_linked_files() -> set[Path]:
+    return _linked_files("\n".join(cell for row in queue_rows() for cell in row), IDEAS)
+
+
+def _deferred_gates() -> dict[str, str]:
+    return {
+        p.name: dict(todo_claims.frontmatter(p.read_text())).get("gate", "")
+        for p in sorted((PLANNING / "todos" / "deferred").glob("*.md"))
+    }
+
+
+def _plan_owner_text() -> str:
+    """Everything that can own or pin a root plan: open work, the plan homes, runbooks, the ledger
+    and code."""
+    tracked = subprocess.run(
+        ["git", "ls-files", "*.py", "*.sql", "*.yaml", "*.sh", ".planning/todos/pending",
+         ".planning/todos/deferred", ".planning/todos/PRIORITIES.md", ".planning/ROADMAP.md",
+         ".planning/STATE.md", "CLAUDE.md", "docs/operations",
+         "docs/plans/methodology-change-ledger.md"],
+        cwd=REPO, capture_output=True, text=True, check=True,
+    ).stdout.splitlines()  # fmt: skip
+    this_file = Path(__file__).resolve()
+    paths = (REPO / name for name in tracked)
+    return "\n".join(p.read_text(errors="ignore") for p in paths if p.is_file() and p != this_file)
+
+
+@functools.cache
+def _defects() -> dict[str, list[str]]:
+    open_todos = _files("pending", "deferred")
+    gates = _deferred_gates()
+    linked = queue_linked_files() | _linked_files(BLUEPRINT.read_text(), IDEAS)
+    owners = _plan_owner_text()
+    homes = "".join(_text(n) for n in ("STATE.md", "todos/PRIORITIES.md", "ROADMAP.md"))
+    return {
+        "retired_home": [n for n in ("IDEAS.md", "seeds") if (PLANNING / n).exists()],
+        "deferred_without_gate": [name for name, gate in gates.items() if not gate],
+        "gate_names_closed_todo": [n for n, gate in gates.items() if _ids(gate) - open_todos],
+        "row_status": [row[0] for row in queue_rows() if not _ROW_STATUS.match(row[2])],
+        "row_without_link": [row[0] for row in queue_rows() if not _LINK.search(row[-1])],
+        "idea_doc_unlinked": [
+            p.name for p in IDEAS.rglob("*.md") if p not in linked | {QUEUE, BLUEPRINT}
+        ],
+        "plan_without_owner": [p.name for p in PLANS.glob("*.md") if p.stem not in owners],
+        "archive_not_prereg": [
+            p.name for p in (PLANS / "archive").glob("*.md") if "prereg" not in p.name
+        ],
+        "plan_home_cites_lead_logs": sorted(set(re.findall(r"logs/lead/[\w./-]*\w", homes))),
+    }
+
+
+@pytest.mark.parametrize("name", sorted(HELD))
+def test_held_defects_only_shrink(name):
+    found = sorted(_defects()[name])
+    assert len(found) <= HELD[name], f"{name} grew past {HELD[name]}: {found}"
+    assert len(found) == HELD[name], f"{name} shrank: lower HELD[{name!r}] to {len(found)}"
+
+
+def test_queue_rows_are_well_formed():
+    rows = queue_rows()
+    names = [row[0] for row in rows]
+    assert len(set(names)) == len(names), "two queue rows share a name"
+    for row in rows:
+        assert len(row) == 6, f"{row[0]}: {len(row)} cells, expected 6"
+        assert row[4], f"{row[0]}: the looks cell is empty"
+        if re.match(r"(?:filed|running|read)\b", row[2]):
+            assert re.search(r"methodology-change-ledger|todos/|prereg", row[-1]), (
+                f"{row[0]}: {row[2]!r} names no ledger entry, preregistration or todo"
+            )  # fmt: skip
+    dead = sorted(str(p.relative_to(REPO)) for p in queue_linked_files() if not p.exists())
+    assert not dead, f"queue rows link files that do not exist: {dead}"

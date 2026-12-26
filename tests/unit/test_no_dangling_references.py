@@ -10,7 +10,11 @@ deleted script (todo 614 rows 5 and 19 each left several). Four checks:
 - auditor registries: the `_DAG_ORDER` and `_AGENT_ID_TO_UNIT` check lives in
   services/test_service_auditor_registry_integrity.py.
 - topics: every suffix in the Kafka topic specs is a topic some `stream_keys` function builds.
-- docs: a backticked repo path or `indicagent-*` unit name in a live doc resolves. Docs written
+- docs: a backticked repo path or `indicagent-*` unit name in a live doc resolves. A backticked
+  `.md` path under docs/, .planning/ or .claude/ also resolves in the idea docs, the open todos and
+  the planning files; those name code not built yet, so only their `.md` paths are checked. Frozen
+  records (a ledger, a filed preregistration or amendment) are exempt from the `.md` check: nobody
+  may repair a citation in them. Docs written
   before this guard hold known stale references, frozen in dangling_reference_baseline.json,
   which only ever shrinks: a new dangling reference fails, a baseline entry that now resolves
   is harmless, and whoever fixes docs prunes it (`.venv/bin/python -m
@@ -30,6 +34,7 @@ import sys
 from pathlib import Path
 
 from tests.unit._scan_support import assert_scanned
+from tests.unit.test_prereg_drafts import status_word
 
 REPO = Path(__file__).resolve().parents[2]
 SYSTEMD = REPO / "production" / "systemd"
@@ -48,6 +53,7 @@ _BACKTICK_PATH = re.compile(
     r"`((?:services|scripts|src|tools|production|tests)/[A-Za-z0-9_./-]+"
     r"\.(?:py|sh|yml|yaml|sql|service|timer|target|json|toml))`"
 )
+_BACKTICK_MD = re.compile(r"`((?:docs|\.planning|\.claude)/[A-Za-z0-9_./-]+\.md)`")
 _SCANNED_ROOT_FILES = ("CLAUDE.md", "README.md", "services/README.md")
 _HISTORY_DIRS = ("docs/archive", "docs/research", "docs/plans/archive", "docs/ideas")
 
@@ -172,6 +178,26 @@ def _doc_files() -> list[Path]:
     )  # 159
 
 
+def _idea_and_planning_files() -> list[Path]:
+    planning = REPO / ".planning"
+    files = [*(REPO / "docs" / "ideas").rglob("*.md"), *planning.glob("*.md")]
+    files += (planning / "todos").glob("*.md")
+    for folder in ("pending", "deferred"):
+        files += (planning / "todos" / folder).glob("*.md")
+    history = {"MILESTONES.md", "RETROSPECTIVE.md"}
+    return sorted(
+        assert_scanned((p for p in files if p.name not in history), 110, "idea and planning files")
+    )  # 149
+
+
+def _is_frozen_record(doc: Path) -> bool:
+    if "ledger" in doc.name:
+        return True
+    if not re.search("prereg|amendment", doc.name):
+        return False
+    return status_word(doc.read_text()) not in {"draft", "parked"}
+
+
 def _dangling_doc_references() -> set[str]:
     unit_files = _unit_files() | {p.name for p in _user_unit_paths()}
     containers = _container_names()
@@ -192,6 +218,12 @@ def _dangling_doc_references() -> set[str]:
                 continue
             if not _unit_exists(unit, unit_files):
                 found.add(f"{relative}|{unit}")
+    for doc in {*_doc_files(), *_idea_and_planning_files()}:
+        if _is_frozen_record(doc):
+            continue
+        for match in _BACKTICK_MD.finditer(doc.read_text()):
+            if not (REPO / match.group(1)).exists():
+                found.add(f"{doc.relative_to(REPO).as_posix()}|{match.group(1)}")
     return found
 
 

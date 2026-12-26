@@ -13,6 +13,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.unit.test_planning_one_home import queue_linked_files
+
 _PLANS = Path(__file__).resolve().parents[2] / "docs" / "plans"
 # parked drafts live in archive/ and may still be registered, so they stay under the same rules
 # archived before this check reached archive/, and it has no status line
@@ -37,7 +39,7 @@ def _status(text: str) -> re.Match[str] | None:
     return _STATUS.search("\n".join(text.splitlines()[:_HEAD_LINES]))
 
 
-def _status_word(text: str) -> str | None:
+def status_word(text: str) -> str | None:
     m = _status(text)
     return m.group(1).lower() if m else None
 
@@ -48,14 +50,14 @@ def test_drafts_exist() -> None:
 
 @pytest.mark.parametrize("path", _DRAFTS, ids=lambda p: p.name)
 def test_status_is_declared_and_known(path: Path) -> None:
-    word = _status_word(path.read_text())
+    word = status_word(path.read_text())
     assert word in _UNFILED | _FILED, f"{path.name}: status word {word!r} is missing or unknown"
 
 
 @pytest.mark.parametrize("path", _DRAFTS, ids=lambda p: p.name)
 def test_filed_draft_has_looks_and_no_to_fill(path: Path) -> None:
     text = path.read_text()
-    if _status_word(text) not in _FILED:
+    if status_word(text) not in _FILED:
         pytest.skip("not past DRAFT")
     assert "TO FILL" not in text, f"{path.name}: filed draft still has TO FILL items"
     assert _LOOKS_HEADING.search(
@@ -72,3 +74,10 @@ def test_unfiled_status_does_not_carry_a_filed_token(path: Path) -> None:
     assert (
         hit is None
     ), f"{path.name}: status starts {m.group(1)} but names {hit.group(0)}; move the new state first"
+
+
+@pytest.mark.parametrize("path", _DRAFTS, ids=lambda p: p.name)
+def test_unfiled_draft_is_linked_from_its_queue_row(path: Path) -> None:
+    if status_word(path.read_text()) not in {"draft", "parked"}:
+        pytest.skip("filed, voided or archived")
+    assert path in queue_linked_files(), f"{path.name}: no hypothesis queue row links this draft"
