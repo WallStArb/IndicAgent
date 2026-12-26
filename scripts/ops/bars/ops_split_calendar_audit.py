@@ -99,7 +99,7 @@ import sys
 import time
 from bisect import bisect_left, bisect_right
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, fields, replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -112,6 +112,7 @@ import psycopg  # noqa: E402
 
 from scripts.infrastructure._write_mode_args import add_write_mode_args  # noqa: E402
 from scripts.ops._common import file_sha256  # noqa: E402
+from scripts.ops.bars import ops_massive_split_gap as split_gap  # noqa: E402
 from scripts.ops.bars.ops_split_detect import SPLIT_RULE_KEYS, split_rule_from_apr  # noqa: E402
 from services.bar_selection import read_split_rows  # noqa: E402
 from src.config.apr_read import read_apr, read_apr_value_async
@@ -138,6 +139,9 @@ from src.intelligence.bars.daily_rule import (  # noqa: E402
 )
 from src.intelligence.bars.split_record_gap import (
     APR_PREFIX,  # noqa: E402
+    GapParams,  # noqa: E402
+    classify_step,  # noqa: E402
+    params_from_apr,  # noqa: E402
     within_residual,  # noqa: E402
 )
 from src.intelligence.bars.split_rescale import (  # noqa: E402
@@ -499,6 +503,20 @@ def operator_list(path: Path) -> dict[tuple[str, date], str]:
 def witnessed_splits(path: Path) -> dict[tuple[str, date], float]:
     """(symbol, execution date) -> the witnessed factor."""
     return {key: float(line["factor"]) for key, line in _operator_rows(path)}
+
+
+ISSUER_DECLARATION = "issuer_declaration"
+
+
+def issuer_declarations(path: Path) -> dict[tuple[str, date], str]:
+    """(symbol, execution date) -> the evidence of the witnessed lines the issuer itself declared
+    (reason `issuer_declaration`; lead ruling 2026-12-26). Such a split needs no tape step: a
+    stock dividend of a few percent is under what two closes can show."""
+    return {
+        key: line["evidence"].strip()
+        for key, line in _operator_rows(path)
+        if line["reason"].strip() == ISSUER_DECLARATION
+    }
 
 
 DISPOSITION_CLASSES = ("real_move", "identity")
@@ -1189,6 +1207,8 @@ def massive_rows(
     excluded: Collection[tuple[str, date]] | None = None,
     witnessed: Mapping[tuple[str, date], float] | None = None,
     reverse_residual_ratio: float | None = None,
+    issuer: Mapping[tuple[str, date], str] | None = None,
+    min_ratio: float | None = None,
 ) -> list[dict[str, Any]]:
     """The proposed rows file of ops_massive_split_audit.py as corporate_action rows (todo 600).
 
@@ -1209,11 +1229,18 @@ def massive_rows(
         excluded = operator_list(SPIN_OFF_EXCLUSIONS)
     if witnessed is None:
         witnessed = witnessed_splits(WITNESSED_SPLITS)
+    if issuer is None:
+        issuer = issuer_declarations(WITNESSED_SPLITS)
     rows: list[dict[str, Any]] = []
     decided: set[tuple[str, date]] = set()
     with path.open() as fh:
         for line in csv.DictReader(fh):
-            empty = [c for c in MASSIVE_ROWS_COLUMNS if not (line.get(c) or "").strip()]
+            declared = (line.get("tape") or "") == "issuer_witness"  # reads no close
+            empty = [
+                c
+                for c in MASSIVE_ROWS_COLUMNS
+                if not (line.get(c) or "").strip() and not (declared and c == "tape_level_step")
+            ]
             if empty:
                 raise ValueError(f"{path.name}: {empty} missing on a line")
             symbol, day = line["symbol"].strip(), date.fromisoformat(line["effective_date"])
@@ -1224,12 +1251,20 @@ def massive_rows(
                 "tape_step",
                 "level_step",
                 "yahoo_witness",
+                "issuer_witness",
                 "tape_vendor",
             ):
                 raise ValueError(f"{where}: {line['status']}/{line['tape']} is not a proposed row")
             factor = float(line["factor"])
             execution = date.fromisoformat(line["execution_date"])
-            if line["tape"] == "yahoo_witness":
+            if declared:
+                if (symbol, execution) not in issuer:
+                    raise ValueError(f"{where}: no issuer declaration on the witnessed list")
+                if min_ratio is None or max(factor, 1.0 / factor) >= min_ratio:
+                    raise ValueError(f"{where}: the tape can see x{factor}, read it instead")
+                if day != split_gap.last_session_before(execution):
+                    raise ValueError(f"{where}: {day} is not the session before {execution}")
+            if line["tape"] in ("yahoo_witness", "issuer_witness"):
                 seen = witnessed.get((symbol, execution))
                 if seen is None or not math.isclose(seen, factor, rel_tol=_WITNESS_FACTOR_TOL):
                     raise ValueError(f"{where}: factor {factor!r} is not witnessed ({seen!r})")
@@ -1284,7 +1319,8 @@ def massive_rows(
                         "families": line["families"].split(","),
                         "reference_raw_ids": line["reference_raw_ids"].split(";"),
                         "tape": line["tape"],
-                        "tape_level_step": float(line["tape_level_step"]),
+                        "tape_level_step": (None if declared else float(line["tape_level_step"])),
+                        **({"witness_evidence": issuer[symbol, execution]} if declared else {}),
                         # Not rows_file: that key marks a todo 592 operator row.
                         "proposed_file": path.name,
                         "proposed_sha256": digest,
@@ -1329,6 +1365,14 @@ def _residual_ratio(conn: Any) -> float | None:
     return None if value is None else float(value)
 
 
+def _min_level_ratio(conn: Any) -> float | None:
+    """None before migration 680: massive_rows then refuses every issuer_witness line."""
+    key = APR_PREFIX + "min_ratio"
+    with conn.cursor() as cur:
+        value = read_apr(cur, patterns=[key]).get(key)
+    return None if value is None else float(value)
+
+
 def apply_massive(settings: Settings, path: Path, *, commit: bool) -> int:
     """One transaction: the proposed Massive rows whose event is undecided (todo 600), each
     re-judged and its pages checked; rolled back unless commit, and commit refused until the
@@ -1342,7 +1386,12 @@ def apply_massive(settings: Settings, path: Path, *, commit: bool) -> int:
         settings,
         lambda conn: _references_served(
             conn,
-            massive_rows(path, _apr(conn).rule, reverse_residual_ratio=_residual_ratio(conn)),
+            massive_rows(
+                path,
+                _apr(conn).rule,
+                reverse_residual_ratio=_residual_ratio(conn),
+                min_ratio=_min_level_ratio(conn),
+            ),
         ),
         commit=commit,
         insert_sql=_INSERT_MASSIVE_SQL,
@@ -1371,12 +1420,18 @@ YAHOO_WITNESS_CSV = project_root / "logs/split_audit_646/2026-11-10/yahoo_witnes
 CORRECTIONS_EVIDENCE_CSV = project_root / "logs/split_audit_646/2026-11-10/corrections_batch.csv"
 _OLD_ROW_SQL = """
 SELECT action_id::text, symbol, effective_date, factor, inferred_by, recorded_at,
-       detail ? 'unadjusted_routes' OR detail ? 'rows_file'
+       detail ? 'unadjusted_routes', detail ? 'rows_file', detail::text
 FROM corporate_action_current WHERE action_id = %s::uuid
 """
 _NEIGHBOUR_SQL = """
 SELECT action_id::text, action_type, effective_date, factor FROM corporate_action
 WHERE symbol = %s AND action_id <> %s::uuid AND effective_date BETWEEN %s::date - %s AND %s::date + %s
+"""
+# A redate's neighbours: the current market rows only. A route correction is another fact and stays.
+_REDATE_NEIGHBOUR_SQL = """
+SELECT action_id::text, action_type, effective_date, factor FROM corporate_action_current
+WHERE symbol = %s AND action_id <> %s::uuid AND effective_date BETWEEN %s::date - %s AND %s::date + %s
+  AND NOT (detail ? 'unadjusted_routes' OR (inferred_by = 'calendar_audit' AND detail ? 'rows_file'))
 """
 _INSERT_CORRECTION_SQL = """
 INSERT INTO corporate_action
@@ -1416,6 +1471,11 @@ def correction_lines(path: Path, rule: SplitRatioRule) -> list[dict[str, Any]]:
                 "new_effective_date": date.fromisoformat(line["new_effective_date"]),
                 "new_factor": ratio,
                 "reason": line["reason"].strip(),
+                "vendor_ex_date": (
+                    date.fromisoformat(line["vendor_ex_date"].strip())
+                    if (line.get("vendor_ex_date") or "").strip()
+                    else None
+                ),
             }
         )
     return out
@@ -1498,12 +1558,48 @@ def judge_correction(
     }
 
 
+def judge_redate(
+    old: Mapping[str, Any],
+    new_day: date,
+    new_factor: float,
+    ex_date: date,
+    listed: Collection[tuple[date, float]],
+    tape: Sequence[tuple[date, float]],
+    gap: GapParams,
+) -> dict[str, Any]:
+    """The evidence of a redate that carries the superseded row's witness (lead ruling
+    2026-12-26), or ValueError. The factor is unchanged and only the date moves; the vendor lists
+    (ex_date, factor) for the name; new_day is the session before ex_date; and Massive's raw 1d
+    steps across new_day by the factor, where the level test can see so small a ratio. Pure."""
+    where = f"{old['symbol']} {old['effective_date']} x{old['factor']}"
+    if not math.isclose(new_factor, old["factor"], rel_tol=1e-9):
+        raise ValueError(f"{where}: a redate keeps the factor, {new_factor} is another")
+    if new_day == old["effective_date"]:
+        raise ValueError(f"{where}: the correction changes nothing")
+    if abs((new_day - old["effective_date"]).days) > SAME_EVENT_DAYS:
+        raise ValueError(f"{where}: {new_day} is outside the same event")
+    if not any(day == ex_date and math.isclose(f, new_factor, rel_tol=1e-6) for day, f in listed):
+        raise ValueError(f"{where}: the splits list does not list x{new_factor} on {ex_date}")
+    if new_day != split_gap.last_session_before(ex_date):
+        raise ValueError(f"{where}: {new_day} is not the session before {ex_date}")
+    bracket = _bracket([d for d, _c in tape], new_day + timedelta(days=1))
+    sides = (None, None) if bracket is None else (tape[bracket[0]], tape[bracket[1]])
+    verdict = classify_step(new_factor, *sides, gap)
+    if verdict == "no_bar":
+        raise ValueError(f"{where}: Massive raw 1d does not bracket {new_day}")
+    if verdict == "no_step":
+        raise ValueError(f"{where}: the tape does not read an unadjusted {new_factor}")
+    return {"vendor_ex_date": ex_date.isoformat(), "tape_level_test": verdict}
+
+
 def _correct_one(
     conn: Any,
     line: Mapping[str, Any],
     witness: Mapping[tuple[str, date], Mapping[str, str]],
     params: AuditParams,
     provenance: Mapping[str, Any],
+    listed: Mapping[str, Collection[tuple[date, float]]],
+    gap: GapParams | None,
     *,
     commit: bool,
 ) -> dict[str, Any]:
@@ -1514,17 +1610,40 @@ def _correct_one(
         found = cur.fetchone()
         if found is None:
             raise ValueError(f"{line['old_action_id']}: not a current corporate_action row")
-        action_id, symbol, old_day, old_factor, source, recorded_at, scoped = found
+        (
+            action_id,
+            symbol,
+            old_day,
+            old_factor,
+            source,
+            recorded_at,
+            routes,
+            rows_file,
+            old_detail,
+        ) = found
         if source not in CORRECTABLE_SOURCES:
             raise ValueError(f"{symbol} {action_id}: {source} rows are never corrected here")
+        # A redate takes a market row written from a rows file too (VIXM, SNDK, SITM were).
+        scoped = routes or (
+            not is_market_split(source, operator_rows_file=rows_file)
+            if line["vendor_ex_date"]
+            else rows_file
+        )
         if scoped:
             raise ValueError(f"{symbol} {action_id}: a route-scoped row is never corrected here")
         old = {"symbol": symbol, "effective_date": old_day, "factor": old_factor}
         new_day, factor = line["new_effective_date"], line["new_factor"]
         tape = [(d, float(c)) for d, c in conn.execute(_MASSIVE_RAW_SQL, (symbol,))]
-        evidence = judge_correction(old, new_day, factor, witness, tape, params)
+        ex_date = line["vendor_ex_date"]
+        if ex_date is None:
+            evidence = judge_correction(old, new_day, factor, witness, tape, params)
+        else:
+            evidence = judge_redate(
+                old, new_day, factor, ex_date, listed.get(symbol, ()), tape, gap
+            )
+            evidence["carried_witness"] = json.loads(old_detail)
         cur.execute(
-            _NEIGHBOUR_SQL,
+            _NEIGHBOUR_SQL if ex_date is None else _REDATE_NEIGHBOUR_SQL,
             (symbol, action_id, new_day, SAME_EVENT_DAYS, new_day, SAME_EVENT_DAYS),
         )
         if neighbours := cur.fetchall():
@@ -1586,24 +1705,41 @@ def correct_massive(
         raise SystemExit(
             "--correct-massive --commit is refused: the consumers do not read both sources"
         )
-    witness = yahoo_witness_lines(witness_path)
-    provenance = {
-        "corrections_file": path.name,
-        "corrections_sha256": file_sha256(path),
-        "witness_file": witness_path.name,
-        "witness_sha256": file_sha256(witness_path),
-    }
+    provenance = {"corrections_file": path.name, "corrections_sha256": file_sha256(path)}
     landed: list[dict[str, Any]] = []
     refused = 0
     with psycopg.connect(settings.database_url) as conn:
         params = _apr(conn)
+        lines = correction_lines(path, params.rule)
+        gap = None
+        if any(line["vendor_ex_date"] for line in lines):
+            keys = [APR_PREFIX + f.name for f in fields(GapParams)]
+            with conn.cursor() as cur:
+                gap = params_from_apr(read_apr(cur, keys))
         conn.commit()
         # Autocommit, so each row's conn.transaction() is a real transaction (not a savepoint
         # inside one open since the APR read) and SET LOCAL ROLE ends with it.
         conn.autocommit = True
-        for line in correction_lines(path, params.rule):
+        witness: dict[tuple[str, date], dict[str, str]] = {}
+        if any(line["vendor_ex_date"] is None for line in lines):
+            witness = yahoo_witness_lines(witness_path)
+            provenance |= {
+                "witness_file": witness_path.name,
+                "witness_sha256": file_sha256(witness_path),
+            }
+        listed: dict[str, set[tuple[date, float]]] = {}
+        if any(line["vendor_ex_date"] for line in lines):
+            root = project_root / "data" / "massive" / "reference"
+            since = min(line["new_effective_date"] for line in lines)
+            for row in split_gap.captured_splits(root, since):  # tickers of the names redated
+                factor = float(row["split_to"]) / float(row["split_from"])
+                day = date.fromisoformat(row["execution_date"])
+                listed.setdefault(row["ticker"], set()).add((day, factor))
+        for line in lines:
             try:
-                done = _correct_one(conn, line, witness, params, provenance, commit=commit)
+                done = _correct_one(
+                    conn, line, witness, params, provenance, listed, gap, commit=commit
+                )
             except ValueError as error:
                 refused += 1
                 print(f"refused {line['old_action_id']}: {error}")

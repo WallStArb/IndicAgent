@@ -2312,3 +2312,57 @@ def test_is_permanent_no_data_marker_and_rate_limit():
 
     assert is_permanent_no_data("SomeError: $X: possibly delisted; no data")
     assert not is_permanent_no_data("YFRateLimitError: Too Many Requests. Rate limited")
+
+
+# -- a redate that carries the superseded row's witness (lead ruling 2026-12-26) ------------------
+
+_GAP = audit.GapParams(45, 0.02, 0.25, 7, 14, 1.5, 7, 40, 1.5)
+_SNDK_OLD = {"symbol": "SNDK", "effective_date": _D("2026-11-13"), "factor": 8.0}
+_SNDK_TAPE = [
+    (_D(d), c) for d, c in (("2026-11-13", 885.0), ("2026-11-19", 800.0), ("2026-11-20", 101.0))
+]
+_SNDK_LISTED = {(_D("2026-11-20"), 8.0)}
+
+
+def test_a_redate_carries_the_witness_when_only_the_date_moves():
+    evidence = audit.judge_redate(
+        _SNDK_OLD, _D("2026-11-19"), 8.0, _D("2026-11-20"), _SNDK_LISTED, _SNDK_TAPE, _GAP
+    )
+    assert evidence["vendor_ex_date"] == "2026-11-20"
+    assert evidence["tape_level_test"] == "confirmed"
+
+
+def test_a_redate_of_a_ratio_the_level_test_cannot_see_reads_no_tape():
+    old = {"symbol": "SD", "effective_date": _D("2026-11-13"), "factor": 1.05}
+    evidence = audit.judge_redate(
+        old, _D("2026-11-19"), 1.05, _D("2026-11-20"), {(_D("2026-11-20"), 1.05)}, [], _GAP
+    )
+    assert evidence["tape_level_test"] == "small_ratio"
+
+
+@pytest.mark.parametrize(
+    ("day", "factor", "ex", "tape", "why"),
+    [
+        ("2026-11-19", 4.0, "2026-11-20", _SNDK_TAPE, "factor"),
+        ("2026-11-13", 8.0, "2026-11-20", _SNDK_TAPE, "changes nothing"),
+        ("2026-11-18", 8.0, "2026-11-20", _SNDK_TAPE, "session before"),
+        ("2026-11-20", 8.0, "2026-11-23", _SNDK_TAPE, "not list"),
+        ("2014-03-03", 8.0, "2026-11-20", _SNDK_TAPE, "same event"),
+        ("2026-11-19", 8.0, "2026-11-20", [(d, 100.0) for d, _ in _SNDK_TAPE], "does not read"),
+        ("2026-11-19", 8.0, "2026-11-20", _SNDK_TAPE[:2], "bracket"),
+    ],
+)
+def test_a_redate_is_refused(day, factor, ex, tape, why):
+    with pytest.raises(ValueError, match=why):
+        audit.judge_redate(_SNDK_OLD, _D(day), factor, _D(ex), _SNDK_LISTED, tape, _GAP)
+
+
+def test_a_correction_line_may_name_the_vendor_ex_date(tmp_path):
+    path = tmp_path / "c.csv"
+    path.write_text(
+        ",".join(audit.CORRECTIONS_COLUMNS)
+        + f",vendor_ex_date\n{_ID},2026-11-19,8,redate,2026-11-20\n"
+    )
+    assert audit.correction_lines(path, _RULE)[0]["vendor_ex_date"] == _D("2026-11-20")
+    [plain] = audit.correction_lines(_corrections(tmp_path, f"{_ID},2015-05-19,4.0,r"), _RULE)
+    assert plain["vendor_ex_date"] is None

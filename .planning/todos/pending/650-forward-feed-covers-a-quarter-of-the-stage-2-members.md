@@ -112,9 +112,17 @@ SNDK, VIXM and SITM are recorded for the Alpaca seam and are superseded at the s
 splits since 11-16 are unrecorded (1 on an active name) and 74 are on tickers no span covers. Record none before the
 switch.
 
-- Until the switch, do not apply a candidate's date without checking it: `_LAST_OLD_SCALE_SQL` takes the last Massive 1d
-  session before the ex-date, and raw now runs past the 11-16 seam. Bound it at the archive end
-  (`src/intelligence/bars/archive_end.py`) and remove the bound at the switch.
+- CBSH (todo 649; lead ruling 2026-12-26: the issuer's declaration is an accepted witness). 5% stock dividend,
+  declared 2026-10-30, record date 12-01, payable 12-22
+  ([release](https://investor.commercebank.com/news-info/financial-news-releases/press-release/2026/Commerce-Bancshares-Inc--Declares-Stock-Dividend-and-Quarterly-Cash-Dividend-on-Common-Stock/default.aspx),
+  read 2026-12-26; it states no ex-date, the lead's ex 12-01 is the record date and matches the canonical step
+  53.73 to 49.92). Not written yet: record with the step 6 splits, dated 11-30, factor 1.05: the market row
+  (`massive/sip_flat`) and its `alpaca/sip_rth` route row together, since Alpaca raw through 11-30 is on the old
+  scale. From 12-01 both raw series are on the new scale. Todo 649 (migration 698) lands in that window.
+- Date a split row at the last session before the ex-date (the gap script's rule, which the split auditor shares).
+  Never cap it at the archive end: from 11-16 canonical is Alpaca, and a row dated 11-13 for a later ex-date leaves
+  the real step, adds one at the seam, and a second row beside it divides twice. Alpaca bars on the old scale between
+  the archive end and the ex-date need their own `alpaca/sip_rth` route row (as SITM).
 - AAOX: an unrecorded reverse split of about 1:16 around 12-02 (Alpaca adjusted bars are exactly 16x the Massive raw
   for 11-16 to 11-30). Its 5m 11-16..11-30 is held as a hole by a source-policy row until the split is recorded
   (ledger 2026-12-17a).

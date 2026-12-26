@@ -1,250 +1,206 @@
-"""Unit tests for split_feed_auditor (todo 649). CI-clean: no DB, no network."""
+"""Unit tests for split_feed_auditor and massive_splits (todo 649). CI-clean: no DB, no network."""
 
 from __future__ import annotations
 
 import csv
+import gzip
+import hashlib
+import json
 import sys
-from datetime import UTC, date, datetime
+from datetime import date
 from pathlib import Path
-from types import SimpleNamespace
 
-import httpx
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parents[3]))
 
+from scripts.infrastructure.massive.massive_reference_capture import CaptureError
 from services.split_feed_auditor import (
     _CANDIDATE_COLUMNS,
-    FeedError,
-    FeedSplit,
-    Flagged,
-    Judgement,
-    Recorded,
+    AuditError,
     candidate_rows,
-    feed_window,
-    fetch_feed,
+    check_capture_age,
     judge_splits,
-    parse_feed_splits,
+    newest_splits,
     write_candidates,
 )
-from src.config.settings import Settings
-
-TODAY = date(2026, 11, 23)
-_SETTINGS = Settings(alpaca_key_id="key", alpaca_secret_key="secret")
-KW = {"record_lookback_days": 7, "row_grace_days": 2, "rel_tol": 0.02}
-
-
-def _dt(day: str, hour: int = 4) -> datetime:
-    return datetime.fromisoformat(day).replace(hour=hour, tzinfo=UTC)
-
-
-def _fwd(symbol="SNDK", ex="2026-11-23", old=1, new=8, kind="split") -> FeedSplit:
-    return FeedSplit(symbol, date.fromisoformat(ex), kind, float(old), float(new))
-
-
-def _judge(splits, active=("SNDK",), recorded=(), flagged=()):
-    return judge_splits(splits, set(active), list(recorded), list(flagged), TODAY, **KW)
-
-
-def _page(forward=(), reverse=(), token=None):
-    page = {"corporate_actions": {"forward_splits": list(forward), "reverse_splits": list(reverse)}}
-    if token:
-        page["next_page_token"] = token
-    return page
-
-
-def _entry(symbol="SNDK", ex="2026-11-20", old=1, new=8):
-    return {"symbol": symbol, "ex_date": ex, "old_rate": old, "new_rate": new}
-
-
-# parse
-
-
-def test_parse_reverse_split_factor_is_new_over_old():
-    (split,) = parse_feed_splits(_page(reverse=[_entry("VIXM", "2026-11-19", 2, 1)]))
-    assert split.action_type == "reverse_split"
-    assert split.factor == 0.5
-
-
-def test_parse_drops_duplicate_rows_across_pages():
-    pages = [_page(forward=[_entry()]), _page(forward=[_entry()])]
-    assert len(parse_feed_splits(pages)) == 1
-
-
-@pytest.mark.parametrize(
-    "bad",
-    [
-        {},
-        {"corporate_actions": None},
-        _page(forward=[{"symbol": "X", "ex_date": "2026-11-20", "old_rate": 0, "new_rate": 2}]),
-        _page(forward=[{"symbol": "X", "ex_date": "not-a-date", "old_rate": 1, "new_rate": 2}]),
-        _page(forward=[{"ex_date": "2026-11-20", "old_rate": 1, "new_rate": 2}]),
-    ],
+from src.intelligence.bars.corporate_actions import SplitRatioRule
+from src.intelligence.bars.massive_splits import (
+    MappedSplit,
+    VendorSplitRecord,
+    map_splits,
 )
-def test_parse_rejects_malformed_payload_loudly(bad):
-    with pytest.raises(FeedError):
-        parse_feed_splits(bad)
+
+D = date.fromisoformat
+TODAY = D("2026-12-24")
+RULE = SplitRatioRule(max_numerator=1000, max_denominator=4, rel_tol=0.002)
 
 
-# fetch: the feed being down must raise, never read as "no splits"
+def _split(symbol="AAA", ex="2026-12-23", old=1, new=8, kind="forward_split") -> MappedSplit:
+    return MappedSplit(symbol, VendorSplitRecord(symbol, D(ex), old, new, kind))
 
 
-def _client(handler) -> httpx.Client:
-    return httpx.Client(transport=httpx.MockTransport(handler))
+def _judge(splits, active=("AAA",), recorded=None, spin_offs=(), unmapped=(), members=(), names=()):
+    instruments = {s.symbol: False for s in splits} | {n: False for n in names}
+    instruments |= {n: True for n in active}
+    return judge_splits(
+        splits,
+        list(unmapped),
+        instruments,
+        set(members),
+        recorded or {},
+        TODAY,
+        rule=RULE,
+        spin_offs=set(spin_offs),
+        window_start=D("2026-11-16"),
+        record_lookback_days=7,
+        row_grace_days=2,
+    )
 
 
-def test_feed_server_error_raises():
-    client = _client(lambda request: httpx.Response(503, text="down"))
-    with pytest.raises(FeedError, match="503"):
-        fetch_feed(_SETTINGS, date(2026, 11, 9), TODAY, client)
+def test_an_active_gap_is_pending_then_overdue_and_only_overdue_fails():
+    fresh, old = _split(), _split(ex="2026-11-20")  # older than any lookback, still listed
+    judged = _judge([fresh, old])
+    assert judged.pending == [fresh] and judged.overdue == [old] and judged.failed
+    assert not _judge([fresh]).failed and _judge([fresh]).warns
 
 
-def test_feed_transport_error_raises():
-    def boom(request):
-        raise httpx.ConnectError("no route")
-
-    with pytest.raises(FeedError, match="feed request failed"):
-        fetch_feed(_SETTINGS, date(2026, 11, 9), TODAY, _client(boom))
+def test_an_inactive_gap_is_held_and_does_not_fail_or_warn():
+    judged = _judge([_split(ex="2026-11-20")], active=())
+    assert len(judged.held) == 1 and not judged.failed and not judged.warns
 
 
-def test_feed_non_json_body_raises():
-    client = _client(lambda request: httpx.Response(200, text="<html>"))
-    with pytest.raises(FeedError, match="not JSON"):
-        fetch_feed(_SETTINGS, date(2026, 11, 9), TODAY, client)
+def test_spin_off_ratios_are_never_split_gaps_and_stock_dividends_are():
+    odd = _split(ex="2026-11-20", old=1000, new=1973)
+    assert _judge([odd]).review == [odd] and not _judge([odd]).failed
+    assert _judge([odd], spin_offs={("AAA", D("2026-11-21"))}).spin_off == [odd]
+    stock = _split(ex="2026-11-20", old=100, new=105, kind="stock_dividend")
+    assert _judge([stock]).overdue == [stock]
 
 
-def test_feed_follows_pages_and_returns_all_splits():
-    def handler(request: httpx.Request) -> httpx.Response:
-        if request.url.params.get("page_token") == "p2":
-            return httpx.Response(200, json=_page(reverse=[_entry("VIXM", "2026-11-19", 2, 1)]))
-        return httpx.Response(200, json=_page(forward=[_entry()], token="p2"))
-
-    splits = fetch_feed(_SETTINGS, date(2026, 11, 9), TODAY, _client(handler))
-    assert [s.symbol for s in splits] == ["VIXM", "SNDK"]
-
-
-# judge
+def test_only_a_row_on_the_session_before_the_ex_date_holds_a_split():
+    split = [_split(ex="2026-12-10")]
+    assert _judge(split, recorded={"AAA": [(D("2026-12-09"), 8.0)]}).recorded == split
+    seam = _judge(split, recorded={"AAA": [(D("2026-12-01"), 8.0)]})
+    assert seam.misdated == split and not seam.recorded and seam.warns and not seam.failed
+    assert _judge(split, recorded={"AAA": [(D("2026-11-13"), 8.0)]}).overdue == split
+    assert _judge(split, recorded={"AAA": [(D("2026-12-09"), 2.0)]}).overdue == split
+    near = [_split(ex="2026-12-10", old=20, new=21, kind="stock_dividend")]
+    assert _judge(near, recorded={"AAA": [(D("2026-12-09"), 1.03)]}).overdue == near
 
 
-def test_inactive_name_is_ignored():
-    judgement = _judge([_fwd("DEAD")], active=("SNDK",))
-    assert [s.symbol for s in judgement.inactive] == ["DEAD"]
-    assert not judgement.failed and not judgement.candidates
+def test_one_row_holds_one_split_and_a_second_row_for_it_fails():
+    first, second = _split(ex="2026-11-18"), _split(ex="2026-12-10")
+    row = [(D("2026-11-17"), 8.0)]
+    judged = _judge([first, second], recorded={"AAA": row})
+    assert judged.recorded == [first] and judged.overdue == [second]
+    both = _judge([first, second], recorded={"AAA": row + [(D("2026-12-09"), 8.0)]})
+    assert both.recorded == [first, second] and not both.failed
+    twice = _judge([first], recorded={"AAA": row + [(D("2026-11-18"), 8.0)]})
+    assert twice.duplicate == [first] and twice.failed  # both rows divide the same prices
+    assert _judge([first, first], recorded={"AAA": row}).overdue == []  # listed twice
 
 
-def test_recorded_split_does_not_realert():
-    row = Recorded("SNDK", "split", 8.0, _dt("2026-11-21"))
-    judgement = _judge([_fwd(ex="2026-11-20")], recorded=[row])
-    assert judgement.recorded and not judgement.failed and not judgement.candidates
+def test_a_split_before_the_window_takes_its_own_row_first():
+    before, after = _split(ex="2026-11-10"), _split(ex="2026-11-18")
+    judged = _judge([before, after], recorded={"AAA": [(D("2026-11-09"), 8.0)]})
+    assert judged.overdue == [after] and not judged.recorded
 
 
-def test_recorded_reverse_split_matches_its_own_factor():
-    split = _fwd("VIXM", "2026-11-19", 2, 1, "reverse_split")
-    row = Recorded("VIXM", "reverse_split", 0.5, _dt("2026-11-20"))
-    assert _judge([split], active=("VIXM",), recorded=[row]).recorded == [split]
+def test_an_unrecorded_member_is_named_and_warns_without_failing():
+    split = _split(ex="2026-11-20")
+    judged = _judge([split], active=(), members=("AAA",))
+    assert judged.held_member == [split] and not judged.held
+    assert not judged.warns and not judged.failed  # its own class and log line
+    record = VendorSplitRecord("AAA", D("2026-12-10"), 1, 2, "forward_split")
+    unspanned = _judge([], active=(), names=("AAA",), members=("AAA",), unmapped=[record])
+    assert unspanned.unspanned_member == [record] and not unspanned.failed
 
 
-def test_row_with_the_wrong_factor_or_type_does_not_cover_the_split():
-    split = _fwd("VIXM", "2026-11-23", 2, 1, "reverse_split")
-    wrong_factor = Recorded("VIXM", "reverse_split", 2.0, _dt("2026-11-23"))
-    wrong_type = Recorded("VIXM", "split", 0.5, _dt("2026-11-23"))
-    judgement = _judge([split], active=("VIXM",), recorded=[wrong_factor, wrong_type])
-    assert not judgement.recorded and judgement.unseen == [split]
+def test_an_unmapped_ticker_of_an_active_name_fails():
+    record = VendorSplitRecord("AAA", D("2026-12-10"), 1, 2, "forward_split")
+    assert _judge([], unmapped=[record]).unspanned_active == [record]
+    assert _judge([], unmapped=[record]).failed
+    quiet = _judge([], active=(), names=("AAA~1",), unmapped=[record])
+    assert quiet.unmapped_named == [record] and not quiet.failed
+    assert _judge([], active=("AAA~1",), unmapped=[record]).failed  # the `~` name is AAA
+    listed = _judge([], unmapped=[record], spin_offs={("AAA", D("2026-12-08"))})
+    assert not listed.failed
+    other = _judge([], active=("BBB",), unmapped=[record])
+    assert other.unmapped == [record] and not other.unmapped_named and not other.failed
 
 
-def test_row_recorded_long_before_the_ex_date_does_not_cover_it():
-    old = Recorded("SNDK", "split", 8.0, _dt("2026-06-01"))
-    assert _judge([_fwd()], recorded=[old]).unseen
+def test_a_reused_ticker_is_not_credited_to_a_dead_name():
+    spans = [("OLD", "AAA", D("2010-01-01"), None), ("NEW", "AAA", D("2026-12-01"), None)]
+    record = VendorSplitRecord("AAA", D("2026-12-10"), 1, 2, "forward_split")
+    mapped, unmapped = map_splits([record], spans, {"OLD": D("2025-06-30")})
+    assert [m.symbol for m in mapped] == ["NEW"] and not unmapped
+    mapped, unmapped = map_splits([record], spans[:1], {"OLD": D("2025-06-30")})
+    assert not mapped and unmapped == [record]
 
 
-def test_flagged_split_inside_grace_is_a_candidate_not_a_failure():
-    flag = Flagged("SNDK", 0.125, _dt("2026-11-23"))
-    judgement = _judge([_fwd()], flagged=[flag])
-    assert len(judgement.candidates) == 1 and not judgement.failed
+def _capture(root: Path, results: list[dict], *, next_url=None) -> None:
+    (root / "manifest").mkdir(parents=True, exist_ok=True)
+    (root / "splits" / "20261224").mkdir(parents=True, exist_ok=True)
+    body = {"status": "OK", "results": results}
+    body |= {"next_url": next_url} if next_url else {}
+    data = json.dumps(body).encode()
+    path = "splits/20261224/p1.json.gz"
+    (root / path).write_bytes(gzip.compress(data))
+    record = {
+        "endpoint": "splits",
+        "key": "all",
+        "url": "https://x/splits",
+        "page": 1,
+        "status": 200,
+        "path": path,
+        "sha256": hashlib.sha256(data).hexdigest(),
+        "bytes": len(data),
+        "next_url": next_url,
+        "fetched_at": "2026-12-24T13:00:00+00:00",
+    }
+    (root / "manifest" / "20261224.jsonl").write_text(json.dumps(record) + "\n")
 
 
-def test_reverse_split_flag_ratio_matches_in_either_direction():
-    split = _fwd("VIXM", "2026-11-23", 2, 1, "reverse_split")
-    flag = Flagged("VIXM", 2.0, _dt("2026-11-23"))  # VIXM: price ratio 2.0 for factor 0.5
-    assert _judge([split], active=("VIXM",), flagged=[flag]).candidates == [split]
+_ROW = {
+    "ticker": "AAA",
+    "execution_date": "2026-12-10",
+    "split_from": 1,
+    "split_to": 2,
+    "adjustment_type": "forward_split",
+}
 
 
-def test_split_with_no_flag_and_no_row_fails_unseen():
-    judgement = _judge([_fwd()])
-    assert judgement.unseen and judgement.failed
+def test_the_capture_is_read_by_the_capture_tools_loader(tmp_path):
+    _capture(tmp_path, [_ROW])
+    captured_on, records = newest_splits(tmp_path, D("2026-11-09"))
+    assert captured_on == TODAY and [r.factor for r in records] == [2.0]
 
 
-def test_flag_for_another_ratio_does_not_count():
-    flag = Flagged("SNDK", 0.5, _dt("2026-11-23"))
-    assert _judge([_fwd()], flagged=[flag]).unseen
+@pytest.mark.parametrize("results,next_url", [([], None), ([_ROW], "more")])
+def test_an_empty_or_truncated_list_raises(tmp_path, results, next_url):
+    _capture(tmp_path, results, next_url=next_url)
+    with pytest.raises(CaptureError):
+        newest_splits(tmp_path, D("2026-11-09"))
 
 
-def test_flagged_split_without_a_row_past_grace_fails_overdue():
-    flag = Flagged("SNDK", 0.125, _dt("2026-11-20"))
-    judgement = _judge([_fwd(ex="2026-11-20")], flagged=[flag])
-    assert judgement.overdue and judgement.failed
+def test_no_capture_and_a_stale_one_raise(tmp_path):
+    with pytest.raises(CaptureError):
+        newest_splits(tmp_path, D("2026-11-09"))
+    check_capture_age(D("2026-12-21"), TODAY, 3)
+    with pytest.raises(AuditError):
+        check_capture_age(D("2026-12-20"), TODAY, 3)
 
 
-# candidate file
-
-
-def test_candidate_rows_use_the_calendar_market_columns(tmp_path):
-    rows = candidate_rows([_fwd(ex="2026-11-20")], {"SNDK": date(2026, 11, 13)})
-    path = tmp_path / "split_candidates.csv"
+def test_candidate_rows_are_in_the_calendar_market_format(tmp_path):
+    split = _split(ex="2026-12-10", old=2, new=1, kind="reverse_split")
+    fed = {("AAA", D("2026-12-10"))}
+    rows = candidate_rows([split], fed, D("2026-11-16"))
+    path = tmp_path / "c.csv"
     write_candidates(path, rows)
     with path.open() as handle:
         (row,) = list(csv.DictReader(handle))
-    assert row["symbol"] == "SNDK"
-    assert row["effective_date"] == "2026-11-13"
-    assert float(row["factor"]) == 8.0
-    assert row["unadjusted_routes"] == "massive/sip_flat"
     assert tuple(row) == _CANDIDATE_COLUMNS
-
-
-def test_candidate_without_a_massive_session_leaves_the_route_blank():
-    (row,) = candidate_rows([_fwd()], {"SNDK": None})
-    assert row["effective_date"] == "" and row["unadjusted_routes"] == ""
-
-
-def test_feed_with_empty_credentials_raises_before_any_request():
-    def never(request):
-        raise AssertionError("no request expected")
-
-    settings = Settings(alpaca_key_id="", alpaca_secret_key="")
-    with pytest.raises(FeedError, match="empty"):
-        fetch_feed(settings, date(2026, 11, 9), TODAY, _client(never))
-
-
-def test_feed_window_ends_yesterday_and_never_precedes_the_seam():
-    seam = date(2026, 11, 16)
-    assert feed_window(date(2026, 11, 24), 14, seam) == (seam, date(2026, 11, 23))
-    assert feed_window(date(2027, 1, 10), 14, seam) == (date(2026, 12, 27), date(2027, 1, 9))
-
-
-def test_counts_name_every_class_once():
-    judgement = Judgement(
-        recorded=[_fwd("A")],
-        inactive=[_fwd("B"), _fwd("C")],
-        candidates=[_fwd("D")] * 3,
-        unseen=[_fwd("E")] * 4,
-        overdue=[_fwd("F")] * 5,
-    )
-    assert judgement.counts() == {
-        "inactive_ignored": 2,
-        "recorded": 1,
-        "candidates": 3,
-        "unseen": 4,
-        "overdue": 5,
-    }
-
-
-def test_report_counts_sets_one_gauge_point_per_class(monkeypatch):
-    import services.split_feed_auditor as auditor
-
-    calls = []
-    monkeypatch.setattr(
-        auditor, "SPLIT_FEED_SPLITS", SimpleNamespace(set=lambda v, a: calls.append((a, v)))
-    )
-    judgement = Judgement([_fwd("A")], [], [_fwd("B")] * 2, [], [])
-    auditor.report_counts(judgement)
-    assert dict((a["class"], v) for a, v in calls) == judgement.counts()
+    # the session before the ex-date, never capped at the archive end: canonical is Alpaca there
+    assert row["factor"] == "0.5" and row["effective_date"] == "2026-12-09"
+    assert "alpaca/sip_rth" in row["evidence"]
