@@ -117,7 +117,8 @@ that `stepm_closure.narrow_sha256()` is still `4a9c3d44b4af`; an edit that must 
 5. Delete those three batteries (579 lines), their tests (227 lines), the stale passes and the empty waiver table, once `NULL_BATTERY` and
    the determinism workload point at the new module. After the read.
 6. After the read, on a yes to question 3: 669 Parts A and B (heavy, not timed). A passing route goes in a new `shape_certificates.py`,
-   which the runner passes to `admit(request, certificates)`.
+   which the runner passes to `admit(request, certificates)`. That alone opens nothing for shape B: its gate counts stress
+   cells from a list in a file Part C hashes, so its gate edit lands with the larger Part C.
 7. Bounds for shape A: write the bounds table and allow-list, bring question 2 to the owner, then run the corners (about 4 to 12 heavy
    hours, estimated from family 10). Until then each idea runs step 2's battery on its own spec.
 8. Batch counted work: one S0 snapshot (`run_spec.py --snapshot`), one ledger entry, one StepM read. Let `rehearse_book.py` take a family.
@@ -141,8 +142,9 @@ charged, the bar, and heavy hours by type, empty reruns shown.
    to the family files a battery imports voids the pass; after it, an edit the list wrongly leaves out would go unnoticed. Recommend yes.
 2. Not asked yet. Once the bounds table exists: may an idea inside it run with no battery of its own? A yes loosens a gate: the idea is
    trusted because similar synthetic ones passed. One failed corner ends the shape, with no second try. Do not approve it yet.
-3. May 669 Parts A and B run, after the 442 read? A yes loosens a stop: it gives one failed cell (20 false alarms against a limit of 18) one
-   second try on new seeds. If either part fails, slow-signal members leave vintage 1. 442's members are of that kind, so running it earlier
+3. May 669 Parts A and B run, after the 442 read? A yes loosens a stop: it gives one failed cell (20 false alarms against a limit of 18) a
+   second try in two blocks on new seeds, where one failed block is not final (the pair is judged pooled). The 0.00167 level is disclosed and
+   `hostile_h5_tau200` never gates, both looser than the every-corner rule above. A pass opens the horizon-5 stored-feature route. If either part fails, slow-signal members leave vintage 1. 442's members are of that kind, so running it earlier
    would put 442 at risk; the entry must also say what a later failure does to a 442 result already read. Recommend yes.
 4. May one more slow-signal family use the places 442 leaves in Part C? A yes loosens 2026-11-28a item 4 and 2026-12-17c item 8, which want
    a larger Part C first, and it saves one idea's wait. Recommend no: declare the larger one.
