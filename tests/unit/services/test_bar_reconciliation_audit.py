@@ -474,13 +474,14 @@ def test_a_name_without_history_is_judged_failing_not_missing():
     assert coverage[5] is False and coverage[3] == 0.0  # judged, with a named failing check
 
 
-def test_the_1d_verdict_names_are_the_backfill_dimension(monkeypatch):
-    """Todo 502: execute passes the backfill universe (every active name) to the 1d verdict
-    report, not the promoted compute_1d set."""
+def test_the_1d_verdict_names_are_the_capture_set(monkeypatch):
+    """Todo 502 and 650: execute passes the 1d capture set to the 1d verdict report, not the
+    promoted compute_1d set."""
     captured: dict[str, list[str]] = {}
 
     async def spy(self, conn, integ, window, names, seam_samples, run_start, **kw):
         captured["names"] = names
+        captured["last_sessions"] = kw.get("last_sessions")
         run = audit._VerdictRun([], {}, {}, {}, 0, [], ())
         return run
 
@@ -534,11 +535,12 @@ def test_the_1d_verdict_names_are_the_backfill_dimension(monkeypatch):
 
     class _Conn:
         async def fetch(self, sql, *args):
-            # _UNIVERSE_SQL embeds the dimension clause: compute_1d adds the eligibility
-            # column, backfill is every active name
+            # _UNIVERSE_SQL embeds the dimension clause: compute_1d adds the eligibility column
             if "compute_eligible_1d" in sql:
                 return [{"symbol": "PROMOTED"}]
-            if "is_active = true" in sql:
+            if sql == audit.INACTIVE_LAST_SESSIONS_SQL:
+                return [{"symbol": "CANDIDATE", "last": date(2024, 1, 2)}]
+            if sql == audit.CANONICAL_1D_SYMBOLS_SQL:
                 return [{"symbol": "PROMOTED"}, {"symbol": "CANDIDATE"}]
             return []
 
@@ -560,6 +562,8 @@ def test_the_1d_verdict_names_are_the_backfill_dimension(monkeypatch):
         audit.BarReconciliationAudit.execute(object.__new__(audit.BarReconciliationAudit), _Pool())
     )
     assert sorted(captured["names"]) == ["CANDIDATE", "PROMOTED"]  # the unpromoted name is judged
+    # a captured name is judged to the last delivered session, never clipped to its last bar
+    assert not captured.get("last_sessions")
     # todo 678: the spread_leg pair check runs in this nightly audit, not in a script nothing calls
     # todo 650: the six checks on dead IBKR inputs are gone and every other check still runs
     assert captured["checks"] == [
@@ -2754,3 +2758,46 @@ async def test_split_basis_checks_degrade_without_ex_date_column():
     out = await audit.BarReconciliationAudit._split_basis_checks(Conn())
     assert out["split_effective_date_basis"].result.n_findings == 0
     assert out["split_effective_date_basis"].n_judged == 0
+
+
+@pytest.mark.requires_db
+def test_a_captured_name_without_a_bar_since_11_13_gets_no_early_end():
+    """Recorded facts: AACO is an inactive closed-list candidate with a live span and no bar since
+    2026-11-13; AAPL is active. Neither is clipped, so AACO fails freshness. Read only; skips
+    without a database."""
+    import asyncio
+
+    import asyncpg
+
+    async def read():
+        try:
+            conn = await asyncpg.connect(
+                "postgresql://postgres:postgres@localhost:5432/indicagent",
+                timeout=3,
+                server_settings={"default_transaction_read_only": "on"},
+            )
+        except (OSError, asyncpg.PostgresError):
+            pytest.skip("no live database")
+        try:
+            return await audit.inactive_last_sessions(conn, ["AACO", "AAPL"])
+        finally:
+            await conn.close()
+
+    assert asyncio.run(read()) == {}
+
+
+def test_only_a_name_outside_the_capture_set_is_clipped():
+    """Todo 650: clipping a captured name to its last bar would hide a feed that stops."""
+    import asyncio
+
+    asked = []
+
+    class Conn:
+        async def fetch(self, sql, *args):
+            if sql == audit.CANONICAL_1D_SYMBOLS_SQL:
+                return [{"symbol": "LIVE"}]
+            asked.append(args[1])
+            return [{"symbol": "DEAD", "last": date(2024, 1, 2)}]
+
+    ends = asyncio.run(audit.inactive_last_sessions(Conn(), ["LIVE", "DEAD"]))
+    assert asked == [["DEAD"]] and ends == {"DEAD": date(2024, 1, 2)}

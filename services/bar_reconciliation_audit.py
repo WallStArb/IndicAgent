@@ -1,6 +1,6 @@
 """D7 nightly reconciliation audit (phase 185 plan 23, D-26, todo 462).
 
-One oneshot, on its own daily timer (indicagent-bar-reconciliation-audit.timer, 06:00 UTC,
+One oneshot, on its own daily timer (indicagent-bar-reconciliation-audit.timer, 12:35 UTC,
 since the 189-06 cutover; it was chained from the nightly backfill before), that audits each
 independent view of a bar against the others and surfaces drift, including the failure
 modes phase 185 itself introduces (skipped nightlies, stray writers, switches out of sync
@@ -26,8 +26,7 @@ with the venue study):
 
 - the 1d verdict report (plan 185-33, data layer integrity design section 6): one integrity_monitor
   row per (symbol, 1d, check) with monitor_type bar_integrity, written every run, for every
-  active name (the backfill dimension; todo 502 — a promotion candidate is judged, never
-  absent): session_coverage, policy_conformance, lineage_missing, canonical_recompute
+  name of the 1d capture set (todo 650; a promotion candidate is judged, never absent, todo 502): session_coverage, policy_conformance, lineage_missing, canonical_recompute
   (d2-v2 recomputed equals stored, bit-exact), digest_fresh, unexplained_seam,
   split_continuity and report_age, plus refused_head_1d as an informational row. The pure judgement is
   src/intelligence/bars/integrity_checks.judge_name_1d; the gates (185-41) read the rows.
@@ -78,7 +77,7 @@ from services.bar_derivation import (
     _SELECT_DAILY_SPLITS_SQL,
     _SELECT_POLICY_1D_SQL,
     _SELECT_STORED_1D_SQL,
-    CANONICAL_1D_DIMENSION,
+    CANONICAL_1D_SYMBOLS_SQL,
     read_daily_cutover,
     split_record,
 )
@@ -129,6 +128,7 @@ from src.core.database_manager import _setup_codecs
 from src.core.integrity_monitor import emit_integrity_fact_async, emit_integrity_facts_async
 from src.core.market_calendar import get_market_calendar
 from src.core.models import AssetClass
+from src.intelligence.bars.archive_end import read_archive_end_pin
 from src.intelligence.bars.daily_rule import PolicyRow, observation_from_raw
 from src.intelligence.bars.derivation import Observation, SplitRecord
 from src.intelligence.bars.integrity_checks import (
@@ -374,6 +374,36 @@ WHERE l.request_ids IS NULL
 # none, checked 2026-10-29.)
 # A name's recorded last session (migration 518, todo 519): freshness_1d judges it up to there.
 _LISTING_END_SQL = "SELECT symbol, last_session FROM listing_end_current"
+# Where an inactive name's 1d judgement ends, the earliest of: the month-end of its last effective
+# month (a membership row at as_of is effective for the following month, migration 597, so the
+# compute reads no bar after it), the day before the Massive archive end pin ($1; the Alpaca
+# nightly captures active names only, so nothing is served after it) and its last stored 1d bar (a
+# dead name's history ends there; a stale tail is not a defect, and a vendor answer missing inside
+# the history still fails session_coverage and canonical_recompute). LEAST skips a NULL.
+INACTIVE_LAST_SESSIONS_SQL = """
+SELECT i.symbol,
+       LEAST((date_trunc('month', max(m.as_of)) + interval '2 months' - interval '1 day')::date,
+             $1::date,
+             (SELECT max(t.timestamp)::date FROM market_data_ohlcv_tradeable t
+              WHERE t.symbol = i.symbol AND t.timeframe = '1d')) AS last
+FROM instruments i LEFT JOIN universe_membership m ON m.symbol = i.symbol
+WHERE NOT i.is_active AND i.symbol = ANY($2::text[])
+GROUP BY i.symbol
+"""
+
+
+async def inactive_last_sessions(conn: Any, names: Sequence[str]) -> dict[str, date]:
+    """Where judgement of a name outside the capture set ends (ops_member_verdicts_1d). A captured
+    name is absent, as is an active one: it is judged to the last delivered session unless it has a
+    listing_end row, so a feed that goes missing fails (lead ruling 2026-12-26). This audit judges
+    only captured names, so it passes no ends."""
+    captured = {r["symbol"] for r in await conn.fetch(CANONICAL_1D_SYMBOLS_SQL)}
+    names = [name for name in names if name not in captured]
+    served_to = read_archive_end_pin().archive_end - timedelta(days=1)
+    rows = await conn.fetch(INACTIVE_LAST_SESSIONS_SQL, served_to, list(names))
+    return {r["symbol"]: r["last"] for r in rows if r["last"] is not None}
+
+
 # The months a name's 5m tier covers: the month after a tier_5m as_of (the ledger is effective for
 # the sessions after its month-end, research/membership.py); slot_coverage judges only these.
 _TIER_5M_MONTHS_SQL = """
@@ -1400,8 +1430,8 @@ class BarReconciliationAudit(BaseBatch):
             window = _Window.build(now, params)
             compute = await self._universe(conn, dimension_where_clause("compute", "i"))
             compute_1d = await self._universe(conn, dimension_where_clause("compute_1d", "i"))
-            # The canonical 1d universe the daily stage derives (bar_derivation): judged as derived.
-            active = await self._universe(conn, dimension_where_clause(CANONICAL_1D_DIMENSION, "i"))
+            # The 1d capture set: judged here. The daily stage derives a superset (todo 856).
+            captured = [r["symbol"] for r in await conn.fetch(CANONICAL_1D_SYMBOLS_SQL)]
             previous_verdict_at = await conn.fetchval(_NEWEST_VERDICT_SQL, _MONITOR_TYPE_VERDICT)
 
             d7: dict[str, float] = {}
@@ -1431,7 +1461,7 @@ class BarReconciliationAudit(BaseBatch):
             checks["completeness"] = grid.completeness
             checks["masked_slots"] = grid.masked
             holds = await _clocked(d7, "held_names", read_held(conn, "1d"))
-            checks["held_names"] = _Judged(check_held_names(holds), len(active))
+            checks["held_names"] = _Judged(check_held_names(holds), len(captured))
             logger.info(
                 "bar_reconciliation.check_seconds",
                 seconds_by_check={k: round(v, 1) for k, v in d7.items()},
@@ -1442,7 +1472,7 @@ class BarReconciliationAudit(BaseBatch):
                 conn,
                 integ,
                 window,
-                active,  # every active name: a promotion candidate is judged, never absent (todo 502)
+                captured,  # a promotion candidate is judged, never absent (todo 502)
                 checks["unexplained_seams"].result.samples,
                 now,
                 holds=holds,
@@ -1714,9 +1744,8 @@ class BarReconciliationAudit(BaseBatch):
     ) -> _VerdictRun:
         """Judge every name given on the nine 1d checks (design section 6; freshness_1d against
         the last completed session, fixed once per run in `window`). The caller passes the
-        backfill dimension (every active name, todo 502): a promotion candidate without a
-        verdict is held as missing by the gate, so the judged universe is the candidates, not
-        the promoted set. A name with no 1d history judges failing (session_coverage 0), never
+        1d capture set (todo 650): a promotion candidate without a verdict is held as missing by
+        the gate (todo 502), so the judged universe is the candidates, not the promoted set. A name with no 1d history judges failing (session_coverage 0), never
         absent.
 
         `last_sessions` (symbol to date) ends a name's judgement earlier than its listing end, for

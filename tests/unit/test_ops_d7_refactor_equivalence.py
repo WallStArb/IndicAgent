@@ -145,6 +145,8 @@ class _Conn:
 
     async def fetch(self, sql, *args):
         self.reads.append(sql)
+        if sql == "SELECT capture":
+            return [{"symbol": "AAA"}]
         if sql != eq._STORED_SQL:
             return []
         assert args == ("bar_integrity", _TWE)
@@ -178,7 +180,7 @@ def _module(conn, calls, label, *, twe=_TWE, facts_1d=None, extra_read=False):
         return _report([_fact("AAA|5m", "slot_coverage", 1.0)])
 
     return SimpleNamespace(
-        CANONICAL_1D_DIMENSION="canonical_1d",
+        CANONICAL_1D_SYMBOLS_SQL="SELECT capture",
         _Params=SimpleNamespace(from_apr=lambda apr: apr),
         _IntegrityParams=SimpleNamespace(from_apr=lambda apr: apr),
         _Window=SimpleNamespace(build=lambda now, params: SimpleNamespace(training_window_end=twe)),
@@ -197,7 +199,6 @@ def _replay(monkeypatch, old_kwargs=None, new_kwargs=None, *, intraday=True):
         return {"AAA": ("hold",)}
 
     monkeypatch.setattr(eq, "read_held", held)
-    monkeypatch.setattr(eq, "dimension_where_clause", lambda dim, alias: f"{dim}:{alias}")
     conns, calls = (_Conn(), _Conn()), []
     old = _module(conns[0], calls, "old", **(old_kwargs or {}))
     new = _module(conns[1], calls, "new", **(new_kwargs or {}))

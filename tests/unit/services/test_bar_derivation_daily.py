@@ -26,6 +26,7 @@ import pytest
 
 import services.bar_derivation as bar_derivation_module
 from services.bar_derivation import BarDerivation
+from services.capture_universe import CAPTURE_UNIVERSE_SQL
 from src.intelligence.bars.daily_rule import RULE_VERSION
 from src.intelligence.bars.digest import DIGEST_ALGORITHM, bar_content_digest
 from tests.unit._apr_rows import apr_records
@@ -230,7 +231,7 @@ class FakeConn:
             return [row for rows in self.held.values() for row in rows]
         if "config_state" in sql:
             return apr_records(self.apr)
-        if "FROM instruments" in sql:
+        if sql == bar_derivation_module.DERIVED_1D_SYMBOLS_SQL or "FROM instruments" in sql:
             return [(symbol,) for symbol in sorted(self.observations)]
         if "FROM bar_source_policy" in sql:
             return self.policy
@@ -836,7 +837,7 @@ def test_changed_only_skips_symbol_without_new_answers():
     conn = FakeConn(observations=observations, stored=stored, changed_since={"TEST": False})
     result, _ = _run(conn, changed_only=True)
     assert result["totals"]["unchanged"] == 1
-    assert not any("FROM ohlcv_raw" in sql for kind, sql in conn.calls if kind == "fetch")
+    assert not any("FROM ohlcv_raw r" in sql for kind, sql in conn.calls if kind == "fetch")
     assert not conn.statements or all("ohlcv_load" not in sql for sql, _ in conn.statements)
 
 
@@ -1068,7 +1069,7 @@ def test_a_held_name_is_skipped_scoped_or_not_and_its_bars_are_never_read(tmp_pa
     assert held["outcome"] == "held"
     assert (held["new"], held["changed"], held["removed"]) == ("0", "0", "0")
     assert held["error"] == "" and "unclassified_rescale" in held["held"]  # the cause
-    read_for = [sql for kind, sql in conn.calls if kind == "fetch" and "FROM ohlcv_raw" in sql]
+    read_for = [sql for kind, sql in conn.calls if kind == "fetch" and "FROM ohlcv_raw r" in sql]
     assert len(read_for) == 1  # TEST only
 
 
@@ -1141,18 +1142,18 @@ def test_a_zero_volume_alpaca_bar_never_reaches_canonical():
     assert detail["zero_volume"] == [_D3.isoformat()]
 
 
-def test_the_daily_stage_derives_the_universe_d7_judges():
-    """2026-11-05: the daily stage and the digest rewrite derived compute_eligible_1d (1,502)
-    while D7 judged every active name (1,529, todo 502), so 27 judged names kept stale digests
-    after the d2-v5 rewrite. One dimension serves both."""
+def test_the_daily_stage_derives_every_name_d7_judges():
+    """2026-11-05: the daily stage derived one set while D7 judged another (todo 502), so 27
+    judged names kept stale digests. One query serves both: the 1d capture set (todo 650), which
+    holds every active name and every closed-list candidate with a live span."""
     from services import bar_reconciliation_audit as audit
-    from services.bar_derivation import _DISCOVER_DAILY_SYMBOLS_SQL, CANONICAL_1D_DIMENSION
-    from src.config.settings import dimension_where_clause
+    from services.bar_derivation import CANONICAL_1D_SYMBOLS_SQL
+    from services.capture_universe import CAPTURE_UNIVERSE_SQL
 
-    assert CANONICAL_1D_DIMENSION == "backfill"
-    assert dimension_where_clause(CANONICAL_1D_DIMENSION) in _DISCOVER_DAILY_SYMBOLS_SQL
-    assert "compute_eligible_1d" not in _DISCOVER_DAILY_SYMBOLS_SQL
-    assert audit.CANONICAL_1D_DIMENSION is CANONICAL_1D_DIMENSION
+    assert CAPTURE_UNIVERSE_SQL["1d"] in CANONICAL_1D_SYMBOLS_SQL
+    assert CANONICAL_1D_SYMBOLS_SQL.startswith("SELECT DISTINCT symbol")
+    assert "compute_eligible_1d" not in CANONICAL_1D_SYMBOLS_SQL
+    assert audit.CANONICAL_1D_SYMBOLS_SQL is CANONICAL_1D_SYMBOLS_SQL
 
 
 def test_stored_group_names_the_canonical_vendors_only():
@@ -1267,15 +1268,27 @@ def test_a_second_split_row_holds_the_name_whatever_the_source(split_doubts, pol
     assert result["totals"]["held"] == 1 and not conn.executemany_calls
 
 
+@pytest.mark.parametrize("policy", [None, [dict(_DEFAULT_POLICY)]], ids=["massive", "alpaca"])
+def test_an_unrecorded_split_holds_the_name_whatever_supplies_the_new_sessions(
+    split_doubts, policy
+):
+    """Alpaca restates what it serves after a split, so its new sessions step off the unadjusted
+    history too (AAOG x40 on 2026-11-17)."""
+    split_doubts.unsettled["TEST"] = "unrecorded_split 2026-11-18"
+    conn = _switched([_load(_NEW)], policy=policy)
+    assert _run(conn)[0]["totals"]["held"] == 1
+
+
 @pytest.mark.parametrize(
     ("policy", "held"),
     [(None, 1), ([dict(_DEFAULT_POLICY)], 0)],
     ids=["massive", "alpaca"],
 )
-def test_an_unsettled_split_holds_only_where_massive_supplies_the_new_sessions(
+def test_a_misdated_split_holds_only_where_massive_supplies_the_new_sessions(
     split_doubts, policy, held
 ):
-    split_doubts.unsettled["TEST"] = "unrecorded_split 2026-11-18"
+    """The Alpaca seam rows (SNDK, VIXM, SITM) are misdated on purpose."""
+    split_doubts.unsettled["TEST"] = "misdated_split 2026-11-18"
     conn = _switched([_load(_NEW)], policy=policy)
     assert _run(conn)[0]["totals"]["held"] == held
 
@@ -1321,3 +1334,22 @@ def test_a_duplicate_only_the_list_can_see_still_holds_whatever_the_source(monke
     monkeypatch.setattr(bd.split_gap, "gap_against_database", lambda *_: ([row], []))
     doubts = bd.read_split_doubts("unused", date(2026, 11, 16), 1)
     assert (list(doubts.duplicated), doubts.unsettled) == (["TEST"], {})
+
+
+def test_an_unscoped_run_derives_the_captured_names_the_capture_query_answers():
+    """Todo 650: the names come from the capture set, which holds inactive candidates, not from
+    the active instruments."""
+    observations, stored = _fixture()
+    conn = FakeConn(observations=observations, stored=stored)
+    result, _ = _run(conn, apply=False, symbols=None)
+    assert ("fetch", bar_derivation_module.DERIVED_1D_SYMBOLS_SQL) in conn.calls
+    assert result["totals"]["derived"] == len(observations)
+
+
+def test_the_derived_names_are_the_capture_set_and_every_name_massive_serves():
+    """Owner 2026-12-26, load all names: the capture set gates verdicts, not loading."""
+    bd = bar_derivation_module
+    assert bd.CANONICAL_1D_SYMBOLS_SQL.split(" ORDER BY")[0].endswith("capture")
+    assert CAPTURE_UNIVERSE_SQL["1d"] in bd.DERIVED_1D_SYMBOLS_SQL
+    for part in ("vendor = 'massive'", "kind = 'sip_flat'", '"timestamp" >= $1'):
+        assert part in bd.DERIVED_1D_SYMBOLS_SQL

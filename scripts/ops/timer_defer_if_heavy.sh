@@ -10,7 +10,7 @@
 # The timer carries several OnCalendar times. <stamp>.started holds the UTC date this guard let a run start; the unit's
 # ExecStartPost copies it to <stamp>.ok on success and ExecStopPost to <stamp>.failed otherwise. Either file holding
 # today's date makes the later retries no-ops (a run that crosses midnight stamps its start day, and a crashing audit
-# is not retried all day), so a skipped 06:00Z run is retried until one runs.
+# is not retried all day), so a skipped 12:35Z run is retried until one runs.
 # Guard only read-only audits: never the Alpaca nightly (04:40Z capture) and never the derivations.
 set -u
 REPO=${DEFER_REPO:-$(cd "$(dirname "$0")/../.." && pwd)}

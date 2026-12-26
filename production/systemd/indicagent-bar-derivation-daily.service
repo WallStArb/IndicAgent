@@ -1,6 +1,6 @@
 [Unit]
-Description=IndicAgent 1d derivation after the Alpaca nightly (services/bar_derivation.py --stage daily --changed-only)
-After=network-online.target indicagent-alpaca-nightly.service
+Description=IndicAgent 1d derivation after the Massive nightly load (services/bar_derivation.py --stage daily --changed-only)
+After=network-online.target indicagent-alpaca-nightly.service indicagent-massive-nightly.service
 Wants=network-online.target
 
 [Service]

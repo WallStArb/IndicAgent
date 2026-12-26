@@ -69,7 +69,7 @@ if str(project_root) not in sys.path:
 from services import bar_reconciliation_audit as new_audit  # noqa: E402
 from services.bar_hold import held as read_held  # noqa: E402
 from services.batch_support.db import load_apr_dict_async  # noqa: E402
-from src.config.settings import Settings, dimension_where_clause  # noqa: E402
+from src.config.settings import Settings  # noqa: E402
 from src.core.database_manager import connect_with_codecs  # noqa: E402
 
 AUDIT_PATH = "services/bar_reconciliation_audit.py"
@@ -336,10 +336,9 @@ async def replay_run(
         for r in await conns[0].fetch(_STORED_SQL, MONITOR_TYPE, twe)
     }
     (old_window, old_integ), (new_window, new_integ) = _pinned(old, new, twe, run_start, apr)
-    clause = dimension_where_clause(new.CANONICAL_1D_DIMENSION, "i")
     seams = seam_samples(stored)
     async with shared_snapshot(*conns):
-        names = await new.BarReconciliationAudit._universe(conns[0], clause)
+        names = [r["symbol"] for r in await conns[0].fetch(new.CANONICAL_1D_SYMBOLS_SQL)]
         holds = await read_held(conns[0], "1d")
         one_d = await _side_by_side(
             lambda c: old.BarReconciliationAudit._verdict_report_1d(

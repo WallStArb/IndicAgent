@@ -82,10 +82,9 @@ of the 2,755, while the 5m files are on disk through 12-23 (836). No unit is ins
 - [ ] Units installed, derivation after the 12:00Z load.
 - [ ] (762) SITM canonical 5m is continuous; close the exception by ledger line and rederive 1h and 15m.
 - [ ] (785) The 1d catch-up covers the inactive tier names. Their 1d-reading features are rebuilt after the 442 read.
-- [ ] 1d acceptance (T5): `ops_selection_gate --compare` rejects 1d, and `ops_member_verdicts_1d` clips inactive members
-      at 11-15 or their last stored bar. One verdict path over the capture set judges to the last delivered session; a
-      test fails an inactive member with a live span and no bar after 11-13; ledger line for the tighter clip (sweep
-      2026-12-24).
+- [ ] 1d acceptance (T5): `ops_selection_gate --compare` rejects 1d. Both verdict writers judge a captured name to the
+      last delivered session unless it has a `listing_end` row. Stopped names fail until each is ruled, and T5
+      acceptance lists every failure with its evidence (ledger 2026-12-26a).
 - [ ] Derive the capture set plus names whose span was live in an unbuilt month plus names with a split newer than
       their 1d digest, or the month-end build refuses on stale splits (`ACP~017VSC04`, `FBYDP`, `MTEKW` today; sweep
       2026-12-24).

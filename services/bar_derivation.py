@@ -106,6 +106,7 @@ from services.bar_hold import held as read_held
 from services.bar_scrub import FlagRow, scrub_symbols, write_flags
 from services.batch_support.config import cfg as _cfg
 from services.batch_support.db import load_apr_dict_async
+from services.capture_universe import CAPTURE_UNIVERSE_SQL
 from services.feed_load import VENDOR as FEED_VENDOR
 from services.feed_load import (
     FeedLoad,
@@ -114,7 +115,7 @@ from services.feed_load import (
     unrecorded_days,
     unvouched_days,
 )
-from src.config.settings import Settings, dimension_where_clause
+from src.config.settings import Settings
 from src.core.agent.base_batch import BaseBatch
 from src.intelligence.bars.archive_end import resolve_archive_end
 from src.intelligence.bars.corporate_actions import (
@@ -443,16 +444,23 @@ _DAILY_REPORT_COLUMNS = (
     "unserved_primary",
 )
 
-# The canonical 1d universe: every active name (the backfill dimension), the one set the daily
-# stage derives, the digest rewrite rewrites and D7's 1d report judges (todo 502: a promotion
-# candidate is judged, so its canonical bars and digests must be derived too). compute_eligible_1d
-# gates compute, never the data layer: deriving only it left 27 judged names on a stale rule
-# version (2026-11-05, digest_fresh 27 after the d2-v5 rewrite).
-CANONICAL_1D_DIMENSION = "backfill"
-_DISCOVER_DAILY_SYMBOLS_SQL = (
-    f"SELECT symbol FROM instruments WHERE {dimension_where_clause(CANONICAL_1D_DIMENSION)} "
-    "ORDER BY symbol"
+# The 1d capture set (services/capture_universe.py, todo 650): the names D7's 1d report judges.
+# Never compute_eligible_1d: that gates compute, and deriving only it left 27 judged names on a
+# stale rule version (2026-11-05).
+CANONICAL_1D_SYMBOLS_SQL = (
+    f"SELECT DISTINCT symbol FROM ({CAPTURE_UNIVERSE_SQL['1d']}) capture ORDER BY symbol"
 )
+# The names the daily stage derives and the digest rewrite rewrites: the capture set (every judged
+# name must be derived, todo 502) and every name Massive serves a 1d bar for from the archive end
+# $1 (owner 2026-12-26: load all names; verdicts on the rest wait, todo 856). A name whose Massive
+# raw stops earlier has nothing new to derive.
+DERIVED_1D_SYMBOLS_SQL = f"""
+SELECT symbol FROM ({CAPTURE_UNIVERSE_SQL['1d']}) capture
+UNION
+SELECT symbol FROM ohlcv_raw
+WHERE timeframe = '1d' AND vendor = 'massive' AND kind = 'sip_flat' AND "timestamp" >= $1
+ORDER BY symbol
+"""
 
 # The current raw 1d rows of the d2-v4 series ($2 vendors, $3 kinds, $4 session zones, zipped
 # pairwise: daily_rule.RAW_DAILY_SERIES and RAW_DAILY_SESSION_ZONE). bar_date is the session date,
@@ -1629,7 +1637,10 @@ class BarDerivation(BaseBatch):
             targets = (
                 list(self._symbols)
                 if self._symbols
-                else [r[0] for r in await conn.fetch(_DISCOVER_DAILY_SYMBOLS_SQL)]
+                else [
+                    r[0]
+                    for r in await conn.fetch(DERIVED_1D_SYMBOLS_SQL, _utc_day(params.archive_end))
+                ]
             )
             # Held names (services/bar_hold.py, plan 185-51): skipped scoped or not, so no run
             # applies a rewrite a decision is still pending on. Read once per run.
@@ -1831,9 +1842,14 @@ class BarDerivation(BaseBatch):
         unsettled = params.split_doubts.unsettled
         listed = "no usable splits capture" if unsettled is None else unsettled.get(symbol)
         if doubt is None and listed:
+            # an unrecorded split steps any feed's new sessions; a misdated row only Massive's
+            any_feed = listed.startswith(split_gap.UNRECORDED)
             if any(
                 day >= params.archive_end
-                and resolve_policy(params.policy, symbol, day).primary_source == FEED_VENDOR
+                and (
+                    any_feed
+                    or resolve_policy(params.policy, symbol, day).primary_source == FEED_VENDOR
+                )
                 for day in {o.bar_date for o in observations} | set(stored)
             ):
                 doubt = listed
@@ -2042,7 +2058,12 @@ class BarDerivation(BaseBatch):
             symbols = (
                 list(self._symbols)
                 if self._symbols
-                else [r[0] for r in await conn.fetch(_DISCOVER_DAILY_SYMBOLS_SQL)]
+                else [
+                    r[0]
+                    for r in await conn.fetch(
+                        DERIVED_1D_SYMBOLS_SQL, _utc_day(resolve_archive_end())
+                    )
+                ]
             )
             batch_id = (
                 await self._open_daily_batch(conn, apr, len(symbols)) if self._apply else None
@@ -2134,10 +2155,10 @@ _LOGGER = structlog.get_logger("BarDerivation")
 class SplitDoubts(NamedTuple):
     """The split doubts of one daily run ({symbol: why}). A load judges them only when it runs, and
     derivation reads the rows live (F6, todo 650). ``duplicated``: two rows divide the same prices,
-    whatever the source. ``unsettled``: a listed split unrecorded or misdated, held only where
-    Massive supplies sessions after the archive end; None when the splits list cannot be read, and
-    then every such name is held. An unrecorded split also steps the Alpaca series (CBSH
-    2026-12-01), which this does not judge."""
+    whatever the source. ``unsettled``: a listed split unrecorded (held wherever there are sessions
+    after the archive end: it steps any feed's series, AAOG on 2026-11-17) or misdated (held only
+    where Massive supplies them: the Alpaca seam rows are misdated on purpose); None when the
+    splits list cannot be read, and then every name Massive supplies is held."""
 
     duplicated: Mapping[str, str]
     unsettled: Mapping[str, str] | None
