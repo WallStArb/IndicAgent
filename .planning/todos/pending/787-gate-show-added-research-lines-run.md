@@ -23,6 +23,13 @@ not judged (`tools/gate_coverage.py`), so a new branch inside a function that ra
 - [ ] Inserting or reordering positional parameters of a function whose body ran raises no need (review 4 of 779, N3):
       an unchanged positional call then binds differently.
 
+## If it happens again
+
+Two guards passed unit tests on hand-fed values and failed on their first live run (2026-12-02: `idle_session_timeout`
+after a long `open_tf` build; the column screen's dividend yield check, fixed in 2d30e83ca). If that shape recurs, run the
+pilot column screen and the first `open_tf` chunk on a small fixed name set in `tools/gate.py`. A gate for it was
+designed and dropped (todo 726).
+
 ## Known gap (2026-12-13 probe)
 
 No workload runs the 1d open-to-open branch of `panel.forward_returns` (`closes` is None): the workload panels are
