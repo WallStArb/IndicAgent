@@ -319,6 +319,8 @@ class _FakeCursor:
     def fetchall(self):
         if "bar_hold_current" in self.sql:
             return [(symbol,) for symbol in self.doubted]
+        if "stage2_pit" in self.sql:  # read_all_symbols
+            return [("AAPL",), ("DEAD",)]
         if "universe_membership" in self.sql:
             return [("AAPL",)]  # the 5m tier: AAPL only
         if "ticker_event" in self.sql:
@@ -806,3 +808,10 @@ def test_a_5m_month_is_selected_before_it_is_recorded(monkeypatch, tmp_path):
     )
     assert code == 0
     assert written[:2] == ["load", "select"] and written[2]["timeframe"] == "5m"
+
+
+def test_all_tickers_does_not_check_a_rolled_back_installs_spanless_instruments():
+    # an applied pit rollback leaves stage2 rows with no span and no gap row; the 1d load must run
+    cursor = _PolicyCursor([("AAPL",)])
+    assert loader.read_all_symbols(cursor) == ["AAPL"]
+    assert "stage2_pit" in cursor.sql and "retired_at IS NULL" in cursor.sql

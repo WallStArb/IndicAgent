@@ -268,7 +268,12 @@ def read_doubted(cur: Any) -> set[str]:
 
 
 def read_all_symbols(cur: Any) -> list[str]:
-    cur.execute("SELECT symbol FROM instruments")
+    """Every instrument but a pit install's rows with no live span: only a rolled-back install
+    leaves those, and they have no span and no gap row."""
+    cur.execute(
+        "SELECT symbol FROM instruments i WHERE universe_cohort IS DISTINCT FROM 'stage2_pit' "
+        "OR EXISTS (SELECT 1 FROM ticker_event e WHERE e.symbol = i.symbol AND e.retired_at IS NULL)"
+    )
     return [row[0] for row in cur.fetchall()]
 
 

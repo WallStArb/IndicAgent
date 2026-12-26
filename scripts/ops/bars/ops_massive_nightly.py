@@ -346,13 +346,15 @@ def build_steps(args: argparse.Namespace) -> Steps:
     flagged: set[str] = set()  # by any of this night's loads
 
     def held_in_use() -> list[str]:
-        if not flagged:
-            return []
+        """Active or tier_5m names held from compute: tonight's flags and every open hold, which
+        outlasts its flag."""
         with psycopg.connect(get_settings().database_url, autocommit=True) as conn:
             rows = conn.execute(
-                "SELECT symbol FROM instruments WHERE is_active AND symbol = ANY(%(names)s) "
-                "UNION SELECT symbol FROM universe_membership "
-                "WHERE tier_5m AND symbol = ANY(%(names)s)",
+                "WITH held AS (SELECT unnest(%(names)s::text[]) AS symbol UNION "
+                "SELECT symbol FROM bar_hold_current WHERE reason = 'identity_doubt') "
+                "SELECT symbol FROM held WHERE symbol IN "
+                "(SELECT symbol FROM instruments WHERE is_active "
+                "UNION SELECT symbol FROM universe_membership WHERE tier_5m)",
                 {"names": sorted(flagged)},
             )
             return sorted(row[0] for row in rows)
