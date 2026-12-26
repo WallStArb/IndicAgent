@@ -34,8 +34,8 @@ load; ``indicagent-massive-reference-capture`` takes both an hour earlier); any 
 fails. Dry run is the default and still lists the vendor (a read); it downloads and writes
 nothing, and prints the window.
 
-1d loads every name the identity map places, 5m the ``tier_5m`` names; both leave out the names
-``ops_massive_identity_check`` flags at that load. Each load that exits 0 records the names whose
+1d loads every name the identity map places, 5m the ``tier_5m`` names. The names
+``ops_massive_identity_check`` flags at that load still load raw and are held from compute. Each load that exits 0 records the names whose
 identity was unresolved that night (``ohlcv_feed_load``), and the month-end guard refuses on them. The load uses the newest installed identity map (the loader's default); this leaf never picks a
 map. Disk headroom: ``--min-free-gb`` for the download, the loader's own APR floor for the load.
 """
@@ -162,7 +162,7 @@ class Steps:
     require_quiet: Callable[[], None]  # raises InstallRefused
     download: Callable[[str, Window], int]  # (dataset, days) -> 0 on success
     load: Callable[[str, int, int], int]  # (timeframe, year, month) -> 0 on success
-    excluded_in_use: Callable[[], list[str]]  # active or tier_5m names the loads left out
+    held_in_use: Callable[[], list[str]]  # active or tier_5m names held from compute
 
 
 def _pending(
@@ -303,8 +303,10 @@ def run_night(steps: Steps, *, apply: bool, out: Callable[[str], None] = print) 
             return Night(1, "partial")
         if _late(steps, completed, fetched):
             return Night(1, "manual_load")
-        if held := steps.excluded_in_use():
-            out(f"EXCLUDED: {len(held)} active or tier names not loaded (identity doubt): {held}")
+        if held := steps.held_in_use():
+            out(
+                f"EXCLUDED: {len(held)} active or tier names held from compute (identity doubt): {held}"
+            )
             return Night(1, "excluded_names")
         return Night(0, status)
     finally:
@@ -324,11 +326,11 @@ def _archived(manifest_path: Path) -> Callable[[str], dict[date, str]]:
     }
 
 
-def write_tier_symbols(manifest_dir: Path, excluded: set[str]) -> Path:
+def write_tier_symbols(manifest_dir: Path) -> Path:
     """The loader's 5m --symbols-file: every name that holds a tier_5m membership row."""
     with psycopg.connect(get_settings().database_url, autocommit=True) as conn:
         rows = conn.execute("SELECT DISTINCT symbol FROM universe_membership WHERE tier_5m")
-        symbols = sorted({row[0] for row in rows} - excluded)
+        symbols = sorted(row[0] for row in rows)
     path = manifest_dir / "tier_5m_symbols.txt"
     path.write_text("\n".join(symbols) + "\n")
     return path
@@ -341,17 +343,19 @@ def build_steps(args: argparse.Namespace) -> Steps:
     manifest_path = manifest_dir / md.MANIFEST_NAME
     cfg = md.S3Config(_env_file=args.env_file)
     datasets = list(md.DATASETS)
-    excluded: set[str] = set()  # by any of this night's loads
+    flagged: set[str] = set()  # by any of this night's loads
 
-    def excluded_in_use() -> list[str]:
-        if not excluded:
-            return []
+    def held_in_use() -> list[str]:
+        """Active or tier_5m names held from compute: tonight's flags and every open hold, which
+        outlasts its flag."""
         with psycopg.connect(get_settings().database_url, autocommit=True) as conn:
             rows = conn.execute(
-                "SELECT symbol FROM instruments WHERE is_active AND symbol = ANY(%(names)s) "
-                "UNION SELECT symbol FROM universe_membership "
-                "WHERE tier_5m AND symbol = ANY(%(names)s)",
-                {"names": sorted(excluded)},
+                "WITH held AS (SELECT unnest(%(names)s::text[]) AS symbol UNION "
+                "SELECT symbol FROM bar_hold_current WHERE reason = 'identity_doubt') "
+                "SELECT symbol FROM held WHERE symbol IN "
+                "(SELECT symbol FROM instruments WHERE is_active "
+                "UNION SELECT symbol FROM universe_membership WHERE tier_5m)",
+                {"names": sorted(flagged)},
             )
             return sorted(row[0] for row in rows)
 
@@ -437,14 +441,14 @@ def build_steps(args: argparse.Namespace) -> Steps:
             # A month holding ranked Massive sessions can move canonical: loaded by hand only.
             print(f"REFUSING: {year}-{month:02d} starts before the archive end; load it by hand")
             return 2
-        exclude_file, identity_file, check = identity.write_exclusions(args.data_root, manifest_dir)
-        excluded.update(check.flagged)
+        _, identity_file, check = identity.write_exclusions(args.data_root, manifest_dir)
+        flagged.update(check.flagged)
         for symbol, reason in sorted(check.flagged.items()):
             log.warning("night.name_excluded", symbol=symbol, reason=reason)
         log.warning("night.names_unlisted", n=len(check.unlisted), symbols=sorted(check.unlisted))
         symbols_file = None
         if timeframe == "5m":
-            symbols_file = write_tier_symbols(manifest_dir, loader.read_exclude_file(exclude_file))
+            symbols_file = write_tier_symbols(manifest_dir)
         return loader.run(
             argparse.Namespace(
                 timeframe=timeframe,
@@ -456,7 +460,7 @@ def build_steps(args: argparse.Namespace) -> Steps:
                 # 1d covers every name the map places, dead names included; 5m is the tier only
                 all_tickers=timeframe == "1d",
                 symbols_file=symbols_file,
-                exclude_file=exclude_file,
+                exclude_file=None,
                 identity_file=identity_file,
             )
         )
@@ -475,7 +479,7 @@ def build_steps(args: argparse.Namespace) -> Steps:
         require_quiet=require_quiet,
         download=download,
         load=load,
-        excluded_in_use=excluded_in_use,
+        held_in_use=held_in_use,
     )
 
 

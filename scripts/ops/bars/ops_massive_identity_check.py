@@ -1,4 +1,4 @@
-"""Names whose open Massive span may now hold another security: excluded from the feed's load.
+"""Names whose open Massive span may now hold another security: held from compute.
 
 Spans stop moving after the archive end, so a ticker reassigned later would load another company's
 bars under our symbol without an error. Two read-only checks over every open span:
@@ -20,8 +20,9 @@ Both lists the load depends on (``tickers_active`` and ``splits``) must have a w
 than ``infra.massive_reference.max_capture_age_days``, else nothing is written and no load can start:
 a stale listing hides a reassigned ticker, and a stale split list hides a false step in the bars.
 
-Writes, in the manifest dir, ``identity_excluded.txt`` (``SYMBOL  # reason``), the loader's
-``--exclude-file``, and ``identity_check.json`` (both lists and the time), its ``--identity-file``.
+Writes, in the manifest dir, ``identity_check.json`` (both lists and the time), the loader's
+``--identity-file``, and ``identity_excluded.txt`` (``SYMBOL  # reason``) for a load by hand that
+should leave the names out of raw (``--exclude-file``; the nightly loads them and holds them).
 
     python -m scripts.ops.bars.ops_massive_identity_check --data-root data/massive
 """

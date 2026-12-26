@@ -40,6 +40,12 @@ to it). Every old span, gap row and placement is accounted in ``span_accounting.
 (design 8c; section "Install" below): rehearsal unless ``--apply``; ``--rollback INSTALL_ID`` undoes a recorded install. Both refuse loudly and
 write nothing on any gate failure.
 
+``--pit-increment`` (arguments as ``--pit-anchor``) builds the scratch map of the securities
+listed since the closed list from the loaded ``tickers_active`` captures and the day files
+(``ticker_entity_map_increment``, todo 857): new securities only, with the renames, unkeyed and
+twice-claimed tickers listed in ``span_accounting.csv``. ``--pit-install`` installs it, with the
+same rehearsal and rollback proof. It is run by hand: the nightly does not call it yet.
+
 ``--end-span SYMBOL --ticker T --valid-to DAY --reason TEXT`` ends one open span before DAY, the
 first day the ticker is no longer that name's: the ruling on a confirmed reassigned ticker (todo
 650), which no witness region can express. ``--valid-to open`` reopens a span this command ended.
@@ -71,17 +77,19 @@ import shutil
 from collections import Counter
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import asyncpg
 import psycopg
 
+from scripts.ops.bars import ops_massive_identity_check as identity
 from src.config.instrument_onboarding import Stage2Instrument, onboard_stage2_instruments
 from src.config.settings import Settings
 from src.core.agent.base_batch import BaseBatch
 from src.core.canonical_json import canonical_json
+from src.intelligence.bars import ticker_entity_map_increment as increment
 from src.intelligence.bars import ticker_entity_map_pit as pit
 from src.intelligence.bars.archive_end import add_archive_end_argument, resolve_archive_end
 from src.intelligence.bars.ticker_entity_map import (
@@ -2387,7 +2395,7 @@ def pit_stage2_rows(plan: pit.PitPlan) -> list[Stage2Instrument]:
     return [
         Stage2Instrument(
             s.symbol, s.name, s.exchange, s.key_kind, s.key_value, s.cik, s.first.isoformat(),
-            s.last.isoformat() if s.last else None, s.types, pit.PIT_RULE_ID,
+            s.last.isoformat() if s.last else None, s.types, plan.rule_id,
         )
         for s in plan.securities
     ]  # fmt: skip
@@ -2445,13 +2453,15 @@ def render_pit_map(
         },  # fmt: skip
         "reconciliation": None,
         "pit": {
-            "rule": pit.PIT_RULE_ID, "map_version": pit.PIT_MAP_VERSION,
+            "rule": plan.rule_id, "map_version": plan.map_version,
             "snapshots": plan.snapshots, "first_as_of": plan.first_as_of.isoformat(),
             "last_as_of": plan.last_as_of.isoformat(), "by_year": pit_by_year(plan),
             "bridged_months": plan.bridged_months, "cik_renames_split": plan.cik_renames_split,
             "residual": plan.residual_report(), "plan_pins": pit.pins(plan),
         },  # fmt: skip
     }
+    if plan.map_version != pit.PIT_MAP_VERSION:  # the anchor's files stay byte for byte
+        doc["planner"] = plan.map_version
     files = {
         "gap_list.csv": gap_bytes,
         "spans.csv": spans_bytes,
@@ -2470,6 +2480,28 @@ class PitBuild:
     old_spans: Sequence[OldSpan]
 
 
+async def _pinned_live_spans(
+    conn: asyncpg.Connection, pinned_spans_sha256: str | None
+) -> tuple[list[OldSpan], str]:
+    old_spans = live_old_spans(await conn.fetch(_PIT_LIVE_SPANS_SQL))
+    live_sha = hashlib.sha256(spans_csv(old_spans)).hexdigest()
+    if pinned_spans_sha256 and pinned_spans_sha256 != live_sha:
+        raise InstallRefused(f"live spans sha256 {live_sha} is not {pinned_spans_sha256}")
+    return old_spans, live_sha
+
+
+def _identifiers_sha256(identifiers: Mapping[tuple[str, str], str]) -> str:
+    return hashlib.sha256(
+        canonical_json(sorted(f"{k[0]}|{k[1]}|{v}" for k, v in identifiers.items())).encode()
+    ).hexdigest()
+
+
+def _files_sha256(rows: Sequence[Mapping[str, Any]]) -> str:
+    return hashlib.sha256(
+        "".join(f"{r['id']} {r['file_sha256']}\n" for r in rows).encode()
+    ).hexdigest()
+
+
 async def build_pit_map(
     conn: asyncpg.Connection,
     dsn: str,
@@ -2480,10 +2512,7 @@ async def build_pit_map(
 ) -> PitBuild:
     """Read the live tables and the pit capture, plan, render. Reads only; the caller holds the
     locks when this runs inside an install."""
-    old_spans = live_old_spans(await conn.fetch(_PIT_LIVE_SPANS_SQL))
-    live_sha = hashlib.sha256(spans_csv(old_spans)).hexdigest()
-    if pinned_spans_sha256 and pinned_spans_sha256 != live_sha:
-        raise InstallRefused(f"live spans sha256 {live_sha} is not {pinned_spans_sha256}")
+    old_spans, live_sha = await _pinned_live_spans(conn, pinned_spans_sha256)
     stage2 = {(r["key_kind"], r["key"]): r["symbol"] for r in await conn.fetch(_PIT_STAGE2_SQL)}
     instruments = await conn.fetch(_PIT_INSTRUMENTS_SQL)
     p1_symbols = frozenset(
@@ -2511,22 +2540,127 @@ async def build_pit_map(
     )  # fmt: skip
     plan = await asyncio.to_thread(pit.plan_pit_map, iter_pit_snapshots(dsn), live)
     # the capture is append-only; the pin is read after the plan so it describes what was read
-    files_pin = hashlib.sha256(
-        "".join(
-            f"{r['id']} {r['file_sha256']}\n" for r in await conn.fetch(_PIT_FILES_SQL)
-        ).encode()
-    ).hexdigest()
+    files_pin = _files_sha256(await conn.fetch(_PIT_FILES_SQL))
     inputs = {
         "pinned_map": pinned_map,
         "pinned_map_gap_list_sha256": hashlib.sha256(gap_bytes).hexdigest(),
         "pit_snapshots_sha256": files_pin,
         "live_spans_sha256": live_sha,
-        "live_identifiers_sha256": hashlib.sha256(
-            canonical_json(sorted(f"{k[0]}|{k[1]}|{v}" for k, v in live.identifiers.items())).encode()
-        ).hexdigest(),
+        "live_identifiers_sha256": _identifiers_sha256(live.identifiers),
         "p1_overview_ciks_sha256": hashlib.sha256(canonical_json(sorted(ciks.items())).encode()).hexdigest(),
         "rule": pit.PIT_RULE_ID,
     }  # fmt: skip
+    name, files = render_pit_map(old_spans, plan, inputs, gap_bytes, version_date)
+    return PitBuild(name, files, plan, old_spans)
+
+
+_CAPTURE_PAGES_SQL = """
+SELECT manifest_path, page, reference_raw_id::text AS id, served_at, body::text AS body,
+       file_sha256
+  FROM reference_raw
+ WHERE vendor = 'massive' AND endpoint = 'tickers_active'
+ ORDER BY manifest_path, page
+"""  # reference_raw, not _current: every capture is evidence of who held a ticker that day
+_SPLIT_DAYS_SQL = "SELECT symbol, effective_date FROM corporate_action WHERE action_type = 'split'"
+
+
+# every issuer CIK we hold, from each place a symbol's CIK is recorded
+_ISSUER_CIKS_SQL = """
+SELECT symbol, split_part(value, ':', 1) AS cik
+  FROM security_identifier_current WHERE scheme = 'cik_ticker'
+ UNION
+SELECT symbol, contract_details->'provider_meta'->>'cik' FROM instruments
+ UNION
+SELECT split_part(request_key, '@', 1), body->'results'->>'cik'
+  FROM reference_raw_current
+ WHERE vendor = 'massive' AND endpoint = 'overview' AND request_key LIKE '%@active'
+"""
+
+
+def ticker_captures(rows: Sequence[Mapping[str, Any]]) -> list[increment.Capture]:
+    """Each loaded capture's active list as (day served, {ticker: record}), ascending."""
+    pages: dict[str, list[Mapping[str, Any]]] = {}
+    for row in rows:
+        pages.setdefault(row["manifest_path"], []).append(row)
+    captures = []
+    for group in pages.values():
+        as_of = min(r["served_at"] for r in group).date()
+        records = pit.records_from_pages(
+            as_of, "active", [(r["page"], r["id"], json.loads(r["body"])) for r in group]
+        )
+        captures.append((as_of, {r.ticker: r for r in records}))
+    return sorted(captures, key=lambda c: c[0])
+
+
+async def build_increment_map(
+    conn: asyncpg.Connection,
+    data_root: Path,
+    gap_bytes: bytes,
+    pinned_map: str,
+    version_date: str,
+    pinned_spans_sha256: str | None,
+) -> PitBuild:
+    """The increment over the live tables, the loaded captures and the day files on disk
+    (src/intelligence/bars/ticker_entity_map_increment.py). Reads only, like ``build_pit_map``."""
+    old_spans, live_sha = await _pinned_live_spans(conn, pinned_spans_sha256)
+    identifiers = {
+        (r["scheme"], r["value"]): r["symbol"] for r in await conn.fetch(_PIT_LIVE_IDENTIFIERS_SQL)
+    }
+    live = pit.LiveState(
+        frozenset(r["symbol"] for r in await conn.fetch(_PIT_INSTRUMENTS_SQL)),
+        identifiers,
+        [(s.ticker, s.start, None if s.end == _OPEN else s.end) for s in old_spans],
+        {(r["key_kind"], r["key"]): r["symbol"] for r in await conn.fetch(_PIT_STAGE2_SQL)},
+        # keyed by (symbol, CIK): a symbol may carry several, and every one is an issuer we hold
+        ciks={
+            f"{r['symbol']} {r['cik']}": r["cik"]
+            for r in await conn.fetch(_ISSUER_CIKS_SQL)
+            if r["cik"]
+        },
+    )
+    pages = await conn.fetch(_CAPTURE_PAGES_SQL)
+    captures = ticker_captures(pages)
+    if not captures:
+        raise InstallRefused("no tickers_active capture is loaded in reference_raw")
+    days = await asyncio.to_thread(
+        identity.read_day_closes, data_root / "files", increment.FLOOR - timedelta(days=1)
+    )
+    if captures[-1][0] < max(days):
+        raise InstallRefused(
+            f"the newest loaded capture ({captures[-1][0]}) is older than the newest day file "
+            f"({max(days)}): load it with services.reference_raw_writer first"
+        )
+    splits: dict[str, set[date]] = {}
+    for row in await conn.fetch(_SPLIT_DAYS_SQL):
+        splits.setdefault(row["symbol"], set()).add(row["effective_date"])
+    got = increment.plan_increment(
+        days, captures, live, gap_sessions=identity.GAP_SESSIONS,
+        price_jump=identity.PRICE_JUMP, split_days=splits,
+    )  # fmt: skip
+    reported = [
+        {"kind": "increment", "symbol": symbol, "ticker": ticker, "valid_from": "",
+         "valid_to": "", "disposition": why, "reason": "", "pieces": ""}
+        for why, rows in (
+            (pit.ALREADY_LIVE, got.existing),
+            (pit.NO_KEY, [(t, "") for t in got.unkeyed]),
+            ("cik_known", [(t, "") for t in got.cik_known]),
+            (pit.CLAIMED_TWICE, [(t, "") for t in got.claimed_twice]),
+            ("before_break", [(t, "") for t in got.before_break]),
+        )
+        for ticker, symbol in rows
+    ]  # fmt: skip
+    plan = replace(got.plan, accounting=tuple(reported))
+    inputs = {
+        "pinned_map": pinned_map,
+        "pinned_map_gap_list_sha256": hashlib.sha256(gap_bytes).hexdigest(),
+        "captures_sha256": _files_sha256(pages),
+        "day_closes_sha256": hashlib.sha256(
+            canonical_json({d.isoformat(): days[d] for d in sorted(days)}).encode()
+        ).hexdigest(),
+        "live_spans_sha256": live_sha,
+        "live_identifiers_sha256": _identifiers_sha256(identifiers),
+        "rule": increment.INCREMENT_RULE_ID,
+    }
     name, files = render_pit_map(old_spans, plan, inputs, gap_bytes, version_date)
     return PitBuild(name, files, plan, old_spans)
 
@@ -2563,10 +2697,16 @@ class TickerEntityMapPitBuilder(BaseBatch):
                 f"--version-date {args.version_date} names the pinned map's own directory"
             )
         async with pool.acquire() as conn:
-            build = await build_pit_map(
-                conn, self._dsn, gap_bytes, args.map_dir.name, args.version_date,
-                args.pinned_spans_sha256,
-            )  # fmt: skip
+            if args.pit_increment:
+                build = await build_increment_map(
+                    conn, args.data_root, gap_bytes, args.map_dir.name, args.version_date,
+                    args.pinned_spans_sha256,
+                )  # fmt: skip
+            else:
+                build = await build_pit_map(
+                    conn, self._dsn, gap_bytes, args.map_dir.name, args.version_date,
+                    args.pinned_spans_sha256,
+                )  # fmt: skip
         write_map_files(args.out / build.name, build.files)
         self.logger.info("ticker_entity_map.pit_done", out=str(args.out / build.name))
         print(json.dumps({"out": str(args.out / build.name), **_pit_report(build)},
@@ -2684,10 +2824,7 @@ class TickerEntityMapPitInstaller(BaseBatch):
                 async with conn.transaction():
                     await conn.execute(_LOCK_SQL)
                     await conn.execute(_PIT_LOCK_IDENTIFIERS_SQL)
-                    build = await build_pit_map(
-                        conn, self._dsn, files.raw["gap_list.csv"], pinned_map, version_date,
-                        files.pinned_sha256 and hashlib.sha256(files.raw["pinned_spans.csv"]).hexdigest(),
-                    )  # fmt: skip
+                    build = await self._rebuild(conn, files, pinned_map, version_date)
                     if dict(build.files) != dict(files.raw):
                         differ = sorted(n for n in MAP_FILES if build.files[n] != files.raw[n])
                         raise InstallRefused(
@@ -2721,6 +2858,18 @@ class TickerEntityMapPitInstaller(BaseBatch):
             "by_year": pit_by_year(build.plan), "rollback_proof": proof,
         }, indent=2, sort_keys=True, default=str))  # fmt: skip
 
+    async def _rebuild(
+        self, conn: asyncpg.Connection, files: MapFiles, pinned_map: str, version_date: str
+    ) -> PitBuild:
+        """The plan recomputed by the planner that built this map, from the pinned inputs."""
+        gap_bytes = files.raw["gap_list.csv"]
+        pinned = hashlib.sha256(files.raw["pinned_spans.csv"]).hexdigest()
+        if files.diff.get("planner") == increment.INCREMENT_MAP_VERSION:
+            return await build_increment_map(
+                conn, self._args.data_root, gap_bytes, pinned_map, version_date, pinned
+            )
+        return await build_pit_map(conn, self._dsn, gap_bytes, pinned_map, version_date, pinned)
+
     async def _prove_rollback(
         self,
         conn: asyncpg.Connection,
@@ -2734,10 +2883,9 @@ class TickerEntityMapPitInstaller(BaseBatch):
         inactive instrument rows stay; the plan reuses their symbols) and require the same files
         byte for byte, then install that plan again and check the balance."""
         rolled = await rollback_in_transaction(conn, install_id, False)
-        again = await build_pit_map(
-            conn, self._dsn, files.raw["gap_list.csv"], files.diff["inputs"]["pinned_map"],
-            files.name.split("_")[0], hashlib.sha256(files.raw["pinned_spans.csv"]).hexdigest(),
-        )  # fmt: skip
+        again = await self._rebuild(
+            conn, files, files.diff["inputs"]["pinned_map"], files.name.split("_")[0]
+        )
         differ = sorted(n for n in MAP_FILES if again.files[n] != files.raw[n])
         same = not differ
         if not same:
@@ -2820,6 +2968,12 @@ def main() -> None:
         "--pinned-map-digest, --pinned-spans-sha256, --out, --version-date); writes no table",
     )  # fmt: skip
     parser.add_argument(
+        "--pit-increment", action="store_true",
+        help="build a scratch map of the securities listed since the closed list (todo 857), from "
+        "the loaded captures and day files; arguments as --pit-anchor; writes no table",
+    )  # fmt: skip
+    parser.add_argument("--data-root", type=Path, default=identity.DATA_ROOT, help="Massive data")
+    parser.add_argument(
         "--pit-install",
         type=Path,
         help="install a pit-anchor scratch map (needs --install-digest, --install-spans-sha256)",
@@ -2838,22 +2992,28 @@ def main() -> None:
     )
     args = parser.parse_args()
     span_args = (args.ticker, args.valid_to, args.reason)
+    others = (
+        "amend", "documentary", "install", "rollback", "pit_anchor", "pit_increment", "pit_install",
+    )  # fmt: skip
     if args.end_span:
-        others = ("amend", "documentary", "install", "rollback", "pit_anchor", "pit_install")
         if not all(span_args) or any(getattr(args, n) for n in others):
             parser.error("--end-span needs --ticker, --valid-to and --reason, and is its own run")
     elif any(span_args):
         parser.error("--ticker, --valid-to and --reason belong to --end-span")
     if args.attach_cik:
-        others = ("amend", "documentary", "install", "rollback", "pit_anchor", "pit_install")
         if args.end_span or any(getattr(args, n) for n in others):
             parser.error("--attach-cik is a run of its own")
-    if args.pit_anchor and (args.pit_install or args.install or args.rollback or args.documentary):
-        parser.error("--pit-anchor is a run of its own")
-    if args.pit_anchor:
+    scratch = args.pit_anchor or args.pit_increment
+    if scratch and (args.pit_install or args.install or args.rollback or args.documentary):
+        parser.error("--pit-anchor and --pit-increment are runs of their own")
+    if scratch:
         needed = ("map_dir", "pinned_map_digest", "pinned_spans_sha256", "out", "version_date")
-        if args.apply or [n for n in needed if not getattr(args, n)]:
-            parser.error(f"--pit-anchor needs {needed} and takes no --apply")
+        if (
+            args.apply
+            or (args.pit_anchor and args.pit_increment)
+            or not all(getattr(args, n) for n in needed)
+        ):
+            parser.error(f"--pit-anchor or --pit-increment needs {needed} and takes no --apply")
     if args.pit_install:
         if args.install or args.rollback or args.documentary or args.amend:
             parser.error("--pit-install is a run of its own")
@@ -2893,7 +3053,7 @@ def main() -> None:
         asyncio.run(TickerEntityMapSpanEnd(db_dsn, args).run())
     elif args.attach_cik:
         asyncio.run(TickerEntityMapCikAttach(db_dsn, args).run())
-    elif args.pit_anchor:
+    elif scratch:
         asyncio.run(TickerEntityMapPitBuilder(db_dsn, args).run())
     elif args.pit_install:
         asyncio.run(TickerEntityMapPitInstaller(db_dsn, args).run())

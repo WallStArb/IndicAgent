@@ -1073,6 +1073,15 @@ def test_a_held_name_is_skipped_scoped_or_not_and_its_bars_are_never_read(tmp_pa
     assert len(read_for) == 1  # TEST only
 
 
+def test_an_identity_doubt_hold_stops_the_daily_derivation():
+    # flagged names load raw (todo 857): this hold is what keeps their rows out of canonical 1d
+    conn = _held_fixture()
+    conn.held = {"CTVA": [_hold("CTVA", reason="identity_doubt", factor=None)]}
+    result, _ = _run(conn, apply=True)
+    assert result["totals"]["held"] == 1
+    assert [args[1] for args in conn.executed("INSERT INTO ohlcv_load")] == ["TEST"]
+
+
 def test_an_apply_writes_nothing_for_a_held_name_and_does_not_fail_the_run():
     conn = _held_fixture()
     result, scrub_calls = _run(conn, apply=True)

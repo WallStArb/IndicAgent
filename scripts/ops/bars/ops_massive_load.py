@@ -48,9 +48,10 @@ liquidity tier, its own gate; design note 2026-12-03, the tier load of the names
 ``--identity-file PATH`` (today's ``identity_check.json``) makes the load count: on exit 0 one
 ``ohlcv_feed_load`` row records the month's day files and the names whose identity was unresolved.
 A load that could not be recorded truthfully is refused before it starts (`_feed_load_plan`): it must
-be one month, whole in scope (1d ``--all-tickers``; 5m every tier name but the flagged ones), with
-every flagged name excluded. Each flagged name is first held on 1d (``bar_hold`` reason
-identity_doubt), so its raw rows of earlier nights are not derived. Without the file nothing is recorded, and the month is asked again.
+be one month, whole in scope (1d ``--all-tickers``; 5m every tier name not excluded by hand).
+A flagged name loads raw like any other (owner 2026-12-26: flags gate compute only): it is first
+held on 1d and 5m (``bar_hold`` reason identity_doubt), so selection and derivation leave it out,
+and it is recorded unresolved. Without the file nothing is recorded, and the month is asked again.
 """
 
 from __future__ import annotations
@@ -192,11 +193,13 @@ def account_day(
     mapping: dict[str, TickerSpan],
     incumbent: DaySlots,
     timeframe: str,
+    doubted: Collection[str] = frozenset(),
 ) -> DayReport:
     """The row balance of one day file against the ticker map and the incumbent slots, over
     arrays: `incumbent` holds the (symbol, slot key) of every incumbent raw row of the session
     (`slot_keys`); a mapped bar whose instrument has no incumbent row at its slot is Massive-only
-    (an expected unselected slot)."""
+    (an expected unselected slot), unless the name is in ``doubted``: selection skips a series
+    held for identity doubt, so its slots are never counted unselected."""
     tickers = [str(t) for t in bars.tickers]
     in_map = np.array([t in mapping for t in tickers], dtype=bool)
     mapped_mask = in_map[bars.ticker_index]  # per-ticker lookup, then a gather: no per-row strings
@@ -225,7 +228,8 @@ def account_day(
         np.array([names[s] for s in held], dtype=np.int64),
         incumbent.keys,
     )
-    report.massive_only = int((~held_mask).sum())
+    skipped = np.array([t in mapping and mapping[t].symbol in doubted for t in tickers], dtype=bool)
+    report.massive_only = int((~held_mask & ~skipped[bars.ticker_index[mapped_mask]]).sum())
     return report
 
 
@@ -255,8 +259,21 @@ def read_active_symbols(cur: Any) -> list[str]:
     return [row[0] for row in cur.fetchall()]
 
 
+def read_doubted(cur: Any) -> set[str]:
+    """The names held for identity doubt on any timeframe, as selection judges them."""
+    cur.execute(
+        "SELECT DISTINCT symbol FROM bar_hold_current WHERE reason = %s", ("identity_doubt",)
+    )
+    return {row[0] for row in cur.fetchall()}
+
+
 def read_all_symbols(cur: Any) -> list[str]:
-    cur.execute("SELECT symbol FROM instruments")
+    """Every instrument but a pit install's rows with no live span: only a rolled-back install
+    leaves those, and they have no span and no gap row."""
+    cur.execute(
+        "SELECT symbol FROM instruments i WHERE universe_cohort IS DISTINCT FROM 'stage2_pit' "
+        "OR EXISTS (SELECT 1 FROM ticker_event e WHERE e.symbol = i.symbol AND e.retired_at IS NULL)"
+    )
     return [row[0] for row in cur.fetchall()]
 
 
@@ -548,14 +565,12 @@ def _feed_load_plan(args: argparse.Namespace, check: identity.IdentityCheck) -> 
         raise ValueError("a recorded load is one month: give one --years and --month")
     exclude_file = getattr(args, "exclude_file", None)
     excluded = read_exclude_file(exclude_file) if exclude_file else set()
-    if left := sorted(set(check.flagged) - excluded):
-        raise ValueError(f"flagged names not excluded: {left[:20]}")
     if args.timeframe == "1d" and not args.all_tickers:
         raise ValueError("a recorded 1d load needs --all-tickers")
     if args.timeframe == "5m":
         symbols_file = getattr(args, "symbols_file", None)
         listed = set(read_symbols_file(symbols_file)) if symbols_file else set()
-        if left := sorted(read_tier() - listed - set(check.flagged)):
+        if left := sorted(read_tier() - listed - excluded):
             raise ValueError(f"{len(left)} tier names not listed: {left[:20]}")
     # Read before the load: a file that lands while it runs is not claimed.
     files = year_files(args.timeframe, args.years[0], month=args.month)
@@ -684,6 +699,7 @@ def _load_years(args: argparse.Namespace) -> int:
             spans = read_spans(cur)
             active = read_active_symbols(cur)
             every = read_all_symbols(cur) if args.all_tickers else []
+            doubted = read_doubted(cur)
             outside = outside_tier(cur, listed) if listed and args.timeframe == "5m" else []
         if outside:
             print(f"FAIL: {len(outside)} listed symbols have no tier_5m row: {outside[:20]}")
@@ -761,7 +777,9 @@ def _load_years(args: argparse.Namespace) -> int:
                     )
                     misstamped.extend({"file": path.name, **row} for row in excluded)
                 mapping = tickers_on(loadable, day)
-                reports[year].append(account_day(day, bars, mapping, slots.of(day), args.timeframe))
+                reports[year].append(
+                    account_day(day, bars, mapping, slots.of(day), args.timeframe, doubted=doubted)
+                )
                 reports[year][-1].misstamped_rows = len(excluded)
                 if args.apply:
                     if batch.month != (day.year, day.month):
