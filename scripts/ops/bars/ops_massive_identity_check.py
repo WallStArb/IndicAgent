@@ -45,6 +45,7 @@ import psycopg
 
 from scripts.infrastructure.massive import massive_download as md
 from scripts.infrastructure.massive import massive_reference_capture as rc
+from services.batch_support.config import cfg as _cfg
 from src.config.config_service import ConfigService
 from src.config.settings import get_settings
 from src.core.service_utils import format_iso_ts, parse_iso_ts
@@ -254,6 +255,11 @@ def read_day_closes(files_root: Path, since: date) -> dict[date, dict[str, float
     if not days:
         raise FileNotFoundError(f"no day file since {since} under {files_root}")
     return days
+
+
+def max_capture_age_days(apr: dict) -> int:
+    """The capture age limit from a loaded APR dict."""
+    return int(_cfg(apr, MAX_CAPTURE_AGE_KEY, MAX_CAPTURE_AGE_DEFAULT))
 
 
 async def _read_max_capture_age() -> int:
