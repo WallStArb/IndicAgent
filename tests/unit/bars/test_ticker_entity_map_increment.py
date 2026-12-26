@@ -197,3 +197,20 @@ def test_an_earlier_capture_without_an_identifier_is_not_another_holder():
         [(date(2026, 11, 20), {"NEW": _rec("NEW", figi=None)}), (LAST, {"NEW": _rec("NEW")})],
     )
     assert got.plan.spans[0].start == date(2026, 11, 12)
+
+
+def test_a_replan_after_a_rolled_back_install_places_the_same_names():
+    # the rollback keeps the instruments, so their symbol and CIK are known; they are our own
+    live = LiveState(
+        frozenset({"NEW"}),
+        {},
+        [],
+        {("cik_ticker", "0000000123:NEW"): "NEW"},
+        ciks={"NEW 0000000123": "0000000123"},
+    )
+    got = _plan(
+        _days(NEW=(date(2026, 11, 12), 20.0)),
+        [(LAST, {"NEW": _rec("NEW", figi=None, cik="0000000123")})],
+        live,
+    )
+    assert [s.symbol for s in got.plan.spans] == ["NEW"]

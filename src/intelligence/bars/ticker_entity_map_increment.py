@@ -134,7 +134,8 @@ def plan_increment(
         if holder:
             existing.append((ticker, holder))
             continue
-        if key[0] == CIK_TICKER and (ticker in live.symbols or record.cik in issuers):
+        ours = key in live.stage2_symbols  # an instrument of this very key, kept by a rollback
+        if key[0] == CIK_TICKER and not ours and (ticker in live.symbols or record.cik in issuers):
             cik_known.append(ticker)
             continue
         bounds = [FLOOR - timedelta(days=1)]
