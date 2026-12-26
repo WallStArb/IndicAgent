@@ -1,7 +1,9 @@
 # Stage 2 membership rebuild after the pit-map placement amendment (done)
 
 Executed 2026-11 (todo 609). Full procedure:
-`git show b1ffe15d8:docs/operations/stage2-membership-rebuild-runbook.md`. What stays useful:
+`git show b1ffe15d8:docs/operations/stage2-membership-rebuild-runbook.md`. The adopted amendments behind it:
+[membership after the archive end](../plans/2026-11-15-stage2-membership-after-archive-end-amendment-draft.md) and
+[unplaced names](../plans/2026-11-20-pit-map-unplaced-names-measurement-and-amendment-draft.md). What stays useful:
 
 - The membership dump taken before the reset is `data/backups/stage2-membership-pre605-20261121/`
   (copy on ubuntu2, `/home/bg/backups/indicagent/`). Restore it into a scratch database only: a

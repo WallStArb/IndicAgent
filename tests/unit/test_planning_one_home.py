@@ -101,7 +101,7 @@ HELD = {
     "row_status": 0,
     "row_without_link": 0,
     "idea_doc_unlinked": 0,
-    "plan_without_owner": 3,
+    "plan_without_owner": 1,
     "archive_not_prereg": 115,
     "plan_home_cites_lead_logs": 0,
 }
