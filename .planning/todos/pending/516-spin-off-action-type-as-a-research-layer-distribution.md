@@ -34,6 +34,7 @@ closed (fe47d2f0a).
 4. Release CTVA (`ops_split_detect.py --release-hold`, daily dry run, apply, D7 checks).
 5. Keep HON, and SCCO's hold, out of any forward or confirmation read that crosses them until recorded.
 
+- [ ] XLF 2016-09-19 (real estate shares, 4.44 a share, Massive only) reads as a -20% day in `total_return`; found 2026-12-26 by the todo 858 design.
 - [ ] Lead ruling 2026-12-23: the distribution mask comes from the spin_off action type on `corporate_action`, not a second
       `distribution_event` table; `sweep_dispositions.csv` is not a source (it mixes real moves, reversals and coverage
       holes with distributions).

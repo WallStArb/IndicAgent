@@ -16,12 +16,14 @@ rebuild; it does not hold todo 650's feed switch or todo 442.
 Defects it fixes: the stored rows stop in mid-August 2026, about 29% of the daily equity and rates rows are weekend rows
 no current bar supports, equity breadth uses today's tag list, and there is no sector state.
 
-- [ ] Independent opus review of the design, then the owner's two decisions.
+- [ ] Independent opus review of the design, then the owner's three decisions.
 - [ ] Ledger entry: adopts the gate table, amends unified design 5.2 (its per-regime disclosure is required and not wired; rule before 442 registers).
 - [ ] Economic series timer on and backfilled.
 - [ ] Pure state functions with fixture tests, outside the 442 closure (check `code_identity.import_closure`).
-- [ ] Export and summary card for `market_regimes` and `macro_features`; then the migration, the write and the nightly timer.
+- [ ] XLF's 2016-09-19 distribution in the return input (todo 516 owns the research side).
+- [ ] Old `market_regimes` rows and `macro_features`: kept (renamed) unless the owner approves deletion after export. Then the migration, the write and the nightly timer.
 - [ ] Run the design's gate and record each check's result here.
+- [ ] Before any sector member is carded: the synthetic check that a planted sector trend survives S1.
 - [ ] After the 442 read: panel read, name loadings on sector ETFs, disclosure table (determinism proof).
 
-Done when every gate check passes on the kept states and the old rows, modules and keys are gone.
+Done when every gate check passes on the kept states and the old modules and keys are gone.

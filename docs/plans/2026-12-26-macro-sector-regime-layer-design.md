@@ -1,9 +1,11 @@
 # Macro and sector regime layer: design
 
-**Status:** proposed 2026-12-26, not reviewed, nothing built. Owning todo: [858](../../.planning/todos/pending/858-macro-and-sector-regime-layer.md).
-No return, IC or book result was read and no look taken. `market_regimes` counts below stop before `oos_start` (2025-12-24), except its last-row dates; `macro_features` counts and dates are all after it.
+**Status:** proposed 2026-12-26, head-quant review round 1 applied, nothing built. Owning todo: [858](../../.planning/todos/pending/858-macro-and-sector-regime-layer.md).
+No return, IC or book result was read and no look taken. `market_regimes` counts below stop before `oos_start` (2025-12-24), except its last-row dates; `macro_features` counts and dates are all after it (disclosed in ledger 2026-12-26d).
 
 Owner 2026-12-26, relayed: "we will need to refactor/refine/iterate/improve macro and sectorvregime lable vector/layer with opus and head quant before we rebuild".
+
+**In short:** seven macro states and one sector state (measured for 11 sectors). The only sector member is **one** declared member, the sum over sectors of a name's loading times that sector's state. It is one look, not 11.
 
 What it holds: the next rebuild of `feature_vectors`, the intraday rerun (todo 584) included. It does not hold the feed switch (todo 650) or the daily blend (todo 442), which keeps its declared features.
 
@@ -60,19 +62,37 @@ One row per state per session, computed from data available by that session's cl
 - **Sector states come from ETF prices, so they need no membership history.** A name's link to a sector is a separate, measured quantity: its trailing 252-session loading on each sector ETF after removing SPY, computed on read from the panel's past bars for every name, dead ones included. This is the point-in-time answer to the owner's 2026-12-24 rows. Vendor industry codes are a cross-check only: 7,528 of 15,626 captured securities have one, and 282 have more than one date.
 - **Themes are left out of the gate.** The same function works on theme ETFs, but picking "AI" or "quantum" today and testing it on the past is hindsight, and tickers are reused (the `AIQ` bars of 2003 to 2017 predate the AI fund).
 
-**Storage.** `market_regimes` is altered, not joined by a new table. Keep `regime_group` (now `macro` or `sector`) and `ts`; add `state_name`, `state_value`, `state_rank`, `available_at` and `definition_version`; drop `tf`, `regime_label` and `regime_prob_vector`. The key is group, state, version, `ts`. Each run writes a `provenance_batch` row. A changed definition is a new version beside the old one, never an overwrite; the writer's existing replace guard covers restated bars.
+**Splits and distributions.** Prices are canonical `market_data_ohlcv` closes, which are split-adjusted from `corporate_action`. A later split rescales a name's whole past, which cancels in a return and in close over average, so it adds no lookahead. (`runner.py` says stored features use "unsplit bars"; that means symbol segments cut at a suspect dividend, not share splits.)
+
+- Five of the 11 sector funds (XLB, XLE, XLK, XLU, XLY) split 2 for 1 with ex-date 2025-12-05. All five are recorded, and their canonical closes show no step.
+- XLF is a real trap. On 2016-09-19 it handed out its real estate holdings, worth $4.44 a share. The canonical close falls from 23.62 to 19.31, and the Yahoo and IBKR dividend records that `total_return` prefers lack the event; only Massive has it. Applied, the day's return is +0.7%, not -20%. The layer needs this distribution, or financials' trend is wrong for 126 sessions.
+- Massive dividend amounts are as declared, so they go through `split_adjusted_amounts` before use.
+
+**Storage.** `market_regimes` keeps its name and purpose with new columns; the old rows are handled by owner decision 3. Keep `regime_group` (now `macro` or `sector`) and `ts`; add `state_name`, `state_value`, `state_rank`, `available_at` and `definition_version`; drop `tf`, `regime_label` and `regime_prob_vector`. The key is group, state, version, `ts`. Each run writes a `provenance_batch` row. A changed definition is a new version beside the old one, never an overwrite; the writer's existing replace guard covers restated bars.
 
 ## How it enters research
 
 1. **Never alone in a cross-sectional book.** A macro state is constant across names. It enters as member times state, through the S7 slot (todo 548), after a base book exists.
-2. **Sector state times a name's loading varies by name,** so it can be a member. It is the direct test of "names exposed to a strong sector rise".
-3. **Disclosure.** Each book reports results by the bottom, middle and top third of each macro state's rank. The thirds are fixed here and derived on read. Disclosure never gates and never picks a book (UD-07).
+2. **Sector state times a name's loading varies by name,** so it can be a member. It is one member and one look. See the limit below before carding it.
+3. **Disclosure.** Each book reports by the bottom, middle and top third of each macro state's rank. The thirds are fixed here and derived on read. Disclosure never gates and never picks a book (UD-07).
 4. **Every use that can select is a counted look,** declared in the ledger before the read: each state, window, interaction and sector variant. A state noticed in a disclosure table and then used is a new look with `informed_by`.
 5. The prior is poor: 0 of 270 regime cells persisted in earlier work. The layer's first value is honest disclosure and the sector member, not timing.
 
+**What the sector member can and cannot test.** The runner scores against S1 residuals. S1 removes the market, a statistical group factor and five principal components, so it takes out most of a sector's own move. Neighbour lead-lag was dropped on 2026-12-25 partly for this reason. "Names exposed to a rising sector rise" is a claim about raw returns; the current target asks only whether exposed names beat what their group and factors explain, which may be near zero by construction.
+
+So, before any sector member gets a test card, a synthetic check through the real S1 code:
+
+- Plant a sector trend that predicts the next returns of exposed names at half the published size of industry momentum, on simulated sector, market and name returns.
+- Score the member against the raw target and against the S1 residual. Report the share of the planted effect that survives, and the power through the book statistic.
+- Power below 0.5 on the S1 target: no card, and the queue row records why. A no-effect arm must also hold its nominal size.
+
+Testing the owner's raw-return claim would need a target that keeps sector moves. That is a methodology change with its own ledger entry, and it overlaps the industry momentum row (todo 441).
+
+**What happens to the 5.2 disclosure.** Only the partition changes: three thirds of seven states (21 cells) replace the four old groups (31 cells). Every quantity 5.2 lists is kept: share of P&L, mean, HAC t, IC, hit rate and effective observations, for the book and by member and family. The regime-explained share is kept for the book, as the adjusted R-squared of its daily return on the thirds of all seven states, and per state.
+
 ## Gate: checked without returns
 
-Measured on sessions before `oos_start`. These constants are fixed by this table; a change needs a dated amendment before the check is rerun. States may be dropped before any result is read, but the first four macro states and the nine sector states with full history must pass.
+Measured on sessions before `oos_start`. These constants are fixed by this table; a change needs a dated amendment before the check is rerun. The first four macro states and the nine sector states with full history are required: if one fails a check, the gate fails. The others are optional and may be dropped before any result is read. Unless a row says otherwise, the span runs from the state's first value to the last session before `oos_start`.
 
 | # | Check | Pass |
 |---|---|---|
@@ -82,10 +102,14 @@ Measured on sessions before `oos_start`. These constants are fixed by this table
 | 4 | Sessions with a value, from each state's first value | At least 98%; missing days listed |
 | 5 | Breadth: members with a close and 200 sessions of history, among members old enough | At least 90% that day, else missing |
 | 6 | Identity: `curve_slope` against `T10Y2Y` | Within 0.02 on 99% of days |
-| 7 | Independent source: `market_volatility` from the Yahoo S&P 500 close | Rank correlation at least 0.99 |
+| 7 | Independent source: `market_volatility` against the same measure on the Yahoo S&P 500 close | Rank correlation at least 0.99 |
 | 8 | `credit_return` against the 60-session fall in `BAA10Y`, from 2014 | Rank correlation at least 0.5 |
-| 9 | Redundancy: rank correlation between any two macro states | At most 0.80, else drop the later one in the table |
+| 9 | Redundancy: absolute rank correlation of each pair of macro states, over the sessions where both have values | At most 0.80 |
 | 10 | Freshness alarm, tested by withholding a day | Fires when a state is more than one session behind |
+| 11 | Jumps: every one-day move above 12% in the 16 funds, after splits and distributions | Each matches a second source within 0.5%; 0 unexplained |
+| 12 | Split-shaped breaks open in the member-years breadth reads (the existing A3 sweep) | 0 |
+
+When check 9 fails, a required state always stays. An optional state that clashes with a required one is dropped; of two optional states, the later in the table is dropped. If two required states clash, both stay, the pair is recorded as redundant, and a counted test may use only one of them.
 
 Also reported, not gated: the number of separate top-third and bottom-third episodes. A state with fewer than 10 of either is disclosure only, because it cannot support a conditional test.
 
@@ -93,9 +117,9 @@ This gate shows the states are correct, causal and distinct. It cannot show they
 
 ## What is deleted
 
-- All stored `market_regimes` rows, exported to a file with a summary card first, since they cannot be rebuilt.
+The stored `market_regimes` rows and `macro_features` cannot be rebuilt, so their deletion is owner decision 3 and nothing here deletes them.
+
 - The four signal modules, label tiers and smoothing, the intraday paths and the tag routing in `alpha.regime.groups`, with their APR keys. Two things stay until `tag_calibrator` moves off them: `alpha.regime.realized_vol_window` and `vix_z_window`, and `_compute_vix_pct_rank`, which `factor_math.py` imports from `breadth_vol.py`.
-- `macro_features`: 5,977 rows from nine days in June 2026, no writer and no reader. Exported first; its entries in `alpha.validation.forward_span_guard.tables` and `test_table_and_apr_key_readers.py` go with it.
 - Code that names dropped columns changes in the same commit: `src/config/vocabulary_drift.py` reads `regime_label`, and the compression segments and the replace guard's cell key use `tf`. The runner's import closure holds neither that file nor `regime_signals` (checked 2026-12-26).
 - Market-wide columns in `feature_vectors`, in the one rebuild todo 844 already plans, after the 442 read because 442 may hold them as members.
 
@@ -108,14 +132,17 @@ Estimates, not measured: about 18 rows a session, 100,000 in all, against 5.2 mi
 1. Independent opus review of this document, then the ledger entry: it adopts the gate table and amends unified design 5.2, which names the four old groups.
 2. Turn on the economic series timer, and backfill to date.
 3. Build the pure state functions on fixtures. They sit outside the 442 closure; check `code_identity.import_closure` before the first edit.
-4. Export, migrate the empty table, write, run the gate, record the result.
+4. Handle the old rows as the owner decides, then migrate, write, run the gate, record the result.
 5. After the 442 read: the panel read, the loadings and the disclosure table, which edit research modules and need the determinism proof. These are not part of the gate and do not hold the rebuild.
 
 The rebuild may start once step 4 passes and the 442 read is done.
 
-The return states use dividends. All 16 ETFs have Yahoo coverage from launch or before 2003 with no disputed dates, so the layer does not wait for todo 846.
+The return states use dividends. All 16 funds have Yahoo coverage from launch or before 2003 with no recorded date dispute, so the layer does not wait for todo 846. The one known hole is the XLF distribution above; todo 516 owns spin-offs in research returns.
 
 ## Owner decisions
 
 1. **Do themes wait?** Recommended: yes, until the sector member has been counted. After that, themes come from a dated list built by a rule, never a hand-picked one.
-2. **Does this gate also hold the intraday rerun (todo 584)?** Recommended: yes, as you said, but release it if this gate becomes its last blocker. These states are not stored in `feature_vectors`; the rebuild needs this layer only to settle which market-wide columns it drops.
+2. **Does this gate also hold the intraday rerun (todo 584)?** Recommended: yes, as the owner asked, but release it if this gate becomes its last blocker. These states are not stored in `feature_vectors`; the rebuild needs this layer only to settle which market-wide columns it drops.
+3. **May the old regime rows and `macro_features` be deleted?** They are 5.2 million label rows and 5,977 rows from nine days in June 2026, neither of which can be rebuilt. Recommended: yes, after both are exported to a file, checked by row count and hash, and copied to the standby host. The labels are wrong and no research code reads them. Until you say yes, both are kept: the old table is renamed and gets no writes, and the new states go into a fresh `market_regimes`. This does not hold up the work.
+
+**For the owner to know:** your idea that names in a rising sector should rise is about raw returns. Today's test target strips out most sector movement, so a weak result there would not disprove it.
