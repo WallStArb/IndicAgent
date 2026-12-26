@@ -176,3 +176,24 @@ def test_one_identifier_under_two_new_tickers_places_neither():
     )
     assert not got.plan.spans
     assert got.claimed_twice == ("AAA", "BBB")
+
+
+@pytest.mark.parametrize(("symbols", "ciks"), [({"FTAI"}, {}), ({"CRMN"}, {"CRMN": "0000000123"})])
+def test_a_cik_keyed_ticker_of_a_known_symbol_or_issuer_is_reported_not_placed(symbols, ciks):
+    # its key holds the ticker, so a rename or a suffixed twin would be a second company in raw
+    live = LiveState(frozenset(symbols), {}, [], ciks=ciks)
+    got = _plan(
+        _days(FTAI=(date(2026, 11, 18), 20.0)),
+        [(LAST, {"FTAI": _rec("FTAI", figi=None, cik="0000000123")})],
+        live,
+    )
+    assert not got.plan.spans
+    assert got.cik_known == ("FTAI",)
+
+
+def test_an_earlier_capture_without_an_identifier_is_not_another_holder():
+    got = _plan(
+        _days(NEW=(date(2026, 11, 12), 20.0)),
+        [(date(2026, 11, 20), {"NEW": _rec("NEW", figi=None)}), (LAST, {"NEW": _rec("NEW")})],
+    )
+    assert got.plan.spans[0].start == date(2026, 11, 12)

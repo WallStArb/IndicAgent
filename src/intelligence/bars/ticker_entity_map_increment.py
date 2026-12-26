@@ -26,6 +26,7 @@ from datetime import date, timedelta
 from src.core.canonical_json import canonical_json
 from src.intelligence.bars.ticker_entity_map_backfill import trading_floor
 from src.intelligence.bars.ticker_entity_map_pit import (
+    CIK_TICKER,
     COMPOSITE_FIGI,
     SHARE_CLASS_FIGI,
     LiveState,
@@ -52,9 +53,10 @@ class Increment:
     existing: tuple[tuple[str, str], ...]  # (ticker, the symbol that holds its identifier)
     unkeyed: tuple[str, ...]  # no composite FIGI and no CIK in any capture
     claimed_twice: tuple[str, ...]  # one identifier under two unplaced tickers
-    before_break: tuple[
-        str, ...
-    ]  # placed, with earlier days left uncovered (an earlier holder, or a break)
+    # CIK-keyed, of a symbol or issuer we already hold: placing it could mint a second instrument
+    cik_known: tuple[str, ...]
+    # placed, with earlier days left uncovered (an earlier holder, or a break)
+    before_break: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -69,6 +71,14 @@ class _Found:
 
 def _key(record: PitRecord) -> tuple[str, str] | None:
     return security_key(record.composite_figi, record.cik, record.ticker)
+
+
+def _other_holder(earlier: PitRecord, now: PitRecord) -> bool:
+    """Whether the two records name different securities; one that lacks the identifier to
+    compare says nothing."""
+    if earlier.composite_figi and now.composite_figi:
+        return earlier.composite_figi != now.composite_figi
+    return bool(earlier.cik and now.cik and earlier.cik != now.cik)
 
 
 def _covered(day: date, spans: Sequence[tuple[date, date | None]]) -> bool:
@@ -98,6 +108,8 @@ def plan_increment(
     existing: list[tuple[str, str]] = []
     unkeyed: list[str] = []
     before_break: list[str] = []
+    cik_known: list[str] = []
+    issuers = set(live.ciks.values())
     for ticker in sorted(closes):
         held = spans.get(ticker, [])
         open_days = [d for d in closes[ticker] if d >= FLOOR and not _covered(d, held)]
@@ -122,12 +134,15 @@ def plan_increment(
         if holder:
             existing.append((ticker, holder))
             continue
+        if key[0] == CIK_TICKER and (ticker in live.symbols or record.cik in issuers):
+            cik_known.append(ticker)
+            continue
         bounds = [FLOOR - timedelta(days=1)]
         bounds += [end - timedelta(days=1) for _, end in held if end is not None]
         bounds += [
             as_of
             for as_of, records in captures
-            if as_of < listed_on and ticker in records and _key(records[ticker]) != key
+            if as_of < listed_on and ticker in records and _other_holder(records[ticker], record)
         ]
         traded = {d: c for d, c in closes[ticker].items() if d > max(bounds)}
         if not traded:
@@ -165,6 +180,7 @@ def plan_increment(
         tuple(existing),
         tuple(unkeyed),
         claimed_twice,
+        tuple(cik_known),
         tuple(before_break),
     )
 

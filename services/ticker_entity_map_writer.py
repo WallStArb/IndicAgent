@@ -2564,6 +2564,19 @@ SELECT manifest_path, page, reference_raw_id::text AS id, served_at, body::text 
 _SPLIT_DAYS_SQL = "SELECT symbol, effective_date FROM corporate_action WHERE action_type = 'split'"
 
 
+# every issuer CIK we hold, from each place a symbol's CIK is recorded
+_ISSUER_CIKS_SQL = """
+SELECT symbol, split_part(value, ':', 1) AS cik
+  FROM security_identifier_current WHERE scheme = 'cik_ticker'
+ UNION
+SELECT symbol, contract_details->'provider_meta'->>'cik' FROM instruments
+ UNION
+SELECT split_part(request_key, '@', 1), body->'results'->>'cik'
+  FROM reference_raw_current
+ WHERE vendor = 'massive' AND endpoint = 'overview' AND request_key LIKE '%@active'
+"""
+
+
 def ticker_captures(rows: Sequence[Mapping[str, Any]]) -> list[increment.Capture]:
     """Each loaded capture's active list as (day served, {ticker: record}), ascending."""
     pages: dict[str, list[Mapping[str, Any]]] = {}
@@ -2598,6 +2611,12 @@ async def build_increment_map(
         identifiers,
         [(s.ticker, s.start, None if s.end == _OPEN else s.end) for s in old_spans],
         {(r["key_kind"], r["key"]): r["symbol"] for r in await conn.fetch(_PIT_STAGE2_SQL)},
+        # keyed by (symbol, CIK): a symbol may carry several, and every one is an issuer we hold
+        ciks={
+            f"{r['symbol']} {r['cik']}": r["cik"]
+            for r in await conn.fetch(_ISSUER_CIKS_SQL)
+            if r["cik"]
+        },
     )
     pages = await conn.fetch(_CAPTURE_PAGES_SQL)
     captures = ticker_captures(pages)
@@ -2624,6 +2643,7 @@ async def build_increment_map(
         for why, rows in (
             (pit.ALREADY_LIVE, got.existing),
             (pit.NO_KEY, [(t, "") for t in got.unkeyed]),
+            ("cik_known", [(t, "") for t in got.cik_known]),
             (pit.CLAIMED_TWICE, [(t, "") for t in got.claimed_twice]),
             ("before_break", [(t, "") for t in got.before_break]),
         )
