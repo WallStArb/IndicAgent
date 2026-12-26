@@ -15,6 +15,8 @@ imports changes before its read. Parts A and B of the persistent route stay in t
 
 - [ ] Review of the fixes to the first review, then owner questions 1, 3, 4 and 5 (question 2 waits for the bounds table).
 - [ ] Step 1: screen verdict in the queue row of each of the eight open retest rows.
+- [ ] After step 1: the precedent term's synthetic kill test, once, as pinned in its
+      [design](../../../docs/research/intel-precedent-engine.md) (no look; heavy slot unless the lead names it light).
 - [ ] Step 2: `null_battery_daily_shape.py` and its test, equal on fixed seeds to the three modules it replaces.
 - [ ] After the 442 read, step 3: spec passed through the driver and gates, the Part C hash unchanged.
 - [ ] After the read and a yes to question 1, step 4: family code hashed by definition.

@@ -101,6 +101,8 @@ Drop them in the next rebuild, after the 442 read (`_hmm.py` and the column list
       `regime_group`; make 442's disclosure table from its recorded daily returns.
 - [ ] Second-stage measures (volatility, correlation, dispersion, change scan, macro states), regions and themes; the economic
       series timer; XLF's 2016-09-19 distribution as a declared override wherever that fund is read.
+- [ ] With the second stage: the "nothing like this seen" monitor and the dates-only lookup of similar states
+      ([precedent design](../../../docs/research/intel-precedent-engine.md)). They read no outcome.
 - [ ] Live daily reading (needs 650) and a dashboard route.
 - [ ] Tests, each a counted look after a base book and a simulated power figure of 0.5: sector correlation as a book state
       ([548](../deferred/548-style-spread-regime-slot-and-time-series-construction.md)), the 10-year change, each

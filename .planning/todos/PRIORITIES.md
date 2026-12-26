@@ -49,6 +49,11 @@ todo/ideas$plans into formsl gsd plans/phases"). Order (lead), weighted to what 
    `docs/plans/2026-12-26-per-strategy-universe-design.md`), the listing gaps (848) and the dated company-to-ticker table
    (810), which SEC data, news, the universe and rename handling all need.
 
+Precedent search (similar past cases; owner 2026-12-26: raise it) gets no phase of its own
+([design](../../docs/research/intel-precedent-engine.md)). Its synthetic kill test follows the eight-row screen in 859, and its
+no-look monitor and lookup join 858's second stage, gating nothing. The forecast fails power and cost on our estimates, so it
+displaces nothing and waits for the 442 read and a second combined book.
+
 Widest reuse: 810, the freshness and gap monitor (843), 859. Not phases: the price switch (650), loading every name
 (857), the daily blend (442) and the audit leftovers (614, fixed when the file is touched). GSD stays at 1.42.3; no
 change before the blend's read.

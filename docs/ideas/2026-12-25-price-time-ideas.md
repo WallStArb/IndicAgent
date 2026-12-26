@@ -252,9 +252,9 @@ at the p75 spread for persistence up to 0.99, and power is below 0.5.
 
 ## 5. Small precedent (nearest-neighbour) term
 
-Fitted to what the ridge leaves over, on at most five declared inputs, one look. In synthetic data neighbours beat the
-ridge only on interactions, and the gain fades by 20 inputs. Sharpe 0.2; ranked last. No vector database is needed for the
-counted test; pgvector is installed for live lookup.
+Refined 2026-12-26 in the [precedent design](../research/intel-precedent-engine.md), which holds the pinned settings, the
+synthetic evidence and the kill test. As a forecast it fails power (Sharpe guess 0.2) and cost. Its uses that read no
+outcome, a "nothing like this seen" monitor and a lookup of similar dates, go ahead of it.
 
 ## Second search (2026-12-26)
 

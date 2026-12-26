@@ -132,7 +132,7 @@ Live use: start without an index, since a filtered exact scan may be fast enough
 
 Text models carry another trap: a model trained after a filing date may already know the outcome. Any text test states the model's training cutoff.
 
-Order of work: state vectors first, because they need only price and feature data already here, and only once a similarity hypothesis is filed. Text embeddings come after. Neither is part of Phases 1 to 6.
+Order of work: the monitor and a dates-only lookup first, in memory with no table ([precedent design](../research/intel-precedent-engine.md)). Stored state vectors come only when a measured lookup is too slow; they need only price and feature data already here. Text embeddings come after. Neither is part of Phases 1 to 6.
 
 ## Services and the bus
 
@@ -362,7 +362,7 @@ It produces counts only: no return, no price join and no look charged. After Pha
 |---|---|
 | Platform blueprint, "Data plumbing" and "Live data" | Extended: envelope fields, ingest per source, writer per area |
 | Macro context layer | Its three-times model becomes the general rule; the tables stay |
-| Precedent engine stub | Counted retrieval moves from an HNSW index to exact search on a snapshot; pgvector serves lookups |
+| Precedent engine design | Done 2026-12-26: counted retrieval uses exact search on a snapshot; pgvector serves lookups |
 | Semantic and entity layer, todo 810 | Kept; the SEC insider sets are added as dated evidence |
 | Todos 843 and 845 | Reverse "Massive index first"; rule on the 13F pull |
 | Hypothesis queue and data register | Remove "EDGAR is closed"; the owner approved SEC on 2026-12-24 |
