@@ -1,6 +1,6 @@
 """D7 nightly reconciliation audit (phase 185 plan 23, D-26, todo 462).
 
-One oneshot, on its own daily timer (indicagent-bar-reconciliation-audit.timer, 06:00 UTC,
+One oneshot, on its own daily timer (indicagent-bar-reconciliation-audit.timer, 12:35 UTC,
 since the 189-06 cutover; it was chained from the nightly backfill before), that audits each
 independent view of a bar against the others and surfaces drift, including the failure
 modes phase 185 itself introduces (skipped nightlies, stray writers, switches out of sync

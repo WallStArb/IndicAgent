@@ -82,6 +82,23 @@ def test_the_daily_derivation_runs_after_the_massive_load() -> None:
     assert re.search(r"^OnCalendar=\*-\*-\* 12:30:00 UTC$", timer, re.MULTILINE)
 
 
+def test_no_audit_start_precedes_the_daily_derivation() -> None:
+    """A verdict older than a derivation reads as stale (verdict_gate), and an audit that runs
+    across one fails digest checks falsely."""
+
+    def starts(name: str) -> list[tuple[int, int]]:
+        found = re.findall(
+            r"^OnCalendar=\*-\*-\* ([\d,]+):(\d\d):00 UTC$",
+            (UNIT_DIR / f"{name}.timer").read_text(),
+            re.MULTILINE,
+        )
+        return [(int(hour), int(minute)) for hours, minute in found for hour in hours.split(",")]
+
+    [derivation] = starts("indicagent-bar-derivation-daily")
+    audits = starts("indicagent-bar-reconciliation-audit")
+    assert audits and min(audits) > derivation
+
+
 def test_no_other_unit_runs_a_bar_writer_command() -> None:
     """A new unit that runs a bars nightly or the derivation must join BAR_WRITERS."""
     for unit in UNIT_DIR.glob("*.service"):

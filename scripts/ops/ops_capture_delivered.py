@@ -1,7 +1,7 @@
 """ops_capture_delivered.py - has the nightly capture delivered the last completed session's 1d bars?
 
 A member verdict taken between a session's close and the next capture (the Alpaca nightly 04:40Z,
-the derivations 05:20Z and 05:45Z) judges that session as missing for every name: a name under
+the derivations 05:45Z and 12:30Z) judges that session as missing for every name: a name under
 1,000 sessions then fails session_coverage and loses its proven start, and the pin gate refuses
 it (pilot run 0e020c5a, 2026-11-25; todo 675). The launchers call this before they rely on fresh
 verdicts. Read-only.

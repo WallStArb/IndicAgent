@@ -139,8 +139,7 @@ def test_audit_unit_carries_the_guard_and_the_retries() -> None:
         "ExecStopPost=" in SERVICE and "exec-condition" in SERVICE
     )  # a skipped run is not a failed run
     assert (
-        "OnCalendar=*-*-* 06:00:00 UTC" in TIMER
-        and "OnCalendar=*-*-* 10,14,18,22:00:00 UTC" in TIMER
+        "OnCalendar=*-*-* 12:35:00 UTC" in TIMER and "OnCalendar=*-*-* 16,19,22:00:00 UTC" in TIMER
     )
     assert "Persistent=true" in TIMER
 

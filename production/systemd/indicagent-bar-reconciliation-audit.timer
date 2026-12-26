@@ -1,14 +1,15 @@
 [Unit]
-Description=Bar Reconciliation Audit Timer -- daily 06:00 UTC (D7; the nightly backfill ran it as its last step until the 189-06 cutover)
+Description=Bar Reconciliation Audit Timer -- daily 12:35 UTC, after the 12:30 derivation it judges (D7; the nightly backfill ran it as its last step until the 189-06 cutover)
 
 # The IBKR history fetcher fires every 15 minutes and does not run the audit; a separate daily
 # caller also catches a fetcher that never runs (the nightly_skipped check reads the status file
 # the fetcher writes).
 
 [Timer]
-OnCalendar=*-*-* 06:00:00 UTC
+# No start before the derivation: verdicts older than a derivation read as stale (verdict_gate).
+OnCalendar=*-*-* 12:35:00 UTC
 # Retries: the service skips a run while a heavy job is live and a no-op once today's run has completed.
-OnCalendar=*-*-* 10,14,18,22:00:00 UTC
+OnCalendar=*-*-* 16,19,22:00:00 UTC
 Persistent=true
 Unit=indicagent-bar-reconciliation-audit.service
 
