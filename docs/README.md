@@ -109,7 +109,7 @@ Cheat sheets, gotchas, configuration, naming and documentation standards for fas
 
 ### `plans/` — Design specs, preregistrations and implementation plans
 
-Design documents, preregistrations and phase implementation plans (living workspace). New design specs go here, named `YYYY-MM-DD-<topic>-design.md`. Docs may be filename-stable (edited in place); check for a stale dated fork of an undated doc before citing either. `archive/` holds superseded plans.
+Design documents, preregistrations and phase implementation plans (living workspace). New design specs go here, named `YYYY-MM-DD-<topic>-design.md`. Docs may be filename-stable (edited in place); check for a stale dated fork of an undated doc before citing either. `archive/` takes only parked preregistration drafts; its older plans are being removed.
 
 ### `superpowers/` — Earlier specs and plans (legacy location)
 
@@ -117,7 +117,7 @@ Two specs from July and September 2026 that source comments cite by path. New de
 
 ### `research/` — Research notes and verdict records
 
-Research documents, the generated `research-ledger.md` (the one list of ideas, attempts and verdicts, rendered from the database by hand with `scripts.research.render_research_ledger`; the hand-edited `construction-verdict-ledger.md` is frozen) and design explorations. Docs may be filename-stable (edited in place). `archive/` holds superseded and historical research.
+Research documents, the generated `research-ledger.md` (a report of registry concepts and attempts, rendered from the database by hand with `scripts.research.render_research_ledger`; idea status is in the hypothesis queue under `ideas/`; the hand-edited `construction-verdict-ledger.md` is frozen) and design explorations. Docs may be filename-stable (edited in place). `archive/` holds superseded and historical research.
 
 ### `analysis/` — Analysis outputs
 
@@ -125,7 +125,7 @@ Outputs and reports from past measurements (for example BIC k selection, the HMM
 
 ### `ideas/` — Research workspace
 
-Research, strategy, and architecture analysis (living workspace). `from-ssfi/` holds ideas imported from the sibling ssfi project; many of their internal references point at that project's docs.
+The [hypothesis queue](ideas/2026-12-04-post-sweep-hypothesis-queue.md) is the one list of ideas to test, with [idea notes](ideas/idea-notes.md) behind it; the [platform blueprint](ideas/platform-blueprint.md) holds platform ideas. Living workspace: how ideas and plans are kept is in `.planning/PLANNING-SYSTEM.md`. `from-ssfi/` holds ideas imported from the sibling ssfi project; many of their internal references point at that project's docs.
 
 ---
 

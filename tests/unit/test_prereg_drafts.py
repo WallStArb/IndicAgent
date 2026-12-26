@@ -1,4 +1,5 @@
-"""Preregistration drafts in docs/plans follow the Layer 3 rules in PLANNING-SYSTEM.md.
+"""Preregistration drafts in docs/plans follow the "Preregistration drafts" rules in
+PLANNING-SYSTEM.md.
 
 A draft (status DRAFT or PARKED) may carry TO FILL items. Once a draft is filed
 (ADOPTED, REGISTERED, COUNTED, VOIDED) it has declared looks and no TO FILL left.

@@ -1,6 +1,6 @@
 # Planning System Guide
 
-How ideas, todos, roadmap, and phases relate and flow into each other.
+Where each kind of planning fact lives, and how an idea, a plan and a todo begin and end.
 
 ---
 
@@ -18,112 +18,47 @@ The owner gives the system objectives; the lead turns each into todos and phases
 
 ## One fact, one home
 
-Each kind of fact is written in one file; the others link to it and never restate it (owner 2026-12-25, asking whether
-the planning docs would drift).
+Ideas and concepts are what we keep; plans are disposable and change (owner 2026-12-26). Each kind of fact is written in
+one file; the others link to it and never restate it.
 
 | Fact | Home |
 |---|---|
-| Goals, done-criteria and key results | `OBJECTIVES.md` |
-| Milestone order, done-when and blockers | `ROADMAP.md` |
-| Todo order | `todos/PRIORITIES.md` |
-| Current position and standing rulings | `STATE.md` |
-| A piece of work: its scope, steps and boxes | its todo |
+| Goals, done-criteria, key results | `OBJECTIVES.md` |
+| The plan and all order: dated table, ranks, later milestones | `todos/PRIORITIES.md` |
+| Position, holds and standing rulings | `STATE.md` |
+| A piece of work: scope, steps, boxes | its todo |
+| An idea to test: status, looks, link | its row in the [hypothesis queue](../docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md); reasoning in `docs/ideas/` |
+| A platform idea | [the blueprint](../docs/ideas/platform-blueprint.md) |
+| Looks charged and counted results | `docs/plans/methodology-change-ledger.md`, `research_run` |
+| Phase goals and plan boxes | `ROADMAP.md` |
 
-`tests/unit/test_planning_one_home.py` holds that STATE and ROADMAP do not wait on a closed todo, that every todo
-ROADMAP names has a file, and that STATE stays within its line budget: a new position replaces an old one.
-
----
-
-## The Five Layers
-
-```
-Observation / Inspiration
-        │
-        ▼
-  .planning/IDEAS.md          ← quick capture, no commitment, no structure
-        │
-        │  (when worth fleshing out)
-        ▼
-  docs/ideas/<topic>.md       ← strategy, vision, research — NOT a todo
-        │
-        │  (when ready to execute: clear problem + solution)
-        ▼
-  docs/plans/<topic>-plan.md  ← implementation specs, dated, task breakdown
-        │
-        │  (when actionable and prioritized)
-        ▼
-  .planning/todos/pending/    ← scoped, actionable, will become a phase
-        │
-        │  (when prioritized into a milestone)
-        ▼
-  .planning/ROADMAP.md        ← milestone-ordered list of committed phases
-        │
-        │  (when ready to execute)
-        ▼
-  .planning/phases/phase-NNN/ ← PLAN.md files, execution, SUMMARY.md, VERIFICATION.md
-```
+`logs/lead/` is scratch and private notes. Evidence may be cited there; an order, a ruling or an idea is never held only
+there. `tests/unit/test_planning_one_home.py` holds what a test can see; its `HELD` numbers only go down.
 
 ---
 
-## Layer 1 — IDEAS.md (Inbox)
+## An idea
 
-**File:** `.planning/IDEAS.md`
-
-A capture inbox and an index. No structure required, no commitment to act.
-
-**Rules:**
-- A new capture is one bullet under "New captures"; no frontmatter, no priority, no deadline
-- A kept idea moves to its home (design and platform: `docs/ideas/platform-blueprint.md`; alpha and
-  signal: the table in `docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md`) or to its own
-  `docs/ideas/` doc linked from the index, and the bullet goes
-
-**When to add here:** Any time you have an idea worth not losing.
+- A new idea is a row the same turn, status `not started`. There is no inbox.
+- Statuses: `not started`, `drafted`, `filed`, `running`, `read`, `parked`, `dropped`. The commit that changes the
+  state changes the row. A row that is parked or dropped says why, with its screen date or ledger entry.
+- A row is never deleted. Merged ideas share one row that names what it absorbed.
+- Reasoning goes in `docs/ideas/idea-notes.md`, or its own file when long. It holds no status and no order.
+- An owner idea is marked "(owner)" and is dropped only on the owner's word.
 
 ---
 
-## Layer 2 — docs/ideas/ (Strategy & Vision)
+## A plan
 
-**Directory:** `docs/ideas/`
+- A plan (`docs/plans/YYYY-MM-DD-<topic>-plan.md`) is live while an open todo, PRIORITIES, ROADMAP or STATE links to it.
+- The landing that finishes, replaces or abandons it also retires it: ideas to their rows, binding rules to
+  `docs/foundation/` or a rule file, then stub or delete under `.claude/rules/doc-disposition.md`.
+- An executed phase plan is deleted once its SUMMARY exists and nothing open cites it. SUMMARY, evidence and battery
+  files stay. A completed phase directory drops its `-planned` suffix in the same session.
 
-Narrative docs for ideas worth thinking through. Not todos — some of these
-are pure vision (TradeAgent, AegisAgent), some are research (renaissance principles,
-regime-adaptive trading), some are architectural analysis (weakness assessment).
+### Preregistration drafts
 
-An idea doc does NOT mean the work is planned or committed.
-
-**When to create a doc:** When an idea is complex enough that bullet notes won't capture it,
-or when you want to think through design, tradeoffs, and priorities in writing.
-
-**Contents:** Problem background, proposed approach, priorities, open questions, files affected.
-Use Status frontmatter: `Idea`, `Research`, `Approved`, `Deferred`.
-
-**Relationship to todos:** A todo may reference an idea doc (`files:` field), but an idea doc
-does not imply a todo exists. Many idea docs will never become todos — they're strategy
-reference or vision that may never ship.
-
----
-
-## Layer 3 — docs/plans/ (Implementation Specs)
-
-**Directory:** `docs/plans/`
-
-Implementation specs with task breakdowns, migration strategies, and execution plans.
-When `docs/ideas/` research has a clear implementation path, write it here as a dated plan.
-
-**When to create docs/plans/:**
-- When `docs/ideas/` research has a clear implementation path
-- Before creating a phase — write the plan first
-- When you need to sequence tasks and estimate effort
-
-**Contents:** Task breakdown, migration strategy, testing approach, rollback plan.
-Dated format: `2026-MM-DD-<topic>-plan.md` (e.g., `2026-05-04-structural-zone-engine-plan.md`)
-
-**Relationship:**
-```
-docs/ideas/<topic>.md (research) → docs/plans/2026-MM-DD-<topic>-plan.md (spec) → .planning/todos/NNN-<topic>.md (actionable)
-```
-
-**Preregistration drafts.** A draft of a counted test lives here as `docs/plans/YYYY-MM-DD-<topic>-prereg-draft.md`
+A draft of a counted test lives here as `docs/plans/YYYY-MM-DD-<topic>-prereg-draft.md`
 (`tests/unit/test_prereg_drafts.py` enforces the rules below).
 - A `Status:` line in the first lines, its first word `DRAFT` (with the date, `unapplied`). A draft may be `PARKED`; once filed the status
   moves to `ADOPTED`, `REGISTERED`, `COUNTED` or `VOIDED` with the ledger entry that governs.
@@ -132,61 +67,57 @@ docs/ideas/<topic>.md (research) → docs/plans/2026-MM-DD-<topic>-plan.md (spec
 - Prior looks are read from the ledger (`docs/research/construction-verdict-ledger.md`, `docs/plans/methodology-change-ledger.md`)
   and disclosed with `informed_by`; a look taken before filing is a counted attempt, never a quiet one.
 - An independent opus review reads the draft before it is filed; a register todo carries the filing.
-
-**Key distinction from `docs/ideas/`:**
-- `docs/ideas/` = Research, vision, exploration (may never ship)
-- `docs/plans/` = Implementation specs, task breakdowns, ready to execute
+- An unfiled draft is linked from its queue row. A parked one keeps its text; it moves to `docs/plans/archive/` only if
+  nothing immutable cites it.
 
 ---
 
-## Layer 4 — .planning/todos/pending/ (Actionable Backlog)
+## A todo
 
-**Directory:** `.planning/todos/pending/`
+A todo has a known problem, a known solution and steps to do. Without steps it is an idea, so it is a row.
 
-Scoped, actionable items. A todo means: we know the problem, we know the solution,
-and this will eventually become a phase. It is a commitment to act — just not yet.
+- Frontmatter on line 1: `objective`, `priority`, `filed`, `source`, and `claimable` when the lead sets it. The folder is
+  the status.
+- `deferred/` needs `gate:`, naming the open todo, event or date that reopens it. A gate that has been met moves the todo
+  back or closes it.
+- Numbers are sequential and never reused.
 
-**Format (Renaissance-grade frontmatter):**
-```markdown
----
-**Created:** YYYY-MM-DD
-**Area:** intelligence | infra | ml | data | operations | ui | tooling
-**Type:** bug_fix | improvement | optimization | new_feature | refactor | tech_debt
-**Priority:** P0 | P1 | P2 | P3 | P4
-**Effort:** ~4 hours | 1-2 days
-**Benefit:** What value this delivers (one-line)
-**Risk:** low | medium | high (with brief context)
-**Gate:** After XXX complete | None
----
+### Filing rule (retro 2026-12-03)
 
-# NNN — <title>
+Todo churn (`tools/todo_churn.py`): 39% of the todos filed in November closed the day they were filed
+and 57% within a day. Those were one-commit changes that paid for a file, a PRIORITIES row and a claim.
 
-## Problem
-<What's broken or missing — specific and observable>
+- Work that is unfrozen and takes under about an hour is done in the current commit. Name the finding
+  in the commit body; no todo. A review nit follows the same rule.
+- A finding that waits on a frozen window (a live run, the recorder freeze, the next re-pin batch) is
+  one checklist line in that window's umbrella todo (the open re-pin umbrella; none open: file one), not its own file.
+- A todo is for work that needs its own session, a gate or an owner decision, or that more than one
+  session must coordinate on. "Capture immediately" means a line in the right place the same turn: the
+  fix, the umbrella checklist, or a queue row.
+- Numbers are never reused or reassigned (1,000+ files cite them); consolidate by merging into a
+  survivor and deleting the rest, naming the survivor in the closure note.
+- Retro signal: same-day close share from `tools/todo_churn.py`, read beside critical-path landings.
+  Target: below 15% by 2026-12-31; if it has not moved, the rule is replaced, not argued.
 
-## Solution / Fix / What / Why
-<Implementation details — specific enough to become a plan>
-```
+### Removal rule (owner 2026-12-13)
 
-**Frontmatter fields explained:**
-- **Created** — Age tracking. A 6-month-old P2 deserves scrutiny.
-- **Area** — Domain filtering. "Show me all intelligence todos."
-- **Type** — What kind of work. Determines code review focus.
-- **Priority** — P0 bugs before P3 features. P0/P1 = blockers; P2 = next milestone; P3/P4 = backlog.
-- **Effort** — Expected cost. Know before you start.
-- **Benefit** — Payoff. Why do this at all.
-- **Risk** — Danger level. Affects review rigor and rollback planning.
-- **Gate** — Dependencies. What must complete first.
+The backlog is refined as work goes, so it shrinks: 88 open on 2026-11-15, 130 on 2026-12-13.
 
-**Numbering:** Sequential (`018-topic.md`). Don't renumber when todos complete; a closed todo is deleted (Removal rule).
-
-**When to create a todo:** When an idea has a clear problem statement and solution scope,
-and you intend to execute it within the next 1-3 milestones.
-
-**Key distinction from idea docs:** A todo has a defined problem + solution. An idea doc
-may just be exploration or vision without a clear "do this" action.
-
----
+- A landing that closes, supersedes or makes a todo irrelevant deletes that todo and its PRIORITIES
+  row in the same commit. Git holds the history; an idea worth keeping goes to its home.
+- A landing that resolves a gate also updates every todo, plan or ledger note that names it as a blocker,
+  todos in `deferred/` included (frozen or append-only text gets an appended note, never an edit).
+- A todo that cannot change a counted result, a gate, a run start, a shared write or a live service,
+  and that no one plans to do, is deleted. One blocked by a named gate, or an owner idea not being
+  done now, moves to `deferred/`. Causal and lookahead bugs are neither.
+- Todos of one workstream merge into one survivor.
+- Weekly, the lead triages every open todo: done (proved from code or git), stale, drop, merge,
+  defer, close now, or keep with a priority and next action, and reads every deferred gate and every plan in `docs/plans/`
+  that is not a record: met, dead or finished ones are closed that day. P3 rows untouched for 30 days are
+  deleted unless the triage states why they stay. Causal, lookahead, data-integrity and gate defects
+  are never deleted for age.
+- Retro signal: open count at most the previous week's, read with the deferred count so that moving
+  a file is not read as progress. Target: under 90 open by 2026-12-20.
 
 ### Claiming a todo (idle workers)
 
@@ -210,96 +141,3 @@ The lead starts its own headless worker sessions with `scripts/ops/spawn_worker.
 - A spawned worker's landing is reviewed independently like any other (Done-Coding SOP, suite exit code), and the lead reaps it after the landing.
 - Usage budget (lead review of 9c6813fa0): the binding limit on 2026-11-27 was the claude.ai usage cap (every session stalled at 11:50Z), not memory, and a spawned worker spends the same budget. Spawn only for a lane no idle interactive session can take; an idle session takes a claimable todo before any spawn; the lead counts live sessions plus spawned workers against the cap.
 - Review before push: a worker's landing is reviewed independently before it is pushed, not after (9c6813fa0 landed first; not to be repeated).
-
----
-
-## Layer 5 — ROADMAP.md + phases/ (Committed Execution)
-
-**Files:** `.planning/ROADMAP.md`, `.planning/phases/phase-NNN/`
-
-The roadmap organizes committed phases into milestones. A phase on the roadmap means
-it is planned for a specific milestone and will be executed.
-
-**Flow from todo → roadmap:**
-1. Todo is prioritized during milestone planning
-2. It gets a phase number and added to the relevant milestone in ROADMAP.md
-3. `/gsd-plan-phase` creates the `phases/phase-NNN/` directory with PLAN.md files
-4. Execution produces SUMMARY.md per plan and VERIFICATION.md for the phase
-5. Todo is deleted from `pending/` (Removal rule)
-
-**STATE.md** tracks the current active phase and overall milestone progress.
-
-**Archiving rule (added 2026-08-11, after the gap it closes let 8 completed phase dirs and 6
-completed `docs/plans/` docs drift unarchived for weeks):**
-- **Phase directories** (`.planning/phases/NNN-slug/`) are created with a `-planned` suffix
-  while unstarted. The moment ROADMAP.md marks the phase ✅ COMPLETE, rename the directory to
-  drop the `-planned` suffix in the same session — `git mv`, then fix any internal
-  self-references (frontmatter `phase:` fields, `@`-includes, "create X when done" pointers)
-  that cite the old path. Do not defer this to a later cleanup pass; it accumulates silently
-  because nothing else forces it.
-- **`docs/plans/` root files** move to `docs/plans/archive/` once the plan's own stated
-  verdict/decision is final and the phase(s) it fed are ROADMAP.md-complete. A plan doc with
-  unresolved checkboxes, an explicit "not yet implemented" status line, or no stated verdict at
-  all stays at root even if it's old — age alone is not a completion signal. `git mv`, then fix
-  any cross-references to the old (non-archive) path the same way as phase directories above.
-
----
-
-## Decision Guide
-
-| Situation | Action |
-|-----------|--------|
-| Flash of insight, half-formed thought | Add bullet to `IDEAS.md` |
-| Interesting pattern or technique worth remembering | Create `docs/ideas/` doc |
-| Architectural vision not on roadmap yet | Create `docs/ideas/` doc, link it from the `IDEAS.md` index |
-| Clear problem + solution, will build eventually | Create `todos/pending/` entry, reference idea doc (see Filing rule) |
-| Research ready to execute as implementation plan | Create dated plan in `docs/plans/` |
-| Todo is ready to schedule this milestone | Add to `ROADMAP.md`, assign phase number |
-| Phase is planned and ready to execute | Run `/gsd-plan-phase` |
-
-### Filing rule (retro 2026-12-03)
-
-Todo churn (`tools/todo_churn.py`): 39% of the todos filed in November closed the day they were filed
-and 57% within a day. Those were one-commit changes that paid for a file, a PRIORITIES row and a claim.
-
-- Work that is unfrozen and takes under about an hour is done in the current commit. Name the finding
-  in the commit body; no todo. A review nit follows the same rule.
-- A finding that waits on a frozen window (a live run, the recorder freeze, the next re-pin batch) is
-  one checklist line in that window's umbrella todo (the open re-pin umbrella; none open: file one), not its own file.
-- A todo is for work that needs its own session, a gate or an owner decision, or that more than one
-  session must coordinate on. "Capture immediately" means a line in the right place the same turn: the
-  fix, the umbrella checklist, or `IDEAS.md`.
-- Numbers are never reused or reassigned (1,000+ files cite them); consolidate by merging into a
-  survivor and deleting the rest, naming the survivor in the closure note.
-- Retro signal: same-day close share from `tools/todo_churn.py`, read beside critical-path landings.
-  Target: below 15% by 2026-12-31; if it has not moved, the rule is replaced, not argued.
-
-### Removal rule (owner 2026-12-13)
-
-The backlog is refined as work goes, so it shrinks: 88 open on 2026-11-15, 130 on 2026-12-13.
-
-- A landing that closes, supersedes or makes a todo irrelevant deletes that todo and its PRIORITIES
-  row in the same commit. Git holds the history; an idea worth keeping goes to its home or in as a new capture (`IDEAS.md`).
-- A landing that resolves a gate also updates every todo, plan or ledger note that names it as a blocker,
-  todos in `deferred/` included (frozen or append-only text gets an appended note, never an edit).
-- A todo that cannot change a counted result, a gate, a run start, a shared write or a live service,
-  and that no one plans to do, is deleted. One blocked by a named gate, or an owner idea not being
-  done now, moves to `deferred/`. Causal and lookahead bugs are neither.
-- Todos of one workstream merge into one survivor.
-- Weekly, the lead triages every open todo: done (proved from code or git), stale, drop, merge,
-  defer, close now, or keep with a priority and next action. P3 rows untouched for 30 days are
-  deleted unless the triage states why they stay. Causal, lookahead, data-integrity and gate defects
-  are never deleted for age.
-- Retro signal: open count at most the previous week's, read with the deferred count so that moving
-  a file is not read as progress. Target: under 90 open by 2026-12-20.
-
----
-
-## What Doesn't Belong
-
-- **todos/pending/** is not a wishlist. If there's no clear solution or no intention to build
-  within 2-3 milestones, it belongs in `docs/ideas/` or `IDEAS.md` instead.
-- **docs/ideas/** is not a phase plan. No PLAN.md-style task breakdowns go here.
-- **IDEAS.md** is not a structured backlog. Keep it loose — that's the point.
-- **ROADMAP.md** is not a speculative list. Only committed phases with known milestone targets
-  belong here. "Maybe someday" goes in the todo or idea layers.
