@@ -861,3 +861,83 @@ into the preregistration before any real-data read.
 
 **Next:** todo 766, then the owner's rule written into the preregistration. It counts against the look
 budget like any family.
+
+## Ideas from the 2026-12-24 and 2026-12-25 lane notes
+
+Carried on 2026-12-26 from working notes outside git, where these ideas had no other home. No real return, IC or book
+result was read for them. Published figures are from abstracts or summaries, not checked against the papers; Sharpe and
+turnover figures are guesses. Each is a member of a book, not a test alone: at half the published size none has power
+above a few percent by itself.
+
+### 10-K text change
+
+- **Claim:** firms mostly copy last year's 10-K; those that rewrite it tend to have bad news, and investors are slow to
+  notice (Cohen, Malloy and Nguyen 2020: up to 188 bp a month, risk-factor changes most informative; the maximum, not
+  the basic spread).
+- **Build:** plain word overlap with the prior year's section, no language model. The held text is business and
+  risk-factor sections.
+- **Parked 2026-12-24 (lead ruling):** pairing a filing with the prior year's covers under 70% of name-years in three of
+  four cells on the declared 2004 to 2025 span (ended names 66% business, 63% risk factors); the declared span stands.
+  Risk-factor text is sparse before 2007.
+- **Also open:** the vendor's company number is today's, not dated (todo 810); no forward source is ruled in; text change
+  may follow bad past returns and lasts a year, the pattern that broke days to cover, so it needs a null size check.
+- **Related:** the same word overlap can define a company's neighbours by business text, a different neighbour list for
+  the dropped neighbour lead-lag idea. Try it only if a return-based form is ever selected.
+
+### One-month momentum in busy names
+
+- **Claim:** last month's return reverses when few shares traded and continues when many did; sellers who fade informed
+  volume lose (Medhat and Schmeling 2022: +16.4% a year in the highest-turnover decile, strongest in large liquid names).
+- **Build:** 21-session residual return times the rank of share turnover, sign +1, 5 sessions.
+- **Trap:** true turnover needs dated share counts, which are not held for living names; a current count is lookahead.
+  Volume against the name's own past year is a different claim and must be labelled as one.
+
+### Daytime-reversal frequency
+
+- **Claim:** when nights are up and days are down unusually often, daytime sellers have pushed too far and the price
+  recovers (Akbas, Boehmer, Jiang and Koch 2022: 0.92% a month, top against bottom decile, before costs; a study of China
+  finds no effect).
+- **Build:** share of the last 21 sessions with a positive night and a negative day, over its own 252-session mean; sign
+  +1, 5 sessions, on the open-to-open target, so no new target is needed. Measured against the name's own norm, so E17
+  should keep it. An open equal to the prior close needs a fixed rule, and the open's price error (night and day
+  persistence, in [price and time ideas](2026-12-25-price-time-ideas.md)) applies here too.
+
+### Month-end cash reversal
+
+Funds sell by the fourth session before month end to raise cash, then prices recover (Etula and others 2020, shown for the
+whole market, not single names). Form: minus the residual return from T-8 to T-4, held T-3 to T+3, T the last session of
+the month. Twelve events a year, so power is under 0.01 as a market series; the single-name form was not screened.
+
+### Filing events other than purchases
+
+- **Insider silence and gifts:** published effects exist for insiders who stop selling and for the timing of stock gifts;
+  same Form 4 data and start date as insider purchases.
+- **Late filings (NT 10-K, NT 10-Q) and filing-date delays:** the filing index is captured, so this is the cheapest filing
+  idea to try.
+- **13F crowding:** names held by many of the same institutions. Date by filing, never by quarter end. History depends on
+  the 13F pull (todo 843) or the SEC sets from 2013.
+- **Earnings announcement dates:** the SEC's free submissions file should give item 2.02 dates and fill the gaps in the
+  held 8-K text (2005 to 2009 and 2013 to 2019), which is what keeps the announcement premium at 36 quarters. EDGAR is
+  closed as a source (todo 735), so it needs a ruling.
+
+### Book design for a second fitted book
+
+- **Weights shrunk toward the declared signs.** One year of data gives a member of true Sharpe 0.4 a t of about 0.4, so
+  an unshrunk weight's sign is close to a coin flip. A few-member book is fitted but shrinks toward its declared weights,
+  which is a new combiner and needs its own certificate.
+- **Neutralize member ranks against the factor loadings.** Members rank raw features while the target is an S1 residual.
+  If loadings explain a share R2 of a member's rank, IC falls by sqrt(1 - R2): 16% at R2 of 0.3 (arithmetic; the real R2
+  is unmeasured). `factors.neutralize` exists and has no caller. For a second book only; 442 stays as registered.
+- **Holding only one leg of the day** (night or day) at the quoted open half-spread costs about 3,800 bp a year above
+  $250M a day; it is alive only at auction cost.
+
+### Checked and set aside
+
+- **Drift after a stock split:** about 4 to 68 splits a year in names above $25M a day, and no announcement date.
+- **Listing age and lockup expiry:** E17 needs 60 scored returns older than the memory for each name, so new listings
+  are excluded by construction.
+- **Standalone 5m or 15m book through the ordinary spread:** a daily round trip costs 17 to 33% a year above $250M a day.
+- **Matching raw price windows, matrix profile or images of charts:** Jiang, Kelly and Xiu (2023) report patterns beyond
+  trend signals, but a neighbour search loses to the ridge by 20 inputs in synthetic data, and a learned model needs far
+  more fitting. A pretrained time-series model is honest only on a span after its training cutoff.
+- **Short volume before 2024-02:** FINRA files go back further than the vendor's; coverage is unchecked.
