@@ -2347,6 +2347,7 @@ def test_a_redate_of_a_ratio_the_level_test_cannot_see_reads_no_tape():
         ("2026-11-13", 8.0, "2026-11-20", _SNDK_TAPE, "changes nothing"),
         ("2026-11-18", 8.0, "2026-11-20", _SNDK_TAPE, "session before"),
         ("2026-11-20", 8.0, "2026-11-23", _SNDK_TAPE, "not list"),
+        ("2014-03-03", 8.0, "2026-11-20", _SNDK_TAPE, "same event"),
         ("2026-11-19", 8.0, "2026-11-20", [(d, 100.0) for d, _ in _SNDK_TAPE], "does not read"),
         ("2026-11-19", 8.0, "2026-11-20", _SNDK_TAPE[:2], "bracket"),
     ],

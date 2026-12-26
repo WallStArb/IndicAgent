@@ -1208,6 +1208,7 @@ def massive_rows(
     witnessed: Mapping[tuple[str, date], float] | None = None,
     reverse_residual_ratio: float | None = None,
     issuer: Mapping[tuple[str, date], str] | None = None,
+    min_ratio: float | None = None,
 ) -> list[dict[str, Any]]:
     """The proposed rows file of ops_massive_split_audit.py as corporate_action rows (todo 600).
 
@@ -1256,8 +1257,13 @@ def massive_rows(
                 raise ValueError(f"{where}: {line['status']}/{line['tape']} is not a proposed row")
             factor = float(line["factor"])
             execution = date.fromisoformat(line["execution_date"])
-            if declared and (symbol, execution) not in issuer:
-                raise ValueError(f"{where}: no issuer declaration on the witnessed list")
+            if declared:
+                if (symbol, execution) not in issuer:
+                    raise ValueError(f"{where}: no issuer declaration on the witnessed list")
+                if min_ratio is None or max(factor, 1.0 / factor) >= min_ratio:
+                    raise ValueError(f"{where}: the tape can see x{factor}, read it instead")
+                if day != split_gap.last_session_before(execution):
+                    raise ValueError(f"{where}: {day} is not the session before {execution}")
             if line["tape"] in ("yahoo_witness", "issuer_witness"):
                 seen = witnessed.get((symbol, execution))
                 if seen is None or not math.isclose(seen, factor, rel_tol=_WITNESS_FACTOR_TOL):
@@ -1359,6 +1365,14 @@ def _residual_ratio(conn: Any) -> float | None:
     return None if value is None else float(value)
 
 
+def _min_level_ratio(conn: Any) -> float | None:
+    """None before migration 680: massive_rows then refuses every issuer_witness line."""
+    key = APR_PREFIX + "min_ratio"
+    with conn.cursor() as cur:
+        value = read_apr(cur, patterns=[key]).get(key)
+    return None if value is None else float(value)
+
+
 def apply_massive(settings: Settings, path: Path, *, commit: bool) -> int:
     """One transaction: the proposed Massive rows whose event is undecided (todo 600), each
     re-judged and its pages checked; rolled back unless commit, and commit refused until the
@@ -1372,7 +1386,12 @@ def apply_massive(settings: Settings, path: Path, *, commit: bool) -> int:
         settings,
         lambda conn: _references_served(
             conn,
-            massive_rows(path, _apr(conn).rule, reverse_residual_ratio=_residual_ratio(conn)),
+            massive_rows(
+                path,
+                _apr(conn).rule,
+                reverse_residual_ratio=_residual_ratio(conn),
+                min_ratio=_min_level_ratio(conn),
+            ),
         ),
         commit=commit,
         insert_sql=_INSERT_MASSIVE_SQL,
@@ -1557,6 +1576,8 @@ def judge_redate(
         raise ValueError(f"{where}: a redate keeps the factor, {new_factor} is another")
     if new_day == old["effective_date"]:
         raise ValueError(f"{where}: the correction changes nothing")
+    if abs((new_day - old["effective_date"]).days) > SAME_EVENT_DAYS:
+        raise ValueError(f"{where}: {new_day} is outside the same event")
     if not any(day == ex_date and math.isclose(f, new_factor, rel_tol=1e-6) for day, f in listed):
         raise ValueError(f"{where}: the splits list does not list x{new_factor} on {ex_date}")
     if new_day != split_gap.last_session_before(ex_date):

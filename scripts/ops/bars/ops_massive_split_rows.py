@@ -170,7 +170,8 @@ def build(
             vendor_effective_date=split_gap.last_session_before(execution),
             attribution=ATTRIBUTION,
         )
-        if named and (symbol, execution) in issuer:  # the declaration is the witness
+        small = max(vendor.factor, 1.0 / vendor.factor) < params.min_ratio
+        if small and named and (symbol, execution) in issuer:  # the declaration is the witness
             line = audit.proposed_line(
                 match, served_at, {"tape": "issuer_witness", "tape_level_step": ""}
             )
