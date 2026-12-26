@@ -18,6 +18,16 @@ Current position and standing rulings only. Phases: `ROADMAP.md`. Goals: `OBJECT
 `todos/PRIORITIES.md`. A todo holds its own scope (ownership table: `PLANNING-SYSTEM.md`). History: git,
 `MILESTONES.md`, `milestones/v3.4-STATE.md`. Replace stale bullets; no dated narrative.
 
+## Owner rulings 2026-12-26, regime data (relayed by the chief, read in the chief window at 18:30 EST)
+
+- Words as typed: "1 yes 2 is there little value to understanding a singke securitues trebd? if the compute and storage
+  costvdontvearn its place wevcan remove=dekete it  - it needs to earn its value".
+- 1, step as described: "delete the old market-regime rows and the unused macro table? Yes: they're exported, checked and
+  copied to the standby server, then deleted. They can't be recomputed, so that copy is the only way back."
+- 2, on dropping the old per-stock trend regime values at the next rebuild: the lead reads it as conditional (remove only
+  if they do not earn their compute and storage). Measured cost and recorded evidence go to todo 858 before anything is
+  dropped.
+
 ## Strategic plan (read first)
 
 - Design: `docs/plans/2026-09-26-unified-research-to-production-design.md` (ADOPTED, E18; section 16 is the
