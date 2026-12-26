@@ -41,9 +41,9 @@ Position:
 - Counted looks: 1,896 on `vintage_1` (`research_run` and `research_run_series`, run `9e302e3b-de41-4866-ac15-4aec348bceed`, verified 2026-12-16 after the measure; 3,672 1d `feature_ic_scores` rows; declared by ledger 2026-12-15d). `alpha.research.budget_m` is 30; earlier counts were reset (ledgers 2026-12-03b and 2026-12-14c). Earlier families (daily residual, H-C seasonality, family 9, family 10) are ideas to reopen with provenance, not evidence. Order of families after the counted answer: `docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md`.
 - Platform rulings (owner 2026-12-23, relayed by the chief: "yes 1-7, no 8"; `docs/ideas/platform-blueprint.md` section 11; todo 745, ledger 2026-12-23b): sealed forward test built now; model-shaped books start forward after the training cutoff, promotion on a shrunk gross figure; holding-period study after the hold lifts; platform step is the phase after the 442 read; no agent autonomy over capital or orders.
 - Security (owner 2026-12-23, typed in the lead window: "yes to all - i will keep github respository public"): the repo stays public; the hardening steps in the lead's gitignored audit are approved, as is the read-API exception to DAG invariant 5.
-- Data feed (owner 2026-12-25 about 15:1x EST, relayed by the chief, exact: "we need to use both", "yes massive raw data shpuld be pulled daily as well files etc"; supersedes the 12-23 Massive-only ruling): the Alpaca nightly is re-enabled and the Massive daily raw load and files run too. Raw load only: no canonical write and no policy change is ordered. No quote downloads (840 parked). New canonical bars wait for todo 650 part C (`docs/plans/2026-12-23-massive-forward-feed-plan.md`).
+- Data feed (owner 2026-12-25 about 15:1x EST, relayed by the chief, exact: "we need to use both", "yes massive raw data shpuld be pulled daily as well files etc"; supersedes the 12-23 Massive-only ruling): the Alpaca nightly is re-enabled and the Massive daily raw load and files run too. Raw load only: no canonical write and no policy change is ordered. No quote downloads (840 parked). Canonical after 2026-11-16 stays Alpaca; Massive becomes canonical only at todo 650 part C, under the landing window rule in `PRIORITIES.md` (`docs/plans/2026-12-23-massive-forward-feed-plan.md`).
 - Rulings in force: Massive is the yardstick (an incumbent-defect call needs a third witness); survivorship is measured and disclosed, never a gate; extended hours are raw only; low-value names get no more effort; materiality gates data defects (CLAUDE.md).
-- Thermal limits (owner 2026-12-23; `docs/operations/guarded-run-runbook.md`): guarded launch gate 75 C, hand-run vendor pulls pause above 80 C and resume at 75 C or less, `infra.stepm_battery.workers` 8; watchdog STOP 92, CONT 80, TERM 100; DIMMs are critical at 85 C, so nothing stops a job between 85 and 92 C.
+- Thermal limits (owner 2026-12-23: "we need to relax this - its never been an issue before there was a single incident", "ok make sure this is aligned in all our docs"; `docs/operations/guarded-run-runbook.md`): guarded launch gate 75 C, hand-run vendor pulls pause above 80 C and resume at 75 C or less, `infra.stepm_battery.workers` 8; watchdog STOP 92, CONT 80, TERM 100; DIMMs are critical at 85 C, so nothing stops a job between 85 and 92 C.
 
 Owner 2026-12-24, relayed by the chief at 21:35 EST ("yes to both and use opus to recine abswers abd begacior"): O1's
 done-criterion is replaced (`OBJECTIVES.md`), and todo 650 activates only the `tier_5m` members (about 3,000 active).
@@ -82,9 +82,9 @@ Todo 820 is merged (ledger 2026-12-25b); Part C is re-declared at the final head
 Where 442 stands: todo 442 and `docs/plans/2026-12-05-path-to-first-frozen-book.md`. Unlanded:
 `wip/184-batch-prebuilt` (holds 184-13), `wip/187-18-design-draft` (with the 723 re-pin), `wip/187-17-replan-1216`. Ranked family queue: `logs/lead/family-queue-1222.md`.
 
-Owner rulings on order and ideas: a daily book comes before intraday (2026-12-24, "yes"). 2026-12-25, edge session: price-time ideas may be explored, canon must not rule them out; no rule changed, no hold lifted (`docs/ideas/2026-12-25-price-time-ideas.md`).
+Owner rulings on order and ideas: a daily book comes before intraday (2026-12-24, "yes"). 2026-12-25, edge session: the owner's idea ("am gaps and buying pressure based on fund or market mechaincs") may be explored and canon must not rule it out; no rule changed, no hold lifted; what a count of it needs is in `docs/ideas/2026-12-25-price-time-ideas.md`.
 847: 442 is hard to promote at the open unless its forecast changes very slowly (synthetic cost screen, todo 847); no change to Part C or the read; close execution is ruled only if 442 is selected.
-Security window: deferred until after the 442 read (owner 2026-12-24, todo 833).
+Security window (port binds, SSH key-only, Grafana password, Cloudflare check): deferred until after the 442 read (owner 2026-12-24, todo 833).
 
 Before the 442 bind: a dry S0 build of the book's exact panel at the bind commit, and a rehearsal that passes at the final head before Part C (ledger 2026-12-24e; scope declaration and order in todo 442). The registration entry lists the ridge-floor refits by date (todo 442).
 
@@ -126,6 +126,7 @@ Everything under `data/` and `logs/` is git-ignored. Never delete `logs/research
 
 - `.planning/todos/PRIORITIES.md` is the sole todo priority source; the research ledger is the sole verdict source.
 - Methodology changes go through `docs/plans/methodology-change-ledger.md`.
+- Owner confirmations for CLAUDE.md edits 5.64.12 and 5.64.13 and migration 689: `docs/operations/owner-action-sheet.md` section 21.
 - Data dictionary (todo 806a, closed 2026-12-19): feature definitions live in UCR; `tools/check_data_dictionary.py --live` (baseline 0, snapshot staleness check) at every landing that touches UCR feature rows or kernels; page `docs/reference/data-dictionary.md`; migration 688 applied live; label outputs `regime` and `regime_volatility` have no row by decision.
 ## Key decisions (load-bearing)
 

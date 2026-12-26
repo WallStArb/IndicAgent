@@ -121,6 +121,8 @@ audit would refuse, and the bind tree cannot be rebased. Migration 691 waits for
 
 ## Records moved from STATE (2026-12-25)
 
+History as written at the time. The Order section above supersedes the order and head named here.
+
 Ridge floor (2026-12-24): split columns raise the column count in the ridge's `min_obs_fraction` floor (`combiner_multi`). Measured on
 the real panel at `d89af426a`: 25 of 194 scored refits (late 2009 to 2011) lose their cross-validation and take lambda 100,
 7 more partly; none skipped. Ruled (lead, 2026-12-24): launch as

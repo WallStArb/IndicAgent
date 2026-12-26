@@ -21,7 +21,7 @@ or statistics edit until a replacement exists is correct posture, not a defect i
 ## Status 2026-12-24
 
 The two-arm proof is live: `tools/gate.py` holds the Arm 1 constants for run 9e302e3b, the captures are committed and
-`CLAUDE.md` states the proof (owner confirmation 2026-12-19 in `STATE.md`). One item is left: a
+`CLAUDE.md` states the proof (owner confirmation 2026-12-19 in `docs/operations/owner-action-sheet.md` section 21). One item is left: a
 methodology-change-ledger entry that quotes that confirmation. This stays open until it exists. After the dividend
 rebuild Arm 1 needs a new source record ([846](846-dividend-data-fix.md)).
 

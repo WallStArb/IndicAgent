@@ -179,6 +179,8 @@ Nothing here touches the pin: retiring columns, per-timeframe keys and a new ker
 
 ## 20. Access control on the published hostnames (security)
 
+Deferred by the owner until after the 442 read (2026-12-24, todo 833); this supersedes "now" below.
+
 `production/cloudflare/tunnels.yml` publishes the API, dashboard, Grafana, Prometheus and Alertmanager; none of them but Grafana asks for a login, and Grafana and PostgreSQL are set up with default credentials (`docs/operations/operations-security.md`). This repository does not record whether Cloudflare Access fronts the hostnames, and the deployed ingress can differ from the file.
 
 Owner ruling 2026-12-12 (relayed by the lead): keep the `api.<domain>` route.
