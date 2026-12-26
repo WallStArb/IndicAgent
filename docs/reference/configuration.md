@@ -31,7 +31,7 @@ the `Settings` class documented here.
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `INDICAGENT_ENV` | `""` | Environment prefix for Redpanda topic namespacing |
-| `DATABASE_URL` | `postgresql://postgres:postgres@localhost:5432/indicagent` | asyncpg/psycopg2 connection string |
+| `DATABASE_URL` | local database; see `src/config/settings.py` | asyncpg/psycopg2 connection string |
 | `KAFKA_BOOTSTRAP_SERVERS` | `localhost:19092` | Redpanda bootstrap address |
 
 ### Alerting
@@ -64,7 +64,7 @@ outside `settings.py` reads them.
 
 ## Database Connection
 
-Always use the full connection string — plain `psql -U postgres` fails (password required):
+`psql` reads the password from `~/.pgpass`, which matches only with `-h localhost`:
 
 ```bash
 psql -U postgres -h localhost -d indicagent -c "SELECT ..."

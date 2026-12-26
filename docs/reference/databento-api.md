@@ -12,7 +12,7 @@ marked **unverified** gets measured in a probe before it enters a plan.
 
 ## Credential
 
-- Key `IndicAgent` created 2026-10-10 (portal user `HLAK4R4E`), stored in
+- Key `IndicAgent` created 2026-10-10, stored in
   `.env` as `DATABENTO_API_KEY` (gitignored; never in docs, memory, or
   code). The key is the sole credential; consumed via
   `src/config/Settings` when an integration lands, never `os.environ`.

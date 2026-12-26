@@ -23,7 +23,7 @@
 | 17 | Rule on the scouting ladder's five design questions (todo 603; section 17 below) | before the ladder's first measured pass is registered | rulings |
 | 18 | Rule on the multi-clock book certificates' five design questions (todo 748; section 18 below) | before the certificate blocks run in the heavy slot | rulings |
 | 19 | Rule on retiring the trend HMM and dropping twelve of the thirteen HMM columns (section 19 below) | before the next re-pin that moves the rebuild key | rulings |
-| 20 | Put Cloudflare Access (or remove the ingress) in front of the published web hostnames, and change the default Grafana admin password (section 20 below) | after the 442 read (todo 833) | security |
+| 20 | Access control on the published hostnames (section 20 below) | after the 442 read (todo 833) | security |
 
 ## 1. Split feed auditor timer (todo 650, was 649)
 
@@ -181,13 +181,7 @@ Nothing here touches the pin: retiring columns, per-timeframe keys and a new ker
 
 ## 20. Access control on the published hostnames (security)
 
-Deferred by the owner until after the 442 read (2026-12-24, todo 833); this supersedes "now" below.
-
-`production/cloudflare/tunnels.yml` publishes the API, dashboard, Grafana, Prometheus and Alertmanager; none of them but Grafana asks for a login, and Grafana and PostgreSQL are set up with default credentials (`docs/operations/operations-security.md`). This repository does not record whether Cloudflare Access fronts the hostnames, and the deployed ingress can differ from the file.
-
-Owner ruling 2026-12-12 (relayed by the lead): keep the `api.<domain>` route.
-
-Steps: in the Cloudflare dashboard, check for an Access application on each web hostname, and add one where it is missing. To remove a hostname instead, delete its ingress line from `tunnels.yml`, run `.venv/bin/python scripts/ops/cloudflare/apply_tunnel_ingress.py --dry-run ubuntu1`, compare what it would change with the dashboard (it prints only the rule counts), then run the same command without `--dry-run`. Name the tunnel: without a name every tunnel is overwritten and ssh access can be lost. The apply replaces the whole ubuntu1 ingress with the file's, so a hostname removed only in the dashboard comes back. Change the default Grafana admin password. The PostgreSQL password is LAN-only and baked into every unit and script; change it only in a planned window with no run in flight, as its own todo. Recommendation: do the Access check now, before anything else on this sheet.
+Deferred by the owner until after the 442 read (2026-12-24, todo 833). Owner ruling 2026-12-12 (relayed by the lead): keep the `api.<domain>` route. The findings, steps and recommendation are in `logs/lead/security-access-state.md` (gitignored; this repository is public).
 
 ## 21. Recorded owner confirmations (moved from STATE)
 

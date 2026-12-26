@@ -96,13 +96,6 @@ tools/lint_env_check.sh               # Before a push: the CI lint steps in CI's
 .venv/bin/python tools/ci_status.py --wait  # After a push: CI checks of origin/main from the GitHub API (no gh on this host); exit 0 only when all pass
 ```
 
-## Environment Variables
-```bash
-INDICAGENT_ENV="development"
-DATABASE_URL="postgresql://postgres:postgres@localhost:5432/indicagent"
-KAFKA_BOOTSTRAP_SERVERS="localhost:19092"
-```
-
 ## Cross-sectional spread tracker (deleted)
 
 The cross_sectional_spread_tracker service was deleted in 186-19; the long-short construction role is the research package's R1 rule, and the decile spec is in `docs/research/summary-cards/legacy-ctf-momentum-decile-ls.md`.

@@ -16,8 +16,8 @@ Two servers, two remotely managed tunnels named after the hostnames. Each server
 
 | Server | Role | LAN | Tunnel | SSH hostname | Laptop alias |
 |---|---|---|---|---|---|
-| ubuntu1 | primary | <ubuntu1-address> | ubuntu1 (`abcb8d19-...`) | ssh1.<domain> | ia1 |
-| ubuntu2 | backup | <ubuntu2-address> | ubuntu2 (`ade02e25-...`) | ssh2.<domain> | ia2 |
+| ubuntu1 | primary | <ubuntu1-address> | ubuntu1 | ssh1.<domain> | ia1 |
+| ubuntu2 | backup | <ubuntu2-address> | ubuntu2 | ssh2.<domain> | ia2 |
 
 Hardware (verified 2026-11-13): ubuntu1 has 64 GB RAM (59 GiB usable), 24 threads (AMD Ryzen AI 9 HX 370) and a 1.9 TB disk (1.6 TB free); numeric stack Python 3.14.4, numpy 2.4.6, scipy 1.18.1, pandas 3.1.1. ubuntu2 has 29 GiB RAM and a 914 GB disk and holds the WAL-archive, base-backup and mirror duties (the streaming standby was retired 2026-12-05). Postgres memory settings are sized for this box per the D-38 compose values (shared_buffers 14 GB, work_mem 256 MB, effective_cache_size 40 GB since 2026-11-14, was 17340 MB).
 
@@ -27,9 +27,7 @@ Ingress rules live in Cloudflare, not in `/etc/cloudflared/config.yml` (ignored 
 
 ## Architecture
 
-IndicAgent runs on a single server (`<ubuntu1-address>`, a fixed address set in netplan since the
-2026-11-12 move to the new server; the previous server, now the backup at `<ubuntu2-address>`, was `.53` until the
-2026-09-23 power outage) with:
+IndicAgent runs on one primary server, `ubuntu1`; `ubuntu2` holds the backups. The primary has:
 
 - **Services:** systemd-managed daemons and oneshot timers (count them from `production/systemd/`, `production/standby/` and `tools/systemd-user/`; the list in `production/dag_manifest.yaml` is the DAG subset)
 - **Infrastructure:** Docker containers (TimescaleDB, Redpanda, observability stack)
@@ -235,7 +233,7 @@ systemctl status indicagent-alpaca-nightly.timer
 
 ```bash
 INDICAGENT_ENV=dev
-DATABASE_URL=postgresql://postgres:postgres@localhost:5432/indicagent
+DATABASE_URL=<from .env, never written here>
 KAFKA_BOOTSTRAP_SERVERS=localhost:19092
 ```
 

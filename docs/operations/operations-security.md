@@ -1,34 +1,21 @@
 # Security
 
-**Version:** 3.0
-**Last Updated:** 2026-12-12
-**Status:** current state; no access control is implemented
+**Version:** 4.0
+**Last Updated:** 2026-12-26
+**Status:** current
 
-## Current state
+## Where the access state is recorded
 
-The services have no access control of their own, and some are published to the internet.
+This repository is public, so what is exposed, what is unprotected and the steps to fix it are not
+written here (CLAUDE.md, Security). They are in `logs/lead/security-access-state.md`, which is
+gitignored and on `ubuntu1` only. The open owner step is item 20 of
+`docs/operations/owner-action-sheet.md` (todo 833).
 
-Published hostnames (`production/cloudflare/tunnels.yml`, the source of truth for the tunnel ingress;
-the deployed ingress is managed by Cloudflare and can differ from the file until it is applied):
+## Where each piece lives
 
-| Hostname | Reaches | Authentication in the service |
-|---|---|---|
-| `api.<domain>` | API on port 8000 | none on any route |
-| `dash.<domain>`, `<domain>`, `www.<domain>` | dashboard on port 3000 | none |
-| `grafana.<domain>` | Grafana on port 3001 | Grafana login; compose sets the default admin credentials |
-| `prom.<domain>` | Prometheus on port 9090 | none |
-| `alert.<domain>` | Alertmanager on port 9093 | none |
-| `ssh1.<domain>`, `ssh2.<domain>` | sshd on each server | SSH |
-
-Whether Cloudflare Access fronts the web hostnames is not configured in this repo. It is an open
-owner item: `docs/operations/owner-action-sheet.md`, item 20.
-
-On the LAN, the container ports and the API and dashboard listen on all interfaces, among them
-PostgreSQL (5432), Redpanda (19092 and 9644), Grafana (3001), Prometheus (9090) and the API (8000).
-`ufw` is not enabled on ubuntu1. PostgreSQL uses the default password set in
-`production/docker-compose.yml`. Services run as one user.
-
-## Not implemented
-
-API keys and role-based access, managed secrets, TLS between services and audit logging of changes.
-None exists in the code. Design them when the owner rules on item 20.
+- Tunnel ingress: `production/cloudflare/tunnels.yml`, applied with
+  `scripts/ops/cloudflare/apply_tunnel_ingress.py`. Always name the tunnel; without a name every
+  tunnel is overwritten.
+- Secrets: `.env` and `production/.env`, mode 600, never committed. Names only in `.env.example`;
+  code reads them through `src/config/Settings`.
+- Outgoing-commit scan: `tools/check_secrets.py`, part of `tools/lint_env_check.sh`.

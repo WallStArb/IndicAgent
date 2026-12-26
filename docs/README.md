@@ -71,7 +71,7 @@ Production procedures: deployment, monitoring, troubleshooting. Files carry an `
 | `operations-infrastructure.md` | Systemd, Docker, servers, deployment |
 | `operations-database.md` | TimescaleDB operations (stale, v2.x) |
 | `operations-observability.md` | Operational runbook: Grafana dashboards, alert rules, troubleshooting |
-| `operations-security.md` | Current access state: published hostnames and missing authentication |
+| `operations-security.md` | Where access state, tunnel ingress and secrets are recorded |
 | `operations-disaster-recovery.md` | DR: standby, WAL archive, base backups, restore drill, data mirror, RPO and RTO |
 | `owner-action-sheet.md` | Owner action sheet: the open owner steps and decisions with commands, checks, deadlines and recommendations |
 | `operations-promotion-protocol.md` | Promotion protocol: StepM selection, positive net expectation, one forward confirmation |

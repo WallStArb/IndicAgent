@@ -15,10 +15,9 @@ not hold fails loudly (`has no ALFRED vintage dates on a first fetch`).
 
 Preconditions: the branch is landed on main (or run from a worktree at that sha with
 `PYTHONPATH` set to that worktree's absolute path and `/home/bg/dev/indicagent/.venv/bin/python`; without it the shared checkout's code is imported); no hypertable decompression job
-runs; `FRED_API_KEY` is set in `.env` (never print it). All commands run on ubuntu1.
+runs; `FRED_API_KEY` is set in `.env` (never print it). All commands run on ubuntu1; `psql` reads the password from `~/.pgpass`.
 
 ```bash
-export PGPASSWORD=postgres
 PSQL="psql -U postgres -h localhost -d indicagent -v ON_ERROR_STOP=1"
 FRED="'BAA10Y','BAMLC0A0CM','BAMLC0A4CBBB','BAMLH0A0HYM2','BAMLH0A3HYC','DFII10','DGS10','DGS2','NASDAQ100','NASDAQCOM','SP500','T10Y2Y','THREEFYTP10'"   # 13: the snapshot
 RELOAD="'BAA10Y','BAMLC0A0CM','BAMLC0A4CBBB','BAMLH0A0HYM2','BAMLH0A3HYC','DFII10','DGS10','DGS2','NASDAQ100','NASDAQCOM','T10Y2Y','THREEFYTP10'"   # 12: FRED minus SP500

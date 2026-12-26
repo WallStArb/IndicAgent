@@ -184,13 +184,11 @@ FROM show_chunks('market_data_ohlcv', older_than => INTERVAL '30 days') c;
 ## Quick Reference: DB Shell
 
 ```bash
-# Direct psql (always include password and host)
+# The password comes from ~/.pgpass, which matches only with -h localhost
 psql -U postgres -h localhost -d indicagent
 
 # Via Docker
 docker exec timescaledb psql -U postgres -d indicagent
 ```
-
-> **Gotcha:** Plain `psql -U postgres` fails — password and host are required.
 
 Table owners are listed in `docs/foundation/canonical-truth-registry.md`.
