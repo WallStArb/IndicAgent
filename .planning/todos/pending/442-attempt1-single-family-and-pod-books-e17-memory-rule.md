@@ -15,7 +15,8 @@ walk-forward, in-fold signs, judged as one counted attempt on the 1d attempts on
 all-timeframe condition). Design and preregistration: `docs/plans/2026-12-06-combined-feature-book-prereg-draft.md`.
 
 The certificate (E17, at cd838941f) and the book smoke passed (2026-12-24). The split-segment and recipe fixes and the
-bind rule are on main. Part C has not run. No `research/rehearsals/` record exists.
+bind rule are on main. Part C passed both blocks on 2026-12-26 at 578452d18 (ledger 2026-12-26e), after the
+rehearsal of 25d.
 
 Dividends follow option A (owner 2026-12-24, [846](846-dividend-data-fix.md)): no feature rebuild comes first. The
 charged-attempt hold of 2026-12-22 stands: the owner's bar is the read script fixed and reviewed, the 442 path rehearsed
@@ -79,7 +80,7 @@ head on main can be the fix head.
       enforces it until [799](799-book-launch-check-compares-the-power-records-bar-inputs.md); check by hand. The
       record head and the command sheet are open (`logs/lead/442-bookrun-walk-1224.md`: the sheet cannot run as written).
 - [x] S2 split-segment refusal fixed and on main (ledger 2026-12-24a, owner yes relayed).
-- [ ] Part C passed, both blocks.
+- [x] Part C passed, both blocks (ledger 2026-12-26e).
 - [ ] Before the first record that carries the segment table, which is this run: a ledger entry registering the three
       bucket definitions (liquidity, market size where built, idiosyncratic volatility;
       [747](747-segment-disclosure-liquidity-size-idiosyncratic-volatility.md)). The registration draft names the

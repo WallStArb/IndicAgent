@@ -75,8 +75,8 @@ One heavy job at a time, none 01:00 to 05:00Z.
 
 442 runs on option A for dividends (ruling above, todo 846). Owner, typed in the lead window 2026-12-24 before it: "We
 also need to fix/correct our dividend data if you are planning to use it as a feature". The feature rebuild
-(`docs/plans/2026-12-24-dividend-data-fix.md`) follows the 442 read. Part C has not run; never launch it at
-`0470dc76e`. A rehearsal must pass at the final head before Part C (ledger 2026-12-24e).
+(`docs/plans/2026-12-24-dividend-data-fix.md`) follows the 442 read. Part C passed both blocks at 578452d18 on
+2026-12-26 (ledger 2026-12-26e).
 
 Todo 820 is merged (ledger 2026-12-25b); Part C is re-declared at the final head.
 
