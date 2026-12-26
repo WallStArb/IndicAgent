@@ -96,5 +96,8 @@
     "gsd-advisor-researcher": "opus",
     "gsd-assumptions-analyzer": "opus",
     "gsd-debug-session-manager": "opus"
+  },
+  "hooks": {
+    "context_warnings": false
   }
 }
