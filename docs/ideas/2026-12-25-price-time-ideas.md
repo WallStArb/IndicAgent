@@ -256,6 +256,31 @@ Fitted to what the ridge leaves over, on at most five declared inputs, one look.
 ridge only on interactions, and the gain fades by 20 inputs. Sharpe 0.2; ranked last. No vector database is needed for the
 counted test; pgvector is installed for live lookup.
 
+## Second search (2026-12-26)
+
+Two research agents, one for effects testable alone and one for members unlike the daily blend (todo 442), from data held
+but unused. **None qualifies.** No return, IC, selection or book result was computed, and no look taken. No kill review ran,
+since neither claims a pass. Figures are published or assumed, not verified here.
+
+**Bar:** even odds need a Sharpe of 0.95 over 18 tested years (1.03 over 15.5). A book of members at 0.4 needs 8 at pairwise
+correlation 0.05 and 12 at 0.10; at 0.20 no number is enough.
+
+| Candidate | Outcome |
+|---|---|
+| Closed-market country ETFs reverse overnight (Asia and Europe funds, close-to-close) | Best near miss: our guess 0.8 to 1.2 gross, power 0.26 to 0.85; break-even about 2.0 bp (1.3 to 3.0, assumed volatility) against 2.4 bp on five liquid Asia funds; needs a close-to-close target. Published: Pagonidis 2013; Pandey and Joshi 2023 (arXiv 2306.12434, a student report) |
+| Change in closing-auction share of volume (day file less minute file) | Halved gross about 2.1% a year against 5.4% cost; 2020 draft only |
+| Discordant semibeta from 5m bars | Halved Sharpe 0.30; can pay cost on assumed turnover (Bollerslev and others, 2019 draft) |
+| SPY last half hour; SPY trend outside a noise band | Power 0.04 and 0.12 |
+| Time the orders a book already has in the last half hour | About 4 to 8 bp a year at turnover 12; revisit once a book exists |
+
+The full reports are in the lead's local logs (`hq-ideas-standalone-1226.md`, `hq-ideas-members-1226.md`).
+
+**Disclosures for a later preregistration:** a search snippet showed Sharpe ratios from a 2013 to 2026 test of the country-ETF
+range signal, which includes months after `oos_start` (not opened or used; it points to a weaker effect). One agent printed
+a tape manifest line for 2025-12-24, the boundary day (row and name counts only). The agents also saw recorded results in
+repo documents, among them `retail_immediacy_provision` (SPY, QQQ, IWM last-bar momentum) and `cross_sectional_relative_value`
+(names include EWT, EWY, FXI, INDA), both overlapping the ETF ideas, and the 1d selection counts.
+
 ## What would change the odds most
 
 A longer daily history with dead names (30 years lowers the Sharpe needed from 1.03 to 0.74; needs a paid source, owner
