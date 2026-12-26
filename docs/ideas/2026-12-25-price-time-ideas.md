@@ -131,27 +131,26 @@ Ledger 2026-12-19a charges a market-on-open book the quoted half-spread of 09:30
 official auction print does not cross that spread. The design (9.2) lists opening auction slippage as the fill cost of
 daily books, lists impact `k * sigma_daily * sqrt(Q / ADV)` as a separate term, and leaves impact to the capital tier.
 
-This bears on every daily book's promotion, 442 included. For scale only: the mean over the four buckets above $25M, at
-$25k an order, 200 bp daily volatility and coefficient 1 (assumed ADV $35M, $70M, $160M, $600M), is about 3.2 bp of
-impact against 17.4 bp charged at the median name and 32.7 bp at p75, which is the figure promotion reads. On the
-[slower 442 draft](../plans/2026-12-25-442-slower-book-prereg-draft.md)'s arithmetic at persistence 0.95 that is about
-2% a year against 11.3% (21.3% at p75). Persistence and volatility are unmeasured. A cheaper charge would remove the
-need for a close-execution target; it would still take a separate costed attempt on `book_eligible` names with its own
-certificate.
+**The replacement is measured, and it is not much cheaper for Nasdaq names** (todo 855). Goyal, Jegadeesh and Wu
+(December 2025) estimate opening-auction impact on US data, 2012 to 2021, as `lambda * sqrt(Q / ADV)` and find opening
+auctions illiquid. At $25k an order, their Small-stock coefficient plus two standard errors, and assumed ADV of $35M,
+$70M, $160M and $600M, the four-bucket mean is about 3.8 bp for NYSE names and 21 bp for Nasdaq names, against an open
+half-spread of 17.4 bp at the median name and 32.7 bp at p75. An equal venue mix is about 12.5 bp. An earlier figure here
+(3.2 bp, from daily volatility and coefficient 1) understated it.
 
-The half-spread stays until an amendment meets all of these (independent review 2026-12-25):
+Cost as % a year on the [slower 442 draft](../plans/2026-12-25-442-slower-book-prereg-draft.md)'s arithmetic, $1 long and
+$1 short, before fees and the stored-open error; its gross at a just-selected Sharpe is about 6.2:
 
-1. **Order size and impact fixed numerically** before the 442 read: size from a declared capital and the book's largest
-   trades, not chosen freely (the same impact is 1.4 bp at $5k); `k`, its source, its band, the volatility estimator.
-   The square-root form is fitted to orders worked through the day, so it is a placeholder for a single auction print
-   and needs a cap on the share of auction volume.
-2. **The stored-open error charged, weighted by the book's trades.** A constant per-name error cancels between entry and
-   exit; an error that leans with the trade does not, and reversal members are exposed. At persistence 0.95 each 1 bp of
-   adverse gap costs about 0.65% a year, so 5.5 bp would take 3.6%. This reads the book's weights, so it is its own
-   declared read, with an upper bound for the years without official opens (all before 2025).
-3. **Auction routing and fills verified.** No auction order type is in the repo (`alpaca_paper_lifecycle.py` sends
-   day orders). Missed and non-auction fills are charged the half-spread.
-4. **The owner's yes**, since it loosens a promotion gate. No test statistic changes.
+| Persistence | Half-spread p50 / p75 | Auction impact, equal mix | NYSE names only |
+|---|---|---|---|
+| 0.80 | 22.8 / 42.9 | 16.4 | 5.0 |
+| 0.95 | 11.4 / 21.4 | 8.2 | 2.5 |
+| 0.99 | 5.3 / 9.9 | 3.8 | 1.2 |
+
+These use the Small-stock coefficients. While a name's size cannot be dated, the Micro coefficients apply (about 19 bp
+for an equal mix, 6 bp NYSE only), which is no cheaper than the median half-spread. So a replacement does not by itself make 442 promotable at the open: at persistence 0.95 it stays above the gross, at
+0.99 it moves from failing at p75 to passing. The conditions for replacing the half-spread (order size, coefficient,
+a signed stored-open read, live auction fills) are drafted for the lead, with the recommendation to keep the half-spread and file nothing.
 
 ## 1. Night and day persistence
 
