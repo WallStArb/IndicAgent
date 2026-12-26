@@ -107,9 +107,8 @@ HELD = {
 }
 _ROW_STATUS = re.compile(r"(?:not started|drafted|filed|running|read|parked|dropped)\b")
 _LINK = re.compile(r"\]\(([^)\s]+)\)")
-_ROW_FLOOR = (
-    90  # 100 rows on 2026-12-26; rows are never deleted, so a lower count is a broken parse
-)
+_ROW_FLOOR = 90  # a lower count is a broken parse
+_ROWS = 111  # rows are never deleted; raise this when one is added
 
 
 @functools.cache
@@ -192,6 +191,7 @@ def test_held_defects_only_shrink(name):
 
 def test_queue_rows_are_well_formed():
     rows = queue_rows()
+    assert len(rows) == _ROWS, "a row was deleted, or raise _ROWS for a new one"
     names = [row[0] for row in rows]
     assert len(set(names)) == len(names), "two queue rows share a name"
     for row in rows:

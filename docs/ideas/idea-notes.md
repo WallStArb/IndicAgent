@@ -10,8 +10,8 @@ restarted from zero on the rebuilt corpus (ledger 2026-12-03b).
 ## The bar on vintage_1
 
 Every family on the historical span is tested in one StepM universe, vintage_1. It holds 1,896 counted looks (ledger
-2026-12-16a). The one-sided Bonferroni bound at FWER 0.05 is about z 4.04 there and about 4.26 once the declared intraday
-sweeps bring it near 4,900; a family's own 4 to 10 series barely move it. StepM prices correlated cells below Bonferroni,
+2026-12-16a). The one-sided Bonferroni bound at FWER 0.05 is about z 4.04 there and about 4.31 once the declared intraday
+sweeps bring it to 6,066 (ledger 2026-12-09b); a family's own 4 to 10 series barely move it. StepM prices correlated cells below Bonferroni,
 so the real bar is lower, but still far above the 2.73 a 16-series universe asks for.
 
 - A family pays in its probability of clearing about z 4 over the in-sample span, not in its series count. A published
@@ -121,7 +121,7 @@ are in [Refresh checks for the older families](#refresh-checks-for-the-older-fam
 
 ## Data and power at a glance (2026-12-05)
 
-Minimum detectable mean IC at z 4.26 (the bar near 4,900 looks; it is about 4.04 at the 1,896 counted now) is 4.26 x 0.03 x sqrt(h / T): 0.03 is an assumed per-session cross-sectional IC standard deviation (about 1,000 to 2,000 names; not measured on these series), h the horizon in sessions and T the scored sessions. The numbers size the families against each other; they are not a power analysis of any recorded series.
+Minimum detectable mean IC at z 4.26 (the bar at the superseded 4,898 total; about 4.31 at 6,066, and about 4.04 at the 1,896 counted now) is 4.26 x 0.03 x sqrt(h / T): 0.03 is an assumed per-session cross-sectional IC standard deviation (about 1,000 to 2,000 names; not measured on these series), h the horizon in sessions and T the scored sessions. The numbers size the families against each other; they are not a power analysis of any recorded series.
 
 | # | Family | Held data | Dating rule | Minimum detectable effect |
 |---|---|---|---|---|
