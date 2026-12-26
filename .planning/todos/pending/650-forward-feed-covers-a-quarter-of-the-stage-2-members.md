@@ -241,3 +241,15 @@ only; no canonical write and no policy change.
       `ops_split_detect.py` and `ops_sip_raw_landing.py` insert outside the writer's nearby-row guard.
 - [ ] `ops_massive_split_rows.recorded_split_dates` still counts route corrections (fails safe, blocks a proposal).
 
+### Lane state 2026-12-25 19:00 EST (lead's order)
+
+1. F6 is on `wip/166a8e-650-f6` (28c70a342), reviewed, not landed: rebase, full suite, land after the first reference
+   capture run (2026-12-26 06:00 EST). Then tick F6.
+2. F2, F3, capture-universe (`wip/650-capture-universe`, landing only after a live-policy dry run with 0 bar changes on
+   the added names), 649 (`wip/166a8e-649-splits-1225`, with migration 698, dry run shown first), T5 dry run, read by the
+   lead before Part C ends (about 02:00 EST 12-27).
+3. CBSH: a 1.05 split executing 2026-12-01 is unrecorded and canonical 1d steps at it. Record it through the witnessed
+   line, dry run to the lead first.
+4. No `--read-tape` until the owner's ruling arrives. No T5 `--apply`, policy row or flag `--apply`.
+5. `--attach-cik --apply` done: 118 rows; rows before it in `logs/lead/650-t5-dry-1225/attach_cik_preimage.csv`.
+
