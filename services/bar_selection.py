@@ -37,9 +37,10 @@ A series whose name is held for identity doubt (bar_hold reason identity_doubt, 
 as it is, neither written nor retracted: its raw rows may be another security's. Only the ruling's
 own policy write (`ruling=True`, ops_source_policy --add/--close) selects it while held.
 
-A 5m session from the archive end on that selection would take from Massive is left the same way,
-neither written nor retracted, unless a recorded load vouches for it (services/feed_load.py,
-todo 650): its identity or a split may be unresolved. `ruling` does not lift this.
+A 5m session from the archive end on that the policy gives to Massive, or that selection would
+take from it, is left the same way, neither written nor retracted, unless a recorded load vouches
+for it (services/feed_load.py, todo 650): its identity or a split may be unresolved, or the name
+was not loaded at all. `ruling` does not lift this.
 
 Since plan 191-13 the canonical row carries the winning raw row's (vendor, kind) directly, the
 same identity it held in ohlcv_raw.
@@ -65,6 +66,7 @@ from src.intelligence.bars.selection import (
     PolicyRow,
     SessionChoice,
     cutovers_known_at,
+    rank_vendors,
     select_slots,
     session_date,
 )
@@ -213,27 +215,34 @@ class SelectionResult:
     horizon: datetime | None = field(default=None, compare=False)
 
 
-def unvouched_massive_sessions(
+def unvouched_sessions(
     cur: Any,
     symbol: str,
     timeframe: str,
-    massive_sessions: Iterable[date],
+    candidates: Sequence[Candidate],
+    massive_winners: Iterable[date],
+    policy_rows: Sequence[PolicyRow],
     pending_loads: Mapping[tuple[int, int], feed_load.FeedLoad] | None = None,
 ) -> set[date]:
-    """Those of the sessions selection takes from Massive that it must leave as they are (module
-    docstring). 5m only: no other direct timeframe has recorded loads. `pending_loads` are loads
-    about to be recorded, which outrank the stored record of their month."""
-    if timeframe != "5m":
-        return set()
-    days = set(massive_sessions)
-    if not days:
+    """The sessions from the archive end on that selection must leave as they are (module
+    docstring), of those whose policy primary is Massive or whose winner is (`massive_winners`):
+    one no recorded load vouches for, or one of the former with no Massive raw row. A load names no
+    scope (5m loads the tier only), so absence is never a reason to retract. 5m only: no other
+    direct timeframe has recorded loads. `pending_loads` are loads about to be recorded, which
+    outrank the stored record of their month."""
+    if timeframe != "5m" or not candidates:
         return set()
     archive_end = resolve_archive_end()
-    days = {day for day in days if day >= archive_end}
-    if not days:
+    days = {d for c in candidates if (d := session_date(c.timestamp)) >= archive_end}
+    primary = {
+        d for d in days if rank_vendors(policy_rows, symbol, timeframe, d)[0] == VENDOR_MASSIVE
+    }
+    used = primary | {d for d in massive_winners if d >= archive_end}
+    if not used:
         return set()
     loads = {**feed_load.read_loads_on(cur, timeframe), **(pending_loads or {})}
-    return feed_load.unvouched_days(days, symbol, loads)
+    answered = {session_date(c.timestamp) for c in candidates if c.vendor == VENDOR_MASSIVE}
+    return feed_load.unvouched_days(used, symbol, loads) | (primary - answered)
 
 
 def _canonical_row(c: Candidate) -> tuple:
@@ -323,11 +332,13 @@ def select_and_write(
             candidates = [Candidate(*row) for row in cur.fetchall()]
             cutovers = read_cutovers(cur, symbol, timeframe, horizon)
             outcome = select_slots(candidates, series_policy, kind_order, cutovers)
-            held_days = unvouched_massive_sessions(
+            held_days = unvouched_sessions(
                 cur,
                 symbol,
                 timeframe,
+                candidates,
                 (session_date(w.timestamp) for w in outcome.winners if w.vendor == VENDOR_MASSIVE),
+                series_policy,
                 pending_loads,
             )
             if held_days:
