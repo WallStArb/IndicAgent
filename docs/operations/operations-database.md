@@ -122,20 +122,19 @@ Timers, in order of time (UTC); the `.timer` files own the times. Sources are ch
    selected into canonical in the same transaction; 1d is raw capture only. Its log is
    `logs/ops_bar_nightly.log` (structlog at info, per-window errors as `ops_bar_nightly.window_failed`);
    journald holds only the unit's start, stop and the one summary line with the error count.
-2. `indicagent-bar-derivation-daily.timer` (12:30 UTC, after the 12:00 UTC Massive nightly; installed at step 11 of
-   todo 650's 1d switch) runs `bar_derivation --stage daily --changed-only --apply`, deriving the loaded 1d into
-   canonical. It takes about 3 h over every captured name, so the 14:00 UTC audit start waits for it.
-3. `indicagent-bar-derivation-grid.timer` (05:45 UTC) runs `bar_derivation --stage grid
+2. `indicagent-bar-derivation-grid.timer` (05:45 UTC) runs `bar_derivation --stage grid
    --changed-only --apply`, deriving 15m/1h from the night's 5m.
-4. `indicagent-bar-reconciliation-audit.timer` (06:00 UTC) runs the D7 audit
+3. `indicagent-bar-reconciliation-audit.timer` (06:00 UTC) runs the D7 audit
    (`services/bar_reconciliation_audit.py`), with retries at 10, 14, 18 and 22:00 UTC that do nothing
    once the day's run has completed.
 
-5. `indicagent-massive-reference-capture.timer` (11:00 UTC) takes the vendor's active-ticker and split lists.
-6. `indicagent-massive-nightly.timer` (12:00 UTC, first run 2026-12-26) runs `scripts/ops/bars/ops_massive_nightly.py
+4. `indicagent-massive-reference-capture.timer` (11:00 UTC) takes the vendor's active-ticker and split lists.
+5. `indicagent-massive-nightly.timer` (12:00 UTC, first run 2026-12-26) runs `scripts/ops/bars/ops_massive_nightly.py
    --apply`: the flat files the archive lacks, then their raw load. Under the policy in force a session after the
    2026-11-16 seam stays raw only. The timer is not in `infra.corpus_rerun.blocking_timers`, so a corpus run does not
    hold it: `docs/operations/corpus-rerun-runbook.md`, step 2. Known unit failures: todo 854.
+6. `indicagent-bar-derivation-daily.timer` (12:30 UTC, after the 12:00 UTC Massive nightly) runs `bar_derivation --stage daily --changed-only --apply`, deriving the loaded 1d into
+   canonical. It takes about 3 h over every captured name, so the 14:00 UTC audit start waits for it.
 
 The plan's end date and the tapes: `docs/reference/data-adjacency-register.md`.
 
