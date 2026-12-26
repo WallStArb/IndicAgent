@@ -125,30 +125,56 @@ no real return.
 So no gap or flow candidate screened here has been shown to clear both power and cost. That is not yet the "none exists"
 finding the proposed targets allow for: night persistence has its cost undetermined.
 
-## Night persistence: dropped on power (2026-12-26)
+## Night persistence: cost and price check (2026-12-26)
 
-Only the night leg can pay its cost, and only in names above $250M a day. That form does not reach even odds of
-selection, so no further work runs on it. No return was read and no look taken.
+**Cost, redone.** Goyal, Jegadeesh and Wu, Table 3 (closing auctions) and Table 5 (opening auctions), model A, give
+Large-cap coefficients that the 12-25 draft did not use (it applied the Small ones to Large names). Large is above the
+median NYSE market value. Night only trades the close and the open, so the charge per dollar is the mean of the two
+impacts `100 * lambda * sqrt(Q / ADV)` bp plus 0.1 bp of sales fees. Break-even is 0.72 bp. Names above $250M a day,
+median $485M, about 62% NYSE (four 2025 dates):
 
-- **Published size:** night leg alone, halved, Sharpe 0.95 (Lou, Polk and Skouras, value-weighted deciles over thousands
-  of names). The 1.2 above is night and day together, which costs more to trade than it earns at 1 bp.
-- **Breadth:** common stock members above $250M a day were 24% to 47% of those above $100M (2005 to 2025, monthly
-  `universe_membership` counts), 39 names in 2005 and 355 in 2025.
-- **Power** (`book_power_screen.power`, z 4.04 at 1,898 looks):
+| Order per name | NYSE only | 62/38 NYSE/Nasdaq | Nasdaq only |
+|---|---|---|---|
+| $1k | 0.23 | 0.39 | 0.67 |
+| $5k | 0.39 | 0.75 | 1.38 |
+| $25k | 0.74 | 1.54 | 2.95 |
 
-| Tested years | Nothing permanent, no breadth loss | Nothing permanent, square-root loss | A quarter permanent, no breadth loss | A quarter permanent, square-root loss |
-|---|---|---|---|---|
-| 18 | 0.49 | 0.05 | 0.08 | 0.01 |
-| 20 | 0.58 | 0.06 | 0.10 | 0.01 |
+So the night-only form is not dead on cost, only for small orders: at about $1k a name it keeps roughly 3% a year on $1
+long and $1 short at half the published effect. These are point estimates, extrapolated far below the order sizes the
+paper observed, from a sample of names with pre-market trades; ADV above $250M stands in for their size class. The
+registered charge is still the half-spread (ledger 2026-12-19a), under which the idea fails, so counting it needs that
+amendment (todo 855), which loosens a gate and is the owner's. Power on this subset is below.
 
-"A quarter permanent" keeps 65% of the Sharpe after E17. The square-root column assumes Sharpe scales with the square
-root of the name count, the mean ratio being 0.35; correlated residuals soften that, and at a fourth-root loss the best
-cell is 0.22. A second statistic without the subtraction has the first two columns, so it does not rescue the idea
-either.
+**Price check, written, never run, not on main.** `git show e1538367e` holds it (branch `wip/head-quant-open-check`):
+it measures the night return that a signal keyed only on stored-open error would earn, on the pre-boundary 2025 sessions
+of the window capture, with pass level 0.9 bp (one-sided 95% upper bound) and fail level 2.25 bp fixed before any run.
+It is a ceiling only if the error is unrelated to a name's true overnight drift and recent overnight returns, which it
+does not test. It is not worth a heavy slot while the idea is parked.
 
-So the stored-open check (`wip/head-quant-open-check`) is not worth a heavy slot and is not run, the second statistic is
-not designed for this idea, and todo 855 does not need an amendment for it. It reopens with a cost rule under which the
-night and day form, or names below $250M a day, pay their way, or with materially more breadth.
+**Disclosure.** On 2026-12-26 the edge session printed the first lines of `logs/lead/step1-full-1221b/step1_rows.csv`,
+which showed stored and official open and close prices of two names (AA, AAPL) on 2026-03-11, after the boundary. No
+signal, return or choice used them.
+
+**Power and status: parked (2026-12-26).** Common stock members above $250M a day were 24% to 47% of those above $100M
+(monthly `universe_membership` counts, mean 0.35), 39 names in 2005 and 355 in 2025. `book_power_screen.power` at z 4.04
+(1,898 looks), for the published size halved, night and day together (Sharpe 1.2) and night alone (0.95). The loss
+columns assume Sharpe scales with the name count ratio to the power 0, 0.25 or 0.5; which holds is not measured, and
+whether the published Sharpe applies at our $100M breadth is an assumption too. "A quarter permanent" keeps 65% of the
+Sharpe after E17; the other rows are what a second statistic without the subtraction would face.
+
+| Form | Case | Years | No breadth loss | Fourth root | Square root |
+|---|---|---|---|---|---|
+| Night and day | nothing permanent | 15.5 | 0.75 | 0.34 | 0.11 |
+| Night and day | nothing permanent | 18 | 0.85 | 0.45 | 0.15 |
+| Night and day | a quarter permanent | 18 | 0.23 | 0.07 | 0.02 |
+| Night | nothing permanent | 15.5 | 0.38 | 0.12 | 0.03 |
+| Night | nothing permanent | 18 | 0.49 | 0.17 | 0.05 |
+| Night | a quarter permanent | 18 | 0.08 | 0.02 | 0.01 |
+
+Both forms trade the same two auctions, so the cost per dollar is the same. Night and day breaks even near 1 bp on decile
+weights (+9.8% a year at 0.5 bp, -0.3% at 1 bp) and lower on rank weights (not recomputed), so it can also pay at about
+$1k an order. Under the rules in force (half-spread charge, E17 with a lasting tilt) the idea fails. With a cost
+amendment and a second statistic its power is undetermined: it turns on how Sharpe scales with breadth.
 
 ## Auction fills are costed with the wrong model (not ready to file)
 
