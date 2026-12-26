@@ -77,6 +77,7 @@ from src.core.service_utils import format_iso_ts, setup_service_logging
 from src.intelligence.bars.massive_reference import PIT_SNAPSHOTS
 from src.intelligence.bars.vendor_ingress import ArchiveManifestError, last_file_day
 from src.observability.metrics import JOB_COMPLETED_TOTAL, flush_and_shutdown_metrics
+from src.observability.otel import OTelInitError, init_otel_providers
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 JOB = "massive-reference-capture"
@@ -902,6 +903,11 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         print(f"pit_snapshots dry run: {len(units)} units ({units[0].key} .. {units[-1].key})")
         return 0
+    try:
+        init_otel_providers(f"indicagent-{JOB}")
+    except OTelInitError as error:
+        # capture must not die with its collector; the miss shows as an absent completion
+        print(f"otel init failed, running without metrics: {error}", file=sys.stderr)
     return run(args)
 
 

@@ -7,7 +7,8 @@ it (URL with its host, counts, sha256). The paper host answers these keys; the l
 them. Flags only: no fee and no available quantity.
 
 An answer that is not a list of assets, has no shortable name, or holds under ``MIN_SHARE`` of the
-previous snapshot's names is refused and writes nothing; the unit then fails and alerts.
+previous snapshot's names is refused; the unit then fails and alerts. A short list is kept as
+``rejected-<UTC>.json.gz`` for a ruling.
 
 Usage:
     .venv/bin/python -m scripts.infrastructure.alpaca.alpaca_borrow_capture
@@ -30,6 +31,7 @@ import structlog
 from src.config.settings import get_settings
 from src.core.service_utils import format_iso_ts, setup_service_logging
 from src.observability.metrics import JOB_COMPLETED_TOTAL, flush_and_shutdown_metrics
+from src.observability.otel import OTelInitError, init_otel_providers
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 JOB = "alpaca-borrow-capture"
@@ -80,6 +82,15 @@ def _previous_count(out: Path) -> int:
     return len(_assets(gzip.decompress(snapshots[-1].read_bytes()))) if snapshots else 0
 
 
+def _write(path: Path, body: bytes) -> None:
+    part = path.with_suffix(".part")
+    with part.open("wb") as handle:
+        handle.write(gzip.compress(body))
+        handle.flush()
+        os.fsync(handle.fileno())
+    part.replace(path)
+
+
 def capture(out: Path, now: datetime, fetch: Callable[[str], bytes]) -> Path:
     body = fetch(URL)
     assets = _assets(body)
@@ -87,16 +98,16 @@ def capture(out: Path, now: datetime, fetch: Callable[[str], bytes]) -> Path:
     if not shortable:
         raise CaptureRefused(f"{len(assets)} assets and none shortable")
     previous = _previous_count(out)
-    if len(assets) < MIN_SHARE * previous:
-        raise CaptureRefused(f"{len(assets)} assets against {previous} in the last snapshot")
     out.mkdir(parents=True, exist_ok=True)
-    path = out / f"assets-{now:%Y%m%dT%H%M%SZ}.json.gz"
-    part = path.with_suffix(".part")
-    with part.open("wb") as handle:
-        handle.write(gzip.compress(body))
-        handle.flush()
-        os.fsync(handle.fileno())
-    part.replace(path)
+    stamp = f"{now:%Y%m%dT%H%M%SZ}.json.gz"
+    if len(assets) < MIN_SHARE * previous:
+        # kept for a ruling, outside the snapshot name: the day cannot be fetched again
+        _write(out / f"rejected-{stamp}", body)
+        raise CaptureRefused(
+            f"{len(assets)} assets against {previous} in the last snapshot; body in rejected-{stamp}"
+        )
+    path = out / f"assets-{stamp}"
+    _write(path, body)
     record = {
         "file": path.name,
         "url": URL,
@@ -114,6 +125,11 @@ def capture(out: Path, now: datetime, fetch: Callable[[str], bytes]) -> Path:
 
 def main() -> int:
     setup_service_logging(str(REPO_ROOT / "logs" / "alpaca_borrow_capture.log"))
+    try:
+        init_otel_providers(f"indicagent-{JOB}")
+    except OTelInitError as error:
+        # capture must not die with its collector; the miss shows as an absent completion
+        log.warning("alpaca_borrow_capture.no_metrics", error=str(error))
     status = "failure"
     try:
         capture(OUT, datetime.now(UTC), http_fetch)
