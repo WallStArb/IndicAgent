@@ -481,6 +481,7 @@ def test_the_1d_verdict_names_are_the_capture_set(monkeypatch):
 
     async def spy(self, conn, integ, window, names, seam_samples, run_start, **kw):
         captured["names"] = names
+        captured["last_sessions"] = kw.get("last_sessions")
         run = audit._VerdictRun([], {}, {}, {}, 0, [], ())
         return run
 
@@ -537,6 +538,8 @@ def test_the_1d_verdict_names_are_the_capture_set(monkeypatch):
             # _UNIVERSE_SQL embeds the dimension clause: compute_1d adds the eligibility column
             if "compute_eligible_1d" in sql:
                 return [{"symbol": "PROMOTED"}]
+            if sql == audit.INACTIVE_LAST_SESSIONS_SQL:
+                return [{"symbol": "CANDIDATE", "last": date(2024, 1, 2)}]
             if sql == audit.CANONICAL_1D_SYMBOLS_SQL:
                 return [{"symbol": "PROMOTED"}, {"symbol": "CANDIDATE"}]
             return []
@@ -559,6 +562,8 @@ def test_the_1d_verdict_names_are_the_capture_set(monkeypatch):
         audit.BarReconciliationAudit.execute(object.__new__(audit.BarReconciliationAudit), _Pool())
     )
     assert sorted(captured["names"]) == ["CANDIDATE", "PROMOTED"]  # the unpromoted name is judged
+    # an inactive name is judged only to its end, as ops_member_verdicts_1d judges it
+    assert captured["last_sessions"] == {"CANDIDATE": date(2024, 1, 2)}
     # todo 678: the spread_leg pair check runs in this nightly audit, not in a script nothing calls
     # todo 650: the six checks on dead IBKR inputs are gone and every other check still runs
     assert captured["checks"] == [

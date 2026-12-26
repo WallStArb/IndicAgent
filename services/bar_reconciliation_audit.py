@@ -128,6 +128,7 @@ from src.core.database_manager import _setup_codecs
 from src.core.integrity_monitor import emit_integrity_fact_async, emit_integrity_facts_async
 from src.core.market_calendar import get_market_calendar
 from src.core.models import AssetClass
+from src.intelligence.bars.archive_end import read_archive_end_pin
 from src.intelligence.bars.daily_rule import PolicyRow, observation_from_raw
 from src.intelligence.bars.derivation import Observation, SplitRecord
 from src.intelligence.bars.integrity_checks import (
@@ -373,6 +374,32 @@ WHERE l.request_ids IS NULL
 # none, checked 2026-10-29.)
 # A name's recorded last session (migration 518, todo 519): freshness_1d judges it up to there.
 _LISTING_END_SQL = "SELECT symbol, last_session FROM listing_end_current"
+# Where an inactive name's 1d judgement ends, the earliest of: the month-end of its last effective
+# month (a membership row at as_of is effective for the following month, migration 597, so the
+# compute reads no bar after it), the day before the Massive archive end pin ($1; the Alpaca
+# nightly captures active names only, so nothing is served after it) and its last stored 1d bar (a
+# dead name's history ends there; a stale tail is not a defect, and a vendor answer missing inside
+# the history still fails session_coverage and canonical_recompute). LEAST skips a NULL.
+INACTIVE_LAST_SESSIONS_SQL = """
+SELECT i.symbol,
+       LEAST((date_trunc('month', max(m.as_of)) + interval '2 months' - interval '1 day')::date,
+             $1::date,
+             (SELECT max(t.timestamp)::date FROM market_data_ohlcv_tradeable t
+              WHERE t.symbol = i.symbol AND t.timeframe = '1d')) AS last
+FROM instruments i LEFT JOIN universe_membership m ON m.symbol = i.symbol
+WHERE NOT i.is_active AND i.symbol = ANY($2::text[])
+GROUP BY i.symbol
+"""
+
+
+async def inactive_last_sessions(conn: Any, names: Sequence[str]) -> dict[str, date]:
+    """The one end-of-judgement rule both 1d verdict writers use (this audit and
+    ops_member_verdicts_1d). An active name is absent: it is judged to the last session."""
+    served_to = read_archive_end_pin().archive_end - timedelta(days=1)
+    rows = await conn.fetch(INACTIVE_LAST_SESSIONS_SQL, served_to, list(names))
+    return {r["symbol"]: r["last"] for r in rows if r["last"] is not None}
+
+
 # The months a name's 5m tier covers: the month after a tier_5m as_of (the ledger is effective for
 # the sessions after its month-end, research/membership.py); slot_coverage judges only these.
 _TIER_5M_MONTHS_SQL = """
@@ -1445,6 +1472,7 @@ class BarReconciliationAudit(BaseBatch):
                 checks["unexplained_seams"].result.samples,
                 now,
                 holds=holds,
+                last_sessions=await inactive_last_sessions(conn, captured),
             )
             checks["untraced_quarantined_1d"] = verdicts.untraced_hidden
             checks[STALE_UNLISTED_CHECK] = _Judged(
