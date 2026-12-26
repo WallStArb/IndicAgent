@@ -122,7 +122,7 @@ mem_gate() {     # MemAvailable in kB against the floor in kB; the message gives
 }
 
 # window_gate: refuse a start inside the nightly window, UTC hours [WINDOW_START_H, WINDOW_END_H); NOW_H injects the hour.
-# The timer cluster after it (derivations 05:20 and 05:45Z, audits 06:00Z, dividends 06:30Z) is held off by hold_timers, which
+# The timer cluster after it (grid derivation 05:45Z, dividends 06:30Z, daily derivation 12:30Z, audit 12:35Z) is held off by hold_timers, which
 # every counted launcher calls, so one window serves them all.
 window_gate() {
   local h=${NOW_H:-$(date -u +%H)}; h=$((10#$h))
@@ -536,7 +536,7 @@ hold_timers() {
 # (APR threshold.bar_integrity.report_max_age_hours, read by verdict_gate.load_report_max_age_hours).
 # Read-only; refuses first while the last completed session's bars are not captured (ops_capture_delivered.py).
 # The producer of dead members' verdicts is ops_member_verdicts_1d.py (no timer; the
-# 06:00Z bar-reconciliation audit judges active names only), so a pause of more than the window
+# 12:35Z bar-reconciliation audit judges the capture set only), so a pause of more than the window
 # between its last run and a pin gate refuses the run (pilot 7c5612f0, 2026-11-24: 11,350 of 12,857).
 verdict_preflight() {
   local out limit stale total delivered
