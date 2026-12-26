@@ -8,6 +8,8 @@ Reasoning is in [idea notes](idea-notes.md) or the doc a row links. The order of
 
 ## Every idea family and its status
 
+Owner direction (2026-12-26, relayed by the chief): "we have many ideas around signal families including the onescpreviously ruled out many are good and need to be tested fresh after we dial in our data and processes". So a ruled-out, parked or dropped row is a candidate for a fresh test once data and processes are settled; it keeps what was ruled out and why. Each retest is a new counted look. This launches nothing and changes no hold.
+
 Update a row in the commit that changes its state. The status starts with one of not started, drafted, filed, running,
 read, parked or dropped; a parked or dropped row says why. Looks are what a ledger entry, preregistration or STATE
 records. No row is deleted. Priors are never evidence: counted testing restarted from zero (ledger 2026-12-03b).
