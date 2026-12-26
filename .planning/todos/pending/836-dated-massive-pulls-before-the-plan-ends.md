@@ -37,6 +37,8 @@ The first capture is `--captured-at 20261219`. Two dated captures give the resta
 
 - [ ] `massive_reference_capture --captured-at 20270106 --concurrency 4 --min-free-gb 300`, then `--verify`.
 - [ ] `massive_final_capture --captured-at 20270106 --only news,filings --concurrency 2 --min-free-gb 300`, then `--verify`.
+- [ ] Ask once more for 2014-04 to 06 (filing index, Forms 3 and 4, 10-K sections), which answered empty or thin, to tell a
+      vendor hole from a capture fault (`docs/ideas/platform-new-data-layer.md`).
 
 ## Status 2026-12-24
 
