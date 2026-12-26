@@ -3632,8 +3632,12 @@ without a `listing_end` row fail `d2_landed` and the corpus data gate until rule
 inactive names without one whose Massive raw 1d ends before 12-22 (34 before 11-16, 52 in 11-16 to 11-30, 168 in
 December). No `listing_end` row is written from a list built on canonical bars.
 
-T5 acceptance (ruled before the run): every verdict failure is listed with its evidence, either no raw bar in the
-span or a named hold. Any failing name that has raw bars and no canonical bars for them stops the apply.
+T5 acceptance (ruled by the lead before the run): a failing name is accepted only if each missing session is
+either without a raw bar in the span or covered by an open hold with a reason code, listed by name. Any failing
+name with raw bars, no canonical bars and no such hold stops the apply. No hold is placed by hand during the
+window to excuse a failure; holds the declared loads place themselves count and are listed with the run that
+placed them. After the switch the result record discloses the held names (count, members among them, and those
+with raw bars since 2026-11-16 and no canonical bars), never as confirmed.
 
 Looks charged: none. No counted result, book or threshold changes.
 
