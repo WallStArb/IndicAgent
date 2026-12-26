@@ -193,11 +193,13 @@ def account_day(
     mapping: dict[str, TickerSpan],
     incumbent: DaySlots,
     timeframe: str,
+    doubted: Collection[str] = frozenset(),
 ) -> DayReport:
     """The row balance of one day file against the ticker map and the incumbent slots, over
     arrays: `incumbent` holds the (symbol, slot key) of every incumbent raw row of the session
     (`slot_keys`); a mapped bar whose instrument has no incumbent row at its slot is Massive-only
-    (an expected unselected slot)."""
+    (an expected unselected slot), unless the name is in ``doubted``: selection skips a series
+    held for identity doubt, so its slots are never counted unselected."""
     tickers = [str(t) for t in bars.tickers]
     in_map = np.array([t in mapping for t in tickers], dtype=bool)
     mapped_mask = in_map[bars.ticker_index]  # per-ticker lookup, then a gather: no per-row strings
@@ -226,7 +228,8 @@ def account_day(
         np.array([names[s] for s in held], dtype=np.int64),
         incumbent.keys,
     )
-    report.massive_only = int((~held_mask).sum())
+    skipped = np.array([t in mapping and mapping[t].symbol in doubted for t in tickers], dtype=bool)
+    report.massive_only = int((~held_mask & ~skipped[bars.ticker_index[mapped_mask]]).sum())
     return report
 
 
@@ -254,6 +257,14 @@ def read_spans(cur: Any) -> list[TickerSpan]:
 def read_active_symbols(cur: Any) -> list[str]:
     cur.execute("SELECT symbol FROM instruments WHERE is_active")
     return [row[0] for row in cur.fetchall()]
+
+
+def read_doubted(cur: Any) -> set[str]:
+    """The names held for identity doubt on any timeframe, as selection judges them."""
+    cur.execute(
+        "SELECT DISTINCT symbol FROM bar_hold_current WHERE reason = %s", ("identity_doubt",)
+    )
+    return {row[0] for row in cur.fetchall()}
 
 
 def read_all_symbols(cur: Any) -> list[str]:
@@ -683,6 +694,7 @@ def _load_years(args: argparse.Namespace) -> int:
             spans = read_spans(cur)
             active = read_active_symbols(cur)
             every = read_all_symbols(cur) if args.all_tickers else []
+            doubted = read_doubted(cur)
             outside = outside_tier(cur, listed) if listed and args.timeframe == "5m" else []
         if outside:
             print(f"FAIL: {len(outside)} listed symbols have no tier_5m row: {outside[:20]}")
@@ -760,7 +772,9 @@ def _load_years(args: argparse.Namespace) -> int:
                     )
                     misstamped.extend({"file": path.name, **row} for row in excluded)
                 mapping = tickers_on(loadable, day)
-                reports[year].append(account_day(day, bars, mapping, slots.of(day), args.timeframe))
+                reports[year].append(
+                    account_day(day, bars, mapping, slots.of(day), args.timeframe, doubted=doubted)
+                )
                 reports[year][-1].misstamped_rows = len(excluded)
                 if args.apply:
                     if batch.month != (day.year, day.month):

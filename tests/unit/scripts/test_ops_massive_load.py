@@ -80,6 +80,14 @@ def test_a_1d_session_is_held_by_any_incumbent_row_of_the_symbol():
     assert report.massive_only == 1  # BBX unheld; both AAA bars share the one session slot
 
 
+def test_a_held_names_bars_are_not_expected_unselected_slots():
+    # selection skips a held series, so its slots are never counted unselected (todo 857)
+    report = loader.account_day(
+        DAY, _bars(), _mapping(), loader.DaySlots.empty(), "5m", doubted={"AAA"}
+    )
+    assert (report.bars_out, report.massive_only) == (3, 1)
+
+
 def _reference_account(bars, mapping, incumbent: set, slot_of) -> tuple:
     """The per-row loop account_day replaced (commit 93fdde51c), kept as the parity oracle."""
     names = bars.tickers[bars.ticker_index]
@@ -300,14 +308,17 @@ class _FakeCursor:
     """symbol, ticker_event and instruments answers for run(): one active name with a span, one
     inactive name with neither a span nor a gap row (or, when `span_for_dead`, with a span)."""
 
-    def __init__(self, span_for_dead: bool = False):
+    def __init__(self, span_for_dead: bool = False, doubted: tuple = ()):
         self.span_for_dead = span_for_dead
+        self.doubted = doubted
         self.sql = ""
 
     def execute(self, sql, *args):
         self.sql = sql
 
     def fetchall(self):
+        if "bar_hold_current" in self.sql:
+            return [(symbol,) for symbol in self.doubted]
         if "universe_membership" in self.sql:
             return [("AAPL",)]  # the 5m tier: AAPL only
         if "ticker_event" in self.sql:
@@ -353,6 +364,34 @@ def test_run_refuses_a_dead_name_with_no_span_or_gap_row_only_under_all_tickers(
     assert "DEAD" in capsys.readouterr().out
     with pytest.raises(_Reached):  # without the flag the check passes and the run goes on
         _run_loader(monkeypatch, tmp_path, base, _FakeCursor())
+
+
+def test_the_load_leaves_held_names_out_of_its_expected_unselected_slots(monkeypatch, tmp_path):
+    seen = []
+
+    def spy(*args, **kwargs):
+        seen.append(kwargs["doubted"])
+        raise _Reached()
+
+    index = type("Index", (), {"sessions": [], "present_on": None})
+    monkeypatch.setattr(loader, "judge_span", lambda *a: type("V", (), {"trimmed": None})())
+    monkeypatch.setattr(loader, "verdict_table", lambda v: "")
+    monkeypatch.setattr(
+        loader, "IncumbentSlots", lambda *a: type("S", (), {"of": lambda s, d: 0})()
+    )
+    monkeypatch.setattr(loader, "year_files", lambda *a, **k: [Path("2010-01-04.csv.gz")])
+    monkeypatch.setattr(loader, "_read_session", lambda *a: (None, []))
+    monkeypatch.setattr(loader, "account_day", spy)
+    gap = tmp_path / "gap_list.csv"
+    gap.write_text("symbol\nDEAD\n")
+    cursor = _FakeCursor(doubted=("AAPL",))
+    conn = type("Conn", (), {"cursor": lambda self: cursor, "close": lambda self: None})()
+    monkeypatch.setattr(loader.psycopg, "connect", lambda *a, **k: conn)
+    monkeypatch.setattr(loader, "ArchiveIndex", index)
+    monkeypatch.setattr(loader, "setup_service_logging", lambda *a, **k: None)
+    with pytest.raises(_Reached):
+        loader.main(["--timeframe", "1d", "--years", "2010", "--gap-list", str(gap)])
+    assert seen == [{"AAPL"}]
 
 
 def test_all_tickers_refuses_when_no_name_outside_the_active_set_has_a_span(
