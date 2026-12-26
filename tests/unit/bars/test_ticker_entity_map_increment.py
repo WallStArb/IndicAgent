@@ -214,3 +214,36 @@ def test_a_replan_after_a_rolled_back_install_places_the_same_names():
         live,
     )
     assert [s.symbol for s in got.plan.spans] == ["NEW"]
+
+
+@pytest.mark.parametrize(("old_last", "placed"), [(date(2026, 11, 13), 0), (date(2026, 11, 20), 1)])
+def test_a_new_ticker_taking_over_from_its_issuers_stopped_one_is_not_placed(old_last, placed):
+    # OLD stops and NEW starts under one CIK: a rename, even with a new FIGI. OLD still trading
+    # beside NEW is a second security of the issuer.
+    live = LiveState(frozenset({"OLD"}), {}, [], ciks={"OLD 0000000123": "0000000123"})
+    days = _days(NEW=(date(2026, 11, 16), 20.0))
+    for day, rows in days.items():
+        if day <= old_last:
+            rows["OLD"] = 20.0
+    got = _plan(days, [(LAST, {"NEW": _rec("NEW", cik="0000000123")})], live)
+    assert len(got.plan.spans) == placed
+    assert got.continuations == (() if placed else (("NEW", "OLD"),))
+
+
+def test_a_quiet_ticker_still_listed_is_not_taken_over():
+    # one ETF trust's CIK holds many products; one that did not trade lately is still a product
+    live = LiveState(frozenset({"OLD"}), {}, [], ciks={"OLD 0000000123": "0000000123"})
+    days = _days(NEW=(date(2026, 11, 16), 20.0))
+    days[date(2026, 11, 10)] = {"OLD": 20.0}
+    listed = {"NEW": _rec("NEW", cik="0000000123"), "OLD": _rec("OLD", figi=None)}
+    got = _plan(days, [(LAST, listed)], live)
+    assert [s.ticker for s in got.plan.spans] == ["NEW"]
+
+
+def test_a_fund_under_its_issuers_cik_is_a_new_product_not_a_rename():
+    live = LiveState(frozenset({"OLD"}), {}, [], ciks={"OLD 0000000123": "0000000123"})
+    days = _days(NEW=(date(2026, 11, 16), 20.0))
+    days[date(2026, 11, 10)] = {"OLD": 20.0}
+    fund = inc.PitRecord("NEW", "0000000123", FIGI_A, None, "ETF", "New ETF", "ARCX", None, "r1")
+    got = _plan(days, [(LAST, {"NEW": fund})], live)
+    assert [s.ticker for s in got.plan.spans] == ["NEW"]
