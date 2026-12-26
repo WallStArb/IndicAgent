@@ -74,6 +74,14 @@ def test_the_derivations_still_start_after_the_nightly() -> None:
         assert "indicagent-alpaca-nightly.service" in _directive(derivation, "After")
 
 
+def test_the_daily_derivation_runs_after_the_massive_load() -> None:
+    """Todo 650: the vendor posts a day's file the next day, loaded at 12:00 UTC."""
+    unit = "indicagent-bar-derivation-daily"
+    assert "indicagent-massive-nightly.service" in _directive(f"{unit}.service", "After")
+    timer = (UNIT_DIR / f"{unit}.timer").read_text()
+    assert re.search(r"^OnCalendar=\*-\*-\* 12:30:00 UTC$", timer, re.MULTILINE)
+
+
 def test_no_other_unit_runs_a_bar_writer_command() -> None:
     """A new unit that runs a bars nightly or the derivation must join BAR_WRITERS."""
     for unit in UNIT_DIR.glob("*.service"):

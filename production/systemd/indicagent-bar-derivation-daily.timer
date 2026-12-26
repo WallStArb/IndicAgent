@@ -1,8 +1,8 @@
 [Unit]
-Description=Daily 1d derivation, 05:20 UTC (after the 04:40 UTC Alpaca nightly; before the 05:45 grid and the 06:00 audit)
+Description=Daily 1d derivation, 12:30 UTC (after the 12:00 UTC Massive load; todo 650)
 
 [Timer]
-OnCalendar=*-*-* 05:20:00 UTC
+OnCalendar=*-*-* 12:30:00 UTC
 Persistent=true
 Unit=indicagent-bar-derivation-daily.service
 

@@ -122,10 +122,9 @@ Timers, in order of time (UTC); the `.timer` files own the times. Sources are ch
    selected into canonical in the same transaction; 1d is raw capture only. Its log is
    `logs/ops_bar_nightly.log` (structlog at info, per-window errors as `ops_bar_nightly.window_failed`);
    journald holds only the unit's start, stop and the one summary line with the error count.
-2. `indicagent-bar-derivation-daily.timer` (05:20 UTC) runs `bar_derivation --stage daily
-   --changed-only --apply`, deriving the night's 1d into canonical. Without it the audit at
-   06:00 UTC reads every name one session short (a night's `lineage_missing`,
-   `policy_conformance`, `canonical_recompute` and `coverage_cache` findings, one per name).
+2. `indicagent-bar-derivation-daily.timer` (12:30 UTC, after the 12:00 UTC Massive nightly; installed at step 11 of
+   todo 650's 1d switch) runs `bar_derivation --stage daily --changed-only --apply`, deriving the loaded 1d into
+   canonical. It takes about 3 h over every captured name, so the 14:00 UTC audit start waits for it.
 3. `indicagent-bar-derivation-grid.timer` (05:45 UTC) runs `bar_derivation --stage grid
    --changed-only --apply`, deriving 15m/1h from the night's 5m.
 4. `indicagent-bar-reconciliation-audit.timer` (06:00 UTC) runs the D7 audit
