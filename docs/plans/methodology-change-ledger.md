@@ -3606,3 +3606,15 @@ result, so it is not a refusal and the replay may be started again; only a refus
 whether the snapshot hash is the same or differs.
 
 Looks charged: none.
+
+## 2026-12-25i: the closes around unrecorded splits may be read past oos_start (owner ruling relayed; todo 650; no look)
+
+The owner ruled, relayed by the chief of staff and typed in the chief window 2026-12-25 about 20:55 EST: "tape yes hopk yes". The `tape yes` part answers this step, as the chief described it: "may we read raw prices from the held-back test period, only around jumps that look like unrecorded stock splits? Yes: those splits can be checked. It's logged and uses no test looks, but prices once read can't be unread. No: 210 of 215 stay unchecked, including 54 stocks in the current universe." The rest of the line is not acted on here.
+
+Permitted: `scripts/ops/bars/ops_massive_split_rows.py --read-tape` over the 215 `unrecorded_split` rows of the 2026-12-25 gap CSV (`logs/lead/650-t5-dry-1225/split_gap.csv`, sha256 `d5db1fab86357969dafa7fdbd01eb76a1c34a4ada3a39f45f1d281cf203f6bea`). For each row that reaches the tape check it reads two closes from the Massive day files, the last one before the execution date and the first one on or after it, each within `params.visible_max_gap_days`. Each day file is read whole into memory; no other ticker's price is printed or written. It writes no close. For proposed rows `proposed_rows.csv` holds their log ratio (`tape_level_step`) and the tape verdict; for other rows read, `blocked.csv` holds a reason derived from the closes, and stdout prints the counts by reason and the active blocked names with their reasons. A rerun over those same rows is covered; a split not among them needs a new owner ruling.
+
+Not permitted by this entry: any other price at or after `alpha.validation.oos_start`, any other return, signal, position or result, `ops_split_record_gap` reading past `oos_start`, and any database write (`--apply-massive` is a separate step on the lead's read of the dry run).
+
+Disclosure: up to 210 rows are read; the outputs are one log ratio per proposed row and one verdict per row read. With the factor, each log ratio gives that name's return across its split, so 2026-12-25e's "2026 stays unseen for returns" no longer holds for these name-dates. The names are chosen by the split gap and not by any research result. A preregistration whose forward span includes these dates lists this entry under `informed_by`.
+
+Looks charged: none. The 2026-12-22 hold is unchanged.
