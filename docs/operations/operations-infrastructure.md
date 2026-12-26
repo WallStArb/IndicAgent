@@ -27,7 +27,7 @@ Ingress rules live in Cloudflare, not in `/etc/cloudflared/config.yml` (ignored 
 
 ## Architecture
 
-IndicAgent runs on one primary server, `ubuntu1`; `ubuntu2` holds the backups. The primary has:
+IndicAgent runs on one primary server; the backup host holds the backups. The primary has:
 
 - **Services:** systemd-managed daemons and oneshot timers (count them from `production/systemd/`, `production/standby/` and `tools/systemd-user/`; the list in `production/dag_manifest.yaml` is the DAG subset)
 - **Infrastructure:** Docker containers (TimescaleDB, Redpanda, observability stack)

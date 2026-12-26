@@ -8,7 +8,7 @@
 
 This repository is public, so what is exposed, what is unprotected and the steps to fix it are not
 written here (CLAUDE.md, Security). They are in `logs/lead/security-access-state.md`, which is
-gitignored and on `ubuntu1` only. The open owner step is item 20 of
+gitignored and on the primary only. The open owner step is item 20 of
 `docs/operations/owner-action-sheet.md` (todo 833).
 
 ## Where each piece lives

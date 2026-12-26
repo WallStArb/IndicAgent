@@ -52,7 +52,7 @@ WHY+WHAT: principles, naming rules, AI working rules. These change rarely.
 | `instrument-tag-registry.md` | ITR full specification — instrument classification/exposure tags, TagCalibrator |
 | `instrument-onboarding-sop.md` | Instrument onboarding SOP: source, select, classify, manifest, backfill, verify, promote |
 | `controlled-vocabulary-registry.md` | CVR full specification — symbolic taxonomies, VocabularyService, drift auditor |
-| `unified-concept-registry.md` | UCR full specification: recipe lifecycle, ConceptRegistryService; redesign as the recipe book adopted 2026-09-26 (phase 187) |
+| `unified-concept-registry.md` | UCR full specification: recipe lifecycle, ConceptRegistryService; the recipe book (built in phase 187) |
 | `security-classification-hierarchy.md` | SCH: asset class > sector > industry group > industry, point-in-time and append-only (Layer 1 built in Phase 182) |
 | `musk-5-step-process.md` | Musk's 5-step design process: make requirements less dumb, delete, simplify, accelerate, automate |
 | `performance-investigation-sop.md` | Performance and throughput investigation SOP |

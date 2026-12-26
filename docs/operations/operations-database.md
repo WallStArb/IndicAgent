@@ -136,7 +136,7 @@ Timers, in order of time (UTC); the `.timer` files own the times. Sources are ch
 6. `indicagent-massive-nightly.timer` (12:00 UTC, first run 2026-12-26) runs `scripts/ops/bars/ops_massive_nightly.py
    --apply`: the flat files the archive lacks, then their raw load. Under the policy in force a session after the
    2026-11-16 seam stays raw only. The timer is not in `infra.corpus_rerun.blocking_timers`, so a corpus run does not
-   hold it: stop it by hand before a pin gate. Known unit failures: todo 854.
+   hold it: `docs/operations/corpus-rerun-runbook.md`, step 2. Known unit failures: todo 854.
 
 The plan's end date and the tapes: `docs/reference/data-adjacency-register.md`.
 
@@ -405,36 +405,14 @@ SET timescaledb.max_tuples_decompressed_per_dml_transaction = 0;
 
 Not supported on hypertables — omit `CONCURRENTLY`.
 
-### Recompress after backfill
-
-After any large backfill, check for anomalously large compressed chunks:
-
-```sql
-SELECT chunk_name, pg_size_pretty(total_bytes)
-FROM timescaledb_information.chunks
-WHERE hypertable_name = 'market_data_ohlcv'
-ORDER BY total_bytes DESC
-LIMIT 10;
-
--- Recompress a specific chunk
-CALL recompress_chunk('_timescaledb_internal._hyper_1_42_chunk');
-```
-
 ---
 
-## VACUUM
+## Vacuum and chunk settings
 
-Cannot run inside a transaction block. Use standalone command:
-
-```bash
-docker exec timescaledb psql -U postgres -d indicagent -c "VACUUM ANALYZE market_data_ohlcv;"
-```
-
-### Autovacuum on hypertables
-
-`ALTER TABLE` settings apply to the parent, not to existing chunks. To cover those, loop over
-`timescaledb_information.chunks` and run `ALTER TABLE <chunk_schema>.<chunk_name> SET (...)` on each. The
-values in force are in `docs/reference/db-maintenance.md`.
+`VACUUM` cannot run inside a transaction block; the commands and the autovacuum values in force are in
+`docs/reference/db-maintenance.md`. `ALTER TABLE` settings apply to the parent, not to existing chunks: to
+cover those, loop over `timescaledb_information.chunks` and run
+`ALTER TABLE <chunk_schema>.<chunk_name> SET (...)` on each.
 
 ### TRUNCATE Behavior
 
@@ -492,7 +470,7 @@ SELECT reltuples::bigint FROM pg_class WHERE relname = 'market_data_ohlcv';
 
 ## Backups
 
-Backups are base backups plus the WAL archive on `ubuntu2`; restore and drill procedures are in
+Backups are base backups plus the WAL archive on the backup host; restore and drill procedures are in
 `docs/operations/operations-disaster-recovery.md`. **Do not use `pg_dump` for hypertables**: chunks
 do not restore cleanly.
 
@@ -502,18 +480,6 @@ If you must use `pg_dump` (schema only, or non-hypertable data), always redirect
 
 ```bash
 pg_dump -U postgres -h localhost -d indicagent -Fc -f backup.dump 2>dump_errors.log
-```
-
----
-
-## Compression Settings Verification
-
-`compression_enabled=true` ≠ policy exists. Verify:
-
-```sql
-SELECT hypertable_name, config
-FROM timescaledb_information.jobs
-WHERE application_name LIKE 'Columnstore%';
 ```
 
 ---

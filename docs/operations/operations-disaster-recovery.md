@@ -1,7 +1,7 @@
 # Disaster Recovery
 
 **Version:** 3.0
-**Status:** current (backups on `ubuntu2`; no streaming standby)
+**Status:** current (backups on the backup host; no streaming standby)
 **Last Updated:** 2026-12-26
 
 How the database and the permanent data survive the loss of `ubuntu1` (primary, `<ubuntu1-address>`). Design and build record: `docs/reference/server-migration-runbook.md`, Phase 5. Units and scripts: `production/standby/`. The earlier pg_dump-era procedures (v2.x tables, `/var/backups/indicagent`, plugin-state and Kafka sections) are gone; they survive in git history.
