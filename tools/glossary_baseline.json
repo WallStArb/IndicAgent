@@ -6,14 +6,8 @@
   ".planning/RETROSPECTIVE.md": {
    "param store": 3
   },
-  ".planning/ROADMAP.md": {
-   "param store": 1
-  },
   ".planning/phases/185-daily-data-foundation/185-COMPLEXITY-BASELINE.md": {
    "drain": 1
-  },
-  ".planning/reviews/2026-06-22-foundation-council-review.md": {
-   "signal source": 1
   },
   "docs/foundation/adaptive-parameter-registry.md": {
    "config store": 1,

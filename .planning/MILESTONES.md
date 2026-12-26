@@ -91,7 +91,7 @@ twice (E16, E17), and the whole path from data to capital was redesigned as one 
 5. **Self-healing hardening** — WatchdogSec=60 on 39 daemons; DLQ quarantine (.dead-final); consumer stall detection; api_health gauge; oneshot job_completed_total counters; CLAUDE.md OTel SOP (Phase 108)
 6. **Config foundation + self-healing engine** — DB-backed OPS config (4 tables), ConfigService HTTP API (port 9001), Kafka transactional outbox, BaseAgent hot-reload, SelfHealingAgent (port 9002) with Alertmanager integration and remediation ledger (Phase 109)
 
-**Archive:** `.planning/milestones/v2.7-ROADMAP.md`, `.planning/milestones/v2.7-REQUIREMENTS.md`
+**Archive:** in git, `git show eb84fdd14:.planning/milestones/v2.7-ROADMAP.md` (and `v2.7-REQUIREMENTS.md`)
 
 ---
 
@@ -129,7 +129,7 @@ twice (E16, E17), and the whole path from data to capital was redesigned as one 
 
 **Known deferred items at close:** 7 backlog todos (AUTH-01 to AUTH-06, ML-06 shadow gate, transform graduation Phase 2-4, PERF-07, DATA-02)
 
-**Archive:** `.planning/milestones/v2.5-ROADMAP.md` · `.planning/milestones/v2.5-REQUIREMENTS.md`
+**Archive:** in git, `git show 3b4f2f0ac:.planning/milestones/v2.5-ROADMAP.md` (and `v2.5-REQUIREMENTS.md`)
 
 ---
 

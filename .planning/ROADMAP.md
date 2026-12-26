@@ -26,6 +26,9 @@ What is left and in what order. Position: `STATE.md`. Todo order: `todos/PRIORIT
 
 ## Phases
 
+Plan files of phases 186 and 187 that ran and that nothing open cites are in git, `git show 2482870a4:<path>`; each keeps its
+SUMMARY in the phase directory.
+
 Complete: 183 research layer (11 plans), 185 daily data foundation (53), 189 IBKR fetch consolidation (vendor since
 deleted), 190 provider history plane (7), 191 unified raw bar table (25). Phase 192 (Massive flat files and identity,
 todo 600) ran through todos; its raw load and step 7 are done.
