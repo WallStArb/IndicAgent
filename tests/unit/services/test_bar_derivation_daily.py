@@ -1267,15 +1267,27 @@ def test_a_second_split_row_holds_the_name_whatever_the_source(split_doubts, pol
     assert result["totals"]["held"] == 1 and not conn.executemany_calls
 
 
+@pytest.mark.parametrize("policy", [None, [dict(_DEFAULT_POLICY)]], ids=["massive", "alpaca"])
+def test_an_unrecorded_split_holds_the_name_whatever_supplies_the_new_sessions(
+    split_doubts, policy
+):
+    """Alpaca restates what it serves after a split, so its new sessions step off the unadjusted
+    history too (AAOG x40 on 2026-11-17)."""
+    split_doubts.unsettled["TEST"] = "unrecorded_split 2026-11-18"
+    conn = _switched([_load(_NEW)], policy=policy)
+    assert _run(conn)[0]["totals"]["held"] == 1
+
+
 @pytest.mark.parametrize(
     ("policy", "held"),
     [(None, 1), ([dict(_DEFAULT_POLICY)], 0)],
     ids=["massive", "alpaca"],
 )
-def test_an_unsettled_split_holds_only_where_massive_supplies_the_new_sessions(
+def test_a_misdated_split_holds_only_where_massive_supplies_the_new_sessions(
     split_doubts, policy, held
 ):
-    split_doubts.unsettled["TEST"] = "unrecorded_split 2026-11-18"
+    """The Alpaca seam rows (SNDK, VIXM, SITM) are misdated on purpose."""
+    split_doubts.unsettled["TEST"] = "misdated_split 2026-11-18"
     conn = _switched([_load(_NEW)], policy=policy)
     assert _run(conn)[0]["totals"]["held"] == held
 
@@ -1321,3 +1333,13 @@ def test_a_duplicate_only_the_list_can_see_still_holds_whatever_the_source(monke
     monkeypatch.setattr(bd.split_gap, "gap_against_database", lambda *_: ([row], []))
     doubts = bd.read_split_doubts("unused", date(2026, 11, 16), 1)
     assert (list(doubts.duplicated), doubts.unsettled) == (["TEST"], {})
+
+
+def test_an_unscoped_run_derives_the_captured_names_the_capture_query_answers():
+    """Todo 650: the names come from the capture set, which holds inactive candidates, not from
+    the active instruments."""
+    observations, stored = _fixture()
+    conn = FakeConn(observations=observations, stored=stored)
+    result, _ = _run(conn, apply=False, symbols=None)
+    assert ("fetch", bar_derivation_module.CANONICAL_1D_SYMBOLS_SQL) in conn.calls
+    assert result["totals"]["derived"] == len(observations)

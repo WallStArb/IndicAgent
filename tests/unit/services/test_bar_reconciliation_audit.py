@@ -2758,3 +2758,31 @@ async def test_split_basis_checks_degrade_without_ex_date_column():
     out = await audit.BarReconciliationAudit._split_basis_checks(Conn())
     assert out["split_effective_date_basis"].result.n_findings == 0
     assert out["split_effective_date_basis"].n_judged == 0
+
+
+@pytest.mark.requires_db
+def test_an_inactive_name_ends_at_or_before_its_last_bar_and_an_active_one_has_no_end():
+    """Recorded facts: AACO is an inactive closed-list candidate with no bar since 2026-11-13;
+    AAPL is active. Read only; skips without a database or without those names."""
+    import asyncio
+
+    import asyncpg
+
+    async def read():
+        try:
+            conn = await asyncpg.connect(
+                "postgresql://postgres:postgres@localhost:5432/indicagent",
+                timeout=3,
+                server_settings={"default_transaction_read_only": "on"},
+            )
+        except (OSError, asyncpg.PostgresError):
+            pytest.skip("no live database")
+        try:
+            return await audit.inactive_last_sessions(conn, ["AACO", "AAPL"])
+        finally:
+            await conn.close()
+
+    ends = asyncio.run(read())
+    if "AACO" not in ends:
+        pytest.skip("the stage 2 names are not in this database")
+    assert ends["AACO"] <= date(2026, 11, 13) and "AAPL" not in ends

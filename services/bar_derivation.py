@@ -1829,9 +1829,14 @@ class BarDerivation(BaseBatch):
         unsettled = params.split_doubts.unsettled
         listed = "no usable splits capture" if unsettled is None else unsettled.get(symbol)
         if doubt is None and listed:
+            # an unrecorded split steps any feed's new sessions; a misdated row only Massive's
+            any_feed = listed.startswith(split_gap.UNRECORDED)
             if any(
                 day >= params.archive_end
-                and resolve_policy(params.policy, symbol, day).primary_source == FEED_VENDOR
+                and (
+                    any_feed
+                    or resolve_policy(params.policy, symbol, day).primary_source == FEED_VENDOR
+                )
                 for day in {o.bar_date for o in observations} | set(stored)
             ):
                 doubt = listed
@@ -2132,10 +2137,10 @@ _LOGGER = structlog.get_logger("BarDerivation")
 class SplitDoubts(NamedTuple):
     """The split doubts of one daily run ({symbol: why}). A load judges them only when it runs, and
     derivation reads the rows live (F6, todo 650). ``duplicated``: two rows divide the same prices,
-    whatever the source. ``unsettled``: a listed split unrecorded or misdated, held only where
-    Massive supplies sessions after the archive end; None when the splits list cannot be read, and
-    then every such name is held. An unrecorded split also steps the Alpaca series (CBSH
-    2026-12-01), which this does not judge."""
+    whatever the source. ``unsettled``: a listed split unrecorded (held wherever there are sessions
+    after the archive end: it steps any feed's series, AAOG on 2026-11-17) or misdated (held only
+    where Massive supplies them: the Alpaca seam rows are misdated on purpose); None when the
+    splits list cannot be read, and then every name Massive supplies is held."""
 
     duplicated: Mapping[str, str]
     unsettled: Mapping[str, str] | None
