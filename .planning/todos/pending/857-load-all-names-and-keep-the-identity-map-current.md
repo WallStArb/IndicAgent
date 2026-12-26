@@ -63,3 +63,9 @@ ends; the owner's account shows a move to Starter). Without them the refresh nee
 No archived ticker-day after 11-09 is without a raw 1d row or a listed reason, checked nightly
 ([843](843-whole-market-capture-and-one-freshness-monitor.md)). Related: [848](848-names-with-no-ticker-span-are-outside-the-universe.md),
 [851](851-identity-holes-before-a-names-first-span.md), [854](854-massive-nightly-holds-and-excluded-names.md).
+
+## Caution on the increment's `continuation` rows (lead review 2026-12-26)
+
+The predecessor named in `span_accounting.csv` can be the wrong security type: ELRYW names the IPXG
+shares, EVRLW the MACI shares, NTH the KCA.U unit. Do not extend a span from that column before
+matching on security type, or listing every candidate under the issuer CIK.
