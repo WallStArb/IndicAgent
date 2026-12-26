@@ -14,14 +14,14 @@ progress:
 
 # Project State
 
-Current position and standing rulings only. Milestones: `ROADMAP.md`. Goals: `OBJECTIVES.md`. Todo order:
+Current position and standing rulings only. Phases: `ROADMAP.md`. Goals: `OBJECTIVES.md`. All order:
 `todos/PRIORITIES.md`. A todo holds its own scope (ownership table: `PLANNING-SYSTEM.md`). History: git,
 `MILESTONES.md`, `milestones/v3.4-STATE.md`. Replace stale bullets; no dated narrative.
 
 ## Strategic plan (read first)
 
-- Design: `docs/plans/2026-09-26-unified-research-to-production-design.md` (ADOPTED, E18; section 16 owns the
-  sequence). One pipeline from data to a frozen book; costs never enter a test statistic but promotion needs
+- Design: `docs/plans/2026-09-26-unified-research-to-production-design.md` (ADOPTED, E18; section 16 is the
+  original sequence, for the record). One pipeline from data to a frozen book; costs never enter a test statistic but promotion needs
   positive net expectation; every look is counted and selection is Romano-Wolf StepM; each book gets its own
   forward span; raw data is permanent, derived data is cache. Evidence rules E15-E18 (E21 adopted 2026-11-13).
 
@@ -35,10 +35,9 @@ Goal (owner 2026-12-03): the counted answer at every timeframe as soon as possib
 Position:
 
 - Data: the Massive archive is loaded raw. Canonical is Massive to the pinned seam 2026-11-16 (`config/bars/massive_archive_end.json`), then Alpaca; no IBKR; 1m and 4h are not canonical. The step 7 rebuild, D5 timers and Part F are done.
-- 5m pin data fixes (2026-12-13, owner agreement relayed, todo 770): the order is in `logs/lead/770-final-order-1216.md`.
 - Universe: stage 2 membership is 1,042,561 rows over 12,857 symbols (`universe_membership`, verified 2026-12-12). Years 2003 to 2006 and 2009 stay under the 2,950 member floor and are disclosed, not chased.
 - Pin gate: `d2_landed` passes for all 12,857 members, with held verdicts pinned in `infra.corpus_rerun.d2_landed.held_verdicts` (migrations 670, 672 and 674 on main).
-- Counted looks: 1,896 on `vintage_1` (`research_run` and `research_run_series`, run `9e302e3b-de41-4866-ac15-4aec348bceed`, verified 2026-12-16 after the measure; 3,672 1d `feature_ic_scores` rows; declared by ledger 2026-12-15d). `alpha.research.budget_m` is 30; earlier counts were reset (ledgers 2026-12-03b and 2026-12-14c). Earlier families (daily residual, H-C seasonality, family 9, family 10) are ideas to reopen with provenance, not evidence. Order of families after the counted answer: `docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md`.
+- Counted looks: 1,896 on `vintage_1` (`research_run` and `research_run_series`, run `9e302e3b-de41-4866-ac15-4aec348bceed`, verified 2026-12-16 after the measure; 3,672 1d `feature_ic_scores` rows; declared by ledger 2026-12-15d). `alpha.research.budget_m` is 30; earlier counts were reset (ledgers 2026-12-03b and 2026-12-14c). Earlier families (daily residual, H-C seasonality, family 9, family 10) are ideas to reopen with provenance, not evidence. Ideas to test: `docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md`; their order: `todos/PRIORITIES.md`.
 - Platform rulings (owner 2026-12-23, relayed by the chief: "yes 1-7, no 8"; `docs/ideas/platform-blueprint.md` section 11; todo 745, ledger 2026-12-23b): sealed forward test built now; model-shaped books start forward after the training cutoff, promotion on a shrunk gross figure; holding-period study after the hold lifts; platform step is the phase after the 442 read; no agent autonomy over capital or orders.
 - Security (owner 2026-12-23, typed in the lead window: "yes to all - i will keep github respository public"): the repo stays public; the hardening steps in the lead's gitignored audit are approved, as is the read-API exception to DAG invariant 5.
 - Data feed (owner 2026-12-25 about 15:1x EST, relayed by the chief, exact: "we need to use both", "yes massive raw data shpuld be pulled daily as well files etc"; supersedes the 12-23 Massive-only ruling): the Alpaca nightly is re-enabled and the Massive daily raw load and files run too. Raw load only: no canonical write and no policy change is ordered. No quote downloads (840 parked). Canonical after 2026-11-16 stays Alpaca; Massive becomes canonical only at todo 650 part C, under the landing window rule in `PRIORITIES.md` (`docs/plans/2026-12-23-massive-forward-feed-plan.md`).
@@ -80,7 +79,7 @@ also need to fix/correct our dividend data if you are planning to use it as a fe
 Todo 820 is merged (ledger 2026-12-25b); Part C is re-declared at the final head.
 
 Where 442 stands: todo 442 and `docs/plans/2026-12-05-path-to-first-frozen-book.md`. Unlanded:
-`wip/184-batch-prebuilt` (holds 184-13), `wip/187-18-design-draft` (with the 723 re-pin), `wip/187-17-replan-1216`. Ranked family queue: `logs/lead/family-queue-1222.md`.
+`wip/184-batch-prebuilt` (holds 184-13), `wip/187-18-design-draft` (with the 723 re-pin), `wip/187-17-replan-1216`.
 
 Owner rulings on order and ideas: a daily book comes before intraday (2026-12-24, "yes"). 2026-12-25, edge session: the owner's idea ("am gaps and buying pressure based on fund or market mechaincs") may be explored and canon must not rule it out; no rule changed, no hold lifted; what a count of it needs is in `docs/ideas/2026-12-25-price-time-ideas.md`.
 847: 442 is hard to promote at the open unless its forecast changes very slowly (synthetic cost screen, todo 847); no change to Part C or the read; close execution is ruled only if 442 is selected.

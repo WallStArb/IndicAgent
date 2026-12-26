@@ -19,7 +19,7 @@ Docs declare a `Status` (`draft`, `design`, `current`, `archived`; see `foundati
 **→ [System overview](foundation/system-overview.md)**: start here; the pipeline, the corpus run, the layer and ring map, and the one owning file for each fact
 **→ [CLAUDE.md](../CLAUDE.md)** — Primary reference: architecture, commands, conventions, gotchas
 **→ [Unified research-to-production design](plans/2026-09-26-unified-research-to-production-design.md)**: the governing design (adopted 2026-09-26, E18)
-**→ [Roadmap](../.planning/ROADMAP.md)** — What's next
+**→ [Roadmap](../.planning/ROADMAP.md)** - Phases and open plan boxes; order is in [priorities](../.planning/todos/PRIORITIES.md)
 **→ [Ideas](ideas/)** — Research and strategy docs (living workspace)
 
 ---

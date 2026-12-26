@@ -48,26 +48,29 @@ def _paragraphs(text: str) -> list[str]:
     return [" ".join(b.split()) for b in re.split(r"\n\s*\n|\n(?=- |\|)", text)]
 
 
-def _blocked_by_cells(table: str) -> str:
-    """The ``Blocked by`` column of ROADMAP's table, one cell a line."""
-    rows = [line.split("|") for line in table.splitlines() if line.startswith("|")]
-    column = next(r.index(" Blocked by ") for r in rows if " Blocked by " in r)
-    return "\n".join(r[column] for r in rows if len(r) > column)
+def _blocked_by_cells(text: str) -> str:
+    """The ``Blocked by`` column of the later milestones in PRIORITIES, one cell a line."""
+    table = text.partition("| Milestone | Done when | Blocked by |")[2].partition("\n\n")[0]
+    assert table, "PRIORITIES has no later-milestones table"
+    return "\n".join(line.split("|")[3] for line in table.splitlines() if line.startswith("|"))
 
 
 def _waited(name: str) -> set[str]:
     text = _text(name)
     ids = {i for p in _paragraphs(text) for m in _WAITING.finditer(p) for i in _ids(m[0])}
-    if name == "ROADMAP.md":  # an unchecked plan line and a Blocked by cell are owed as a whole
+    if name == "ROADMAP.md":  # an unchecked plan line is owed as a whole
         ids |= {i for p in _paragraphs(text) if p.startswith("- [ ]") for i in _ids(p)}
-        ids |= _ids(_blocked_by_cells(text))
     return ids
 
 
 def test_nothing_waits_on_a_closed_todo():
     # a closed todo is in completed/ or deleted (the removal rule), so "open" is the test
-    stale = (_waited("STATE.md") | _waited("ROADMAP.md")) - _files("pending", "deferred")
-    assert not stale, f"STATE or ROADMAP still waits on closed todos {sorted(stale)}"
+    milestones = _ids(_blocked_by_cells(_text("todos/PRIORITIES.md")))
+    assert milestones, "the later-milestones pattern matched nothing"
+    stale = (_waited("STATE.md") | _waited("ROADMAP.md") | milestones) - _files(
+        "pending", "deferred"
+    )
+    assert not stale, f"STATE, ROADMAP or the later milestones wait on closed todos {sorted(stale)}"
 
 
 def test_every_todo_roadmap_names_has_a_file():
@@ -100,7 +103,7 @@ HELD = {
     "idea_doc_unlinked": 0,
     "plan_without_owner": 3,
     "archive_not_prereg": 115,
-    "plan_home_cites_lead_logs": 2,
+    "plan_home_cites_lead_logs": 0,
 }
 _ROW_STATUS = re.compile(r"(?:not started|drafted|filed|running|read|parked|dropped)\b")
 _LINK = re.compile(r"\]\(([^)\s]+)\)")

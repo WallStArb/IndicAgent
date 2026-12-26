@@ -1,6 +1,6 @@
 # Todo Priorities
 
-**Scope:** `pending/` only: small, single-session todos. Phases (ROADMAP.md) are a separate track; phase-scoped or hard-gated work lives in `deferred/` with a status line. This file is the single source for todo prioritization; ranking is the owner's judgment, not automated. A "Gate:" line rots: re-check it against live state before citing it.
+**Scope:** all order: the dated plan, the todo ranks (`pending/` only) and the later milestones. Phase goals and plan boxes are in `ROADMAP.md`; gated work is in `deferred/`, where each file names its gate. Ranking is the owner's judgment, not automated. A gate rots: re-check it against live state before citing it.
 
 **Tiers:** P0 = fix soon, real gap or bug. P1 = high value, quick, unblocked. P2 = real value, not urgent. P3 = hygiene, docs, process. Principles and the Musk step order: `CLAUDE.md`; where we are: `.planning/STATE.md`; history lives in git. Process rules: `docs/research/roadmap-and-priorities-decisions-archive.md`.
 
@@ -23,15 +23,16 @@ week when it ends. Ranks below say what each todo gets us.
 | 01-01 | 442 ready to run | registration entry filled and reviewed, rehearsal passes at the bind commit, static-size check settled | hold lift, registration |
 | 01-08 | 442 counted and read | ledger result entry (K1.2 = 1) | follows the hold lift |
 | 01-08 | Massive captured | every 843 family verified on both hosts or given a written reason; 830 hashes exit 0; 01-06 captures pulled (836) | no |
-| 01-08 | One home each | ideas are one row each in the hypothesis queue (`IDEAS.md` and seeds gone); every deferred todo names its gate; `docs/plans/` holds only operative and canonical documents | no |
+| 01-08 | One home each | ideas are one row each in the hypothesis queue (`IDEAS.md` and seeds gone); every deferred todo names its gate; every plan is a record or has an open owner | no |
 | 01-15 | After 442 | a selected book has its sealed forward test running (745); if not selected, the next counted test is named | the daily before intraday order, if no daily book passes power |
 | 01-15 | Idea speed measured | K1.3 baseline recorded | target sign-off |
 | 01-15 | Intraday gate | the 1h and 5m data gate has a dated pass or a named blocker (K2.1) | no |
 
 ## Critical path
 
-A daily book comes before intraday (owner 2026-12-24). One heavy job at a time. Tasks, lanes, gates and estimates:
-[the sequence](../../docs/plans/2026-12-05-path-to-first-frozen-book.md).
+A daily book comes before intraday (owner 2026-12-24). One heavy job at a time. The steps of the first
+book, with gates and estimates: [path to the first frozen book](../../docs/plans/2026-12-05-path-to-first-frozen-book.md);
+where it and this file differ on order, this file wins.
 
 | Rank | Todo | What it gets us |
 |---|---|---|
@@ -40,6 +41,17 @@ A daily book comes before intraday (owner 2026-12-24). One heavy job at a time. 
 | 3 | [442](pending/442-attempt1-single-family-and-pod-books-e17-memory-rule.md) | The first book candidate: rehearsal, Part C, final dry S0, bind, run. |
 | 4 | [745](pending/745-phase-188-minimum-slice-sealed-shadow-ahead-of-the-selection-set.md) | Build the sealed forward test so a selected book starts earning its span. |
 | 5 | [847](pending/847-next-tradeable-daily-book.md) | The next tradeable daily book; power check first. |
+
+Families after these: the daily residual hold (todo 669) is decided before the low-risk family registers (ledger
+2026-11-28a); the lead ranks the rest, daily before intraday.
+
+## Later milestones
+
+| Milestone | Done when | Blocked by | Where |
+|---|---|---|---|
+| Intraday counted answer | 1h, 15m and 5m sweeps read | the intraday data gate (todo 584) | todo 584, [sequence](../../docs/plans/2026-12-04-post-alltf-ic-sequence.md) |
+| Families after the answer | books from the selection set, then preregistered families | the intraday answer, or the owner's daily-first order | [hypothesis queue](../../docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md) |
+| Capital | a book confirms once on its forward span with positive net expectation | the sealed forward test (todo 745) and elapsed time | phase 188, capital part |
 
 ## Deadline track: the Massive plan ends 2027-01-09
 

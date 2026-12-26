@@ -1,28 +1,14 @@
 # Roadmap: IndicAgent
 
-What is left and in what order. Position: `STATE.md`. Todo order: `todos/PRIORITIES.md`. Ideas to test:
-`docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md`. History: `MILESTONES.md`, `milestones/`, and git
-(`git log -p .planning/ROADMAP.md` holds the earlier, long form of this file).
+Phase goals and the plan boxes still open. Order, dates and later milestones: `todos/PRIORITIES.md`. Position: `STATE.md`.
+History: `MILESTONES.md`, `milestones/`, and git (`git log -p .planning/ROADMAP.md` holds the earlier, long form of this
+file).
 
 ## Milestones
 
 - v1.0 to v3.4: shipped or closed (`MILESTONES.md`, `milestones/v3.4-ROADMAP.md`). Phase numbers are stable ids.
 - v3.5 Unified Research Pipeline, phases 183-188, active. Design:
-  `docs/plans/2026-09-26-unified-research-to-production-design.md` (adopted with E18; section 16 is the sequence).
-
-## Next, in order
-
-| # | Milestone | Done when | Blocked by | Where |
-|---|---|---|---|---|
-| 1 | First counted book (442) | One run and one read, on the ledger | rehearsal, Part C (about 35 h), owner registration and hold lift | `docs/plans/2026-12-05-path-to-first-frozen-book.md`, todo 442 |
-| A | Alongside 1: new daily bars | The feed switch is applied and a nightly brings every member's bar | 442's landing window for canonical writes | todo 650 |
-| B | Alongside 1: Massive captures, by 2027-01-09 | Everything served is captured, verified and mirrored | date; a price source after 01-09 is not yet decided | todos 830, 836, 843 |
-| 2 | Sealed forward test | A selected book accrues its forward span | none for the build | phase 188, todo 745 |
-| 3 | Next daily book | A member list passes the power screen, then rehearsal and run | more unlike members (0.03 power as listed) | todo 847 |
-| 4 | Dividend data repaired | Stored dividends rebuilt | the 442 read | todo 846 |
-| 5 | Intraday counted answer | 1h, 15m, 5m sweeps read | intraday data gate | todo 584, `docs/plans/2026-12-04-post-alltf-ic-sequence.md` |
-| 6 | Families after the answer | Books from the selection set, then preregistered families | 5, or the owner's daily-first order | the hypothesis queue |
-| 7 | Capital | A book confirms once on its forward span with positive net expectation | 2 and elapsed time | phase 188 capital part |
+  `docs/plans/2026-09-26-unified-research-to-production-design.md` (adopted with E18; section 16 is the original sequence, for the record).
 
 ## Phases
 
