@@ -72,7 +72,11 @@ share and IC only; a check on the universe, mask and target is added. New code: 
 switch is verified. With build and review done by about 12-29 (judged), the hold-lift ask is not before about 2027-01-02,
 and later if any step fails.
 
-**Synthetic size check of the old universe:** pending (`logs/lead/442-vol-cell-1227/`).
+**Synthetic size check of the old universe (2026-12-27):** five cells of 100 runs (300 names, 4,900 sessions,
+measured volatility spread; near-cash and short-bond funds accruing a bill yield; null members built as independent
+series or from the names' own past returns; accrual on and off; one stocks-only control). Rejection at 0.05 is 0.01 to
+0.03 and none passes 4.04, so the accruing funds do not inflate the test here. Not covered: S1 is not re-run, no
+monthly distributions, no volatility clustering. The problem the proposal fixes is cost and untested weight, not size.
 
 ## Page 2: fill time (goes to the owner)
 
