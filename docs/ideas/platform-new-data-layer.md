@@ -145,7 +145,7 @@ All are `BaseBatch` oneshots today. The last column is what would trigger a live
 | `sec_filings` | `filing_registry`, `insider_transaction`, `fundamental_fact`, `institutional_holding` | A frozen book uses filings intraday |
 | `finra_short` | existing `short_interest_writer`; `short_volume` | Not expected; published once a day or slower |
 | existing FRED, NY Fed, Yahoo sources | existing `economic_series_writer` | A book trades on a release |
-| `news` (no source after 01-09) | `news_article` | A source is chosen |
+| `news` (no source after 01-09 without a Stocks plan) | `news_article` | A source is chosen |
 | none: derived from filings and releases | `scheduled_event` | With its inputs |
 | none: derived | `listing_issuer` | Never; nightly is enough |
 
@@ -289,7 +289,7 @@ Do not rebuild the aggregator with Kafka state, the replay provider, the config 
 
 ### News
 
-- Massive only, dense from 2021-04, about 0.5k characters an article [M]. No source after 2027-01-09, and none is recommended until a news hypothesis earns one.
+- Massive only, dense from 2021-04, about 0.5k characters an article [M]. No source after 2027-01-09 unless a Massive Stocks plan is kept: the vendor's page lists the news endpoint in every Stocks plan, Starter included (read by the chief 2026-12-26, not verified by us; 843's 01-06 decision).
 - Traps: ticker tags mix old and new symbols (META on a 2020-01 article, FB in 2021-03) [M]. Resolve by date and treat tags as vendor labels.
 
 ### Events and calendars

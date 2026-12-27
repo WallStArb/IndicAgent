@@ -928,8 +928,8 @@ overall and among names with no industry code. That one count decides both uses 
 **Dropped as not material**
 
 - News similarity and novelty: repeated news [reverses within a week](https://ideas.repec.org/a/oup/rfinst/v24y2011i5p1481-1512.html)
-  (Tetlock 2011), but our news is dense only from 2021-04, so it needs a Sharpe of about 1.9, dead names are thin, and no
-  feed is planned after 2027-01-09.
+  (Tetlock 2011), but our news is dense only from 2021-04, so it needs a Sharpe of about 1.9, dead names are thin. It stays
+  dropped on history alone; a kept Massive Stocks plan would still serve news (843's 01-06 decision).
 - 8-K wording: one 2026 preprint reports [39 bp over the next week](https://arxiv.org/abs/2611.36771), gross. Weekly trading would take
   most of it, and our text has nothing for 2013 to 2019.
 - Price-based similar-stock lead-lag, chart images and similar past states: settled above, in the
