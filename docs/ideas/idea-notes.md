@@ -863,6 +863,9 @@ all run to 2026-11 unless an end is given). Which to use is a rule fixed before 
   2020; MIDU/MIDZ 2012 to 2020; WANT/PASS, NEED/LACK and TAWK/MUTE 2019 to 2020; UCOM/SCOM 2019 to 2020.
 - Pairs listed 2026-08 or 09 are too short to use. Inverse legs often run across successor records (todo 766).
 
+**Basket makeup** (owner 2026-12-26: "the portfolio makeup matters"). Part of the design, fixed before any further read:
+which pairs, how correlated they are, the sector mix, and the weights (equal dollar, by volatility or by borrow cost).
+
 **Behavior.** A daily-reset fund with leverage L (negative for inverse) has log growth over a span of about
 `L * r_index - (L^2 - L) / 2 * sigma^2`, so every such fund loses to variance drag, the inverse funds more
 than the long ones at the same |L|. A 3x and a -3x fund on one index both decay in a choppy market.
