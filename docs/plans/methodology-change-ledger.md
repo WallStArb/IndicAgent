@@ -3726,3 +3726,31 @@ Effect. The selection read of 17c (Selection), as amended by 24b and 25d, cites 
 `4a9c3d44b4af` lands before that read. The hold on charged attempts stays.
 
 Looks charged: none.
+
+## 2026-12-26f: one concept check of a leveraged-pair rule runs under the hold and outside the runner (owner ruling relayed; one look charged)
+
+Owner, relayed by the chief of staff, read in the chief window at 19:54 EST 2026-12-26, exact: "run leveraged etf
+test". Step as described to the owner: one quick test, rules written down first (reset at 10:00; five pairs measured
+through QQQ, SOXX, XLF, IWM, TLT; about 2015 to 2025-12-23; no tweaking), rough and before borrow; it counts as one
+look (1,897 to 1,898), it is an exception to the 2026-12-22 hold for this one test, it cannot be undone, and once those
+years are seen they cannot confirm this idea. The hold otherwise stands. This entry also excepts this one test from the
+rule that every backtest goes through the research runner.
+
+Fixed before any read (`scripts/research/levpair_concept_check.py`, run once). Each session, short one dollar each of a
+synthetic +3x and -3x daily-reset fund built from the underlying, entered at 10:00 and closed at 10:00 the next
+session: with m the prior close to 10:00, a 10:00 to close and b close to next 10:00, each leg of leverage L returns (1
++ L*day) / (1 + L*m) * (1 + L*b) - 1, day = (1+m)(1+a) - 1. The 10:00 price is the close of the 09:55 canonical 5m bar;
+the close is the canonical 1d close. Entries 2015-01-02 to the last with its exit on or before 2025-12-23. Statistic:
+the daily mean, over sessions, of the equal-weight basket of the five, per gross dollar; reported as annual percent, a
+Newey-West t with 5 lags and Sharpe. Disclosure only: each pair, each year, and the two parts 9am and -9ab. Dropped,
+never filled: a session missing either price; a segment over 30% (a price-basis break); XLF's two entries spanning its
+2016-09-19 spin-off; a full session where the last 5m close differs from the 1d close by over 1%, and its neighbours.
+Dropped dates are printed; on such a day the basket averages the funds it has (known before the run: XLF has no 1d bar
+for 2020-03-12 and 2020-03-16, SOXX lacks seven 09:55 bars). The pre-run review (no price or return viewed) raised the
+limit from 15% and added the XLF line.
+
+Reading rule: a concept check. Nothing is selected or promoted from it unless t clears the counted bar in force (about
+4.04 at 1,898 looks), and no setting is changed and rerun. Gross of fund fees, financing, borrow and trading costs;
+price returns, so dividend mornings carry the drop; the underlyings are not the funds' exact indexes (SOXX, XLF, TLT).
+
+Looks charged: 1, by this entry. `research_run` gets no row, so a count taken from it must add this one.
