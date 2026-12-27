@@ -304,8 +304,9 @@ class SelectionOutcome:
     n_excluded: int = 0
     # sessions not taken whole from the primary, or holding fewer slots than the calendar grid
     choices: tuple[SessionChoice, ...] = ()
-    # the n_unselected slots counted by the set of vendors holding a selectable kind there
-    unselected_vendors: Counter[frozenset[str]] = field(default_factory=Counter)
+    # the n_unselected slots counted by (vendors holding a selectable kind there, slot is on the
+    # regular-hours session grid)
+    unselected_vendors: Counter[tuple[frozenset[str], bool]] = field(default_factory=Counter)
     sessions: tuple[date, ...] = ()  # every session date selected (the choices' scope)
 
 
@@ -329,7 +330,7 @@ def select_slots(
     dropped: list[tuple[str, str, datetime]] = []
     unselected: list[tuple[str, str, datetime]] = []
     choices: list[SessionChoice] = []
-    unselected_vendors: Counter[frozenset[str]] = Counter()
+    unselected_vendors: Counter[tuple[frozenset[str], bool]] = Counter()
     n_slots = n_unselected = n_excluded = 0
     for (symbol, timeframe, day), slots in sorted(sessions.items()):
         scoped = scopes.get((symbol, timeframe))
@@ -349,6 +350,7 @@ def select_slots(
                 if best is not None:
                     by_vendor[vendor][ts] = best
         session_slots = set().union(*(set(v) for v in by_vendor.values()))
+        grid = session_grid(timeframe, day)
         for ts in sorted(slots):
             if ts in session_slots:
                 continue
@@ -358,13 +360,12 @@ def select_slots(
                 n_excluded += 1
             else:
                 n_unselected += 1
-                unselected_vendors[holders] += 1
+                unselected_vendors[holders, grid is not None and ts in grid] += 1
         if not session_slots:
             continue
         # Completeness is judged on the calendar's regular-hours slots where the timeframe has a
         # grid: a vendor's after-close bar (IBKR SPY 16:00 to 16:10 ET) is no slot another
         # vendor owes, so it never makes a regular-hours vendor incomplete (third review, low).
-        grid = session_grid(timeframe, day)
         judged = session_slots & grid if grid is not None else session_slots
         complete = [v for v in ranking if judged <= set(by_vendor[v])]
         if complete:

@@ -270,8 +270,10 @@ def test_raw_contract_counts_another_vendors_unselected_slots_apart(monkeypatch)
             changed=0,
             unchanged=0,
             skipped_null_volume=0,
-            unselected=3,
-            unselected_vendors=Counter({massive: 2, alpaca: 1}),
+            unselected=4,
+            unselected_vendors=Counter(
+                {(massive, True): 2, (massive, False): 1, (alpaca, True): 1}
+            ),
         )
 
     monkeypatch.setattr(contract, "select_and_write", fake_select)
@@ -283,7 +285,8 @@ def test_raw_contract_counts_another_vendors_unselected_slots_apart(monkeypatch)
         answered_at=_ANSWERED,
         params=_RAW_PARAMS,
     )
-    assert (result.n_unselected, result.n_unselected_other_vendor) == (1, 2)
+    assert (result.n_unselected, result.n_unselected_other_vendor) == (1, 3)
+    assert result.n_unselected_other_vendor_rth == 2
 
 
 # --- last-wins and the restatement detector (owner decision D-191-N) -------------------------

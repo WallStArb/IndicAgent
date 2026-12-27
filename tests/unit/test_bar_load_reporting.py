@@ -268,12 +268,16 @@ def test_unselected_slots_are_reported_and_fail_the_night():
 
 
 def test_another_vendors_unselected_slots_are_reported_and_do_not_fail_the_night():
-    ingress = IngressResult(4, 4, 0, 0, 1, n_unselected_other_vendor=3)
+    ingress = IngressResult(
+        4, 4, 0, 0, 1, n_unselected_other_vendor=3, n_unselected_other_vendor_rth=1
+    )
     result = LoadResult().plus(ingress).plus(ingress)
     assert (result.n_unselected, result.n_unselected_other_vendor) == (0, 6)
-    summary = _summary(authored=4, unselected_other_vendor=6)
+    assert result.n_unselected_other_vendor_rth == 2
+    summary = _summary(authored=4, unselected_other_vendor=6, unselected_other_vendor_rth=2)
     line = ops_bar_nightly.summary_line(summary, apply=True)
-    assert line.startswith("APPLIED") and "6 unselected slots of other vendors" in line
+    assert line.startswith("APPLIED")
+    assert "6 unselected slots of other vendors (2 in regular hours)" in line
     assert ops_bar_nightly.exit_code(summary) == 0
 
 

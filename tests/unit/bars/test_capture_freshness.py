@@ -141,12 +141,12 @@ def _run_main(
         return freshness or {}
 
     monkeypatch.setattr(nightly, "capture_freshness", capture)
-    monkeypatch.setattr(nightly, "emit_run_metrics", lambda *a: emitted.append(a[0]))
+    monkeypatch.setattr(nightly, "emit_run_metrics", lambda *a, **k: emitted.append(a[0]))
     return nightly.main(), emitted
 
 
 CLEAN = dict(
-    errors=0, unfinished=0, unselected=0, unselected_other_vendor=0, basis_flagged=0, pages=1, skipped=0, authored=0,
+    errors=0, unfinished=0, unselected=0, unselected_other_vendor=0, unselected_other_vendor_rth=0, basis_flagged=0, pages=1, skipped=0, authored=0,
     raw_1d=0, new=0, changed=0, unchanged=0, flagged=0, superseded=0, excluded=0, partial=0,
 )  # fmt: skip
 
@@ -225,3 +225,17 @@ def test_emit_publishes_coverage_and_skips_a_missing_ratio(monkeypatch):
     nightly.emit_run_metrics("success", 1.0, {}, "alpaca", {"5m": 0.99, "1d": None})
 
     coverage_gauge.set.assert_called_once_with(0.99, {"vendor": "alpaca", "timeframe": "5m"})
+
+
+def test_emit_publishes_the_other_vendor_regular_hours_count_including_zero(monkeypatch):
+    from scripts.ops.bars import ops_bar_nightly as nightly
+
+    gauge = MagicMock()
+    for name in ("JOB_COMPLETED_TOTAL", "JOB_DURATION_SECONDS", "flush_and_shutdown_metrics"):
+        monkeypatch.setattr(nightly, name, MagicMock())
+    monkeypatch.setattr(nightly, "_OTHER_VENDOR_RTH", gauge)
+
+    nightly.emit_run_metrics("success", 1.0, {}, "alpaca", other_vendor_rth=0)
+    nightly.emit_run_metrics("failure", 1.0, {}, "alpaca")
+
+    gauge.set.assert_called_once_with(0, {"vendor": "alpaca"})

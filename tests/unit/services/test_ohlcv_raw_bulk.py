@@ -513,7 +513,7 @@ def _patch_writer(monkeypatch, classes):
         contract,
         "_select",
         lambda conn, spans, offered, params, horizon: selected.append((spans, offered))
-        or (5, 2, 1, 4),
+        or (5, 2, 1, 4, 3),
     )
     return written, selected
 
@@ -552,6 +552,7 @@ def test_a_ranked_vendor_selects_each_symbols_span_and_records_the_horizon(monke
     )
     counts = (result.selected_slots, result.n_unselected, result.n_excluded)
     assert counts == (5, 2, 1) and result.n_unselected_other_vendor == 4
+    assert result.n_unselected_other_vendor_rth == 3
     _assert_policy_read_under_selection_locks(conn.cur)
     assert result.n_selection_deferred == 0
     spans = {("AAA", "5m"): (T0, T0 + timedelta(minutes=5)), ("BBB", "5m"): (T0, T0)}

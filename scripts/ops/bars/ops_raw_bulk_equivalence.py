@@ -485,7 +485,12 @@ def compare_scenario(row: dict[str, Any], bulk: dict[str, Any]) -> dict[str, Any
         for path, run in (("row", row), ("bulk", bulk))
     }
     a, b = asdict(row["result"]), asdict(bulk["result"])
-    measured = ("n_unselected", "n_unselected_other_vendor", "n_selection_deferred")
+    measured = (
+        "n_unselected",
+        "n_unselected_other_vendor",
+        "n_unselected_other_vendor_rth",
+        "n_selection_deferred",
+    )
     counts = {k: a[k] for k in a if k not in measured}
     counts_bulk = {k: b[k] for k in b if k not in measured}
     return {

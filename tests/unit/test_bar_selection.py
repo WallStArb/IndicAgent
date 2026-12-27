@@ -323,10 +323,30 @@ def test_unselected_slot_names_the_vendors_that_hold_a_selectable_row():
         {**KIND_ORDER, "sip_flat": 11},
     )
     # slot 2's iex_rth is never selected, so that slot is not alpaca's gap
+    # keyed by (vendors holding a selectable row, slot on the regular-hours grid)
     assert outcome.unselected_vendors == {
-        frozenset({"massive"}): 2,
-        frozenset({"alpaca", "massive"}): 1,
+        (frozenset({"massive"}), True): 2,
+        (frozenset({"alpaca", "massive"}), True): 1,
     }
+
+
+def test_unselected_slot_off_the_session_grid_is_marked_off_hours():
+    ibkr_only = PolicyRow("5m", None, date(2020, 1, 1), None, "ibkr", None)
+    post = Candidate(
+        datetime(2026, 10, 12, 21, 0, tzinfo=UTC),
+        "SPY",
+        "5m",
+        "massive",
+        "sip_flat",
+        9.0,
+        11.0,
+        8.5,
+        10.0,
+        100,
+    )  # 17:00 ET
+    kinds = {**KIND_ORDER, "sip_flat": 11}
+    outcome = select_slots([post], [ibkr_only], kinds)
+    assert outcome.unselected_vendors == {(frozenset({"massive"}), False): 1}
 
 
 def test_writer_locks_each_symbol_series_in_sorted_order_before_reading():
@@ -346,7 +366,7 @@ def test_writer_counts_unselected_and_off_grid():
     conn.cur.rowcount = 0
     result = _run(conn, policy_rows=[ibkr_only])
     assert (result.unselected, result.off_grid, result.new, result.excluded) == (1, 1, 0, 0)
-    assert result.unselected_vendors == {frozenset({"alpaca"}): 1}
+    assert result.unselected_vendors == {(frozenset({"alpaca"}), True): 1}
     # an unranked vendor's slot holds no canonical row here, so nothing is retracted (a no-op
     # per-stamp DELETE was issued before 2026-12-04; the rows removed are the same)
     assert _retracted(conn) == []
@@ -805,3 +825,13 @@ def test_an_unvouched_massive_session_is_neither_written_nor_retracted(monkeypat
     )
     assert result.held_sessions == 1 and result.new == result.changed == result.dropped == 0
     assert _written(conn) is None and not _retracted(conn)
+
+
+def test_unselected_slot_with_the_loaders_never_selected_kind_counts_for_the_other_vendor():
+    ibkr_only = PolicyRow("5m", None, date(2020, 1, 1), None, "ibkr", None)
+    outcome = select_slots(
+        [_cand("alpaca", "iex_rth"), _cand("massive", "sip_flat")],
+        [ibkr_only],
+        {**KIND_ORDER, "sip_flat": 11},
+    )
+    assert outcome.unselected_vendors == {(frozenset({"massive"}), True): 1}

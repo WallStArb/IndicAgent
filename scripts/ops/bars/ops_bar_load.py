@@ -62,7 +62,9 @@ def main() -> int:
     artifacts = ingress.read_artifacts(artifact_dir, symbols=args.symbols)
     symbols = args.symbols or sorted(artifacts)
 
-    total = new = unchanged = flagged = basis = superseded = unselected = other_vendor = 0
+    total = new = unchanged = flagged = basis = superseded = unselected = other_vendor = (
+        other_rth
+    ) = 0
     refused: list[str] = []
 
     # autocommit: persist_chunk_atomically demands an IDLE connection so its
@@ -108,6 +110,7 @@ def main() -> int:
             superseded += result.n_superseded
             unselected += result.n_unselected
             other_vendor += result.n_unselected_other_vendor
+            other_rth += result.n_unselected_other_vendor_rth
             if args.apply:
                 print(
                     f"{symbol}: offered {result.n_offered} answered {answered_at.isoformat()} "
@@ -115,7 +118,8 @@ def main() -> int:
                     f"{result.n_unchanged} unchanged, {result.n_superseded} superseded, "
                     f"{result.n_flagged_series} flagged, {result.n_basis_flagged} basis-change, "
                     f"{result.n_unselected} unselected, "
-                    f"{result.n_unselected_other_vendor} unselected of other vendors)",
+                    f"{result.n_unselected_other_vendor} unselected of other vendors, "
+                    f"{result.n_unselected_other_vendor_rth} in regular hours)",
                     flush=True,
                 )
             else:
@@ -129,7 +133,7 @@ def main() -> int:
         f"{mode}: {total} rows offered, {new} written, {unchanged} unchanged, "
         f"{superseded} superseded by a newer serve, {flagged} restatement-flagged series "
         f"({basis} basis-change), {unselected} unselected, "
-        f"{other_vendor} unselected of other vendors"
+        f"{other_vendor} unselected of other vendors ({other_rth} in regular hours)"
     )
     if refused:
         print(f"refused {len(refused)} artifact(s) with an implausible answer time: {refused}")

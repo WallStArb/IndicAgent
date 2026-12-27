@@ -95,6 +95,10 @@ _SESSIONS_BEHIND = point_gauge(
     "data_capture_sessions_behind",
     "Completed NYSE sessions after the newest raw bar of a vendor and timeframe (0 is current)",
 )
+_OTHER_VENDOR_RTH = point_gauge(
+    "data_capture_unselected_other_vendor_rth_slots",
+    "Regular-hours slots of the night's touched spans that only another, unranked vendor holds",
+)
 _COVERAGE = point_gauge(
     "data_capture_coverage_ratio",
     "Fraction of the active universe whose newest raw bar reaches the last completed NYSE session",
@@ -478,6 +482,7 @@ def main() -> int:
             freshness,
             args.vendor,
             coverage,
+            summary["unselected_other_vendor_rth"],
         )
     return code
 
@@ -528,6 +533,7 @@ def emit_run_metrics(
     freshness: dict[str, int | None],
     vendor: str,
     coverage: dict[str, float | None] | None = None,
+    other_vendor_rth: int | None = None,
 ) -> None:
     """job_completed_total and job_duration_seconds, plus the freshness gauge per timeframe.
 
@@ -542,6 +548,8 @@ def emit_run_metrics(
     for timeframe, ratio in (coverage or {}).items():
         if ratio is not None:
             _COVERAGE.set(ratio, {"vendor": vendor, "timeframe": timeframe})
+    if other_vendor_rth is not None:  # None: the run crashed, the count is partial
+        _OTHER_VENDOR_RTH.set(other_vendor_rth, {"vendor": vendor})
     flush_and_shutdown_metrics()
 
 
@@ -664,6 +672,7 @@ _SUMMARY_KEYS = (
     "superseded",
     "unselected",
     "unselected_other_vendor",
+    "unselected_other_vendor_rth",
     "excluded",
     "partial",
 )
@@ -683,7 +692,8 @@ def summary_line(summary: dict, *, apply: bool) -> str:
         f"({summary['basis_flagged']} basis-change), "
         f"{summary['superseded']} offers superseded by a newer serve, "
         f"{summary['unselected']} unselected slots, "
-        f"{summary['unselected_other_vendor']} unselected slots of other vendors, "
+        f"{summary['unselected_other_vendor']} unselected slots of other vendors "
+        f"({summary['unselected_other_vendor_rth']} in regular hours), "
         f"{summary['excluded']} excluded (never-selected "
         f"kinds), {summary['partial']} incomplete bars held back"
     )
@@ -754,6 +764,7 @@ class _PageStore:
             summary["authored"] += result.n_offered
             summary["unselected"] += result.n_unselected
             summary["unselected_other_vendor"] += result.n_unselected_other_vendor
+            summary["unselected_other_vendor_rth"] += result.n_unselected_other_vendor_rth
             summary["excluded"] += result.n_excluded
         elif self.write:
             result = load_frame(

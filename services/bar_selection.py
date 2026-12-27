@@ -214,7 +214,7 @@ class SelectionResult:
     held: int = 0  # series left untouched for identity doubt
     held_sessions: int = 0  # Massive sessions no recorded load vouches for, left untouched
     # see SelectionOutcome.unselected_vendors
-    unselected_vendors: Counter[frozenset[str]] = field(default_factory=Counter)
+    unselected_vendors: Counter[tuple[frozenset[str], bool]] = field(default_factory=Counter)
     # the split horizon this run applied; callers record it. Metadata, not part of equality.
     horizon: datetime | None = field(default=None, compare=False)
 
@@ -315,7 +315,7 @@ def select_and_write(
     horizon = horizon if horizon is not None else datetime.now(UTC)  # resolved once per call
     n_new = n_changed = n_unchanged = n_skipped = n_unselected = n_off_grid = n_excluded = 0
     n_fallback = n_incomplete = n_dropped = n_held = n_held_sessions = 0
-    unselected_vendors: Counter[frozenset[str]] = Counter()
+    unselected_vendors: Counter[tuple[frozenset[str], bool]] = Counter()
     start, end = session_window(start, end)
     vendors = sorted(BAR_VENDORS)
     with conn.cursor() as cur:
