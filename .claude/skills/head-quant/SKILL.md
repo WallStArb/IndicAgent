@@ -40,7 +40,7 @@ When the ask is new ideas, theories, features or paths, or nothing in the queue 
 
 An idea stops at the first line it fails, with the reason in its queue row, which stays open to a retest. Stages 1 and 2
 read only inputs before `oos_start`, costs and synthetic data, never a return. No build, preregistration or battery
-starts before stage 2 passes.
+starts before stage 2 passes; cost only defers.
 
 ### 1. Test card and inputs check, about an hour
 
@@ -57,22 +57,26 @@ starts before stage 2 passes.
 
 ### 2. The shared screen
 
-Existing scripts, run as `.venv/bin/python -m scripts.research.<name>`; no new code for one idea.
+Existing scripts in `scripts/research/`; no new code for one idea, except a small inputs-only overlap script.
 
 - **Tested span:** years from 2003-09 to `oos_start`, less one warmup year, less the longest signal memory
   (`docs/ideas/2026-12-25-price-time-ideas.md`, "Tested span"). No script; it sets `--years` below.
-- **Overlap with the held book:** rank correlation with its members, from inputs only. No shared script exists yet;
-  until measured, power assumes 1.
+- **Overlap with the held book:** rank correlation with its members, from inputs only. No shared script exists yet.
+  Until measured, power assumes 1, which is an open line, never a reason to stop.
 - **Power:** at half the effect, all counted looks plus this test's. Daily signal or book: `book_power_screen` with
   `--looks` and `--years` (call its functions for other strengths; its z 3.5 table is not the bar). Event or cluster-mean
   test: `earnings_premium_power` with `--prior-looks`, `--added-series`, `--clusters`, `--sd-bp`, `--prior-bp`. Below
   0.5, stop. These screens only reject; stage 3 checks a pass again.
-- **Cost:** `book_turnover_screen`, at the idea's persistence, holding period and fill (names above $25M; no impact or
-  borrow). Stop when half the effect does not pay the median spread; show p75 too.
+- **Cost:** sets build priority, never a refusal or a verdict (evidence framework, section 8). Daily: call
+  `traded_per_session`, `half_spread_bp` and `annual_cost_pct` from `book_turnover_screen` (it takes no arguments; names
+  above $25M, no impact or borrow). Event: half the effect in bp per event, less two half-spreads per leg traded. Show
+  open and close, median and p75. Until the owner rules on fill time, defer only if half the effect fails the median
+  spread at both; if it fails at the open only, mark it "waits on fill ruling".
 
 An idea too weak alone may instead be a candidate book member, never added to a frozen or running book. The 0.5 bar
-then applies to the new book version's test, with every member's effect halved and the overlap above. Show power with
-and without the candidate; if it adds none, stop. Any member read alone is a declared, counted look.
+then applies to the new book version's test, with every member's effect halved and the overlap above. Show the book's
+power and cost at its net turnover, with and without the candidate, never the member's cost alone. Stop if it adds no
+power at the measured overlap. Any member read alone is a declared, counted look.
 
 Rank what passes by power and net effect per look and per week of build. Say why the pick beats the next two.
 
