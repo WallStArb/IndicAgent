@@ -123,6 +123,7 @@ from src.intelligence.research.member_store import (
 from src.intelligence.research.panel import (
     PER_SESSION_FIELDS,
     Panel,
+    forward_returns,
     fwd_span,
     present,
 )
@@ -2751,6 +2752,19 @@ def _combiner(book: BookSpec, member_keys: list[str], bps: int, horizon: int) ->
     )
 
 
+def _position_limit_refusal(spec: FamilySpec, panel: Panel) -> str | None:
+    """Why the position limit could not be judged on this panel, or None. A predicate book needs
+    a positive dollar volume for every member session."""
+    if spec.panel.eligibility is None:
+        return None
+    if panel.dollar_volume is None or panel.member is None:
+        return "the panel of an eligibility predicate keeps no dollar volume"
+    unknown = panel.member & ~(np.isfinite(panel.dollar_volume) & (panel.dollar_volume > 0))
+    if unknown.any():
+        return f"{int(unknown.sum())} member sessions have no dollar volume"
+    return None
+
+
 async def run_book(
     loaded: LoadedSpec,
     ctx: RunContext,
@@ -2906,6 +2920,9 @@ async def run_book(
         panel, snapshot_hash, universe_hash, source_probe = await _analysis_panel(
             fam0, ctx, real=real, panel=panel
         )
+        # before any statistic: a disclosure must never fail a run after its look
+        if real and (problem := _position_limit_refusal(fam0, panel)):
+            return await finish("refused", {"stage": "refusal", "refusal": problem})
         _log("E17 static-size precondition")
         static_blocks = {}
         for fam in families:
@@ -3302,13 +3319,22 @@ async def run_book(
             "total": mem.sessions,
         }
         if ctx.net_expectation is not None and panel.dollar_volume is not None:
+            executable = forward_returns(
+                panel.open,
+                fam0.horizon,
+                session=None if bps == 1 else np.repeat(np.arange(panel.n_sessions), bps),
+            )
+            if panel.member is not None:
+                executable = membership.apply_member_mask(executable, panel.member, bps)
             record["net_capped"] = ctx.net_expectation(
                 booked.weights,
                 booked.has_position,
                 residuals.fwd,
+                executable,
                 panel.dollar_volume,
-                trade,
-                bars_per_session=bps,
+                np.isfinite(booked.timing.series),
+                snapshot.session_dates(panel),
+                horizon_sessions=fam0.horizon,
             )
         if contribution_block is not None:
             record["contribution"] = contribution_block

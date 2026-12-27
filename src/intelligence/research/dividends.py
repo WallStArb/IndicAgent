@@ -338,6 +338,8 @@ def total_return(panel: Panel, grid: DividendGrid, suspect_yield: float) -> Pane
         **({} if sector_pit is None else {"sector_pit": sector_pit}),
         **short_interest,
         **({} if panel.member is None else {"member": panel.member[:, cols]}),  # type: ignore[arg-type]  # mypy cannot type a ** dict of optional Panel fields
+        # a split name's segments share its membership, and its dollar volume with it
+        **({} if panel.dollar_volume is None else {"dollar_volume": panel.dollar_volume[:, cols]}),  # type: ignore[arg-type]  # as above
         sectors=tuple(panel.sectors[j] for j, _ in take) if panel.sectors else (),
         valid=np.isfinite(out["close"]).any(axis=1),
         manifest={

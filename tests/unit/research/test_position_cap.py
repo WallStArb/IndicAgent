@@ -2,7 +2,9 @@
 2026-12-26b condition 2): positions are clipped, never redistributed, and gross, turnover and
 cost all come from the clipped positions."""
 
+import dataclasses
 import json
+import types
 from pathlib import Path
 
 import numpy as np
@@ -10,7 +12,9 @@ import pytest
 
 from src.core import code_identity
 from src.intelligence import position_cap
-from src.intelligence.research import membership
+from src.intelligence.research import dividends, membership, runner
+from src.intelligence.research import panel as panel_mod
+from src.intelligence.research.construction import RankVolNeutral
 from src.intelligence.trading_cost import SpreadCalibrationSpec
 
 CALIBRATION = SpreadCalibrationSpec.from_dict(
@@ -21,15 +25,17 @@ CONFIG = position_cap.NetCapConfig(
 )
 
 
-def _block(weights, fwd, dollar, *, has=None, trade=None, bps=1):
+def _block(weights, fwd, dollar, *, has=None, tested=None, executable=None):
     n = len(weights)
     return position_cap.net_capped_block(
         weights,
         np.ones(n, dtype=bool) if has is None else has,
         fwd,
+        fwd if executable is None else executable,
         dollar,
-        np.ones(n, dtype=bool) if trade is None else trade,
-        bars_per_session=bps,
+        np.ones(n, dtype=bool) if tested is None else tested,
+        np.datetime64("2024-01-02") + np.arange(n),
+        horizon_sessions=5,
         config=CONFIG,
         calibration=CALIBRATION,
     )
@@ -46,23 +52,26 @@ def test_a_position_is_clipped_to_its_share_of_dollar_volume_and_not_redistribut
 def test_gross_turnover_and_cost_all_come_from_the_clipped_positions():
     weights = np.array([[0.5, -0.5]])
     fwd = np.log(np.array([[1.10, 0.90]]))
+    executable = np.log(np.array([[1.20, 1.00]]))
     dollar = np.array([[2e6, 1e9]])
-    got = _block(weights, fwd, dollar)
-    gross = 0.02 * 0.10 + -0.5 * -0.10
-    half = [
-        CALIBRATION.half_spread_bp(2e6, "open", 0.5),
-        CALIBRATION.half_spread_bp(1e9, "open", 0.5),
-    ]
+    got = _block(weights, fwd, dollar, executable=executable)
+    gross = {"gross_residual": 0.02 * 0.10 + -0.5 * -0.10, "gross_executable": 0.02 * 0.20}
+    half = [CALIBRATION.half_spread_bp(usd, "open", 0.5) for usd in (2e6, 1e9)]
     cost = 2 * (0.02 * half[0] + 0.5 * half[1]) / 1e4
     assert got["mean_gross_per_session"] == pytest.approx(gross)
-    assert got["turnover_per_session"] == pytest.approx(2 * 0.52)
+    assert got["mean_turnover_per_session"] == pytest.approx(2 * 0.52)
+    assert got["mean_net_exposure"] == pytest.approx(0.02 - 0.5)
     assert got["clipped_weight_share"] == pytest.approx(0.48 / 1.0)
-    assert got["quantiles"]["0.5"]["mean_net_per_session"] == pytest.approx(gross - cost)
-    assert got["quantiles"]["0.75"]["mean_net_per_session"] < gross - cost
-    assert got["execution_window"] == "open" and got["book_gross_usd"] == 1e6
+    at_median = got["quantiles"]["0.5"]
+    assert at_median["mean_net_per_session"] == pytest.approx(
+        {name: value - cost for name, value in gross.items()}
+    )
+    assert got["quantiles"]["0.75"]["mean_cost_per_session"] > cost
+    assert got["series"]["cost"]["0.5"] == pytest.approx([cost])
+    assert got["series"]["sessions"] == ["2024-01-02"] and got["horizon_sessions"] == 5
 
 
-def test_unpositioned_and_untraded_rows_cost_nothing_and_a_lost_return_still_pays():
+def test_means_and_series_are_over_tested_sessions_and_a_lost_return_still_pays():
     weights = np.array([[0.01, -0.01]] * 3)
     fwd = np.array([[0.0, np.nan], [0.0, 0.0], [0.0, 0.0]])
     dollar = np.full((3, 2), 1e9)
@@ -71,12 +80,52 @@ def test_unpositioned_and_untraded_rows_cost_nothing_and_a_lost_return_still_pay
         fwd,
         dollar,
         has=np.array([True, False, True]),
-        trade=np.array([True, True, False]),
+        tested=np.array([True, True, False]),
     )
     half = CALIBRATION.half_spread_bp(1e9, "open", 0.5)
     one_row = 2 * 0.02 * half / 1e4
-    assert got["quantiles"]["0.5"]["mean_net_per_session"] == pytest.approx(-one_row / 2)
-    assert got["weight_without_return_share"] == pytest.approx(0.5)
+    assert got["quantiles"]["0.5"]["mean_cost_per_session"] == pytest.approx(one_row / 2)
+    assert got["weight_without_return_share"]["gross_residual"] == pytest.approx(0.5)
+    assert (got["tested_sessions"], got["positioned_sessions"]) == (2, 1)
+    assert len(got["series"]["gross_residual"]) == 2
+
+
+def test_the_block_sums_across_its_row_blocks(monkeypatch):
+    rng = np.random.default_rng(0)
+    weights, fwd = rng.normal(size=(9, 4)) / 10, rng.normal(size=(9, 4)) / 100
+    dollar = rng.uniform(2e6, 1e9, size=(9, 4))
+    whole = _block(weights, fwd, dollar)
+    monkeypatch.setattr(position_cap, "_BLOCK_ROWS", 2)
+    assert _block(weights, fwd, dollar) == whole
+
+
+def test_rows_of_one_session_add_up_and_share_its_dollar_volume():
+    weights, fwd = np.array([[0.5, -0.5]] * 4), np.zeros((4, 2))
+    got = position_cap.net_capped_block(
+        weights,
+        np.ones(4, dtype=bool),
+        fwd,
+        fwd,
+        np.array([[2e6, 1e9], [1e9, 1e9]]),
+        np.ones(2, dtype=bool),
+        np.array(["2024-01-02", "2024-01-03"], dtype="datetime64[D]"),
+        horizon_sessions=1,
+        config=CONFIG,
+        calibration=CALIBRATION,
+    )
+    np.testing.assert_allclose(got["series"]["net_exposure"], [2 * (0.02 - 0.5), 0.0])
+    assert got["mean_turnover_per_session"] == pytest.approx(2 * (2 * 0.52 + 2 * 1.0) / 2)
+    assert got["positioned_sessions"] == 2
+
+
+def test_the_rules_weights_have_a_gross_of_one_so_the_limit_is_a_share_of_the_book():
+    rng = np.random.default_rng(1)
+    forecast = rng.normal(size=(5, 30))
+    weights, has = RankVolNeutral(1.0, 20).weights(
+        forecast, vol=rng.lognormal(size=(5, 30)), fwd=None, plan=None
+    )
+    assert has.all()
+    np.testing.assert_allclose(np.abs(weights).sum(axis=1), 1.0)
 
 
 def test_a_position_without_a_dollar_volume_is_refused():
@@ -128,8 +177,41 @@ def test_the_injected_callable_records_the_calibration_it_charged():
         np.array([[0.01, -0.01]]),
         np.ones(1, dtype=bool),
         np.zeros((1, 2)),
+        np.zeros((1, 2)),
         np.full((1, 2), 1e9),
         np.ones(1, dtype=bool),
-        bars_per_session=1,
+        np.array(["2024-01-02"], dtype="datetime64[D]"),
+        horizon_sessions=5,
     )
     assert len(block["calibration_sha256"]) == 64
+
+
+def test_a_total_return_split_keeps_each_names_dollar_volume_with_its_columns():
+    n = 6
+    base = panel_mod.daily_panel(np.full((n, 2), 10.0), symbols=("A", "B"))
+    opens = np.full((n, 2), 10.0)
+    volume = np.tile(np.array([[1e6, 2e6]], dtype=np.float32), (n, 1))
+    panel = dataclasses.replace(
+        base, open=opens, member=np.ones((n, 2), dtype=bool), dollar_volume=volume
+    )
+    grid = dividends.no_dividends(panel)
+    suspect = grid.div_unconfirmed_yield.copy()
+    suspect[3, 0] = 0.5  # splits A at session 3
+    got = dividends.total_return(
+        panel, dataclasses.replace(grid, div_unconfirmed_yield=suspect), 0.1
+    )
+    assert len(got.symbols) == 3 and got.symbols[2] == "B"
+    np.testing.assert_array_equal(got.dollar_volume[0], [1e6, 1e6, 2e6])
+
+
+def test_a_predicate_panel_without_every_dollar_volume_is_refused_before_any_statistic():
+    spec = types.SimpleNamespace(panel=types.SimpleNamespace(eligibility=object()))
+    member = np.array([[True, False]])
+    ok = types.SimpleNamespace(member=member, dollar_volume=np.array([[1e6, np.nan]]))
+    assert runner._position_limit_refusal(spec, ok) is None
+    bad = types.SimpleNamespace(member=member, dollar_volume=np.array([[np.nan, 1.0]]))
+    assert "1 member sessions" in runner._position_limit_refusal(spec, bad)
+    none = types.SimpleNamespace(member=member, dollar_volume=None)
+    assert runner._position_limit_refusal(spec, none) is not None
+    spec.panel.eligibility = None
+    assert runner._position_limit_refusal(spec, none) is None

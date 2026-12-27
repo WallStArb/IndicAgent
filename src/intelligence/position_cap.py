@@ -20,7 +20,6 @@ import hashlib
 import json
 import math
 from pathlib import Path
-from typing import Any
 
 import numpy as np
 
@@ -31,6 +30,7 @@ CALIBRATION_PATH = (
 )
 WINDOWS = ("open", "close")
 QUANTILES = (0.5, 0.75)  # the calibration's across-name median and upper quartile, both reported
+_BLOCK_ROWS = 256
 
 
 @dataclasses.dataclass(frozen=True)
@@ -90,60 +90,107 @@ def _half_spread(
 def net_capped_block(
     weights: np.ndarray,
     has_position: np.ndarray,
-    fwd: np.ndarray,
+    residual_fwd: np.ndarray,
+    executable_fwd: np.ndarray,
     dollar_volume: np.ndarray,
-    trade: np.ndarray,
+    tested: np.ndarray,
+    session_dates: np.ndarray,
     *,
-    bars_per_session: int,
+    horizon_sessions: int,
     config: NetCapConfig,
     calibration: SpreadCalibrationSpec,
     calibration_sha256: str | None = None,
 ) -> dict:
-    """The record's block. `weights` and `fwd` are [n_rows, m], `dollar_volume` [n_sessions, m];
-    means are per scored session. A held name with no forward return earns nothing and still
-    pays; its share of the positions is reported."""
-    scored_rows = has_position & trade
-    w = np.where(scored_rows[:, None], weights, 0.0)
-    per_row_volume = np.repeat(dollar_volume, bars_per_session, axis=0).astype(float)
-    held = clipped(w, per_row_volume, config)
-    scored = trade.reshape(-1, bars_per_session).any(axis=1)
+    """The record's block. `weights` and both forward log returns are [n_rows, m];
+    `dollar_volume` is [n_sessions, m]; `tested` marks the sessions the book test scores, and
+    every mean and series is over those, a row without a position counting as zero.
 
-    def per_session(values: np.ndarray) -> float:
-        rows = values.sum(axis=1).reshape(-1, bars_per_session).sum(axis=1)
-        return float(rows[scored].mean()) if scored.any() else float("nan")
+    Two gross returns: on the residual target the statistic tests, and on the executable
+    open-to-open total return the positions would earn (clipping one side leaves net exposure,
+    which residuals hide). A held name with no return earns nothing and still pays. Figures are
+    per unit of one tranche's gross per session: the book's return on `book_gross_usd` is that
+    divided by `horizon_sessions`."""
+    n, sessions = len(weights), len(tested)
+    bps = n // sessions if sessions else 0
+    if not (
+        bps >= 1
+        and n == sessions * bps
+        and len(residual_fwd) == len(executable_fwd) == len(has_position) == n
+        and len(dollar_volume) == len(session_dates) == sessions
+    ):
+        raise ValueError(f"rows and sessions disagree: {n} rows, {sessions} sessions")
+    positioned = has_position & np.repeat(tested, bps)
+    names = ("gross_residual", "gross_executable", "net_exposure", "size", "wanted")
+    per_row = {name: np.zeros(n) for name in names}
+    lost = {"gross_residual": 0.0, "gross_executable": 0.0}
+    cost = {q: np.zeros(n) for q in QUANTILES}
+    for lo in range(0, n, _BLOCK_ROWS):  # [rows, m] temporaries of one block at a time
+        rows = slice(lo, min(lo + _BLOCK_ROWS, n))
+        w = np.where(positioned[rows, None], weights[rows], 0.0)
+        volume = np.asarray(dollar_volume[np.arange(rows.start, rows.stop) // bps], dtype=float)
+        held = clipped(w, volume, config)
+        size = np.abs(held)
+        per_row["wanted"][rows] = np.abs(w).sum(axis=1)
+        per_row["size"][rows] = size.sum(axis=1)
+        per_row["net_exposure"][rows] = held.sum(axis=1)
+        for name, fwd in (
+            ("gross_residual", residual_fwd[rows]),
+            ("gross_executable", executable_fwd[rows]),
+        ):
+            known = np.isfinite(fwd)
+            returns = np.where(known, np.expm1(np.where(known, fwd, 0.0)), 0.0)
+            per_row[name][rows] = (held * returns).sum(axis=1)
+            lost[name] += float(size[~known].sum())
+        for q in QUANTILES:
+            half = _half_spread(volume, calibration, config.execution_window, q)
+            cost[q][rows] = (2.0 * size * half).sum(axis=1)
 
-    returns = np.where(np.isfinite(fwd), np.expm1(np.nan_to_num(fwd)), 0.0)
-    gross = held * returns
-    size = np.abs(held)
-    wanted = float(np.abs(w).sum())
-    per_quantile: dict[str, dict[str, float]] = {}
-    out: dict[str, Any] = {
+    def by_session(values: np.ndarray) -> np.ndarray:
+        return values.reshape(sessions, bps).sum(axis=1)
+
+    positions = int(by_session(positioned).astype(bool).sum())
+    per_row = {name: by_session(values) for name, values in per_row.items()}
+    cost = {q: by_session(values) for q, values in cost.items()}
+
+    def mean(values: np.ndarray) -> float | None:
+        return float(values[tested].mean()) if tested.any() else None
+
+    held_total, wanted = per_row["size"].sum(), per_row["wanted"].sum()
+    gross_names = ("gross_residual", "gross_executable")
+    return {
         "calibration_sha256": calibration_sha256,
         "book_gross_usd": config.book_gross_usd,
         "max_position_adv_fraction": config.max_position_adv_fraction,
         "execution_window": config.execution_window,
         "band_assumed": calibration.windows[config.execution_window].band_assumed,
-        "gross_basis": "residual forward return",
         "fees_charged": False,
-        "mean_gross_per_session": per_session(gross),
-        "turnover_per_session": per_session(2.0 * size),
-        "clipped_weight_share": float((np.abs(w) - size).sum()) / wanted if wanted else 0.0,
-        "weight_without_return_share": (
-            float(size[~np.isfinite(fwd)].sum() / size.sum()) if size.any() else 0.0
-        ),
-        "quantiles": per_quantile,
+        "horizon_sessions": horizon_sessions,
+        "unit": "per unit of one tranche's gross per session",
+        "tested_sessions": int(tested.sum()),
+        "positioned_sessions": positions,
+        "clipped_weight_share": float((wanted - held_total) / wanted) if wanted else 0.0,
+        "weight_without_return_share": {
+            name: float(lost[name] / held_total) if held_total else 0.0 for name in gross_names
+        },
+        "mean_turnover_per_session": mean(2.0 * per_row["size"]),
+        "mean_net_exposure": mean(per_row["net_exposure"]),
+        "mean_gross_per_session": {name: mean(per_row[name]) for name in gross_names},
+        "quantiles": {
+            str(q): {
+                "mean_cost_per_session": mean(cost[q]),
+                "mean_net_per_session": {
+                    name: mean(per_row[name] - cost[q]) for name in gross_names
+                },
+            }
+            for q in QUANTILES
+        },
+        "series": {
+            "sessions": [str(day) for day in session_dates[tested]],
+            **{name: per_row[name][tested].tolist() for name in gross_names},
+            "net_exposure": per_row["net_exposure"][tested].tolist(),
+            "cost": {str(q): cost[q][tested].tolist() for q in QUANTILES},
+        },
     }
-    for quantile in QUANTILES:
-        cost = (
-            2.0
-            * size
-            * _half_spread(per_row_volume, calibration, config.execution_window, quantile)
-        )
-        per_quantile[str(quantile)] = {
-            "mean_cost_per_session": per_session(cost),
-            "mean_net_per_session": per_session(gross - cost),
-        }
-    return out
 
 
 @dataclasses.dataclass(frozen=True)
@@ -160,19 +207,23 @@ class NetExpectationSpec:
         self,
         weights: np.ndarray,
         has_position: np.ndarray,
-        fwd: np.ndarray,
+        residual_fwd: np.ndarray,
+        executable_fwd: np.ndarray,
         dollar_volume: np.ndarray,
-        trade: np.ndarray,
+        tested: np.ndarray,
+        session_dates: np.ndarray,
         *,
-        bars_per_session: int,
+        horizon_sessions: int,
     ) -> dict:
         return net_capped_block(
             weights,
             has_position,
-            fwd,
+            residual_fwd,
+            executable_fwd,
             dollar_volume,
-            trade,
-            bars_per_session=bars_per_session,
+            tested,
+            session_dates,
+            horizon_sessions=horizon_sessions,
             config=self.config,
             calibration=self.calibration,
             calibration_sha256=self.calibration_sha256,
