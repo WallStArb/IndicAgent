@@ -4,10 +4,11 @@ Status: ADOPTED 2026-12-27 (lead ruling, todo 650 T5). It takes effect with the 
 in `docs/plans/2026-11-13-stage2-universe-preregistration.md`. No counted look is added.
 
 Status of looks at adoption: return-based runs on the universe exist before this date (research ledger), so this is
-a dated design choice under E18, not a pre-look change to the universe. It is pre-look for what it changes: no
-month after L is built (`universe_membership` ends 2026-10-30) and no return-based statistic is computed on
-canonical 1d from 2026-11-16. Reads past `alpha.validation.oos_start` on record: ledger 2026-12-25e, 25i, 26d,
-26f, 26g.
+a dated design choice under E18, not a pre-look change to the universe. No month after L is built
+(`universe_membership` ends 2026-10-30), and no signal, test or selection statistic is computed on canonical 1d from
+2026-11-16. Data checks have read prices there: ledger 2026-12-09c (a log-return jump scan of every session since the
+switch), 2026-12-25e, 25i, 26d, 26f, 26g. The split rows recorded at the switch rescale the whole pre-2026-11-16
+history of each name given one, 52 of them members at 2026-10-30, which earlier runs could read.
 
 ## What changes
 
@@ -35,6 +36,8 @@ canonical 1d from 2026-11-16. Reads past `alpha.validation.oos_start` on record:
    (`bar_hold`, reason `split_doubt`, migration 711) and releases it once the doubt is gone; a missing splits
    capture holds every Massive name and records nothing. A held name is listed, never read as "did not trade".
    No hold is released on an ended span before the 1d policy write.
+   The month-end guard excuses a split-doubt name only on days a recorded load holds, from the hold's first affected
+   day, lists it, and refuses past `threshold.universe_membership.max_excused_split_doubt` (ledger 2026-12-27b).
 6. Names with no Massive span. CRH and FTAI have none, so the Massive default would remove their bars from
    2026-11-16. Each gets a 1d Alpaca policy row from 2026-11-16.
 
