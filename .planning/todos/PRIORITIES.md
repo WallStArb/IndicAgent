@@ -55,8 +55,8 @@ no-look monitor and lookup join 858's second stage, gating nothing. The forecast
 displaces nothing and waits for the 442 read and a second combined book.
 
 Widest reuse: 810, the freshness and gap monitor (843), 859. Not phases: the price switch (650), loading every name
-(857), the daily blend (442) and the audit leftovers (614, fixed when the file is touched). GSD stays at 1.42.3; no
-change before the blend's read.
+(857), the daily blend (442) and the audit leftovers (614, fixed when the file is touched). GSD is
+`@opengsd/gsd-core` 1.26.0 since 2026-12-27 (owner); no further change before the blend's read.
 
 ## Critical path
 
