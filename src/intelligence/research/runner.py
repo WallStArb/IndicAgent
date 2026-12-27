@@ -2752,6 +2752,17 @@ def _combiner(book: BookSpec, member_keys: list[str], bps: int, horizon: int) ->
     )
 
 
+def _dollar_volume_refusal(inputs: snapshot.MembershipInputs) -> str | None:
+    """Why the membership ledger cannot size the position limit, or None."""
+    volumes = inputs.dollar_volume_by_as_of or {}
+    unknown = sum(
+        not ((v := volumes.get(as_of, {}).get(symbol)) is not None and 0 < v < float("inf"))
+        for as_of, names in inputs.members_by_as_of.items()
+        for symbol in names
+    )
+    return f"{unknown} member months have no dollar volume" if unknown else None
+
+
 def _position_limit_refusal(spec: FamilySpec, panel: Panel) -> str | None:
     """Why the position limit could not be judged on this panel, or None. A predicate book needs
     a positive dollar volume for every member session."""
@@ -2793,11 +2804,12 @@ async def run_book(
         raise RunRefused(f"book families differ in horizon: {[f.horizon for f in families]}")
     fam0 = families[0]
     check_family_plant(families, book.power)  # before the ledger: a refusal is never charged
-    if real and fam0.panel.eligibility is not None and ctx.net_expectation is None:
-        raise RunRefused(
-            f"book {book.book}: an eligibility predicate needs the position limit "
-            "(APR alpha.validation.*, migration 711)"
-        )
+    if real and fam0.panel.eligibility is not None:
+        if book.position_limit is None or ctx.net_expectation is None:
+            raise RunRefused(
+                f"book {book.book}: an eligibility predicate needs the spec's position_limit "
+                "and a net-expectation series to judge it (ledger 2026-12-26b)"
+            )
     horizon_rule = _horizon_rule(book)
     kind = _combiner_kind(book)
     ridge_multi = kind == "ridge_multi"
@@ -3318,7 +3330,11 @@ async def run_book(
             "horizon_rows": mem.horizon_rows,
             "total": mem.sessions,
         }
-        if ctx.net_expectation is not None and panel.dollar_volume is not None:
+        if (
+            ctx.net_expectation is not None
+            and book.position_limit is not None
+            and panel.dollar_volume is not None
+        ):
             executable = forward_returns(
                 panel.open,
                 fam0.horizon,
@@ -3327,6 +3343,7 @@ async def run_book(
             if panel.member is not None:
                 executable = membership.apply_member_mask(executable, panel.member, bps)
             record["net_capped"] = ctx.net_expectation(
+                book.position_limit,
                 booked.weights,
                 booked.has_position,
                 residuals.fwd,
@@ -3395,7 +3412,11 @@ async def _preflight_book_shape(
         sorted(nyse_sessions(fetch, end_exclusive - timedelta(days=1))), "datetime64[D]"
     )
     n = len(days) * spec.panel.bars_per_session
-    symbols, _ = await _universe(ctx.dsn, spec)
+    symbols, inputs = await _universe(ctx.dsn, spec)
+    # before the ledger: a book that cannot be judged against its position limit is not charged
+    if spec.panel.eligibility is not None and inputs is not None:
+        if problem := _dollar_volume_refusal(inputs):
+            raise RunRefused(problem)
     chunk, column_block = await _s0_read_sizes(ctx.dsn)
     basis: dict = {
         "sessions": len(days),

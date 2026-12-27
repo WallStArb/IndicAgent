@@ -3,10 +3,12 @@ names not yet scored get no weight, ranked names' vol is floored, and the null n
 measured spread of residual volatility."""
 
 import numpy as np
+import pytest
 
 from src.intelligence.research import certificate
 from src.intelligence.research import null_battery_combined_features as nb
 from src.intelligence.research.construction import RankVolNeutral, scored_name_vol
+from src.intelligence.research.null_battery_daily_residual import null_panel as daily_null_panel
 from src.intelligence.research.portfolio import trailing_vol
 from src.intelligence.research.timing_persistence import persistent_book_timing
 
@@ -94,3 +96,55 @@ def test_the_mask_removes_no_tested_session_from_the_books_statistic():
     assert tested[0].hac.n == tested[1].hac.n > 0
     first = [int(np.flatnonzero(np.isfinite(t.series))[0]) for t in tested]
     assert first[0] == first[1]
+
+
+def _realised_market_mean(resid: np.ndarray) -> float:
+    """The static gate's time-of-day size: the mean cross-sectional mean over the pooled sd of
+    what is left (static_sizes.measure)."""
+    xs = np.nanmean(resid, axis=1, keepdims=True)
+    return float(np.nanmean(xs) / np.nanstd(resid - xs))
+
+
+def test_the_spread_keeps_the_market_mean_the_static_gate_reports():
+    sc = nb.CombinedScenario(
+        "s", names=600, sessions=4000, market_mean=nb.GATE_MARKET_MEAN, vol_spread=True
+    )
+    resid, _ = nb.null_panel(sc, 3)
+    np.testing.assert_allclose(_realised_market_mean(resid), nb.GATE_MARKET_MEAN, rtol=0.05)
+    e = resid - np.nanmean(resid, axis=1, keepdims=True)
+    # no static mean per name: what is left is sampling noise, sd 1 / sqrt(4000)
+    assert np.nanstd(np.nanmean(e, axis=0)) / np.nanstd(e) < 0.025
+
+
+def test_s1_cells_see_the_unequal_volatilities():
+    sc = nb.CombinedScenario("s", names=60, sessions=900, s1=True, vol_spread=True)
+    seen = {}
+    from src.intelligence.research import runner
+
+    real = runner.compute_residuals
+
+    def spy(panel, **kw):
+        seen["sd"] = np.nanstd(np.diff(np.log(panel.close), axis=0), axis=0)
+        return real(panel, **kw)
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(runner, "compute_residuals", spy)
+        nb.null_panel(sc, 4)
+    low, high = np.percentile(seen["sd"], [5, 95])
+    assert high / low > 4  # equal volatilities would give about 1.1
+
+
+@pytest.mark.parametrize("s1", [False, True])
+def test_a_cell_without_the_spread_is_the_daily_generator_bit_for_bit(s1):
+    sc = nb.CombinedScenario(
+        "s",
+        names=30,
+        sessions=700,
+        market_mean=0.04,
+        late_fraction=0.4,
+        factor_sd=0.5,
+        static_cell_sd=0.04,
+        s1=s1,
+    )
+    for got, want in zip(nb.null_panel(sc, 6), daily_null_panel(nb._daily(sc), 6), strict=True):
+        np.testing.assert_array_equal(got, want)

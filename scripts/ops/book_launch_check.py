@@ -54,7 +54,8 @@ from scripts.research.generate_combined_feature_spec import (
     PowerRecord,
     power_scope,
 )
-from src.intelligence.research import battery_pass, certificate, provenance
+from src.intelligence.research import battery_pass, certificate, power, provenance
+from src.intelligence.research import null_battery_combined_features as nb
 from src.intelligence.research.runner import RunRefused, static_gate
 from src.intelligence.research.spec import BookSpec, load_spec_from_head, parse_spec_text
 
@@ -339,8 +340,22 @@ def _scope_refusals(root: Path, commit: str, book: BookSpec, record: PowerRecord
         if text is None:
             return [f"family spec {path} is not committed"]
         families.append(parse_spec_text(text))
+    out = []
+    if record.power_code_key != power.power_code_key():
+        out.append("T18's power record was made by other power code: rerun the study")
+    memory = nb.cell_memory_sessions(
+        nb.CombinedScenario(
+            "launch",
+            members=nb.active_member_set().members,
+            max_member_memory=nb.active_member_set().max_member_memory,
+        )
+    )
+    if record.memory_sessions != memory:
+        out.append(
+            f"T18's power record memory_sessions {record.memory_sessions} is not the book's {memory}"
+        )
     want = power_scope(book, families)
-    return [
+    return out + [
         f"T18's power record was not simulated on this book's {part}"
         for part, value in want.items()
         if record.scope.get(part) != value

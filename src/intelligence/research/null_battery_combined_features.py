@@ -35,15 +35,20 @@ from src.intelligence.research.combiner_multi import MultiInputRidgeSpec
 from src.intelligence.research.construction import RankVolNeutral, scored_name_vol
 from src.intelligence.research.families.features import centred
 from src.intelligence.research.horizon import HorizonRule
-from src.intelligence.research.null_battery import MEASURED_STATIC_CELL_SD
+from src.intelligence.research.null_battery import MEASURED_STATIC_CELL_SD, listing_mask
 from src.intelligence.research.portfolio import trailing_vol
 from src.intelligence.research.synthetic_daily import (
+    _OVERNIGHT_SHARE,
     _WARMUP_SESSIONS,
     GATE_MARKET_MEAN,
     DailyScenario,
     _ar1,
+    _forward,
+    _price_panel,
+    _returns,
     _session_bounds,
     _session_listed,
+    _split,
 )
 from src.intelligence.research.synthetic_daily import null_panel as daily_null_panel
 from src.intelligence.research.timing_persistence import persistent_book_timing
@@ -440,16 +445,40 @@ def _daily(sc: CombinedScenario) -> DailyScenario:
 
 
 def null_panel(sc: CombinedScenario, seed: int) -> tuple[np.ndarray, np.ndarray]:
-    """The cell's H0 residual returns and target, each name's scaled by one lognormal volatility
-    with the measured percentiles (its two halves matched to p5 and p95)."""
-    resid, target = daily_null_panel(_daily(sc), seed)
+    """The cell's H0 residual returns and target. With `vol_spread`, each name's moves take one
+    lognormal volatility with the measured percentiles (its two halves matched to p5 and p95)
+    before S1 and the target see them. The market mean is added after, common to every name and
+    times rms(scale): in units of the pooled sd it stays the size the static gate reports, and
+    it gives no name a static mean of its own. Composed from the daily generator's own steps, in
+    its order."""
+    daily = _daily(sc)
     if not sc.vol_spread:
-        return resid, target
+        return daily_null_panel(daily, seed)
     low, mid, high = RESID_VOL_PCT
     z = np.random.default_rng([seed, _SPREAD_STREAM]).standard_normal(sc.names)
     sigma = np.where(z < 0, math.log(mid / low), math.log(high / mid)) / _Z95
     scale = np.exp(sigma * z)
-    return resid * scale, target * scale
+    shift = daily.market_mean * math.sqrt(float(np.mean(scale**2)))
+    rng = np.random.default_rng(seed)
+    u = _returns(dataclasses.replace(daily, market_mean=0.0), rng)
+    listed = listing_mask(daily, rng)
+    overnight, intraday = (move * scale for move in _split(u, rng))
+    overnight += _OVERNIGHT_SHARE * shift
+    intraday += (1.0 - _OVERNIGHT_SHARE) * shift
+    if daily.s1:
+        from src.intelligence.research.runner import FACTOR_SPECS, compute_residuals
+
+        res = compute_residuals(
+            _price_panel(overnight, intraday, listed),
+            horizon=daily.horizon,
+            factor_spec=FACTOR_SPECS["vintage_1"],
+        )
+        return res.bar, res.fwd
+    resid = np.where(listed, overnight + intraday, np.nan)
+    target = _forward(
+        np.where(listed, overnight, np.nan), np.where(listed, intraday, np.nan), daily.horizon
+    )
+    return resid, target
 
 
 def simulate_detail(sc: CombinedScenario, seed: int) -> dict[str, tuple[float, float, int]]:

@@ -3,6 +3,7 @@
 cost all come from the clipped positions."""
 
 import dataclasses
+import datetime
 import json
 import types
 from pathlib import Path
@@ -15,13 +16,14 @@ from src.intelligence import position_cap
 from src.intelligence.research import dividends, membership, runner
 from src.intelligence.research import panel as panel_mod
 from src.intelligence.research.construction import RankVolNeutral
+from src.intelligence.research.spec import PositionLimitSpec
 from src.intelligence.trading_cost import SpreadCalibrationSpec
 
 CALIBRATION = SpreadCalibrationSpec.from_dict(
     json.loads(Path(position_cap.CALIBRATION_PATH).read_text())
 )
-CONFIG = position_cap.NetCapConfig(
-    book_gross_usd=1_000_000.0, max_position_adv_fraction=0.01, execution_window="open"
+CONFIG = PositionLimitSpec(
+    book_gross_usd=1e6, max_position_adv_fraction=0.01, execution_window="open"
 )
 
 
@@ -145,7 +147,7 @@ def test_a_position_without_a_dollar_volume_is_refused():
 def test_the_settings_are_validated(bad):
     values = dict(book_gross_usd=1e6, max_position_adv_fraction=0.01, execution_window="close")
     with pytest.raises(ValueError):
-        position_cap.NetCapConfig(**values | bad)
+        PositionLimitSpec(**values | bad)
 
 
 def test_dollar_volume_is_the_value_decided_at_the_latest_earlier_month_end():
@@ -173,7 +175,8 @@ def test_the_statistic_power_and_certificate_paths_do_not_reach_the_cap(module):
 
 
 def test_the_injected_callable_records_the_calibration_it_charged():
-    block = position_cap.net_expectation(CONFIG)(
+    block = position_cap.net_expectation()(
+        CONFIG,
         np.array([[0.01, -0.01]]),
         np.ones(1, dtype=bool),
         np.zeros((1, 2)),
@@ -215,3 +218,16 @@ def test_a_predicate_panel_without_every_dollar_volume_is_refused_before_any_sta
     assert runner._position_limit_refusal(spec, none) is not None
     spec.panel.eligibility = None
     assert runner._position_limit_refusal(spec, none) is None
+
+
+def test_a_member_month_without_a_dollar_volume_is_refused_from_the_ledger_rows():
+    day = datetime.date(2024, 1, 31)
+    inputs = types.SimpleNamespace(
+        members_by_as_of={day: frozenset({"A", "B"})},
+        dollar_volume_by_as_of={day: {"A": 2e6, "B": 3e6}},
+    )
+    assert runner._dollar_volume_refusal(inputs) is None
+    inputs.dollar_volume_by_as_of = {day: {"A": 2e6, "B": float("nan")}}
+    assert "1 member months" in runner._dollar_volume_refusal(inputs)
+    inputs.dollar_volume_by_as_of = None
+    assert "2 member months" in runner._dollar_volume_refusal(inputs)

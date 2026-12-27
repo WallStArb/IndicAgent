@@ -624,6 +624,17 @@ class HorizonRuleSpec(BaseModel):
     kappa: float = Field(gt=0, lt=1)
 
 
+class PositionLimitSpec(BaseModel):
+    """Ledger 2026-12-26b's per-name limit, for the net-expectation series only: a position on
+    `book_gross_usd` is at most `max_position_adv_fraction` of the name's median daily dollar
+    volume, the excess clipped, and filled in `execution_window`. The statistic never reads it."""
+
+    model_config = _STRICT
+    book_gross_usd: float = Field(gt=0)
+    max_position_adv_fraction: float = Field(gt=0, le=1)
+    execution_window: Literal["open", "close"]
+
+
 class BookSpec(BaseModel):
     model_config = _STRICT
     kind: Literal["book"]
@@ -638,6 +649,8 @@ class BookSpec(BaseModel):
     power: PowerSpec
     # Plan 187-08. Optional and absent from book_v1, so its hash is unchanged.
     horizon_rule: HorizonRuleSpec | None = None
+    # 442 page 1; a real book over an eligibility predicate refuses without it.
+    position_limit: PositionLimitSpec | None = None
 
     @field_validator("families")
     @classmethod
@@ -784,7 +797,7 @@ TIMING_STATISTIC_PERSISTENT = "e17_persistent"
 TIMING_STATISTICS = (TIMING_STATISTIC, TIMING_STATISTIC_PERSISTENT)
 
 
-_OPTIONAL_BOOK_FIELDS = ("horizon_rule",)
+_OPTIONAL_BOOK_FIELDS = ("horizon_rule", "position_limit")
 _OPTIONAL_CONSTRUCTION_FIELDS = ("scored_names_only", "vol_floor_quantile")
 _OPTIONAL_POWER_FIELDS = ("signal_share",)  # plan 2 R16
 

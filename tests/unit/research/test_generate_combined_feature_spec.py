@@ -6,6 +6,7 @@ database and no return are read."""
 
 from __future__ import annotations
 
+import dataclasses
 import datetime
 import json
 from pathlib import Path
@@ -13,10 +14,12 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from scripts.ops import book_launch_check as bc
 from scripts.research import generate_combined_feature_spec as gen
-from src.intelligence.research import certificate
+from src.intelligence.research import certificate, power, recipe
 from src.intelligence.research import null_battery_combined_features as nb
 from src.intelligence.research import runner as runner_mod
+from src.intelligence.research import spec as spec_mod
 from src.intelligence.research.feature_inputs import feature_config
 from src.intelligence.research.spec import (
     BookSpec,
@@ -322,19 +325,29 @@ def _committed(root: Path, files: dict[str, str]) -> str:
     return _git(root, "rev-parse", "HEAD")
 
 
+def _study_identity() -> dict:
+    """What a study on this code and member set records beside its scope."""
+    ms = nb.active_member_set()
+    sc = nb.CombinedScenario("t", members=ms.members, max_member_memory=ms.max_member_memory)
+    return {
+        "power_code_key": power.power_code_key(),
+        "memory_sessions": nb.cell_memory_sessions(sc),
+    }
+
+
 def _scoped_record(family: str, book: str, **edit) -> str:
     from src.intelligence.research.spec import parse_spec_text
 
     scope = gen.power_scope(parse_spec_text(book), [parse_spec_text(family)]) | edit
     return json.dumps(
         {"book": gen.BOOK, "signal_share": 0.3, "planted_rank_ic": 0.01, "scope": scope}
+        | _study_identity()
     )
 
 
 def test_the_launch_check_passes_the_counted_book_and_refuses_the_smoke_one(tmp_path, member_set):
     """B1 end to end: the generator's own output, parsed by the real spec parser, through the
     launch check's power refusals (battery-head and book-run share them)."""
-    from scripts.ops import book_launch_check as bc
     from src.intelligence.research.spec import parse_spec_text
 
     family, counted, _ = gen.generate(member_set, PIN, SESSIONS, RECORD)
@@ -371,7 +384,6 @@ def test_the_launch_check_passes_the_counted_book_and_refuses_the_smoke_one(tmp_
 def test_the_launch_check_refuses_a_power_record_of_another_universe_mask_or_target(
     tmp_path, member_set, part, key, value
 ):
-    from scripts.ops import book_launch_check as bc
     from src.intelligence.research.spec import parse_spec_text
 
     family, book, _ = gen.generate(member_set, PIN, SESSIONS, RECORD)
@@ -391,7 +403,6 @@ def test_the_launch_check_refuses_a_power_record_of_another_universe_mask_or_tar
 
 
 def test_the_launch_check_refuses_a_power_record_that_names_no_scope(tmp_path, member_set):
-    from scripts.ops import book_launch_check as bc
     from src.intelligence.research.spec import parse_spec_text
 
     family, book, _ = gen.generate(member_set, PIN, SESSIONS, RECORD)
@@ -468,3 +479,43 @@ def test_first_tested_is_the_first_session_the_runners_timing_series_tests():
         memory_sessions=L,
     )
     assert SESSIONS[int(np.flatnonzero(np.isfinite(d))[0])] == rules.first_tested
+
+
+def test_the_position_limit_is_in_the_hashed_recipe(tmp_path, member_set):
+    loaded, _ = _write(tmp_path, member_set)
+    book = loaded.model
+    assert book.position_limit.max_position_adv_fraction == 0.01
+    assert "not point in time" in (tmp_path / gen.BOOK_PATH).read_text()
+    looser = book.model_copy(
+        update={
+            "position_limit": book.position_limit.model_copy(
+                update={"max_position_adv_fraction": 0.02}
+            )
+        }
+    )
+    changed = dataclasses.replace(loaded, model=looser)
+    name = f"book.{book.book}"
+    before = recipe.book_recipes(loaded, {})[name].recipe_hash
+    assert recipe.book_recipes(changed, {})[name].recipe_hash != before
+    assert spec_mod._book_dump(looser) != spec_mod._book_dump(book)
+    unlimited = book.model_copy(update={"position_limit": None})
+    assert "position_limit" not in spec_mod._book_dump(unlimited)
+
+
+@pytest.mark.parametrize(
+    "change", [{"power_code_key": "0" * 64}, {"memory_sessions": 1}, {"power_code_key": None}]
+)
+def test_the_launch_check_refuses_a_record_of_other_power_code_or_memory(
+    tmp_path, member_set, monkeypatch, change
+):
+    loaded, _ = _write(tmp_path, member_set)
+    monkeypatch.setattr(nb, "active_member_set", lambda: member_set)
+    monkeypatch.setattr(bc, "read_at_commit", lambda root, commit, p: (tmp_path / p).read_text())
+    good = dataclasses.replace(
+        RECORD,
+        scope=gen.power_scope(loaded.model, [f.model for f in loaded.families]),
+        **_study_identity(),
+    )
+    assert bc._scope_refusals(tmp_path, "HEAD", loaded.model, good) == []
+    bad = dataclasses.replace(good, **change)
+    assert len(bc._scope_refusals(tmp_path, "HEAD", loaded.model, bad)) == 1

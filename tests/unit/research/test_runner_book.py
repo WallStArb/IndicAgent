@@ -17,7 +17,11 @@ from src.intelligence.research.runner import (
     book_identities,
     run_book,
 )
-from src.intelligence.research.spec import load_spec_from_file, load_spec_from_head
+from src.intelligence.research.spec import (
+    PositionLimitSpec,
+    load_spec_from_file,
+    load_spec_from_head,
+)
 from src.intelligence.research.synthetic import CalibratedPlant
 from tests.unit.research.test_runner_order import (
     BPS,
@@ -235,12 +239,17 @@ def test_the_net_expectation_is_recorded_beside_an_unchanged_decision(
     with_dollar = panel_mod.save(
         dataclasses.replace(panel, dollar_volume=dollar), tmp_path / "dollar"
     )
-    cap = position_cap.net_expectation(position_cap.NetCapConfig(1e6, 0.01, "open"))
+    cap = position_cap.net_expectation()
+    limit = PositionLimitSpec(
+        book_gross_usd=1e6, max_position_adv_fraction=0.01, execution_window="open"
+    )
     records, series = [], []
     for path, net in ((saved_panel, None), (with_dollar, cap)):
         ledger = BookLedger()
         ctx = dataclasses.replace(_ctx(repo, ledger, path), net_expectation=net)
         loaded = load_spec_from_head(repo, BOOK_PATH)
+        model = loaded.model.model_copy(update={"position_limit": limit})
+        loaded = dataclasses.replace(loaded, model=model)
         result = asyncio.run(run_book(loaded, ctx, mode="real"))
         records.append(result["evidence"])
         series.append(dict(ledger.series))

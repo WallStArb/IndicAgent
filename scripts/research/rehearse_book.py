@@ -60,6 +60,7 @@ from src.config.settings import Settings  # noqa: E402
 from src.core import code_identity  # noqa: E402
 from src.core.database_manager import connect_with_codecs  # noqa: E402
 from src.core.service_utils import format_iso_ts  # noqa: E402
+from src.intelligence import position_cap  # noqa: E402
 from src.intelligence.research import (  # noqa: E402
     certificate,
     feature_inputs,
@@ -392,7 +393,7 @@ def run_context(
         snapshot_dir=work / "snapshots",
         apr_values=_recipe_apr(apr),
         segments=run_spec._segment_config(apr),
-        net_expectation=run_spec._net_expectation(apr),
+        net_expectation=position_cap.net_expectation(),
         term_structure_min_band_shifts=apr.get(TERM_STRUCTURE_MIN_BAND_SHIFTS_KEY),
         contribution=(
             None

@@ -18,38 +18,18 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import json
-import math
 from pathlib import Path
 
 import numpy as np
 
+from src.intelligence.research.spec import PositionLimitSpec
 from src.intelligence.trading_cost import BPS, SpreadCalibrationSpec
 
 CALIBRATION_PATH = (
     Path(__file__).resolve().parents[2] / "docs/research/trading-cost-calibration-2026-12-19.json"
 )
-WINDOWS = ("open", "close")
 QUANTILES = (0.5, 0.75)  # the calibration's across-name median and upper quartile, both reported
 _BLOCK_ROWS = 256
-
-
-@dataclasses.dataclass(frozen=True)
-class NetCapConfig:
-    """APR alpha.validation.book_gross_usd, .max_position_adv_fraction, .execution_window."""
-
-    book_gross_usd: float
-    max_position_adv_fraction: float
-    execution_window: str
-
-    def __post_init__(self) -> None:
-        if not (math.isfinite(self.book_gross_usd) and self.book_gross_usd > 0):
-            raise ValueError(f"book_gross_usd must be positive, got {self.book_gross_usd}")
-        if not 0 < self.max_position_adv_fraction <= 1:
-            raise ValueError(
-                f"max_position_adv_fraction must be in (0, 1], got {self.max_position_adv_fraction}"
-            )
-        if self.execution_window not in WINDOWS:
-            raise ValueError(f"execution_window must be one of {WINDOWS}")
 
 
 def load_calibration(path: Path = CALIBRATION_PATH) -> tuple[SpreadCalibrationSpec, str]:
@@ -58,7 +38,9 @@ def load_calibration(path: Path = CALIBRATION_PATH) -> tuple[SpreadCalibrationSp
     return SpreadCalibrationSpec.from_dict(json.loads(raw)), hashlib.sha256(raw).hexdigest()
 
 
-def clipped(weights: np.ndarray, dollar_volume: np.ndarray, config: NetCapConfig) -> np.ndarray:
+def clipped(
+    weights: np.ndarray, dollar_volume: np.ndarray, config: PositionLimitSpec
+) -> np.ndarray:
     """`weights` with each |w| at most the name's limit, signs kept. A position in a name with no
     dollar volume has no limit to judge it by and is refused."""
     held = weights != 0
@@ -97,7 +79,7 @@ def net_capped_block(
     session_dates: np.ndarray,
     *,
     horizon_sessions: int,
-    config: NetCapConfig,
+    config: PositionLimitSpec,
     calibration: SpreadCalibrationSpec,
     calibration_sha256: str | None = None,
 ) -> dict:
@@ -195,16 +177,16 @@ def net_capped_block(
 
 @dataclasses.dataclass(frozen=True)
 class NetExpectationSpec:
-    """What a run is handed: `net_capped_block` under one config and calibration. The research
-    runner takes it injected and imports nothing here, so an edit to the cost model moves no
-    power, battery or snapshot code key."""
+    """What a run is handed: `net_capped_block` under one calibration, at the limit the book spec
+    carries. The research runner takes it injected and imports nothing here, so an edit to the
+    cost model moves no power, battery or snapshot code key."""
 
-    config: NetCapConfig
     calibration: SpreadCalibrationSpec
     calibration_sha256: str
 
     def __call__(
         self,
+        limit: PositionLimitSpec,
         weights: np.ndarray,
         has_position: np.ndarray,
         residual_fwd: np.ndarray,
@@ -224,12 +206,12 @@ class NetExpectationSpec:
             tested,
             session_dates,
             horizon_sessions=horizon_sessions,
-            config=self.config,
+            config=limit,
             calibration=self.calibration,
             calibration_sha256=self.calibration_sha256,
         )
 
 
-def net_expectation(config: NetCapConfig) -> NetExpectationSpec:
+def net_expectation() -> NetExpectationSpec:
     """With the committed calibration, read now so a bad file refuses before the ledger."""
-    return NetExpectationSpec(config, *load_calibration())
+    return NetExpectationSpec(*load_calibration())

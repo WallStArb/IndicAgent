@@ -107,6 +107,8 @@ class PowerRecord:
     # What the study simulated (`power_scope`); None in a record written before it was carried,
     # which the launch check refuses. Not identity: the spec takes the three fields above.
     scope: Mapping[str, object] | None = field(default=None, compare=False)
+    power_code_key: str | None = field(default=None, compare=False)
+    memory_sessions: int | None = field(default=None, compare=False)
 
     @classmethod
     def from_json(cls, raw: object) -> PowerRecord:
@@ -128,7 +130,14 @@ class PowerRecord:
             raise ValueError(
                 f"T18's power record planted_rank_ic {ic!r} is not on the prereg 9 grid"
             )
-        return cls(book, share, ic, raw.get("scope"))
+        return cls(
+            book,
+            share,
+            ic,
+            raw.get("scope"),
+            raw.get("power_code_key"),
+            raw.get("memory_sessions"),
+        )
 
 
 def power_scope(book: BookSpec, families: Sequence[FamilySpec]) -> dict[str, object]:
@@ -311,6 +320,16 @@ _CONSTRUCTION = (
 )
 
 
+# Ledger 2026-12-26b's per-name limit, part of the book's hashed recipe.
+_POSITION_LIMIT = (
+    "position_limit:  # ledger 2026-12-26b: the net-expectation series only\n"
+    "  book_gross_usd: 1000000.0\n"
+    "  max_position_adv_fraction: 0.01  # of median daily dollar volume, excess clipped\n"
+    "  execution_window: open\n"
+    "# the universe's security_type is each name's current one, not point in time\n"
+)
+
+
 # The book's own position scope (442 universe proposal page 1), the cells' values; a family
 # spec refuses both.
 _BOOK_SCOPE = "  scored_names_only: true\n" f"  vol_floor_quantile: {nb.VOL_FLOOR_QUANTILE}\n"
@@ -433,6 +452,7 @@ def book_text(
         + _CONSTRUCTION
         + _BOOK_SCOPE
         + _scoring(rules)
+        + _POSITION_LIMIT
         + "power:\n"
         + f"  planted_rank_ic: {ic!r}{mark}\n"
         + "".join(f"  {k}: {v!r}\n" for k, v in POWER.items())

@@ -226,6 +226,7 @@ def book_recipes(loaded: LoadedSpec, apr_values: dict[str, Any]) -> dict[str, Re
                 "guards": _dump(book.guards),
                 "costs": _dump(book.costs),
                 "power": _dump(book.power),
+                "position_limit": book.position_limit and _dump(book.position_limit),
             }
         ),
         {
