@@ -288,7 +288,9 @@ class SelectionOutcome:
 
     winners: list[Candidate]
     n_slots: int  # on-grid slots with at least one candidate
-    n_unselected: int  # of those, slots no ranked vendor holds: a policy gap, a loader fails on it
+    n_unselected: (
+        int  # of those, slots no ranked vendor holds: a policy gap (see unselected_vendors)
+    )
     n_off_grid: int  # candidates dropped by the session rule
     # slots of a session another ranked vendor held but the chosen vendor did not (no complete
     # vendor): no winner, and the writer retracts a canonical row there

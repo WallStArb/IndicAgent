@@ -460,6 +460,19 @@ def windowed_unselected(cur: Any, timeframe: str, symbols: list[str], lo, hi) ->
     return total
 
 
+def deferred_unselected(row: LoadResult, bulk: LoadResult, gate_unselected: int) -> dict[str, Any]:
+    """A deferred bulk load measures no unselected slot; the gate's total, whichever vendor holds
+    the slot, must equal the row path's two counts."""
+    return {
+        "row_path_n_unselected": row.n_unselected,
+        "row_path_n_unselected_other_vendor": row.n_unselected_other_vendor,
+        "bulk_n_selection_deferred": bulk.n_selection_deferred,
+        "compare_unselected_after_bulk": gate_unselected,
+        "equal": gate_unselected == row.n_unselected + row.n_unselected_other_vendor
+        and bulk.n_selection_deferred > 0,
+    }
+
+
 def compare_scenario(row: dict[str, Any], bulk: dict[str, Any]) -> dict[str, Any]:
     tables = {
         name: first_difference(row["captured"][name], bulk["captured"][name])
@@ -472,8 +485,9 @@ def compare_scenario(row: dict[str, Any], bulk: dict[str, Any]) -> dict[str, Any
         for path, run in (("row", row), ("bulk", bulk))
     }
     a, b = asdict(row["result"]), asdict(bulk["result"])
-    counts = {k: a[k] for k in a if k not in ("n_unselected", "n_selection_deferred")}
-    counts_bulk = {k: b[k] for k in b if k not in ("n_unselected", "n_selection_deferred")}
+    measured = ("n_unselected", "n_unselected_other_vendor", "n_selection_deferred")
+    counts = {k: a[k] for k in a if k not in measured}
+    counts_bulk = {k: b[k] for k in b if k not in measured}
     return {
         "tables_identical": all(v is None for v in tables.values()),
         "first_differences": {k: v for k, v in tables.items() if v is not None},
@@ -654,13 +668,9 @@ def run(args: argparse.Namespace) -> int:
             )
             scenario = compare_scenario(row, bulk)
             if chunk_rows == CHUNK_ROWS:
-                deferred = bulk["result"].n_selection_deferred
-                scenario["unselected"] = {
-                    "row_path_n_unselected": row["result"].n_unselected,
-                    "bulk_n_selection_deferred": deferred,
-                    "compare_unselected_after_bulk": bulk["extra"],
-                    "equal": bulk["extra"] == row["result"].n_unselected and deferred > 0,
-                }
+                scenario["unselected"] = deferred_unselected(
+                    row["result"], bulk["result"], bulk["extra"]
+                )
             scenarios[f"chunk_rows_{chunk_rows}"] = scenario
             print(f"chunk_rows {chunk_rows}: {json.dumps(scenario, default=str)[:600]}", flush=True)
         report["scenarios"] = scenarios

@@ -20,7 +20,8 @@ lock taken in sorted symbol order, so two writers of different vendors on one se
 interleave their read-select-write steps; every insert, new slots included, carries the upsert
 tail, so a row that appeared anyway is overwritten by the deterministic choice rather than
 colliding on the canonical unique key. A slot with raw candidates but no ranked vendor is counted
-(`unselected`), not hidden: the loader reports it and fails on it. Extended-hours candidates are
+(`unselected`), not hidden: a loader reports it, and fails on it when its own vendor holds the slot.
+Extended-hours candidates are
 dropped before ranking (src/intelligence/bars/selection.py, session rule) and counted `off_grid`.
 
 Session-level fallback (second review of plan 191-07, finding 3). Selection takes each session

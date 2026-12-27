@@ -745,3 +745,19 @@ def test_load_batch_counts_rows_by_vendor_kind_and_outcome_only_after_a_commit(m
     ]
     assert groups.calls == [(1, labels)]
     assert len(seconds.calls) == 1 and seconds.calls[0][1] == labels and seconds.calls[0][0] >= 0
+
+
+def test_equivalence_compares_other_vendor_unselected_as_part_of_the_gate_total():
+    """A deferred bulk load measures none; ops_selection_gate counts every unselected slot,
+    whichever vendor holds it."""
+    from scripts.ops.bars.ops_raw_bulk_equivalence import compare_scenario, deferred_unselected
+
+    run = {"captured": {}, "canonical_before": {"canonical": [], "session_choice": []}}
+    run["captured"] = {"canonical": [], "session_choice": []}
+    row = run | {
+        "result": LoadResult(n_unselected=1, n_unselected_other_vendor=2),
+        "seconds": 0.0,
+    }
+    bulk = run | {"result": LoadResult(n_selection_deferred=1), "seconds": 0.0}
+    assert compare_scenario(row, bulk)["counts_identical"]
+    assert deferred_unselected(row["result"], bulk["result"], 3)["equal"]

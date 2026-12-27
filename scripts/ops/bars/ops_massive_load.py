@@ -507,7 +507,7 @@ def year_gate_failure(loaded: LoadResult, post_seam_expected: int = 0) -> str | 
     `post_seam_expected` is the Massive-only slots of the days on or after the policy seam
     (`post_seam_massive_only`): those are unselected by policy, so a year passes only when its
     unselected count equals exactly that. Any unselected slot before the seam, or a post-seam
-    count that differs, fails (default 0: every unselected slot fails, as before the seam rule)."""
+    count that differs, fails (default 0: every unselected Massive-held slot fails)."""
     reasons = []
     if loaded.n_unselected != post_seam_expected:
         reasons.append(
