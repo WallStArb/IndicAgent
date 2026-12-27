@@ -44,6 +44,7 @@ from typing import Annotated, Any, Literal
 import numpy as np
 import yaml
 from pydantic import (
+    AfterValidator,
     BaseModel,
     ConfigDict,
     Field,
@@ -81,28 +82,17 @@ class Eligibility(BaseModel):
     table was built with is refused, since a missing row would read as "not eligible"."""
 
     model_config = _STRICT
-    types: list[Literal["ADRC", "CS", "ETF"]] = Field(min_length=1)
-    dollar_volume_enter: float
-    dollar_volume_exit: float
-    min_close: float
-
-    @field_validator("types")
-    @classmethod
-    def _one_order(cls, value: list[str]) -> list[str]:
-        return sorted(set(value))
+    types: Annotated[
+        list[Literal["ADRC", "CS", "ETF"]], AfterValidator(lambda v: sorted(set(v)))
+    ] = Field(min_length=1)
+    dollar_volume_enter: float = Field(ge=universe_membership.RULE.entry_floor)
+    dollar_volume_exit: float = Field(ge=universe_membership.RULE.exit_floor)
+    min_close: float = Field(ge=universe_membership.RULE.min_close)
 
     @model_validator(mode="after")
-    def _within_the_table(self) -> Eligibility:
-        rule = universe_membership.RULE
-        if not rule.exit_floor <= self.dollar_volume_exit <= self.dollar_volume_enter:
-            raise ValueError(
-                f"need {rule.exit_floor:.0f} <= dollar_volume_exit <= dollar_volume_enter"
-            )
-        if self.dollar_volume_enter < rule.entry_floor or self.min_close < rule.min_close:
-            raise ValueError(
-                f"the table holds names from {rule.entry_floor:.0f} a day and a close of "
-                f"{rule.min_close}: a lower floor cannot be answered"
-            )
+    def _ordered(self) -> Eligibility:
+        if self.dollar_volume_exit > self.dollar_volume_enter:
+            raise ValueError("dollar_volume_exit is above dollar_volume_enter")
         return self
 
 
@@ -176,16 +166,13 @@ class PanelSpec(BaseModel):
         return self
 
     @model_validator(mode="after")
-    def _eligibility_needs_the_daily_membership(self) -> PanelSpec:
+    def _membership_matches_the_clock(self) -> PanelSpec:
+        """The membership universes are daily; the 5m tier universes are intraday (amendment
+        2026-11-15): a spec on the wrong clock would run the wrong name set. An eligibility
+        predicate reads the daily membership facts."""
         daily = ("universe_membership", "universe_membership_core")
         if self.eligibility is not None and self.universe not in daily:
             raise ValueError(f"eligibility applies to {daily}, not {self.universe!r}")
-        return self
-
-    @model_validator(mode="after")
-    def _membership_matches_the_clock(self) -> PanelSpec:
-        """The membership universes are daily; the 5m tier universes are intraday (amendment
-        2026-11-15): a spec on the wrong clock would run the wrong name set."""
         if not self.universe.startswith("universe_membership"):
             return self
         tier = "_5m" in self.universe
@@ -462,6 +449,12 @@ class CostSpec(BaseModel):
         return value
 
 
+def _without_book_scope(c: ConstructionSpec) -> ConstructionSpec:
+    if c.scored_names_only or c.vol_floor_quantile is not None:
+        raise ValueError("scored_names_only and vol_floor_quantile apply to a book's construction")
+    return c
+
+
 class FamilySpec(BaseModel):
     model_config = _STRICT
     kind: Literal["family"]
@@ -471,19 +464,10 @@ class FamilySpec(BaseModel):
     factor_spec: Literal["vintage_1"]
     panel: PanelSpec
     members: list[MemberSpec] = Field(min_length=1)
-    construction: ConstructionSpec
+    construction: Annotated[ConstructionSpec, AfterValidator(_without_book_scope)]
     scoring: ScoringSpec
     guards: GuardSpec
     costs: CostSpec
-
-    @model_validator(mode="after")
-    def _position_scope_is_the_books(self) -> FamilySpec:
-        c = self.construction
-        if c.scored_names_only or c.vol_floor_quantile is not None:
-            raise ValueError(
-                "scored_names_only and vol_floor_quantile apply to a book's construction"
-            )
-        return self
 
     @field_validator("members")
     @classmethod

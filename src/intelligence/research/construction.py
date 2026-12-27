@@ -64,14 +64,14 @@ Arrays = np.ndarray
 
 
 def scored_name_vol(
-    vol: Arrays,
-    fwd: Arrays,
-    trade: Arrays,
+    vol: np.ndarray,
+    fwd: np.ndarray,
+    trade: np.ndarray,
     *,
     memory_sessions: int,
     bars_per_session: int,
     min_history_sessions: int = MIN_HISTORY_SESSIONS,
-) -> Arrays:
+) -> np.ndarray:
     """`vol` with NaN for a name the timing statistic does not yet score, so a rule gives it no
     weight. The statistic's own history rule (timing.timing_series) without today's return: at
     least `min_history_sessions` finite targets in traded sessions below s - L. It reads no
@@ -89,7 +89,7 @@ def scored_name_vol(
     return np.where(scored.reshape(n, m), vol, np.nan)
 
 
-def floored_vol(forecast: Arrays, vol: Arrays, quantile: float) -> Arrays:
+def floored_vol(forecast: np.ndarray, vol: np.ndarray, quantile: float) -> np.ndarray:
     """`vol` with every ranked name (finite forecast, positive finite vol) raised to at least the
     row's `quantile` of those names' vol, so a quiet name cannot take a large weight."""
     ranked = np.isfinite(forecast) & np.isfinite(vol) & (vol > 0)
@@ -124,7 +124,7 @@ class RankVolNeutral:
     name: str = RANK_VOL_NEUTRAL_ARM
     vol_floor_quantile: float | None = None
 
-    def _floored(self, forecast: Arrays, vol: Arrays) -> Arrays:
+    def _floored(self, forecast: np.ndarray, vol: np.ndarray) -> np.ndarray:
         if self.vol_floor_quantile is None:
             return vol
         return floored_vol(forecast, vol, self.vol_floor_quantile)
