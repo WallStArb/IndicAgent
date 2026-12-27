@@ -91,6 +91,7 @@ Families after these: the daily residual hold (todo 669) is decided before the l
 | [843](pending/843-whole-market-capture-and-one-freshness-monitor.md) | P0. Capture everything Massive serves; one freshness monitor. |
 | [836](pending/836-dated-massive-pulls-before-the-plan-ends.md) | P0. Weekly bar pulls and the 2027-01-06 reference captures. |
 | [860](pending/860-daily-borrow-flag-snapshot.md) | P0. Capture the broker's borrow flags daily; the history cannot be rebuilt. |
+| [861](pending/861-massive-republished-daily-history.md) | P1. The vendor rewrote its daily history 2003 to 2026-02; count what changed after the 442 read, then rule. |
 
 ## P1
 
