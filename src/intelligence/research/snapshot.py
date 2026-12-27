@@ -581,6 +581,8 @@ class MembershipInputs:
     symbols: list[str]  # the panel's columns, sorted: every name ever a member, less exclusions
     members_by_as_of: dict[date, frozenset[str]]  # per built month-end, exclusions removed
     manifest: dict  # rule id, ledger months and last as_of, exclusion id, size and hash
+    # each member's median dollar volume per month-end, read only under an eligibility predicate
+    dollar_volume_by_as_of: dict[date, dict[str, float]] | None = None
 
 
 _MEMBER_ROWS_SQL = "SELECT as_of, symbol FROM universe_membership ORDER BY as_of, symbol"
@@ -695,7 +697,13 @@ async def membership_inputs(
     }
     if eligibility is not None:
         manifest["membership"]["eligibility"] = eligibility.model_dump(mode="json")
-    return MembershipInputs(symbols, members, manifest)
+    dollar_volume: dict[date, dict[str, float]] | None = None
+    if eligibility is not None:
+        dollar_volume = {as_of: {} for as_of in members}
+        for r in rows:
+            if r["symbol"] in members.get(r["as_of"], ()):
+                dollar_volume[r["as_of"]][r["symbol"]] = r["median_dollar_volume"]
+    return MembershipInputs(symbols, members, manifest, dollar_volume)
 
 
 UNIVERSE_SOURCE["1d"] = UNIVERSE_SOURCE["5m"] = membership_inputs
@@ -1570,11 +1578,15 @@ async def _build_panel(
                 info["sha256"] = store.verify(path)
         manifest["sources"] = source_info
         extra = {**(extra or {}), **source_arrays}
-    member = None
+    member = dollar_volume = None
     if membership_inputs is not None:
         member = membership.member_mask(
             session_dates(grid), grid.symbols, membership_inputs.members_by_as_of
         )
+        if membership_inputs.dollar_volume_by_as_of is not None:
+            dollar_volume = membership.member_values(
+                session_dates(grid), grid.symbols, membership_inputs.dollar_volume_by_as_of
+            )
         manifest.update(membership_inputs.manifest)
     grid = dataclasses.replace(
         grid,
@@ -1582,6 +1594,7 @@ async def _build_panel(
         sector_pit=sector_pit,
         closes_at=closes_at,
         member=member,
+        dollar_volume=dollar_volume,
         short_interest_level=si_level,
         short_interest_change=si_change,
     )

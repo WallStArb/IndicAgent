@@ -341,6 +341,10 @@ class RunContext:
     # 184-11: APR alpha.research.term_structure.min_band_shifts (migration 685); None writes no
     # lag term structure record. Kept out of apr_values: a disclosure never moves a recipe.
     term_structure_min_band_shifts: int | None = None
+    # Ledger 2026-12-26b: a book's net-expectation series under the per-name position limit
+    # (position_cap.net_expectation, injected). A real book run with an eligibility predicate
+    # refuses without it; disclosure only, kept out of apr_values as above.
+    net_expectation: Callable[..., dict] | None = None
 
 
 def _segments_block(
@@ -2775,6 +2779,11 @@ async def run_book(
         raise RunRefused(f"book families differ in horizon: {[f.horizon for f in families]}")
     fam0 = families[0]
     check_family_plant(families, book.power)  # before the ledger: a refusal is never charged
+    if real and fam0.panel.eligibility is not None and ctx.net_expectation is None:
+        raise RunRefused(
+            f"book {book.book}: an eligibility predicate needs the position limit "
+            "(APR alpha.validation.*, migration 711)"
+        )
     horizon_rule = _horizon_rule(book)
     kind = _combiner_kind(book)
     ridge_multi = kind == "ridge_multi"
@@ -3292,6 +3301,15 @@ async def run_book(
             "horizon_rows": mem.horizon_rows,
             "total": mem.sessions,
         }
+        if ctx.net_expectation is not None and panel.dollar_volume is not None:
+            record["net_capped"] = ctx.net_expectation(
+                booked.weights,
+                booked.has_position,
+                residuals.fwd,
+                panel.dollar_volume,
+                trade,
+                bars_per_session=bps,
+            )
         if contribution_block is not None:
             record["contribution"] = contribution_block
         if diagnostics_block is not None:

@@ -33,6 +33,10 @@ MEMBER = "member"
 # settlement date's figure, NaN where none (research/short_interest_source.py).
 SHORT_INTEREST_LEVEL = "short_interest_level"
 SHORT_INTEREST_CHANGE = "short_interest_change"
+# float32 [n_sessions, m]: each member's median daily dollar volume as decided at the latest
+# earlier month-end, NaN for a non-member. Kept only for a panel with an eligibility predicate
+# (the position limit of ledger 2026-12-26b reads it).
+DOLLAR_VOLUME = "dollar_volume"
 OPTIONAL_ARRAY_FIELDS = (
     *OPTIONAL_BAR_FIELDS,
     SECTOR_PIT,
@@ -40,9 +44,16 @@ OPTIONAL_ARRAY_FIELDS = (
     MEMBER,
     SHORT_INTEREST_LEVEL,
     SHORT_INTEREST_CHANGE,
+    DOLLAR_VOLUME,
 )
 # Optional arrays with one row per session (not per bar row).
-PER_SESSION_FIELDS = (SECTOR_PIT, MEMBER, SHORT_INTEREST_LEVEL, SHORT_INTEREST_CHANGE)
+PER_SESSION_FIELDS = (
+    SECTOR_PIT,
+    MEMBER,
+    SHORT_INTEREST_LEVEL,
+    SHORT_INTEREST_CHANGE,
+    DOLLAR_VOLUME,
+)
 
 
 def present(panel: Panel, names: tuple[str, ...] = OPTIONAL_ARRAY_FIELDS) -> dict[str, np.ndarray]:
@@ -77,6 +88,7 @@ class Panel:
     member: np.ndarray | None = None
     short_interest_level: np.ndarray | None = None
     short_interest_change: np.ndarray | None = None
+    dollar_volume: np.ndarray | None = None  # see DOLLAR_VOLUME
     # Plan 184-10: where S2b reads the source arrays of a feature or kernel member (the runner's
     # InputSources). Run plumbing, not data: never saved, hashed or compared.
     sources: object | None = dataclasses.field(default=None, compare=False, repr=False)
@@ -118,6 +130,14 @@ class Panel:
                     f"{name} must be float64 of shape {(n // self.bars_per_session, m)}, got "
                     f"{array.dtype} {array.shape}"
                 )
+        if self.dollar_volume is not None and (
+            self.dollar_volume.shape != (n // self.bars_per_session, m)
+            or self.dollar_volume.dtype != np.float32
+        ):
+            raise ValueError(
+                f"dollar_volume must be float32 of shape {(n // self.bars_per_session, m)}, got "
+                f"{self.dollar_volume.dtype} {self.dollar_volume.shape}"
+            )
         if self.sector_pit is not None:
             if self.sector_pit.shape != (n // self.bars_per_session, m):
                 raise ValueError(f"sector_pit has shape {self.sector_pit.shape}")

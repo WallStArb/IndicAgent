@@ -392,6 +392,7 @@ def run_context(
         snapshot_dir=work / "snapshots",
         apr_values=_recipe_apr(apr),
         segments=run_spec._segment_config(apr),
+        net_expectation=run_spec._net_expectation(apr),
         term_structure_min_band_shifts=apr.get(TERM_STRUCTURE_MIN_BAND_SHIFTS_KEY),
         contribution=(
             None

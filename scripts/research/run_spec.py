@@ -32,6 +32,7 @@ import dataclasses
 import functools
 import json
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy  # noqa: F401  -- loaded before threadpool_limits, which reaches loaded BLAS only
@@ -43,6 +44,7 @@ from scripts.ops import book_launch_check  # noqa: E402
 from services.batch_support.pool import make_worker_pool  # noqa: E402
 from src.config.config_service import ConfigService  # noqa: E402
 from src.config.settings import Settings  # noqa: E402
+from src.intelligence import position_cap
 from src.intelligence.research import panel as panel_mod  # noqa: E402
 from src.intelligence.research.evidence import (  # noqa: E402
     TERM_STRUCTURE_MIN_BAND_SHIFTS_KEY,
@@ -95,11 +97,18 @@ _CONTRIBUTION_KEYS = ("alpha.research.contribution.shapley_exact_max_families",)
 # RECIPE keys are in the recipe's apr_values or the run's vintage, EVIDENCE keys are recorded in the evidence
 # or the snapshot manifest, EXECUTION keys only size the pool; run_spec logs neither (the launcher logs the worker
 # count and pins BLAS itself).
+# The per-name position limit of ledger 2026-12-26b (migration 711), by NetCapConfig field.
+_NET_CAP_KEYS = {
+    "book_gross_usd": "alpha.validation.book_gross_usd",
+    "max_position_adv_fraction": "alpha.validation.max_position_adv_fraction",
+    "execution_window": "alpha.validation.execution_window",
+}
 APR_RECIPE_KEYS = _BUDGET_KEYS
 APR_EVIDENCE_KEYS = (
     *_CONTRIBUTION_KEYS,
     *SEGMENT_KEYS.values(),
     TERM_STRUCTURE_MIN_BAND_SHIFTS_KEY,
+    *_NET_CAP_KEYS.values(),
 )
 APR_EXECUTION_KEYS = ("infra.research_runner.workers", "infra.blas_threads_per_worker")
 
@@ -125,6 +134,18 @@ def _segment_config(apr: dict) -> SegmentConfig | None:
         print("segment settings not set (migration 664): no segment table", file=sys.stderr)
         return None
     return SegmentConfig.from_apr(apr)
+
+
+def _net_expectation(apr: dict) -> Callable[..., dict] | None:
+    """None while none of migration 711's keys is set; a partly set group raises."""
+    missing = [key for key in _NET_CAP_KEYS.values() if apr.get(key) is None]
+    if len(missing) == len(_NET_CAP_KEYS):
+        return None
+    if missing:
+        raise SystemExit(f"APR keys missing (migration 711): {missing}")
+    return position_cap.net_expectation(
+        position_cap.NetCapConfig(**{name: apr[key] for name, key in _NET_CAP_KEYS.items()})
+    )
 
 
 def _print_book(result: dict, loaded, out_dir: Path) -> None:
@@ -317,6 +338,7 @@ async def _main(args: argparse.Namespace) -> int:
         },
         informed_by=args.informed_by,
         segments=_segment_config(apr),
+        net_expectation=_net_expectation(apr),
         term_structure_min_band_shifts=apr.get(TERM_STRUCTURE_MIN_BAND_SHIFTS_KEY),
         contribution=(
             None

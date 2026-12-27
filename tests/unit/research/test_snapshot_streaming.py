@@ -203,7 +203,7 @@ KERNEL = MemberSourceRequest(
 )
 
 
-def run_build(monkeypatch, out, pool, members, *, start, end, warmup_sessions=0):
+def run_build(monkeypatch, out, pool, members, *, start, end, warmup_sessions=0, **kw):
     async def fake_pool(dsn):
         return pool
 
@@ -223,8 +223,34 @@ def run_build(monkeypatch, out, pool, members, *, start, end, warmup_sessions=0)
             end_exclusive=end,
             sources=[SourceRequest("1d", SNAP_HASH, tuple(members), False)],
             warmup_sessions=warmup_sessions,
+            **kw,
         )
     )
+
+
+def test_a_predicate_panel_keeps_each_members_dollar_volume(monkeypatch, tmp_path):
+    """Ledger 2026-12-26b: the position limit reads it, decided at the earlier month-end."""
+    pool = StreamPool(_syms(3), chunk=2, block=16)
+    as_of = DAYS[2].date()
+    inputs = snapshot.MembershipInputs(
+        pool.symbols,
+        {as_of: frozenset(pool.symbols[:2])},
+        {},
+        {as_of: {pool.symbols[0]: 2e6, pool.symbols[1]: 3e6}},
+    )
+    path = run_build(
+        monkeypatch,
+        tmp_path / "p",
+        pool,
+        [feature("ret_lag_2")],
+        start=str(DAYS[0].date()),
+        end=str((DAYS[9]).date()),
+        membership_inputs=inputs,
+    )
+    panel = panel_mod.load(path)
+    assert panel.dollar_volume.dtype == np.float32
+    assert np.isnan(panel.dollar_volume[:3]).all()  # on and before the month-end
+    np.testing.assert_array_equal(panel.dollar_volume[3], [2e6, 3e6, np.nan])
 
 
 def _syms(m):

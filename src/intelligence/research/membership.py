@@ -61,6 +61,24 @@ def member_mask(
     return mask
 
 
+def member_values(
+    sessions: np.ndarray,
+    symbols: Sequence[str],
+    values_by_as_of: Mapping[dt.date, Mapping[str, float]],
+) -> np.ndarray:
+    """float32 [n_sessions, n_symbols]: each session's value from the latest built month-end
+    strictly before it, as `member_mask` reads membership; NaN for a name with none."""
+    as_ofs = sorted(values_by_as_of)
+    column = {symbol: j for j, symbol in enumerate(symbols)}
+    month_rows = np.full((len(as_ofs) + 1, len(symbols)), np.nan, dtype=np.float32)
+    for i, as_of in enumerate(as_ofs, start=1):
+        for symbol, value in values_by_as_of[as_of].items():
+            if symbol in column:
+                month_rows[i, column[symbol]] = value
+    # row 0 is all NaN: a session on or before the first as_of
+    return month_rows[np.searchsorted(np.array(as_ofs, dtype="datetime64[D]"), sessions)]
+
+
 def eligible_members(
     rows: Iterable[tuple[dt.date, str, str, float, float]],
     built: Sequence[dt.date],

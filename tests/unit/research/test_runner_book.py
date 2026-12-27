@@ -2,6 +2,7 @@
 refusal, S8 and the screen outcome."""
 
 import asyncio
+import dataclasses
 import textwrap
 
 import numpy as np
@@ -219,6 +220,38 @@ def test_real_order_and_request(repo, saved_panel, fast_power, monkeypatch):
     closes = np.isfinite(_panel().close)
     assert target_mask is not None
     assert finite_mask.sum() < closes.sum() and not finite_mask[: 200 * BPS].any()
+
+
+def test_the_net_expectation_is_recorded_beside_an_unchanged_decision(
+    repo, saved_panel, fast_power, tmp_path, monkeypatch
+):
+    """Ledger 2026-12-26b: with per-name dollar volume on the panel the record gains
+    `net_capped`, and the decision, series and every other block are what they were."""
+    from src.intelligence import position_cap
+    from src.intelligence.research import panel as panel_mod
+
+    panel = panel_mod.load(saved_panel)
+    dollar = np.full((panel.n_sessions, len(panel.symbols)), 1e8, dtype=np.float32)
+    with_dollar = panel_mod.save(
+        dataclasses.replace(panel, dollar_volume=dollar), tmp_path / "dollar"
+    )
+    cap = position_cap.net_expectation(position_cap.NetCapConfig(1e6, 0.01, "open"))
+    records, series = [], []
+    for path, net in ((saved_panel, None), (with_dollar, cap)):
+        ledger = BookLedger()
+        ctx = dataclasses.replace(_ctx(repo, ledger, path), net_expectation=net)
+        loaded = load_spec_from_head(repo, BOOK_PATH)
+        result = asyncio.run(run_book(loaded, ctx, mode="real"))
+        records.append(result["evidence"])
+        series.append(dict(ledger.series))
+    plain, capped = records
+    assert capped["net_capped"]["quantiles"]["0.5"]["mean_cost_per_session"] > 0
+    assert "net_capped" not in plain
+    for key in ("decision", "screen", "turnover_per_session", "cost_band", "coverage"):
+        assert capped[key] == plain[key]
+    for a, b in zip(series[0].values(), series[1].values(), strict=True):
+        np.testing.assert_array_equal(a.values, b.values)
+        np.testing.assert_array_equal(a.influence, b.influence)
 
 
 def test_identities_link_book_to_family(repo):
