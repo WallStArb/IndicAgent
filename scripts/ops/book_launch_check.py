@@ -52,6 +52,7 @@ from scripts.research.generate_combined_feature_spec import (
     SIGNAL_SHARE_SMOKE,
     SMOKE_ONLY_MARKER,
     PowerRecord,
+    power_scope,
 )
 from src.intelligence.research import battery_pass, certificate, provenance
 from src.intelligence.research.runner import RunRefused, static_gate
@@ -300,7 +301,7 @@ def power_refusals(root: Path, commit: str, spec_path: str, book: BookSpec) -> l
     """Why the book's power block at `commit` is not the counted one (R16, plan 2 T12/T13): no
     share, the smoke-only share or marker, no committed T18 record, a record that does not parse
     (`PowerRecord.from_json`, the generator's parser) or names another book, or a share or
-    planted IC other than the record's."""
+    planted IC other than the record's, or was simulated on another universe, mask or target."""
     power = book.power
     share = power.signal_share if power is not None else None
     if share is None:
@@ -326,7 +327,24 @@ def power_refusals(root: Path, commit: str, spec_path: str, book: BookSpec) -> l
         out.append(
             f"book {book.book}: power.planted_rank_ic {ic} is not T18's {record.planted_rank_ic!r}"
         )
-    return out
+    return out + _scope_refusals(root, commit, book, record)
+
+
+def _scope_refusals(root: Path, commit: str, book: BookSpec, record: PowerRecord) -> list[str]:
+    if record.scope is None:
+        return ["T18's power record names no scope (universe, mask, target): rerun the study"]
+    families = []
+    for path in book.families:
+        text = read_at_commit(root, commit, path)
+        if text is None:
+            return [f"family spec {path} is not committed"]
+        families.append(parse_spec_text(text))
+    want = power_scope(book, families)
+    return [
+        f"T18's power record was not simulated on this book's {part}"
+        for part, value in want.items()
+        if record.scope.get(part) != value
+    ]
 
 
 def book_run_refusals(root: Path, spec_path: str) -> list[str]:

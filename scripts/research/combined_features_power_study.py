@@ -56,7 +56,7 @@ from src.intelligence.research import null_battery_combined_features as nb  # no
 from src.intelligence.research import power, runner  # noqa: E402
 from src.intelligence.research.families import combined_features  # noqa: E402
 from src.intelligence.research.member_store import AVAILABILITY_FILE  # noqa: E402
-from src.intelligence.research.spec import BookSpec, parse_spec_text  # noqa: E402
+from src.intelligence.research.spec import BookSpec, FamilySpec, parse_spec_text  # noqa: E402
 
 GUARDED_STAGE = "power_study"
 EXIT_REFUSED = 2
@@ -161,6 +161,22 @@ def write_availability(
     return SimpleNamespace(shape=(n, m, k), directory=out)
 
 
+def study_family(inputs: Inputs) -> FamilySpec:
+    """The generator's family for this member set and grid: the universe and target the masks
+    stand for. A grid built with another eligibility predicate is refused."""
+    days = [d.item() for d in inputs.sessions.astype("datetime64[D]")]
+    text, _book, _rules = gen.generate(
+        inputs.member_set, inputs.projection_hash, days, None, gen.PLANTED_IC_GRID[0]
+    )
+    family = parse_spec_text(text)
+    declared = family.panel.eligibility
+    want = None if declared is None else declared.model_dump(mode="json")
+    built = ((inputs.manifest.get("s0") or {}).get("membership") or {}).get("eligibility")
+    if built != want:
+        raise StudyRefused(f"the grid was built with eligibility {built}, the family's is {want}")
+    return family
+
+
 def study_book(inputs: Inputs, signal_share: float, planted_ic: float) -> tuple[BookSpec, int]:
     """(the study's book, E17's L): the generator's book for this member set and grid, so the
     combiner, construction and scoring are the counted spec's, at the study's seeds, share and IC.
@@ -239,6 +255,7 @@ def run_study(
     if record_path.exists():
         raise StudyRefused(f"{record_path} exists: the study's IC is frozen, never rerun over it")
     book, memory_sessions = study_book(inputs, signal_share, gen.PLANTED_IC_GRID[0])
+    family = study_family(inputs)
     plant = combined_features.make_plant(book.power, None, 1)
     block_rows = runner._store_block_rows(book, 1)
     combiner = runner._stored_combiner(
@@ -258,6 +275,7 @@ def run_study(
         "memory_sessions": memory_sessions,
         "members": inputs.member_set.members,
         "shape": list(shape),
+        "scope": gen.power_scope(book, [family]),
         "mask_manifest_sha256": inputs.manifest_sha256,
         "mask_commit": inputs.manifest.get("commit"),
         "target_mask": inputs.manifest.get("target_mask"),

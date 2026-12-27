@@ -322,18 +322,29 @@ def _committed(root: Path, files: dict[str, str]) -> str:
     return _git(root, "rev-parse", "HEAD")
 
 
+def _scoped_record(family: str, book: str, **edit) -> str:
+    from src.intelligence.research.spec import parse_spec_text
+
+    scope = gen.power_scope(parse_spec_text(book), [parse_spec_text(family)]) | edit
+    return json.dumps(
+        {"book": gen.BOOK, "signal_share": 0.3, "planted_rank_ic": 0.01, "scope": scope}
+    )
+
+
 def test_the_launch_check_passes_the_counted_book_and_refuses_the_smoke_one(tmp_path, member_set):
     """B1 end to end: the generator's own output, parsed by the real spec parser, through the
     launch check's power refusals (battery-head and book-run share them)."""
     from scripts.ops import book_launch_check as bc
     from src.intelligence.research.spec import parse_spec_text
 
-    record = json.dumps({"book": gen.BOOK, "signal_share": 0.3, "planted_rank_ic": 0.01})
-    _, counted, _ = gen.generate(member_set, PIN, SESSIONS, RECORD)
+    family, counted, _ = gen.generate(member_set, PIN, SESSIONS, RECORD)
     _, smoke, _ = gen.generate(member_set, PIN, SESSIONS, None, 0.01)
+    record = _scoped_record(family, counted)
     for name, text, want in (("counted", counted, []), ("smoke", smoke, None)):
         root = tmp_path / name
-        head = _committed(root, {gen.BOOK_PATH: text, gen.POWER_RECORD: record})
+        head = _committed(
+            root, {gen.BOOK_PATH: text, gen.FAMILY_PATH: family, gen.POWER_RECORD: record}
+        )
         book = parse_spec_text(text)
         got = bc.power_refusals(root, head, gen.BOOK_PATH, book)
         if want is not None:
@@ -344,6 +355,53 @@ def test_the_launch_check_passes_the_counted_book_and_refuses_the_smoke_one(tmp_
                 "value (R16)",
                 f"book {gen.BOOK}: power.signal_share {gen.SIGNAL_SHARE_SMOKE} is not T18's 0.3",
             ]
+
+
+@pytest.mark.parametrize(
+    ("part", "key", "value"),
+    [
+        ("panel", "eligibility", {"types": ["CS"]}),  # the universe
+        ("panel", "universe", "universe_membership_core"),
+        ("construction", "scored_names_only", True),  # the mask
+        ("construction", "vol_floor_quantile", 0.1),
+        ("horizon", None, 21),  # the target
+        ("factor_spec", None, "vintage_2"),
+    ],
+)
+def test_the_launch_check_refuses_a_power_record_of_another_universe_mask_or_target(
+    tmp_path, member_set, part, key, value
+):
+    from scripts.ops import book_launch_check as bc
+    from src.intelligence.research.spec import parse_spec_text
+
+    family, book, _ = gen.generate(member_set, PIN, SESSIONS, RECORD)
+    scope = gen.power_scope(parse_spec_text(book), [parse_spec_text(family)])
+    other = scope[part] | {key: value} if key else value
+    root = tmp_path / "repo"
+    head = _committed(
+        root,
+        {
+            gen.BOOK_PATH: book,
+            gen.FAMILY_PATH: family,
+            gen.POWER_RECORD: _scoped_record(family, book, **{part: other}),
+        },
+    )
+    got = bc.power_refusals(root, head, gen.BOOK_PATH, parse_spec_text(book))
+    assert got == [f"T18's power record was not simulated on this book's {part}"]
+
+
+def test_the_launch_check_refuses_a_power_record_that_names_no_scope(tmp_path, member_set):
+    from scripts.ops import book_launch_check as bc
+    from src.intelligence.research.spec import parse_spec_text
+
+    family, book, _ = gen.generate(member_set, PIN, SESSIONS, RECORD)
+    record = json.dumps({"book": gen.BOOK, "signal_share": 0.3, "planted_rank_ic": 0.01})
+    root = tmp_path / "repo"
+    head = _committed(
+        root, {gen.BOOK_PATH: book, gen.FAMILY_PATH: family, gen.POWER_RECORD: record}
+    )
+    got = bc.power_refusals(root, head, gen.BOOK_PATH, parse_spec_text(book))
+    assert got == ["T18's power record names no scope (universe, mask, target): rerun the study"]
 
 
 def test_check_family_plant_reads_the_share_from_a_real_power_spec(tmp_path, member_set):

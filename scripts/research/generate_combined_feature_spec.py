@@ -46,13 +46,13 @@ import inspect
 import json
 import textwrap
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
 
 from src.intelligence.research import null_battery_combined_features as nb
-from src.intelligence.research.spec import PowerSpec
+from src.intelligence.research.spec import BookSpec, FamilySpec, PowerSpec
 from src.intelligence.research.timing import MIN_HISTORY_SESSIONS
 
 FAMILY = "combined_features"
@@ -104,6 +104,9 @@ class PowerRecord:
     book: str
     signal_share: float
     planted_rank_ic: float
+    # What the study simulated (`power_scope`); None in a record written before it was carried,
+    # which the launch check refuses. Not identity: the spec takes the three fields above.
+    scope: Mapping[str, object] | None = field(default=None, compare=False)
 
     @classmethod
     def from_json(cls, raw: object) -> PowerRecord:
@@ -125,7 +128,22 @@ class PowerRecord:
             raise ValueError(
                 f"T18's power record planted_rank_ic {ic!r} is not on the prereg 9 grid"
             )
-        return cls(book, share, ic)
+        return cls(book, share, ic, raw.get("scope"))
+
+
+def power_scope(book: BookSpec, families: Sequence[FamilySpec]) -> dict[str, object]:
+    """The universe, mask and target a power study simulates: each family's panel, horizon and
+    factor spec, and the book's construction. JSON values, so a record compares equal."""
+    return {
+        "panel": _each([f.panel.model_dump(mode="json", exclude_none=True) for f in families]),
+        "horizon": _each([f.horizon for f in families]),
+        "factor_spec": _each([f.factor_spec for f in families]),
+        "construction": book.construction.model_dump(mode="json", exclude_none=True),
+    }
+
+
+def _each(values: list) -> object:
+    return values[0] if len(values) == 1 else values
 
 
 def read_power_record(path: Path) -> PowerRecord | None:

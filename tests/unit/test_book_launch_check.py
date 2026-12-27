@@ -58,6 +58,13 @@ def repo(tmp_path: Path) -> Path:
 RECORD_T18 = {"book": "cfr_book", "signal_share": 0.3, "planted_rank_ic": 0.01}
 
 
+@pytest.fixture(autouse=True)
+def _scope_is_tested_on_real_specs(monkeypatch):
+    """The books here are stand-ins with no families; the universe, mask and target check runs on
+    generated specs in research/test_generate_combined_feature_spec.py."""
+    monkeypatch.setattr(bc, "_scope_refusals", lambda *a: [])
+
+
 def _head_files(**power_record) -> dict[str, str]:
     """Every file a battery head holds; the book spec's power lines and T18's record for `BOOK`
     agree unless `power_record` overrides a record field."""
