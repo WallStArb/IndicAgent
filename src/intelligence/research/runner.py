@@ -967,7 +967,12 @@ def _check_ridge_multi_members(spec: FamilySpec, book: BookSpec) -> None:
             f"statistic {book.scoring.timing_statistic}: the cells certify "
             f"{TIMING_STATISTIC_PERSISTENT}"
         )
-    if book.construction != spec.construction:
+    # The position scope is the book's alone (a family refuses it); the certificate's settings
+    # compare its values.
+    unscoped = book.construction.model_copy(
+        update={"scored_names_only": None, "vol_floor_quantile": None}
+    )
+    if unscoped != spec.construction:
         problems.append("the book's construction is not the family's")
     c = spec.construction
     if c.name != nb.CONSTRUCTION:
@@ -1071,6 +1076,8 @@ def _ridge_multi_settings(
         "min_members": c.min_members,
         "vol_window_sessions": book.construction.vol_window_sessions,
         "coverage_floor": book.construction.coverage_floor,
+        "scored_names_only": bool(book.construction.scored_names_only),
+        "vol_floor_quantile": book.construction.vol_floor_quantile,
         "refit_anchor": c.refit_anchor.isoformat(),
         "warmup_sessions": book.scoring.warmup_sessions,
     }

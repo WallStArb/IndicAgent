@@ -89,7 +89,12 @@ def _book(family, *, combiner: CombinerSpec | None = None, **scoring):
     return book.model_copy(
         update={
             "combiner": combiner or _combiner(),
-            "construction": family.construction,
+            "construction": family.construction.model_copy(
+                update={
+                    "scored_names_only": nb.SCORED_NAMES_ONLY,
+                    "vol_floor_quantile": nb.VOL_FLOOR_QUANTILE,
+                }
+            ),
             "scoring": family.scoring.model_copy(update=scoring),
         }
     )
@@ -620,13 +625,13 @@ _CELL = nb.CombinedScenario(
 def null_book():
     """One small H0 panel of the battery (its own generator, seed, dates, vol and trade), and the
     battery's `book_ridge` arm on it, called directly."""
-    from src.intelligence.research.construction import RankVolNeutral
+    from src.intelligence.research.construction import RankVolNeutral, scored_name_vol
     from src.intelligence.research.horizon import HorizonRule
     from src.intelligence.research.portfolio import trailing_vol
     from src.intelligence.research.timing_persistence import persistent_book_timing
 
     seed = 5
-    resid, target = nb.daily_null_panel(nb._daily(_CELL), seed)
+    resid, target = nb.null_panel(_CELL, seed)
     stack = nb.member_stack(_CELL, seed, resid)
     dates = nb._session_bounds(_CELL.sessions)[0]
     vol = trailing_vol(
@@ -635,6 +640,7 @@ def null_book():
     trade = np.zeros(len(resid), dtype=bool)
     trade[nb._WARMUP_SESSIONS :] = True
     memory = nb.cell_memory_sessions(_CELL)
+    vol = scored_name_vol(vol, target, trade, memory_sessions=memory, bars_per_session=1)
     arm = persistent_book_timing(
         stack,
         target,
@@ -642,7 +648,7 @@ def null_book():
         trade,
         combiner=nb.spec_for(_CELL),
         overlap_sessions=nb.HORIZON - 1,
-        rule=RankVolNeutral(1.0, nb.COVERAGE_FLOOR),
+        rule=RankVolNeutral(1.0, nb.COVERAGE_FLOOR, vol_floor_quantile=nb.VOL_FLOOR_QUANTILE),
         bars_per_session=1,
         warmup_sessions=nb._WARMUP_SESSIONS,
         memory_sessions=memory,

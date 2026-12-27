@@ -311,6 +311,11 @@ _CONSTRUCTION = (
 )
 
 
+# The book's own position scope (442 universe proposal page 1), the cells' values; a family
+# spec refuses both.
+_BOOK_SCOPE = "  scored_names_only: true\n" f"  vol_floor_quantile: {nb.VOL_FLOOR_QUANTILE}\n"
+
+
 BLANKED_MEMBERS = ("dividend_yield",)  # todo 846 option A
 
 
@@ -419,6 +424,7 @@ def book_text(
         f"  min_members: {nb.MIN_MEMBERS}\n"
         f"  refit_anchor: {_q(nb._REFIT_ANCHOR)}\n"
         + _CONSTRUCTION
+        + _BOOK_SCOPE
         + _scoring(rules)
         + "power:\n"
         + f"  planted_rank_ic: {ic!r}{mark}\n"

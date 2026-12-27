@@ -32,7 +32,7 @@ from src.intelligence.research import static_sizes
 from src.intelligence.research.book import book_memory, book_timing
 from src.intelligence.research.combiner import EqualWeight, SignFold
 from src.intelligence.research.combiner_multi import MultiInputRidgeSpec
-from src.intelligence.research.construction import RankVolNeutral
+from src.intelligence.research.construction import RankVolNeutral, scored_name_vol
 from src.intelligence.research.families.features import centred
 from src.intelligence.research.horizon import HorizonRule
 from src.intelligence.research.null_battery import MEASURED_STATIC_CELL_SD
@@ -63,6 +63,13 @@ MIN_MEMBERS = 100
 CONSTRUCTION = "rank_vol_neutral"  # the construction the cells run (RankVolNeutral)
 VOL_WINDOW_SESSIONS = 60  # the registered book's construction, not the persistent battery's 20
 COVERAGE_FLOOR = 20
+SCORED_NAMES_ONLY = True  # the registered book's construction.scored_names_only
+VOL_FLOOR_QUANTILE = 0.1  # and its vol_floor_quantile
+# p5, p50, p95 of residual daily volatility in percent over eligible common stock and ADRs at
+# 2025-12-22 (442 universe proposal page 1); the null names take this spread around a median of 1.
+RESID_VOL_PCT = (0.78, 2.06, 6.81)
+_Z95 = 1.6448536269514722
+_SPREAD_STREAM = 18  # the per-name volatility stream of a seed
 # (time constant in sessions, members) of the legacy 199-member set (no member-set file), summing
 # to MEMBERS; a different member count thins or repeats the classes evenly (`_taus`). A resolved
 # member set carries its own classes (`tau_classes`).
@@ -246,6 +253,7 @@ class CombinedScenario:
     late_name: bool = False
     undefined_share: float = 0.0
     s1: bool = False
+    vol_spread: bool = False  # names take the measured residual volatility spread
 
     def __post_init__(self) -> None:
         if self.tau_profile not in _TAU_PROFILES:
@@ -267,6 +275,7 @@ def scenarios(member_set: MemberSet | None = None) -> tuple[CombinedScenario, ..
         members=ms.members,
         max_member_memory=ms.max_member_memory,
         market_mean=GATE_MARKET_MEAN,
+        vol_spread=True,
         tau_mix=_encode_mix(tau_classes(ms)),
     )
     static = 2 * MEASURED_STATIC_CELL_SD
@@ -430,17 +439,31 @@ def _daily(sc: CombinedScenario) -> DailyScenario:
     )
 
 
+def null_panel(sc: CombinedScenario, seed: int) -> tuple[np.ndarray, np.ndarray]:
+    """The cell's H0 residual returns and target, each name's scaled by one lognormal volatility
+    with the measured percentiles (its two halves matched to p5 and p95)."""
+    resid, target = daily_null_panel(_daily(sc), seed)
+    if not sc.vol_spread:
+        return resid, target
+    low, mid, high = RESID_VOL_PCT
+    z = np.random.default_rng([seed, _SPREAD_STREAM]).standard_normal(sc.names)
+    sigma = np.where(z < 0, math.log(mid / low), math.log(high / mid)) / _Z95
+    scale = np.exp(sigma * z)
+    return resid * scale, target * scale
+
+
 def simulate_detail(sc: CombinedScenario, seed: int) -> dict[str, tuple[float, float, int]]:
     """One H0 panel: {arm: (t, p, tested sessions)}. Gating cells report `book_ridge` only; the
     diagnostic cell adds `report_ridge_e17` (the plain timing test) and `report_equal_infold`."""
-    resid, target = daily_null_panel(_daily(sc), seed)
+    resid, target = null_panel(sc, seed)
     stack = member_stack(sc, seed, resid)
     dates = _session_bounds(sc.sessions)[0]
     memory = cell_memory_sessions(sc)
     vol = trailing_vol(resid, window_rows=VOL_WINDOW_SESSIONS, min_finite=VOL_WINDOW_SESSIONS // 2)
     trade = np.zeros(len(resid), dtype=bool)
     trade[_WARMUP_SESSIONS:] = True
-    rule = RankVolNeutral(1.0, COVERAGE_FLOOR)
+    vol = scored_name_vol(vol, target, trade, memory_sessions=memory, bars_per_session=1)
+    rule = RankVolNeutral(1.0, COVERAGE_FLOOR, vol_floor_quantile=VOL_FLOOR_QUANTILE)
     common = dict(
         rule=rule,
         bars_per_session=1,

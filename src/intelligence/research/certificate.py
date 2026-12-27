@@ -98,6 +98,8 @@ CERTIFIED_CODE_MULTI = CERTIFIED_CODE + (
     ("src/intelligence/research/null_panels.py", None),
     ("src/intelligence/research/static_sizes.py", None),
     ("src/intelligence/research/construction.py", "RankVolNeutral"),
+    ("src/intelligence/research/construction.py", "scored_name_vol"),
+    ("src/intelligence/research/construction.py", "floored_vol"),
     ("src/intelligence/research/families/features.py", "centred"),
     ("src/intelligence/research/families/common.py", "centred_rank"),
     ("src/intelligence/research/timing.py", "timing_influence"),
@@ -184,6 +186,8 @@ def ridge_multi_config(battery_module) -> dict:
         "min_members": battery_module.MIN_MEMBERS,
         "vol_window_sessions": battery_module.VOL_WINDOW_SESSIONS,
         "coverage_floor": battery_module.COVERAGE_FLOOR,
+        "scored_names_only": battery_module.SCORED_NAMES_ONLY,
+        "vol_floor_quantile": battery_module.VOL_FLOOR_QUANTILE,
         # Bound by value (plan 2 T3): every cell runs anchored and warmed up the same way, so a
         # book with another anchor or warmup is not the book the cells stood in for. JSON-native
         # values only: fitted_book_refusal compares with != against the JSON round trip.

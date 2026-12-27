@@ -362,8 +362,8 @@ def test_the_launch_check_passes_the_counted_book_and_refuses_the_smoke_one(tmp_
     [
         ("panel", "eligibility", {"types": ["CS"]}),  # the universe
         ("panel", "universe", "universe_membership_core"),
-        ("construction", "scored_names_only", True),  # the mask
-        ("construction", "vol_floor_quantile", 0.1),
+        ("construction", "scored_names_only", False),  # the mask
+        ("construction", "vol_floor_quantile", 0.2),
         ("horizon", None, 21),  # the target
         ("factor_spec", None, "vintage_2"),
     ],
