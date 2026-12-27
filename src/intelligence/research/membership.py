@@ -9,9 +9,13 @@ Pure functions over arrays; the reader lives in snapshot.py.
 from __future__ import annotations
 
 import datetime as dt
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
+from typing import TYPE_CHECKING
 
 import numpy as np
+
+if TYPE_CHECKING:
+    from src.intelligence.research.spec import Eligibility
 
 # A name is in the core panel when it is a member at this share or more of the built month-ends
 # (prereg 2026-11-13 stage 2 amendment: 90 percent). A design constant of the preregistered
@@ -59,6 +63,37 @@ def member_mask(
     mask = month_rows[np.maximum(slot, 0)]
     mask[slot < 0] = False
     return mask
+
+
+def eligible_members(
+    rows: Iterable[tuple[dt.date, str, str, float, float]],
+    built: Sequence[dt.date],
+    eligibility: Eligibility,
+) -> dict[dt.date, frozenset[str]]:
+    """Members per built month-end under a spec's predicate, from the stored facts
+    (as_of, symbol, security_type, median_dollar_volume, close). Walked month by month as the
+    membership rule is: a name enters at the entry floor, stays at the exit floor, and starts
+    over after any month it fails or has no row."""
+    by_month: dict[dt.date, list[tuple[str, float]]] = {as_of: [] for as_of in built}
+    types = frozenset(eligibility.types)
+    for as_of, symbol, security_type, dollar, close in rows:
+        if security_type in types and close >= eligibility.min_close:
+            by_month[as_of].append((symbol, dollar))
+    out: dict[dt.date, frozenset[str]] = {}
+    state: frozenset[str] = frozenset()
+    for as_of in sorted(by_month):
+        state = frozenset(
+            symbol
+            for symbol, dollar in by_month[as_of]
+            if dollar
+            >= (
+                eligibility.dollar_volume_exit
+                if symbol in state
+                else eligibility.dollar_volume_enter
+            )
+        )
+        out[as_of] = state
+    return out
 
 
 def core_symbols(

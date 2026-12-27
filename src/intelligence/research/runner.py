@@ -199,6 +199,7 @@ async def _universe(
             start=spec.panel.start,
             end_exclusive=spec.panel.end_exclusive,
             exclusion=spec.panel.universe_exclusion,
+            eligibility=spec.panel.eligibility,
         )
         return inputs.symbols, inputs
     return await snapshot.universe_symbols(dsn, spec.panel.universe), None
@@ -1999,6 +2000,14 @@ async def _load_panel(spec: FamilySpec, ctx: RunContext) -> tuple[Panel, str, st
         "universe_exclusion": (
             (manifest.get("membership") or {}).get("exclusion"),
             spec.panel.universe_exclusion,
+        ),
+        "eligibility": (
+            (manifest.get("membership") or {}).get("eligibility"),
+            (
+                None
+                if spec.panel.eligibility is None
+                else spec.panel.eligibility.model_dump(mode="json")
+            ),
         ),
         "member_mask": (
             panel.member is not None,

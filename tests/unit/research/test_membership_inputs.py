@@ -9,13 +9,14 @@ import pytest
 
 from src.intelligence import universe_membership
 from src.intelligence.research import snapshot
-from src.intelligence.research.spec import PanelSpec
+from src.intelligence.research.spec import Eligibility, PanelSpec
 
 D = dt.date
 
 
 class _Pool:
-    def __init__(self, ledger, rows, seen=("OLD",), rules=None, tier_rows=()):
+    def __init__(self, ledger, rows, seen=("OLD",), rules=None, tier_rows=(), fact_rows=()):
+        self.fact_rows = fact_rows
         self.ledger, self.rows, self.seen, self.tier_rows = ledger, rows, seen, tier_rows
         self.rules = rules or [universe_membership.rule_id_for(d) for d in ledger]
 
@@ -26,6 +27,9 @@ class _Pool:
             self.last_member_sql = sql
             rows = self.tier_rows if sql == snapshot._TIER_ROWS_SQL else self.rows
             return [{"as_of": d, "symbol": s} for d, s in rows]
+        if sql == snapshot._MEMBER_FACT_ROWS_SQL:
+            keys = ("as_of", "symbol", "security_type", "median_dollar_volume", "close")
+            return [dict(zip(keys, row, strict=True)) for row in self.fact_rows]
         return [{"symbol": s} for s in self.seen]  # the seen-names query
 
     async def close(self):
@@ -213,3 +217,26 @@ def test_the_corpus_tier_list_and_the_research_tier_rows_share_one_predicate():
     assert um.TIER_5M_PREDICATE in snapshot._TIER_ROWS_SQL
     assert snapshot._TIER_ROWS_SQL == um.TIER_MEMBER_ROWS_SQL
     assert um.EVER_TIER_5M_SQL.endswith(f"WHERE {um.TIER_5M_PREDICATE}")
+
+
+def test_an_eligibility_predicate_narrows_members_and_columns_and_is_pinned(monkeypatch):
+    stored = [
+        (LEDGER[0], "A", "CS", 2e6, 10.0),
+        (LEDGER[0], "SPY", "ETF", 9e9, 400.0),
+        (LEDGER[1], "A", "CS", 2e6, 10.0),
+    ]
+    pool = _Pool(LEDGER, [], fact_rows=stored)
+
+    async def fake(dsn):
+        return pool
+
+    monkeypatch.setattr(snapshot, "read_only_pool", fake)
+    block = Eligibility(
+        types=["CS", "ADRC"], dollar_volume_enter=1e6, dollar_volume_exit=5e5, min_close=1.0
+    )
+    got = asyncio.run(snapshot.membership_inputs("x", "universe_membership", eligibility=block))
+    assert got.symbols == ["A"]
+    assert got.members_by_as_of == {LEDGER[0]: frozenset({"A"}), LEDGER[1]: frozenset({"A"})}
+    assert got.manifest["membership"]["eligibility"] == block.model_dump(mode="json")
+    # without the predicate the manifest is as it was: recorded snapshot hashes do not move
+    assert "eligibility" not in _read(monkeypatch, _Pool(LEDGER, ROWS)).manifest["membership"]

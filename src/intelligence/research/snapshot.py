@@ -54,6 +54,7 @@ from src.intelligence.research import (
 from src.intelligence.research import dividends as dividends_mod
 from src.intelligence.research import panel as panel_mod
 from src.intelligence.research.panel import Panel
+from src.intelligence.research.spec import Eligibility
 from src.intelligence.statistics.feature_coverage import SymbolCounts
 
 logger = structlog.get_logger(__name__)
@@ -583,6 +584,10 @@ class MembershipInputs:
 
 
 _MEMBER_ROWS_SQL = "SELECT as_of, symbol FROM universe_membership ORDER BY as_of, symbol"
+_MEMBER_FACT_ROWS_SQL = (
+    "SELECT as_of, symbol, security_type, median_dollar_volume, close FROM universe_membership "
+    "ORDER BY as_of, symbol"
+)
 # The 5m tier rows (amendment 2026-11-15) share their predicate with the corpus's tier list
 # (universe_membership.TIER_5M_PREDICATE), so the corpus and the IC panel read one tier.
 _TIER_ROWS_SQL = universe_membership.TIER_MEMBER_ROWS_SQL
@@ -595,6 +600,7 @@ async def membership_inputs(
     start: str | None = None,
     end_exclusive: str | None = None,
     exclusion: str | None = None,
+    eligibility: Eligibility | None = None,
 ) -> MembershipInputs:
     """The point-in-time membership for a `universe_membership*` spec.
 
@@ -603,7 +609,9 @@ async def membership_inputs(
     names that are members at 90 percent or more of the built month-ends inside the span (which
     it then requires: `start` and `end_exclusive`). A pinned
     exclusion is dropped from both the columns and every month's members, and its id, size and
-    hash go into the manifest, so the exclusion is inside the snapshot hash.
+    hash go into the manifest, so the exclusion is inside the snapshot hash. A spec's
+    `eligibility` predicate narrows every month's members (before the core share and the
+    columns) and goes into the manifest the same way.
     """
     if universe not in MEMBERSHIP_UNIVERSES:
         raise ValueError(f"{universe!r} is not a membership universe: {MEMBERSHIP_UNIVERSES}")
@@ -625,16 +633,29 @@ async def membership_inputs(
         months, last = len(ledger), ledger[-1][0]
         rule_id = universe_membership.ledger_rule_label(ledger)
         built = [as_of for as_of, _ in ledger]
-        rows = await pool.fetch(_TIER_ROWS_SQL if "_5m" in universe else _MEMBER_ROWS_SQL)
+        if eligibility is not None:
+            rows = await pool.fetch(_MEMBER_FACT_ROWS_SQL)
+        else:
+            rows = await pool.fetch(_TIER_ROWS_SQL if "_5m" in universe else _MEMBER_ROWS_SQL)
         excluded = [] if exclusion is None else await EXCLUSIONS[exclusion](pool)
     finally:
         await pool.close()
     drop = set(excluded)
-    by_month: dict[date, set[str]] = {as_of: set() for as_of in built}
-    for r in rows:
-        if r["symbol"] not in drop:
+    if eligibility is None:
+        by_month: dict[date, set[str]] = {as_of: set() for as_of in built}
+        for r in rows:
             by_month[r["as_of"]].add(r["symbol"])
-    members = {as_of: frozenset(names) for as_of, names in by_month.items()}
+        members = {as_of: frozenset(names) - drop for as_of, names in by_month.items()}
+    else:
+        walked = membership.eligible_members(
+            (
+                (r["as_of"], r["symbol"], r["security_type"], r["median_dollar_volume"], r["close"])
+                for r in rows
+            ),
+            built,
+            eligibility,
+        )
+        members = {as_of: names - drop for as_of, names in walked.items()}
     if universe.endswith("_core"):
         if start is None or end_exclusive is None:
             raise ValueError(
@@ -672,6 +693,8 @@ async def membership_inputs(
             ),
         }
     }
+    if eligibility is not None:
+        manifest["membership"]["eligibility"] = eligibility.model_dump(mode="json")
     return MembershipInputs(symbols, members, manifest)
 
 

@@ -53,6 +53,7 @@ from pydantic import (
 )
 
 from src.core.canonical_json import canonical_json
+from src.intelligence import universe_membership
 
 MEMBER_PREFIX = "src.intelligence.research.families."
 
@@ -72,6 +73,37 @@ class TotalReturnSpec(BaseModel):
     model_config = _STRICT
     suspect_yield: float = Field(gt=0, lt=1)
     unknown_dividends: Literal["price"] | None = None
+
+
+class Eligibility(BaseModel):
+    """Which members a spec trades, from the facts stored at each month-end (per-strategy
+    universe design, approach A). All four values are preregistered; a floor below what the
+    table was built with is refused, since a missing row would read as "not eligible"."""
+
+    model_config = _STRICT
+    types: list[Literal["ADRC", "CS", "ETF"]] = Field(min_length=1)
+    dollar_volume_enter: float
+    dollar_volume_exit: float
+    min_close: float
+
+    @field_validator("types")
+    @classmethod
+    def _one_order(cls, value: list[str]) -> list[str]:
+        return sorted(set(value))
+
+    @model_validator(mode="after")
+    def _within_the_table(self) -> Eligibility:
+        rule = universe_membership.RULE
+        if not rule.exit_floor <= self.dollar_volume_exit <= self.dollar_volume_enter:
+            raise ValueError(
+                f"need {rule.exit_floor:.0f} <= dollar_volume_exit <= dollar_volume_enter"
+            )
+        if self.dollar_volume_enter < rule.entry_floor or self.min_close < rule.min_close:
+            raise ValueError(
+                f"the table holds names from {rule.entry_floor:.0f} a day and a close of "
+                f"{rule.min_close}: a lower floor cannot be answered"
+            )
+        return self
 
 
 class PanelSpec(BaseModel):
@@ -104,6 +136,9 @@ class PanelSpec(BaseModel):
     # universe before S0 and recorded in the manifest with its hash. Optional, absent from every
     # earlier spec, so their hashes are unchanged.
     universe_exclusion: Literal["seen_names"] | None = None
+    # Narrows the daily membership universes before S0, so S1 and the members see the same
+    # names. Optional, absent from every earlier spec, so their hashes are unchanged.
+    eligibility: Eligibility | None = None
     # Plan 187-15: optional S0 arrays (high and low bars, each name's point-in-time SCH sector);
     # absent from every earlier spec, so their hashes are unchanged.
     # Plan 184-06: closes_at, each row's availability time (clock.closes_at), for aligned inputs.
@@ -138,6 +173,13 @@ class PanelSpec(BaseModel):
                 f"universe_exclusion {self.universe_exclusion!r} applies to the membership "
                 f"universes, not {self.universe!r}"
             )
+        return self
+
+    @model_validator(mode="after")
+    def _eligibility_needs_the_daily_membership(self) -> PanelSpec:
+        daily = ("universe_membership", "universe_membership_core")
+        if self.eligibility is not None and self.universe not in daily:
+            raise ValueError(f"eligibility applies to {daily}, not {self.universe!r}")
         return self
 
     @model_validator(mode="after")
@@ -710,6 +752,7 @@ _OPTIONAL_PANEL_FIELDS = (
     "total_return",
     "fields",
     "universe_exclusion",
+    "eligibility",
 )
 # The same for scoring and the combiner: specs run under E16 keep their hashes.
 _OPTIONAL_SCORING_FIELDS = ("timing_statistic",)
