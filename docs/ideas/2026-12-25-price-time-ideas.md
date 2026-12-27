@@ -290,7 +290,7 @@ Which older ideas the daily blend (todo 442) already uses. Matched by member nam
 |---|---|
 | Inputs already in the blend, in this or a close form | corpus features through a combiner; low risk (H-B); 52-week high (F9); volume and order flow (F10) and volume shock; short-term reversal (F4, short lags); one-day overnight and gap parts of F2; range percentile; microstructure spread proxies; named levels and zones; momentum acceleration; daily return skew; cross-sectional ranks |
 | Price only, not in the blend, screened and short of power or cost | residual momentum; same-month seasonality; dividend month; residual lag curve; daytime-reversal frequency; discordant semibeta; auction share; night persistence; neighbour lead-lag; end-of-day reversal; stock-bond rebalancing; leveraged hedging; month-end cash; closing-auction reversal; closed-market ETFs |
-| Price only, not in the blend, never power screened | auction-to-auction hold and timing grid (intraday, drafted); cross-timeframe family and divergence; 5m realized skew; ETF and group lead-lag (F3); period-end marking and flows (F5, F6); options expiry (F8); time-series momentum across assets; industry momentum; immediacy in less liquid ETFs; Treasury auction cycle; 1d volume profile; change in HMM probability; extended hours; spread pairs; leveraged pair decay |
+| Price only, not in the blend, never power screened | auction-to-auction hold and timing grid (intraday, drafted); cross-timeframe family and divergence; 5m realized skew; ETF and group lead-lag (F3); period-end marking and flows (F5, F6); options expiry (F8); time-series momentum across assets; industry momentum; immediacy in less liquid ETFs; Treasury auction cycle; 1d volume profile; change in HMM probability; extended hours; spread pairs; leveraged pair decay (ten rows screened 2026-12-27, [below](#retest-screens-2026-12-27)) |
 | Waits on data that can be dated, or filings (later, per the owner) | short interest (parked on null size); earnings premium and drift; news; fundamentals; 10-K text and late filings; insiders; 13F; biotech; sentiment; sector and theme exposure (classification starts 2026-09-25, so no history to test) |
 | Not a signal | regime states, combiners, construction rules, platform items |
 
@@ -317,32 +317,44 @@ and are not checked against the final published versions; member strengths marke
 
 | Rank | Row | Effect used | Power | Cost | What stops it |
 |---|---|---|---|---|---|
-| 1 | Equity stat arb, PCA residuals | Avellaneda and Lee: 1.44 net 1997-2007, 0.9 in 2003-2007, at 5 bp a trade, fills at the signal's close; gross derived below | 0.05 to 0.80; 0.05 to 0.42 on 2003-2007 | fails at the open; can pay at the close | close execution is not ruled; overlap with the blend |
-| 2 | F2 overnight versus intraday | night and day persistence, table above | 0.75 (nothing permanent, no breadth loss) down to 0.11; 0.23 with a quarter permanent | fails the half-spread | cost rule, a second statistic, close-to-open target |
-| 3 | Time-series momentum | Moskowitz and others: 1.17 gross over 67 futures and forwards | 0.04 (0.09 over 20 years), an upper bound for our ETFs | low turnover, not computed | power; does not fit the residual target, construction unbuilt |
+| 1 | Equity stat arb, PCA residuals | Avellaneda and Lee: 1.44 net 1997-2007, 0.9 in 2003-2007, at 5 bp a trade, fills at the signal's close; gross derived below | 0.05 to 0.80; 0.05 to 0.42 on 2003-2007 | depends on execution, spread and name floor (below) | close execution is not ruled; overlap with the blend |
+| 2 | F2 overnight versus intraday | night and day persistence, table above | night and day: 0.02 to 0.85; 0.75 at 15.5 years with nothing permanent and no breadth loss | fails the half-spread | cost rule, stored-open price error, close-to-open target; a second statistic if a tilt is permanent |
+| 3 | Time-series momentum | Hurst, Ooi and Pedersen: 1.17 gross over 67 markets (from a search summary) | 0.04 (0.09 over 20 years), an upper bound for our ETFs | low turnover, not computed | power; does not fit the residual target, construction unbuilt |
 | 4 | H-C seasonality | 0.40, or 0.68 on one agent's reading (judged) | 0.01 to 0.09, upper bound: seasonality sets have about 9 tested years | not computed here | power; already screened |
 | 5 | F10 volume and order flow | 0.30 (judged) | below 0.01 | not computed | power; inputs already in the blend |
 | 6 | F9 52-week high | 0.20 (judged) | below 0.01 | not computed | power; input already in the blend |
-| - | Spread and pair reversion | Gatev and others report about 11% a year on top pairs to 2002, later work a decline; no Sharpe checked | not computed, needs about 1.0 | not computed | no usable size; construction unbuilt |
-| - | Cross-timeframe family | no published effect found or searched for | not computable, needs about 1.0 | not computed | no size; at 1d `ctf_momentum` is a same-timeframe oscillator |
-| - | Cross-timeframe divergence | as above | not computable | not computed | no size; kernel unbuilt |
-| - | Volume-price and dominance | as above | not computable | not computed | no size |
+| - | Spread and pair reversion | Gatev and others report up to about 12% a year on top pairs, 1962 to 1997, later work a decline; no Sharpe checked | not computed, needs about 1.0 | not computed | no usable size; construction unbuilt |
+| - | Cross-timeframe family | no published size known, not searched | not computed; a published size would need about 2.06 | not computed | no size; at 1d `ctf_momentum` is a same-timeframe oscillator |
+| - | Cross-timeframe divergence | as above | not computed | not computed | no size; kernel unbuilt |
+| - | Volume-price and dominance | as above | not computed | not computed | no size |
 
 **Stat arb derivation.** The test statistic charges no cost, so power needs a gross Sharpe. Gross = net + (252 x traded
 per day x 5 bp) / annual volatility. The paper states neither turnover nor gross: traded per day per $1 long and $1
-short is assumed 0.25 to 0.5 (median reversion time 7.5 days) and volatility 6% to 10%.
+short is assumed 0.25 to 0.5 and volatility 6% to 10%. A book held for the median reversion time of 7.5 days trades
+about 0.53 a day, so 0.5 is near the centre rather than the top; faster trading raises both derived gross and cost.
 
 | Period | Derived gross | Half | Gross return at half, % a year | Power 15.5 / 18 years |
 |---|---|---|---|---|
 | 1997-2007 | 1.75 to 2.49 | 0.88 to 1.25 | 5.9 to 10.3 | 0.28 to 0.80 / 0.37 to 0.89 |
 | 2003-2007 | 1.22 to 1.95 | 0.61 to 0.98 | 4.3 to 7.7 | 0.05 to 0.42 / 0.07 to 0.54 |
 
-Cost at 0.25 to 0.5 traded a day (`book_turnover_screen`): at the open, median spread, 11 to 22% a year for the mean of
-the buckets above $25M and 4.8 to 9.6% above $250M; at the close 2.3 to 4.6% and 1.1 to 2.3%. The paper fills at the
-close that makes the signal; our rule fills at the next open, and what one session's delay costs is not measured.
+Cost in % a year at 0.25 / 0.5 traded a day (`book_turnover_screen` arithmetic), to set against the gross return at the
+same turnover. "Above $25M" is the mean of the four buckets; "above $250M" is the top bucket.
+
+| Fill and spread | Above $25M | Above $250M | 2003-2007 result |
+|---|---|---|---|
+| Open, median | 11.0 / 21.9 | 4.8 / 9.6 | above $25M fails; above $250M net -3.7 to +1.3 |
+| Open, p75 | 20.6 / 41.2 | 8.6 / 17.1 | fails |
+| Close, median | 2.3 / 4.6 | 1.2 / 2.3 | pays |
+| Close, p75 | 4.3 / 8.6 | 2.1 / 4.1 | above $25M net -2.7 to +1.8; above $250M pays |
+
+Gross return at half on 2003-2007 is 4.3 to 6.1% at 0.25 a day and 5.9 to 7.7% at 0.5. Restricting to names above $250M
+costs breadth, which these power figures leave out (name counts are in the night persistence section). The paper fills
+at the close that makes the signal; our rule fills at the next open, and what one session's delay costs is not measured.
 
 **Verdict.** No row is shown to clear both power and cost. Stat arb ranks first because it is the only row that fits the
-residual target and reaches power 0.5 under any assumption without also needing a second statistic; F2 needs one, and
+residual target and reaches power 0.5 under some assumption. F2 needs a close-to-open target, has an open stored-open
+price problem and fails the registered half-spread, and
 time-series momentum cannot reach 0.5 even as an upper bound. It is not ready for a card to be counted: the recent period
 says power below 0.5, and short-term reversal members already sit in the blend. What would change the odds: close
 execution (todo 847: ruled only if 442 is selected), longer history, or members near 0.6. The next no-look step is rank
