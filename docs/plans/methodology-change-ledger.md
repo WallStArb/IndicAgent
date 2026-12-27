@@ -3754,3 +3754,21 @@ Reading rule: a concept check. Nothing is selected or promoted from it unless t 
 price returns, so dividend mornings carry the drop; the underlyings are not the funds' exact indexes (SOXX, XLF, TLT).
 
 Looks charged: 1, by this entry. `research_run` gets no row, so a count taken from it must add this one.
+
+## 2026-12-26g: result of the 2026-12-26f leveraged pair concept check: not selected (one look, run once)
+
+Run once at 186efa54e, 2026-12-27T00:59Z, exit 0; output sha256
+95e7fa35bb83fb8709c35529f9ed0b889ed1fd34bf530da79662815297c11916 (kept in the lead's private logs). Basket, 2760
+sessions: +2.79% a year per gross dollar, Newey-West t +2.14, Sharpe +0.88. t is far below the counted bar (about
+4.04): nothing is selected or promoted, and no setting is changed or rerun.
+
+Disclosure. Pairs: QQQ +2.99% (t +2.09); SOXX +7.38% (t +2.83); XLF +0.55% (t +0.51); IWM +1.08% (t +0.81); TLT +0.98%
+(t +2.63). Years: 2015 +0.30%, 2016 +0.64%, 2017 -0.09%, 2018 +2.41%, 2019 +0.95%, 2020 +19.27%, 2021 +2.65%, 2022
++1.00%, 2023 -0.15%, 2024 +1.08%, 2025 +2.48%. Without 2020 the basket averages about +1.1% (arithmetic from these
+rows). Parts: 9am +1.48% (t +2.07), -9ab +1.30% (t +1.77). Dropped dates are in the output; XLF lacks 2020-03-11 to
+03-17 and SOXX 14 entry dates in 2015 to 2017.
+
+Limits, as declared in 26f: gross of fees, financing, borrow and trading costs, none of which is measured here; price
+returns; underlyings rather than the funds. 2015 to 2025 is now seen for this idea and cannot confirm it.
+
+Looks charged: the one 26f charged; none further.
