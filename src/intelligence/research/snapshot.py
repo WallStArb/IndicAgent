@@ -653,7 +653,7 @@ async def membership_inputs(
                 for r in rows
             ),
             built,
-            eligibility,
+            **eligibility.model_dump(),
         )
         members = {as_of: names - drop for as_of, names in walked.items()}
     if universe.endswith("_core"):

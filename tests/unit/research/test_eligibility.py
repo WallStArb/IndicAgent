@@ -22,7 +22,7 @@ def _row(as_of, symbol, security_type="CS", dollar=2e6, close=10.0):
 
 def test_only_the_declared_types_stay():
     rows = [_row(JAN, "A"), _row(JAN, "B", "ADRC"), _row(JAN, "SPY", "ETF")]
-    got = membership.eligible_members(rows, [JAN], STOCKS)
+    got = membership.eligible_members(rows, [JAN], **STOCKS.model_dump())
     assert got == {JAN: frozenset({"A", "B"})}
 
 
@@ -34,13 +34,13 @@ def test_a_name_enters_at_the_entry_floor_stays_at_the_exit_floor_and_resets_on_
         _row(JAN, "B", dollar=2e6),
         _row(MAR, "B", dollar=7e5),  # no FEB row: state reset, an entrant again
     ]
-    got = membership.eligible_members(rows, [JAN, FEB, MAR], STOCKS)
+    got = membership.eligible_members(rows, [JAN, FEB, MAR], **STOCKS.model_dump())
     assert got == {JAN: frozenset({"B"}), FEB: frozenset({"A"}), MAR: frozenset({"A"})}
 
 
 def test_min_close_gates_the_month():
     spec = STOCKS.model_copy(update={"min_close": 5.0})
-    got = membership.eligible_members([_row(JAN, "A", close=4.0)], [JAN], spec)
+    got = membership.eligible_members([_row(JAN, "A", close=4.0)], [JAN], **spec.model_dump())
     assert got == {JAN: frozenset()}
 
 
@@ -97,8 +97,8 @@ def test_a_months_members_read_only_facts_dated_at_or_before_it():
         _row(MAR, "B", "ETF"),
         _row(MAR, "C", dollar=9e9),
     ]
-    full = membership.eligible_members(rows, built, STOCKS)
+    full = membership.eligible_members(rows, built, **STOCKS.model_dump())
     for i, cut in enumerate(built, start=1):
         known = [r for r in rows if r[0] <= cut]
-        got = membership.eligible_members(known, built[:i], STOCKS)
+        got = membership.eligible_members(known, built[:i], **STOCKS.model_dump())
         assert got == {as_of: full[as_of] for as_of in built[:i]}
