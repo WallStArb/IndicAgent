@@ -13,7 +13,11 @@ from datetime import UTC, date, datetime, time, timedelta
 import pytest
 
 from services import universe_membership_writer as w
-from services.bar_hold import REASON_IDENTITY_DOUBT, REASON_UNRESOLVED_LOAD
+from services.bar_hold import (
+    REASON_IDENTITY_DOUBT,
+    REASON_SPLIT_DOUBT,
+    REASON_UNRESOLVED_LOAD,
+)
 from src.intelligence.bars.daily_rule import RAW_DAILY_SERIES
 from src.intelligence.bars.sessions import nyse_sessions
 
@@ -48,7 +52,7 @@ _TABLES = {
     "NULL::text AS timeframe, NULL::timestamptz AS ask_start, NULL::timestamptz AS ask_end, "
     "false AS complete, false AS has_partial WHERE false",
     "bar_hold_current": "SELECT NULL::text AS symbol, NULL::text AS timeframe, "
-    "NULL::text AS reason WHERE false",
+    "NULL::text AS reason, NULL::date AS first_affected_date WHERE false",
     "ohlcv_feed_load_current": "SELECT 'massive' AS vendor, '1d' AS timeframe, "
     "'2026-12-01'::date AS month, ARRAY['2026-12-01', '2026-12-02']::date[] AS file_days, "
     """'{"GONE": "not listed"}'::jsonb AS unresolved""",
@@ -81,6 +85,7 @@ async def _judge(**changes: str) -> dict[str, w.CaptureGap]:
             ["massive"],
             REASON_IDENTITY_DOUBT,
             REASON_UNRESOLVED_LOAD,
+            REASON_SPLIT_DOUBT,
         )
     finally:
         await conn.close()
@@ -112,7 +117,8 @@ async def test_an_identity_hold_never_excuses_a_raw_bar_that_is_not_canonical(re
         market_data_ohlcv=_TABLES["market_data_ohlcv"] + " WHERE s <> 'THIN'",
         ohlcv_raw="SELECT 'THIN' AS symbol, 'massive' AS vendor, 'day_agg' AS kind, "
         "'1d' AS timeframe, '2026-12-01 05:00+00'::timestamptz AS \"timestamp\"",
-        bar_hold_current=f"SELECT 'THIN' AS symbol, '1d' AS timeframe, {reasons} AS reason",
+        bar_hold_current=f"SELECT 'THIN' AS symbol, '1d' AS timeframe, {reasons} AS reason, "
+        "NULL::date AS first_affected_date",
     )
     assert gaps["THIN"] == w.CaptureGap("THIN", 0, 1, held, 0)
 
@@ -139,10 +145,53 @@ async def test_an_unresolved_load_hold_excuses_only_days_such_a_load_covers(
         market_data_ohlcv=_TABLES["market_data_ohlcv"] + " WHERE s <> 'THIN'",
         ohlcv_raw="SELECT 'THIN' AS symbol, 'massive' AS vendor, 'day_agg' AS kind, "
         "'1d' AS timeframe, '2026-12-01 05:00+00'::timestamptz AS \"timestamp\"",
-        bar_hold_current="SELECT 'THIN' AS symbol, '1d' AS timeframe, 'unresolved_load' AS reason",
+        bar_hold_current="SELECT 'THIN' AS symbol, '1d' AS timeframe, 'unresolved_load' AS reason, "
+        "NULL::date AS first_affected_date",
         ohlcv_feed_load_current=record,
     )
     assert (gaps["THIN"].held, gaps["THIN"].excused_unresolved) == (excused, excused)
+
+
+_SPLIT_RECORD = '{"THIN": "unrecorded_split 2026-12-01"}'
+
+
+def _split_case(first: str, *, file_days: str = "'2026-12-01', '2026-12-02'", unresolved=False):
+    """THIN holds a raw bar on 12-01 and no canonical bar, under a split_doubt hold from ``first``
+    (and an unresolved_load hold, its load record naming its identity, when ``unresolved``)."""
+    record = '{"THIN": "identity: no identifier"}' if unresolved else _SPLIT_RECORD
+    holds = f"SELECT 'THIN' AS symbol, '1d' AS timeframe, 'split_doubt' AS reason, '{first}'::date AS first_affected_date"
+    if unresolved:
+        holds += " UNION ALL SELECT 'THIN', '1d', 'unresolved_load', NULL::date"
+    return _judge(
+        market_data_ohlcv=_TABLES["market_data_ohlcv"] + " WHERE s <> 'THIN'",
+        ohlcv_raw="SELECT 'THIN' AS symbol, 'massive' AS vendor, 'day_agg' AS kind, "
+        "'1d' AS timeframe, '2026-12-01 05:00+00'::timestamptz AS \"timestamp\"",
+        bar_hold_current=holds,
+        ohlcv_feed_load_current="SELECT 'massive' AS vendor, '1d' AS timeframe, "
+        f"'2026-12-01'::date AS month, ARRAY[{file_days}]::date[] AS file_days, "
+        f"'{record}'::jsonb AS unresolved",
+    )
+
+
+@pytest.mark.parametrize(
+    ("first", "file_days", "excused"),
+    [
+        ("2026-12-01", "'2026-12-01', '2026-12-02'", True),
+        ("2026-12-02", "'2026-12-01', '2026-12-02'", False),  # a bar from before the hold
+        ("2026-12-01", "'2026-12-02'", False),  # a day in no recorded load
+    ],
+    ids=["covered", "before_the_hold", "not_loaded"],
+)
+async def test_a_split_doubt_hold_excuses_only_loaded_days_from_its_first_affected_day(
+    first, file_days, excused
+):
+    gap = (await _split_case(first, file_days=file_days))["THIN"]
+    assert (gap.held, gap.excused_split, gap.excused_unresolved) == (excused, excused, False)
+
+
+async def test_a_split_hold_beside_an_unresolved_one_keeps_the_name_in_both_counts():
+    gap = (await _split_case("2026-12-01", unresolved=True))["THIN"]
+    assert (gap.held, gap.excused_split, gap.excused_unresolved) == (True, True, True)
 
 
 async def _gaps(first: date, last: date) -> dict[str, tuple]:
@@ -172,6 +221,7 @@ async def _gaps(first: date, last: date) -> dict[str, tuple]:
             list(w._DAILY_FILE_VENDORS),
             REASON_IDENTITY_DOUBT,
             REASON_UNRESOLVED_LOAD,
+            REASON_SPLIT_DOUBT,
         )
         known = await conn.fetchval(
             "SELECT count(DISTINCT symbol) FROM ohlcv_raw WHERE timeframe = '1d' "

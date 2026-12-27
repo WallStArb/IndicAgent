@@ -61,7 +61,11 @@ from typing import Any, NamedTuple
 import asyncpg
 import numpy as np
 
-from services.bar_hold import REASON_IDENTITY_DOUBT, REASON_UNRESOLVED_LOAD
+from services.bar_hold import (
+    REASON_IDENTITY_DOUBT,
+    REASON_SPLIT_DOUBT,
+    REASON_UNRESOLVED_LOAD,
+)
 from services.batch_support.db import load_apr_dict_async
 from src.config.settings import Settings
 from src.core.agent.base_batch import BaseBatch
@@ -163,7 +167,8 @@ _DAILY_FILE_VENDORS: tuple[str, ...] = ("massive",)
 # $5/$6 the daily rule's (vendor, kind) series zipped, $7/$8 _DAILY_ASK_ROUTES zipped,
 # $9 _DAILY_FILE_VENDORS, $10 REASON_IDENTITY_DOUBT (that hold excuses nothing: _DOUBTED_SQL),
 # $11 REASON_UNRESOLVED_LOAD (excuses only raw bars on days a recorded load left the name unresolved
-# for its identity, never an unrecorded day or an unrecorded split).
+# for its identity, never an unrecorded day or an unrecorded split), $12 REASON_SPLIT_DOUBT
+# (excuses only raw bars on days a recorded load holds, from the hold's first affected day).
 _CAPTURE_GAP_SQL = """
 WITH g AS (SELECT DISTINCT unnest($1::text[]) AS symbol),
 d AS (SELECT unnest($2::date[]) AS day),
@@ -214,41 +219,54 @@ asked AS (
      WHERE a.timeframe = '1d' AND a.complete AND NOT a.has_partial
        AND a.ask_end >= $3 AND a.ask_start < $4
 ),
+hold AS (
+    SELECT symbol,
+           bool_or(reason = $11) AS unresolved_hold,
+           min(first_affected_date) FILTER (WHERE reason = $12) AS split_from,
+           bool_or(reason = $12) AS split_hold,
+           bool_or(reason NOT IN ($10, $11, $12)) AS other_hold
+      FROM bar_hold_current
+     WHERE timeframe = '1d'
+     GROUP BY symbol
+),
 judged AS (
     SELECT gap.symbol,
            raw.symbol IS NOT NULL AS raw_bar,
            asked.symbol IS NOT NULL OR file_day.day IS NOT NULL AS answered,
            asked.symbol IS NULL AND coalesce(file_day.unresolved ? gap.symbol, false) AS unresolved,
            raw.symbol IS NOT NULL
-               AND NOT coalesce(starts_with(file_day.unresolved ->> gap.symbol, 'identity: '), false)
-               AS uncovered
+               AND coalesce(starts_with(file_day.unresolved ->> gap.symbol, 'identity: '), false)
+               AND coalesce(hold.unresolved_hold, false) AS unresolved_cover,
+           raw.symbol IS NOT NULL AND file_day.day IS NOT NULL
+               AND coalesce(gap.day >= hold.split_from, false) AS split_cover
       FROM gap
+      LEFT JOIN hold ON hold.symbol = gap.symbol
       LEFT JOIN raw ON raw.symbol = gap.symbol AND raw.vendor = gap.vendor AND raw.day = gap.day
       LEFT JOIN asked
         ON asked.symbol = gap.symbol AND asked.vendor = gap.vendor AND asked.day = gap.day
       LEFT JOIN file_day ON file_day.vendor = gap.vendor AND file_day.day = gap.day
+),
+named AS (
+    SELECT symbol,
+           count(*) FILTER (WHERE NOT raw_bar AND NOT answered AND NOT unresolved) AS unasked_days,
+           count(*) FILTER (WHERE raw_bar) AS underived_days,
+           count(*) FILTER (WHERE NOT raw_bar AND unresolved) AS unresolved_days,
+           bool_or(raw_bar AND NOT unresolved_cover AND NOT split_cover) AS uncovered,
+           bool_or(unresolved_cover) AS unresolved_cover,
+           bool_or(split_cover) AS split_cover
+      FROM judged
+     GROUP BY symbol
+    HAVING bool_or(raw_bar OR unresolved OR NOT answered)
 )
-SELECT judged.symbol,
-       count(*) FILTER (WHERE NOT raw_bar AND NOT answered AND NOT unresolved) AS unasked_days,
-       count(*) FILTER (WHERE raw_bar) AS underived_days,
-       EXISTS (SELECT 1 FROM bar_hold_current h
-                WHERE h.symbol = judged.symbol AND h.timeframe = '1d'
-                  AND h.reason NOT IN ($10, $11))
-           OR (NOT bool_or(uncovered)
-               AND EXISTS (SELECT 1 FROM bar_hold_current h
-                            WHERE h.symbol = judged.symbol AND h.timeframe = '1d'
-                              AND h.reason = $11)) AS held,
-       count(*) FILTER (WHERE NOT raw_bar AND unresolved) AS unresolved_days,
-       bool_or(raw_bar) AND NOT bool_or(uncovered)
-           AND EXISTS (SELECT 1 FROM bar_hold_current h
-                        WHERE h.symbol = judged.symbol AND h.timeframe = '1d' AND h.reason = $11)
-           AND NOT EXISTS (SELECT 1 FROM bar_hold_current h
-                            WHERE h.symbol = judged.symbol AND h.timeframe = '1d'
-                              AND h.reason NOT IN ($10, $11)) AS excused_unresolved
-  FROM judged
- GROUP BY judged.symbol
-HAVING bool_or(raw_bar OR unresolved OR NOT answered)
- ORDER BY judged.symbol
+SELECT symbol, unasked_days, underived_days,
+       coalesce(other_hold, false)
+           OR (NOT uncovered AND coalesce(unresolved_hold OR split_hold, false)) AS held,
+       unresolved_days,
+       unresolved_cover AND NOT uncovered AND NOT coalesce(other_hold, false) AS excused_unresolved,
+       split_cover AND NOT uncovered AND NOT coalesce(other_hold, false) AS excused_split
+  FROM named
+  LEFT JOIN hold USING (symbol)
+ ORDER BY symbol
 """
 # Candidates whose ticker may be another security's. Asked apart from the gaps: a name whose bars were
 # all derived before the doubt has no gap, and those bars are the ones in doubt.
@@ -315,20 +333,40 @@ class CaptureGap(NamedTuple):
     held: bool
     unresolved_days: int = 0
     excused_unresolved: bool = False
+    excused_split: bool = False
 
 
 MAX_EXCUSED_KEY = "threshold.universe_membership.max_excused_unresolved"
+MAX_SPLIT_EXCUSED_KEY = "threshold.universe_membership.max_excused_split_doubt"
+# (limit key, CaptureGap field, warning event, what the names were excused for, what to do past it)
+_EXCUSALS = (
+    (
+        MAX_EXCUSED_KEY,
+        "excused_unresolved",
+        "unresolved_excused",
+        "an unresolved load",
+        "rule their identities and load the month again",
+    ),
+    (
+        MAX_SPLIT_EXCUSED_KEY,
+        "excused_split",
+        "split_doubt_excused",
+        "a split doubt",
+        "record their splits and derive them",
+    ),
+)
 
 
-def excused_problem(as_of: date, excused: Sequence[str], limit: int) -> str | None:
+def excused_problem(
+    as_of: date, excused: Sequence[str], limit: int, key: str, cause: str, remedy: str
+) -> str | None:
     """Why month-end `as_of` excuses too many names to be built, or None. An excused name enters on
     bars up to its last vouched day, so past a few names the month is a stale universe."""
     if len(excused) <= limit:
         return None
     return (
-        f"month-end {as_of}: {len(excused)} candidate(s) excused for an unresolved load, over "
-        f"{MAX_EXCUSED_KEY}={limit}, e.g. {', '.join(excused[:_GAP_SAMPLE])}: rule their "
-        "identities and load the month again"
+        f"month-end {as_of}: {len(excused)} candidate(s) excused for {cause}, over "
+        f"{key}={limit}, e.g. {', '.join(excused[:_GAP_SAMPLE])}: {remedy}"
     )
 
 
@@ -660,6 +698,7 @@ class UniverseMembershipWriter(BaseBatch):
             list(_DAILY_FILE_VENDORS),
             REASON_IDENTITY_DOUBT,
             REASON_UNRESOLVED_LOAD,
+            REASON_SPLIT_DOUBT,
         )
         doubted = [
             r["symbol"] for r in await conn.fetch(_DOUBTED_SQL, guarded, REASON_IDENTITY_DOUBT)
@@ -669,18 +708,21 @@ class UniverseMembershipWriter(BaseBatch):
         ]
         if held:  # disclosed, not refused: a hold is a recorded decision to keep canonical off
             self.logger.info("universe_membership.held_candidates", as_of=str(month_end), held=held)
-        if excused := [g.symbol for g in (CaptureGap(*r) for r in gaps) if g.excused_unresolved]:
+        for key, field, event, cause, remedy in _EXCUSALS:
+            excused = [g.symbol for g in (CaptureGap(*r) for r in gaps) if getattr(g, field)]
+            if not excused:
+                continue
             # never silent: these names enter the build on bars up to their last vouched day
             self.logger.warning(
-                "universe_membership.unresolved_excused",
+                f"universe_membership.{event}",
                 as_of=str(month_end),
                 count=len(excused),
                 names=excused,
             )
-            apr = await load_apr_dict_async(conn, [MAX_EXCUSED_KEY])
-            if MAX_EXCUSED_KEY not in apr:
-                raise RuntimeError(f"{MAX_EXCUSED_KEY} missing from config_state")
-            if problem := excused_problem(month_end, excused, int(apr[MAX_EXCUSED_KEY])):
+            apr = await load_apr_dict_async(conn, [key])
+            if key not in apr:
+                raise RuntimeError(f"{key} missing from config_state")
+            if problem := excused_problem(month_end, excused, int(apr[key]), key, cause, remedy):
                 raise RuntimeError(f"{problem}; nothing written")
         if doubted:
             raise RuntimeError(

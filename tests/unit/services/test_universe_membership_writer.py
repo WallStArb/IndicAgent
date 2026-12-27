@@ -586,6 +586,18 @@ async def test_the_guard_reads_every_session_of_each_month_after_L(tmp_path, mon
     assert files == ["massive"]
 
 
+async def test_split_doubt_excusals_past_their_limit_refuse_the_month(tmp_path, monkeypatch):
+    _pin_candidates(monkeypatch, {"AAA": "CS", "PFDLATER": "PFD"})
+    monkeypatch.setattr(
+        w, "load_apr_dict_async", AsyncMock(return_value={w.MAX_SPLIT_EXCUSED_KEY: "1"})
+    )
+    gaps = [(name, 0, 1, True, 0, False, True) for name in ("S1", "S2")]
+    conn = _closed_conn(gaps={DEC30: gaps})
+    with pytest.raises(RuntimeError, match="2 candidate\\(s\\) excused for a split doubt"):
+        await _writer(DEC30, tmp_path)._build_and_write(conn)
+    conn.copy_records_to_table.assert_not_called()
+
+
 def test_capture_gap_problem_counts_each_class_and_samples_names():
     gaps = [(f"U{i:02d}", 2, 0, False) for i in range(12)]
     gaps += [("RAW1", 0, 1, False), ("HELD1", 0, 4, True)]
@@ -754,6 +766,12 @@ async def test_an_empty_security_type_table_refuses_the_build(tmp_path):
 
 
 def test_excused_names_past_the_limit_refuse_the_month():
-    assert w.excused_problem(DEC30, ["A", "B"], 2) is None
-    problem = w.excused_problem(DEC30, ["A", "B", "C"], 2)
+    args = (w.MAX_EXCUSED_KEY, "an unresolved load", "load again")
+    assert w.excused_problem(DEC30, ["A", "B"], 2, *args) is None
+    problem = w.excused_problem(DEC30, ["A", "B", "C"], 2, *args)
     assert "3 candidate(s) excused" in problem and w.MAX_EXCUSED_KEY in problem
+
+
+def test_each_excusal_has_its_own_limit_and_gap_field():
+    assert {key for key, *_ in w._EXCUSALS} == {w.MAX_EXCUSED_KEY, w.MAX_SPLIT_EXCUSED_KEY}
+    assert {field for _, field, *_ in w._EXCUSALS} <= set(w.CaptureGap._fields)
