@@ -146,7 +146,7 @@ def _run_main(
 
 
 CLEAN = dict(
-    errors=0, unfinished=0, unselected=0, basis_flagged=0, pages=1, skipped=0, authored=0,
+    errors=0, unfinished=0, unselected=0, unselected_other_vendor=0, basis_flagged=0, pages=1, skipped=0, authored=0,
     raw_1d=0, new=0, changed=0, unchanged=0, flagged=0, superseded=0, excluded=0, partial=0,
 )  # fmt: skip
 

@@ -94,6 +94,7 @@ class LoadResult:
     # series-chunks loaded with selection deferred (vendor unranked; bulk path): n_unselected
     # is then not measured by the load but by ops_selection_gate --compare
     n_selection_deferred: int = 0
+    n_unselected_other_vendor: int = 0  # other vendors' unranked slots: reported, not a failure
 
     def plus(self, ingress: IngressResult | None) -> LoadResult:
         if ingress is None:
@@ -109,6 +110,7 @@ class LoadResult:
             self.n_superseded + ingress.n_superseded,
             self.n_excluded + ingress.n_excluded,
             self.n_selection_deferred + ingress.n_selection_deferred,
+            self.n_unselected_other_vendor + ingress.n_unselected_other_vendor,
         )
 
 

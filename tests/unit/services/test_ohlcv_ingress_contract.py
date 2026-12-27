@@ -7,6 +7,7 @@ gone with plan 191-05; the DB-level proof is tests/integration/test_ingress_writ
 
 from __future__ import annotations
 
+from collections import Counter
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -254,6 +255,35 @@ def test_raw_contract_counts_a_null_volume_winner_with_the_unselected_slots(monk
         params=_RAW_PARAMS,
     )
     assert result.n_unselected == 3
+
+
+def test_raw_contract_counts_another_vendors_unselected_slots_apart(monkeypatch):
+    """The span selected holds slots this load never offered (Massive-only 5m slots under a
+    policy that ranks Alpaca): they are not the Alpaca load's gap and must not fail it."""
+    from services.bar_selection import SelectionResult
+
+    massive, alpaca = frozenset({"massive"}), frozenset({"alpaca"})
+
+    def fake_select(conn, **kwargs):
+        return SelectionResult(
+            new=0,
+            changed=0,
+            unchanged=0,
+            skipped_null_volume=0,
+            unselected=3,
+            unselected_vendors=Counter({massive: 2, alpaca: 1}),
+        )
+
+    monkeypatch.setattr(contract, "select_and_write", fake_select)
+    result = apply_raw_contract(
+        RawFakeConn(),
+        [_raw(0, vendor="alpaca", kind="sip_rth")],
+        caller="alpaca-5m-load",
+        request_id=_REQUEST,
+        answered_at=_ANSWERED,
+        params=_RAW_PARAMS,
+    )
+    assert (result.n_unselected, result.n_unselected_other_vendor) == (1, 2)
 
 
 # --- last-wins and the restatement detector (owner decision D-191-N) -------------------------

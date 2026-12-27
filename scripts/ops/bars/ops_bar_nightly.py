@@ -663,6 +663,7 @@ _SUMMARY_KEYS = (
     "basis_flagged",
     "superseded",
     "unselected",
+    "unselected_other_vendor",
     "excluded",
     "partial",
 )
@@ -681,7 +682,9 @@ def summary_line(summary: dict, *, apply: bool) -> str:
         f"{summary['flagged']} restatement-flagged series "
         f"({summary['basis_flagged']} basis-change), "
         f"{summary['superseded']} offers superseded by a newer serve, "
-        f"{summary['unselected']} unselected slots, {summary['excluded']} excluded (never-selected "
+        f"{summary['unselected']} unselected slots, "
+        f"{summary['unselected_other_vendor']} unselected slots of other vendors, "
+        f"{summary['excluded']} excluded (never-selected "
         f"kinds), {summary['partial']} incomplete bars held back"
     )
 
@@ -750,6 +753,7 @@ class _PageStore:
             )
             summary["authored"] += result.n_offered
             summary["unselected"] += result.n_unselected
+            summary["unselected_other_vendor"] += result.n_unselected_other_vendor
             summary["excluded"] += result.n_excluded
         elif self.write:
             result = load_frame(

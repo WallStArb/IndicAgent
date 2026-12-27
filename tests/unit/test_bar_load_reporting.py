@@ -267,6 +267,16 @@ def test_unselected_slots_are_reported_and_fail_the_night():
     assert ops_bar_nightly.exit_code(summary) == 1
 
 
+def test_another_vendors_unselected_slots_are_reported_and_do_not_fail_the_night():
+    ingress = IngressResult(4, 4, 0, 0, 1, n_unselected_other_vendor=3)
+    result = LoadResult().plus(ingress).plus(ingress)
+    assert (result.n_unselected, result.n_unselected_other_vendor) == (0, 6)
+    summary = _summary(authored=4, unselected_other_vendor=6)
+    line = ops_bar_nightly.summary_line(summary, apply=True)
+    assert line.startswith("APPLIED") and "6 unselected slots of other vendors" in line
+    assert ops_bar_nightly.exit_code(summary) == 0
+
+
 def test_nightly_holds_back_incomplete_bars_and_records_them_on_the_page_row(monkeypatch):
     """Second review of 191-07, finding 5: the Alpaca leaf has no forming-bar rule, so the
     nightly splits every page against the time it asked; a bar still forming is not offered to

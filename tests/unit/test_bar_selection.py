@@ -309,6 +309,26 @@ def test_unselected_counts_a_slot_no_ranked_vendor_holds():
     assert (outcome.n_slots, outcome.n_unselected, len(outcome.winners)) == (2, 1, 1)
 
 
+def test_unselected_slot_names_the_vendors_that_hold_a_selectable_row():
+    ibkr_only = PolicyRow("5m", None, date(2020, 1, 1), None, "ibkr", None)
+    outcome = select_slots(
+        [
+            _cand("massive", "sip_flat", i=0),
+            _cand("alpaca", "sip_rth", i=1),
+            _cand("massive", "sip_flat", i=1),
+            _cand("alpaca", "iex_rth", i=2),
+            _cand("massive", "sip_flat", i=2),
+        ],
+        [ibkr_only],
+        {**KIND_ORDER, "sip_flat": 11},
+    )
+    # slot 2's iex_rth is never selected, so that slot is not alpaca's gap
+    assert outcome.unselected_vendors == {
+        frozenset({"massive"}): 2,
+        frozenset({"alpaca", "massive"}): 1,
+    }
+
+
 def test_writer_locks_each_symbol_series_in_sorted_order_before_reading():
     conn = FakeConn([_cand("ibkr", "named")])
     _run(conn, symbols=["SPY", "AAPL"])
@@ -326,6 +346,7 @@ def test_writer_counts_unselected_and_off_grid():
     conn.cur.rowcount = 0
     result = _run(conn, policy_rows=[ibkr_only])
     assert (result.unselected, result.off_grid, result.new, result.excluded) == (1, 1, 0, 0)
+    assert result.unselected_vendors == {frozenset({"alpaca"}): 1}
     # an unranked vendor's slot holds no canonical row here, so nothing is retracted (a no-op
     # per-stamp DELETE was issued before 2026-12-04; the rows removed are the same)
     assert _retracted(conn) == []

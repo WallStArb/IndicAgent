@@ -457,6 +457,9 @@ class IngressResult:
     # Slots that reached raw but that no ranked vendor holds (the policy gap a loader must not
     # hide: the offered rows are in raw, canonical has no row for them).
     n_unselected: int = 0
+    # unranked slots of the selected span holding no row of the offering vendor (Massive-only
+    # slots under an Alpaca load): reported, not this load's gap, never a failure
+    n_unselected_other_vendor: int = 0
     flagged: tuple[FlaggedSeries, ...] = ()
     # changed offers older than the stored answer: logged as superseded, raw untouched
     n_superseded: int = 0
@@ -680,13 +683,14 @@ def apply_raw_contract(
         new_timestamps.extend(delta.new_timestamps)
         spans[(symbol, timeframe)].extend(stamps)
 
-    selected, unselected, excluded = _select(
+    selected, unselected, excluded, other_vendor = _select(
         conn,
         {
             key: (min(stamps), max(stamps))
             for key, stamps in spans.items()
             if key[1] in DIRECT_TIMEFRAMES
         },
+        frozenset(vendor for _symbol, _timeframe, vendor, _kind in by_series),
         params,
         horizon,
     )
@@ -698,6 +702,7 @@ def apply_raw_contract(
         selected_slots=selected,
         new_timestamps=tuple(sorted(new_timestamps)),
         n_unselected=unselected,
+        n_unselected_other_vendor=other_vendor,
         flagged=tuple(flagged),
         n_superseded=n_superseded,
         n_excluded=excluded,
@@ -707,12 +712,15 @@ def apply_raw_contract(
 def _select(
     conn: Any,
     spans: Mapping[tuple[str, str], tuple[datetime, datetime]],
+    offered_vendors: frozenset[str],
     params: RawContractParams,
     horizon: datetime,
-) -> tuple[int, int, int]:
+) -> tuple[int, int, int, int]:
     """Select canonical rows over each (symbol, timeframe)'s touched span [first, last]; returns
-    (selected slots, unselected slots, excluded slots)."""
-    selected = unselected = excluded = 0
+    (selected slots, unselected slots, excluded slots, other vendors' unselected slots). An
+    unselected slot is this load's gap when an offering vendor holds a row there, or when the
+    selection does not say who does."""
+    selected = unselected = excluded = other_vendor = 0
     for (symbol, timeframe), (first, last) in sorted(spans.items()):
         result = select_and_write(
             conn,
@@ -731,9 +739,13 @@ def _select(
         # A NULL-volume winner is skipped by the writer and leaves the slot's previous canonical
         # row in place: the offered row reached raw and no canonical row took it, so it counts
         # with the unselected slots (191-07 review, low finding).
-        unselected += result.unselected + result.skipped_null_volume
+        others = sum(
+            n for holders, n in result.unselected_vendors.items() if not (holders & offered_vendors)
+        )
+        other_vendor += others
+        unselected += result.unselected - others + result.skipped_null_volume
         excluded += result.excluded
-    return selected, unselected, excluded
+    return selected, unselected, excluded, other_vendor
 
 
 # --------------------------------------------------------------------------------------
@@ -885,7 +897,7 @@ def apply_raw_contract_batch(
         write_classified(cur, classified, load_ids=load_ids, request_ids=request_ids)
         for flag in flagged:
             _record_flagged(cur, flag)
-    selected = unselected = excluded = 0
+    selected = unselected = excluded = other_vendor = 0
     if direct and not deferred:
         # rows are ordered by (symbol, stamp): a symbol's span runs from its first key's first
         # row to its last key's last row
@@ -895,7 +907,9 @@ def apply_raw_contract_batch(
             first = spans[series][0] if series in spans else us_to_datetime(batch.ts_us[start])
             spans[series] = (first, us_to_datetime(batch.ts_us[stop - 1]))
         assert horizon is not None  # None exactly when deferred
-        selected, unselected, excluded = _select(conn, spans, params, horizon)
+        selected, unselected, excluded, other_vendor = _select(
+            conn, spans, frozenset({batch.vendor}), params, horizon
+        )
     n_new, n_unchanged, n_changed, n_superseded = classified.counts.sum(axis=0).tolist()
     return IngressResult(
         n_offered=int(batch.n_offered.sum()),
@@ -904,6 +918,7 @@ def apply_raw_contract_batch(
         n_unchanged=n_unchanged,
         selected_slots=selected,
         n_unselected=unselected,
+        n_unselected_other_vendor=other_vendor,
         flagged=tuple(flagged),
         n_superseded=n_superseded,
         n_excluded=excluded,

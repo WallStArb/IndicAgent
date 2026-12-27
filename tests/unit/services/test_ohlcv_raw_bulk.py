@@ -512,7 +512,8 @@ def _patch_writer(monkeypatch, classes):
     monkeypatch.setattr(
         contract,
         "_select",
-        lambda conn, spans, params, horizon: selected.append(spans) or (5, 2, 1),
+        lambda conn, spans, offered, params, horizon: selected.append((spans, offered))
+        or (5, 2, 1, 4),
     )
     return written, selected
 
@@ -549,10 +550,12 @@ def test_a_ranked_vendor_selects_each_symbols_span_and_records_the_horizon(monke
         params=_ContractParams(),
         lineage_by_symbol={"AAA": {}, "BBB": {}},
     )
-    assert (result.selected_slots, result.n_unselected, result.n_excluded) == (5, 2, 1)
+    counts = (result.selected_slots, result.n_unselected, result.n_excluded)
+    assert counts == (5, 2, 1) and result.n_unselected_other_vendor == 4
     _assert_policy_read_under_selection_locks(conn.cur)
     assert result.n_selection_deferred == 0
-    assert selected == [{("AAA", "5m"): (T0, T0 + timedelta(minutes=5)), ("BBB", "5m"): (T0, T0)}]
+    spans = {("AAA", "5m"): (T0, T0 + timedelta(minutes=5)), ("BBB", "5m"): (T0, T0)}
+    assert selected == [(spans, frozenset({_two_series().vendor}))]
     (loads,) = conn.cur.sql("INSERT INTO ohlcv_load")
     note = json.loads(loads[2][0][12].removeprefix("lineage: "))
     assert "selection" not in note and datetime.fromisoformat(note["horizon"]).tzinfo

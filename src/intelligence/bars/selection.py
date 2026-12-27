@@ -44,7 +44,7 @@ Pure Ring 1: no database access, no services imports.
 
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
@@ -302,6 +302,8 @@ class SelectionOutcome:
     n_excluded: int = 0
     # sessions not taken whole from the primary, or holding fewer slots than the calendar grid
     choices: tuple[SessionChoice, ...] = ()
+    # the n_unselected slots counted by the set of vendors holding a selectable kind there
+    unselected_vendors: Counter[frozenset[str]] = field(default_factory=Counter)
     sessions: tuple[date, ...] = ()  # every session date selected (the choices' scope)
 
 
@@ -325,6 +327,7 @@ def select_slots(
     dropped: list[tuple[str, str, datetime]] = []
     unselected: list[tuple[str, str, datetime]] = []
     choices: list[SessionChoice] = []
+    unselected_vendors: Counter[frozenset[str]] = Counter()
     n_slots = n_unselected = n_excluded = 0
     for (symbol, timeframe, day), slots in sorted(sessions.items()):
         scoped = scopes.get((symbol, timeframe))
@@ -348,10 +351,12 @@ def select_slots(
             if ts in session_slots:
                 continue
             unselected.append((symbol, timeframe, ts))
-            if all(c.kind in never for c in slots[ts]):
+            holders = frozenset(c.vendor for c in slots[ts] if c.kind not in never)
+            if not holders:
                 n_excluded += 1
             else:
                 n_unselected += 1
+                unselected_vendors[holders] += 1
         if not session_slots:
             continue
         # Completeness is judged on the calendar's regular-hours slots where the timeframe has a
@@ -396,6 +401,7 @@ def select_slots(
         unselected=tuple(unselected),
         n_excluded=n_excluded,
         choices=tuple(choices),
+        unselected_vendors=unselected_vendors,
         sessions=tuple(sorted({day for (_s, _t, day) in sessions})),
     )
 
