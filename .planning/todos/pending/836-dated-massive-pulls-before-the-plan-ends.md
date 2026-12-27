@@ -9,7 +9,7 @@ claimable: false
 
 # Dated Massive pulls before the archive plan ends
 
-Deadline: 2027-01-09. The plan ends then. The lead assigned this to session indicagent-7ad43e, beside todo 830.
+Deadline: 2027-01-09. The Advanced plan ends then; a Stocks Starter feed is expected after it (843), which serves fewer years of files. The lead assigned this to session indicagent-7ad43e, beside todo 830.
 
 Files only under `data/massive`, no database load. Run with nice 19, one stream at a time, not beside another tape
 stream or heavy job.

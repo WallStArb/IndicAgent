@@ -133,7 +133,11 @@ Per the vendor's pages, read 2026-12-24:
   short interest and float.
 - Not checked: ratios, ticker events, funding conditions.
 
-So the filing families are not strictly lost on 01-09. Capture them before it anyway: no plan after 01-09 is chosen,
+Owner 2026-12-26 (relayed by the chief): "we have the cheap 29 data plan still", and to which plan it is, "stocks".
+So plan on a Stocks Starter feed after 01-09 (news included, per the vendor's news page); neither the date of the change nor
+our key's entitlement is verified. Probe both after the change. Statements, quotes and trades still end with Advanced.
+
+So the filing families are not strictly lost on 01-09. Capture them before it anyway: the Starter entitlement is unverified,
 our entitlement is not probed, and a lower plan may be slower.
 
 ## 10-Q and the SEC
@@ -190,7 +194,7 @@ every new family (the final capture tool defaults to a 400 GB floor and a 250 GB
 3. Forex and crypto daily bars, 6.5 h. The early days roll off daily.
 4. Filing index, Forms 3 and 4, insider activity and holdings, 8-K disclosures, category lists, funding conditions.
 5. 13-F last, budget 40 GB. If the one-month size says it will not fit, take the newest years first and record the cut.
-6. Owner decision by 2027-01-06: move to Starter or cancel, and with or without the financials add-on.
+6. Owner by 2027-01-06: the plan is Stocks Starter (above); still open is the financials add-on.
 7. 2027-01-06: the full reference capture, news and filings (836), and the whole-table statements again. Refresh related
    companies, the economy series and the small lists. Refresh the options contract list only if time remains.
 8. Weekly day and minute pulls with `--verify` (836), the last one close to the deadline.

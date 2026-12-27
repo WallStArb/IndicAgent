@@ -26,7 +26,7 @@ so the real bar is lower, but still far above the 2.73 a 16-series universe asks
 
 A family whose data has no source after the Massive plan ends (2027-01-09) can be tested on the vintage, but a
 detection cannot start its forward span until a feed exists, so it cannot reach capital (O4). Between equal
-families, prefer the one with a feed. Queue families 1, 5, 6 and 7 keep a feed (FINRA files, the corpus, the 5m
+families, prefer the one with a feed (see the 2026-12-26 note under Plan-end check). Queue families 1, 5, 6 and 7 keep a feed (FINRA files, the corpus, the 5m
 tier, daily OHLCV); queue families 2 and 3 do not.
 
 ## Rulings that bind the charters (lead indicagent-45, 2026-12-05)
@@ -44,6 +44,9 @@ tier, daily OHLCV); queue families 2 and 3 do not.
 - The ledger entries for both wait for the owner's confirmation in the lead's session.
 
 ## Plan-end check (Massive plan ends 2027-01-09, owner correction 2026-12-19)
+
+Owner 2026-12-26 (relayed by the chief): "we have the cheap 29 data plan still", and to which plan it is, "stocks". Read every "no feed after 2027-01-09" below as: the Advanced plan ends; a Stocks Starter feed (prices,
+news, filing texts, short interest) is expected to remain, unverified (todo 843). Families 2 and 3 are re-judged on that.
 
 Nothing below loses data at the plan end. The record is the raw files under
 `data/massive/reference/<endpoint>/<captured_at>/` (not `reference_raw`, which holds only an
@@ -66,7 +69,7 @@ The plan end (2027-01-09) cuts the forward feed. A family that a forward span wo
 
 - short interest: FINRA's free twice-monthly files;
 - 8-K filing dates: held on disk; the SEC itself is a forward source (the owner approved the SEC as a source on 2026-12-24, todo 845);
-- news: none free, so it needs renewal at go-live (owner's rule: renew only if needed then).
+- news: served by the Stocks Starter plan the owner keeps (2026-12-26, relayed; entitlement not verified).
 
 ## Which held Massive data can be dated honestly
 
@@ -243,7 +246,8 @@ Only the announcement-premium member passes the dating test (event dates from th
   - no-look: item 2.02 events found for at least 80 percent of universe name-quarters in the held years (2010 to 2012, 2020 on); the
     filing-time-of-day unknown, so the end-of-date rule is used;
   - counted and promotion as family 1.
-- Forward source: none held after the Massive plan ends (2027-01-09); the SEC may now be one (todo 845), to be re-judged.
+- Forward source: a Stocks Starter feed is expected after 2027-01-09 (plan-end note, unverified) and the SEC is another
+  (todo 845); which fields this family needs from them is to be re-judged.
 
 ### 3. News attention
 
@@ -929,7 +933,8 @@ overall and among names with no industry code. That one count decides both uses 
 
 - News similarity and novelty: repeated news [reverses within a week](https://ideas.repec.org/a/oup/rfinst/v24y2011i5p1481-1512.html)
   (Tetlock 2011), but our news is dense only from 2021-04, so it needs a Sharpe of about 1.9, dead names are thin. It stays
-  dropped on history alone; a kept Massive Stocks plan would still serve news (843's 01-06 decision).
+  dropped on history alone; the kept Stocks plan would still
+  serve news (843).
 - 8-K wording: one 2026 preprint reports [39 bp over the next week](https://arxiv.org/abs/2611.36771), gross. Weekly trading would take
   most of it, and our text has nothing for 2013 to 2019.
 - Price-based similar-stock lead-lag, chart images and similar past states: settled above, in the
