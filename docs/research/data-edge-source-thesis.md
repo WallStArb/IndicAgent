@@ -1152,7 +1152,7 @@ pulled last.
   vehicle; retired from `intel-11`, see `eac9f6c6a:docs/research/archive/intel-11-dual-system-discrete-vs-portfolio.md`)
 - Todo 030 (cost-hurdle APR calibration) -- the first falsification pass against realistic cost
   floors; closed and removed from `.planning/todos/`, its result summarized in this doc above
-- `docs/plans/archive/2026-06-29-feature-scoring-beyond-ic.md` -- marginal contribution / shrinkage
+- `docs/ideas/platform-blueprint.md` section 14, feature scoring beyond IC -- marginal contribution / shrinkage
   (the machinery that keeps thesis evidence honest)
 - `todo 179 (closed, in git history)` -- regime_conditional_persistence's falsification
   evidence, full 234-cell sweep and historical replication check

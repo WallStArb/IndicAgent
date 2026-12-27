@@ -2643,6 +2643,7 @@ async def build_increment_map(
         for why, rows in (
             (pit.ALREADY_LIVE, got.existing),
             (pit.NO_KEY, [(t, "") for t in got.unkeyed]),
+            ("continuation", list(got.continuations)),
             ("cik_known", [(t, "") for t in got.cik_known]),
             (pit.CLAIMED_TWICE, [(t, "") for t in got.claimed_twice]),
             ("before_break", [(t, "") for t in got.before_break]),

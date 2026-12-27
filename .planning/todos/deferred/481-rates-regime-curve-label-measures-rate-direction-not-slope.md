@@ -64,3 +64,7 @@ and every new label set still clears the null-arm control.
 ## Carried from todo 696 item 1 (closed with the re-pin batch)
 
 `alpha.rates_regime.inverted_threshold` holds 0.33 while its `config_schema` bounds are [-5, 0], and the code default in `src/intelligence/regime_signals/curve_credit.py` is also 0.33. This todo's sign convention decides whether the value or the bounds are wrong; fix the loser by migration. The migration 632 guard already refuses any new write outside [-5, 0].
+
+## 2026-12-26: the regime layer design
+
+Settled by the [design](../../../docs/plans/2026-12-26-macro-sector-regime-layer-design.md): slope and rate direction become separate measures taken from Treasury yields. Close this when [858](../pending/858-macro-and-sector-regime-layer.md) deletes `curve_credit.py`.

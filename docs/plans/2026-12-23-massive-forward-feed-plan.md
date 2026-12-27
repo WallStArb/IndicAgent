@@ -61,6 +61,9 @@ bars, digests and verdicts.
 
 ## After 2027-01-09
 
+Owner 2026-12-26 (relayed by the chief): "we have the cheap 29 data plan still", and to which plan it is, "stocks". The paragraph below is superseded as far as a cheaper plan serves bars;
+what a book's forward span can use is decided after the entitlement probe (todo 843).
+
 The plan ends then, the Alpaca pulls are stopped and no other feed exists. No new spans, splits or bars arrive, so a
 frozen book's forward span would stop accruing. What feeds bars after that date is the owner's decision, and so is
 whether a cheaper Massive plan that still serves flat files is enough. Whether a name the vendor drops ends its span in

@@ -28,7 +28,8 @@ Every frozen entry is either retired or has a written reason to stay, and the li
 - 34 keys retired by `production/migrations/676_retire_unread_apr_keys.sql`. HOLD: apply only after
   select_books, the trim-last check and the 746 capture and replays (lead ruling 2026-12-13).
 - 17 `alpha.{equity,rates,commodity,fx}_regime.*` keys are live: `cross_sectional_regime_model`
-  reads them by the prefix in `alpha.regime.groups`. Kept in `_KEEP_KEYS`.
+  reads them by the prefix in `alpha.regime.groups`. Kept in `_KEEP_KEYS`. They retire with that code under
+  [858](858-macro-and-sector-regime-layer.md), and the 789 item below with them.
 - Both tables kept (`_KEEP_TABLES`); nothing was dropped.
 - The frozen lists are empty and their machinery is deleted.
 - `ic_math.SharpeWindowConfig` has no constructor in the repo, so its

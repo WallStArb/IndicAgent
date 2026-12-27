@@ -101,14 +101,14 @@ HELD = {
     "row_status": 0,
     "row_without_link": 0,
     "idea_doc_unlinked": 0,
-    "plan_without_owner": 1,
-    "archive_not_prereg": 59,
+    "plan_without_owner": 0,
+    "archive_not_prereg": 50,
     "plan_home_cites_lead_logs": 0,
 }
 _ROW_STATUS = re.compile(r"(?:not started|drafted|filed|running|read|parked|dropped)\b")
 _LINK = re.compile(r"\]\(([^)\s]+)\)")
 _ROW_FLOOR = 90  # a lower count is a broken parse
-_ROWS = 151  # rows are never deleted; raise this when one is added
+_ROWS = 167  # rows are never deleted; raise this when one is added
 
 
 @functools.cache

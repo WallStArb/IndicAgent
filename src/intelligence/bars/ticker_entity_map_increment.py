@@ -19,7 +19,7 @@ and 851.
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 
@@ -42,6 +42,7 @@ from src.intelligence.universe_membership import LAST_LIST_DATE
 
 INCREMENT_RULE_ID = "pit-increment-2026-12-26"
 INCREMENT_MAP_VERSION = "pit-increment-1"
+_FUND_TYPES = frozenset({"ETF", "ETN", "ETV", "ETS"})
 FLOOR = LAST_LIST_DATE + timedelta(days=1)
 
 Capture = tuple[date, Mapping[str, PitRecord]]  # the active list of one day, {ticker: record}
@@ -55,6 +56,8 @@ class Increment:
     claimed_twice: tuple[str, ...]  # one identifier under two unplaced tickers
     # CIK-keyed, of a symbol or issuer we already hold: placing it could mint a second instrument
     cik_known: tuple[str, ...]
+    # (ticker, the issuer's symbol it takes over from): a rename, whatever its new FIGI
+    continuations: tuple[tuple[str, str], ...]
     # placed, with earlier days left uncovered (an earlier holder, or a break)
     before_break: tuple[str, ...]
 
@@ -71,6 +74,22 @@ class _Found:
 
 def _key(record: PitRecord) -> tuple[str, str] | None:
     return security_key(record.composite_figi, record.cik, record.ticker)
+
+
+def _taken_over(
+    ticker: str,
+    symbols: Iterable[str],
+    closes: Mapping[str, Mapping[date, float]],
+    listed: Mapping[str, PitRecord],
+) -> str | None:
+    """The issuer's symbol whose ticker stopped trading before ``ticker`` started and left the
+    newest capture, if any: one security under a new ticker. One still listed is another."""
+    first = min(closes[ticker])
+    for symbol in sorted(symbols):
+        was = symbol.split("~")[0]
+        if was != ticker and was not in listed and was in closes and max(closes[was]) < first:
+            return symbol
+    return None
 
 
 def _other_holder(earlier: PitRecord, now: PitRecord) -> bool:
@@ -109,7 +128,10 @@ def plan_increment(
     unkeyed: list[str] = []
     before_break: list[str] = []
     cik_known: list[str] = []
-    issuers = set(live.ciks.values())
+    continuations: list[tuple[str, str]] = []
+    issuers: dict[str, set[str]] = {}  # CIK -> the symbols held under it
+    for held_as, cik in live.ciks.items():
+        issuers.setdefault(cik, set()).add(held_as.split()[0])
     for ticker in sorted(closes):
         held = spans.get(ticker, [])
         open_days = [d for d in closes[ticker] if d >= FLOOR and not _covered(d, held)]
@@ -137,6 +159,14 @@ def plan_increment(
         ours = key in live.stage2_symbols  # an instrument of this very key, kept by a rollback
         if key[0] == CIK_TICKER and not ours and (ticker in live.symbols or record.cik in issuers):
             cik_known.append(ticker)
+            continue
+        before = (
+            None  # a fund's CIK is its trust, shared by many products: it says nothing
+            if ours or record.type in _FUND_TYPES
+            else _taken_over(ticker, issuers.get(record.cik or "", ()), closes, captures[-1][1])
+        )
+        if before:
+            continuations.append((ticker, before))
             continue
         bounds = [FLOOR - timedelta(days=1)]
         bounds += [end - timedelta(days=1) for _, end in held if end is not None]
@@ -182,6 +212,7 @@ def plan_increment(
         tuple(unkeyed),
         claimed_twice,
         tuple(cik_known),
+        tuple(continuations),
         tuple(before_break),
     )
 

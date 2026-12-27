@@ -18,6 +18,7 @@ units:
   - {unit: indicagent-pg-wal-archive, layer: 0}
   - {unit: indicagent-pg-wal-bound, layer: 0}
   - {unit: indicagent-alpaca-nightly, layer: 8}
+  - {unit: indicagent-alpaca-borrow-capture, layer: 8}
   - {unit: indicagent-bar-derivation-daily, layer: 8}
   - {unit: indicagent-bar-derivation-grid, layer: 8}
   - {unit: indicagent-split-feed-auditor, layer: 9}

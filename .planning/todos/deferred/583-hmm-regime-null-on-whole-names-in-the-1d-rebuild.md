@@ -242,3 +242,7 @@ Full text: `git show 204020db2:.planning/todos/pending/751-volatility-state-perc
 ruling on total return across ex-date; AAOX paragraph to 649 (`corporate_action_current` returned no AAOX row) Also from 754 (closed): 624 keeps the SW and SSB fixes; `features_regime_kernel_coverage_sweep.py` needs the proven-start floor; the exceptions expire by 2027-10-31.
 
 Full text: `git show 204020db2:.planning/todos/pending/783-kdp-special-dividend-degenerates-the-regime-kernel.md`.
+
+## 2026-12-26: the regime layer design
+
+The [design](../../../docs/plans/2026-12-26-macro-sector-regime-layer-design.md) adopts this todo's occupancy, dwell, stability and scrambled-data criteria as the rule for choosing any number of regimes, with "no regimes" always a candidate.

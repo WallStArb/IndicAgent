@@ -9,7 +9,7 @@ claimable: false
 
 # Dated Massive pulls before the archive plan ends
 
-Deadline: 2027-01-09. The plan ends then. The lead assigned this to session indicagent-7ad43e, beside todo 830.
+Deadline: 2027-01-09. The Advanced plan ends then; a Stocks Starter feed is expected after it (843), which serves fewer years of files. The lead assigned this to session indicagent-7ad43e, beside todo 830.
 
 Files only under `data/massive`, no database load. Run with nice 19, one stream at a time, not beside another tape
 stream or heavy job.
@@ -37,6 +37,8 @@ The first capture is `--captured-at 20261219`. Two dated captures give the resta
 
 - [ ] `massive_reference_capture --captured-at 20270106 --concurrency 4 --min-free-gb 300`, then `--verify`.
 - [ ] `massive_final_capture --captured-at 20270106 --only news,filings --concurrency 2 --min-free-gb 300`, then `--verify`.
+- [ ] Ask once more for 2014-04 to 06 (filing index, Forms 3 and 4, 10-K sections), which answered empty or thin, to tell a
+      vendor hole from a capture fault (`docs/ideas/platform-new-data-layer.md`).
 
 ## Status 2026-12-24
 

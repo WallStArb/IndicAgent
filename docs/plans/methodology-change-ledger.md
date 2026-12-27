@@ -3712,3 +3712,85 @@ Looks charged: none. The 2026-12-22 hold is unchanged.
 On 2026-12-26 a design subagent working on the macro and sector regime layer (todo 858) queried `market_regimes` past `alpha.validation.oos_start` (label, weekday and hour counts, and row dates) and counts and dates of `macro_features`, with `psql -f`, which the forward-span guard does not see, so no `forward_span_look` row exists. Its brief barred such reads. No return, IC, signal or book result was read. The design (`docs/plans/2026-12-26-macro-sector-regime-layer-design.md`) states which of its figures are unbounded. A preregistration whose forward span covers these dates and uses these states lists this entry under `informed_by`.
 
 Looks charged: none. The 2026-12-22 hold is unchanged.
+
+## 2026-12-26e: Part C at head 578452d18 passes in both blocks; follows 2026-12-25d (result record; no look charged)
+
+Battery result. The run 25d declared: `null_battery_persistent_h5_stepm`, 20 cells, 4,000 sessions, 1,000 simulations
+per cell, 500 reps, fwer 0.05, studentize `persistent_overlap_kappa`, seed bases 25,000,000 and 26,000,000, from the
+clean battery worktree at 578452d18, `stepm_sha256` 4a9c3d44b4afd7473890475ca86be69cb9bdfff24ba43cf53adbff1278123a6b.
+
+Timing smoke (17c items 3 and 8a): `mix_gaussian`, 20 simulations, seed base 1, to its own path with no cell directory,
+2026-12-25, 32.75 s (about 1.64 s a simulation), exit 0, result discarded. It ran after the rehearsal that 24e
+requires, which passed at 578452d18 at 18:56Z (25d), and before block 1. Block 2 started about 11:44Z on 2026-12-26,
+after block 1 passed (17c item 5). Block mean 126.
+
+Block 1 ended 2026-12-26T06:17Z (37,028 s), block 2 ended 22:46Z (39,703 s), both wrapper exit 0, 20 of 20 cells. Records, byte for byte copies of the run's output (`cmp` identical), landed with this entry:
+`research/certificates/records/stepm_null_battery_persistent_h5_s4000_block126_fwer05_seedbase25000000_2026-12-26.json`, sha256 a6677d727f03d9084668639a762ccd5d04f95aab85245ac581d5a3008657e5d2, and
+`research/certificates/records/stepm_null_battery_persistent_h5_s4000_block126_fwer05_seedbase26000000_2026-12-26.json`, sha256 8b2b894ca38a288fedfd8f33a29a09bfb8282e3091f811f4807e1666f56f25bf.
+
+Result, on the pre-declared rule (17c item 4): PASS in both blocks, `complete` true, `failures` empty, 16 gating cells
+of 20, `degenerate_sims` 0 in every cell. Pooled gating rate 0.038625 (block 1) and 0.04025 (block 2) against 0.06.
+Rejections per 1,000 against the bound of 74, block 1: gaussian 29, t4 50, vol_clustering 39, factor 34,
+static_cell_means 33, slot_effects 34, late_listings 41, hostile 37, real_grid_hostile 43, s1_hostile 48, ridge 30,
+kappa_0.5 33, kappa_0.2 40, ridge_static 47, kappa_0.5_static 39, kappa_0.2_static 41. Block 2: gaussian 42, t4 34,
+vol_clustering 44, factor 34, static_cell_means 45, slot_effects 51, late_listings 33, hostile 35, real_grid_hostile
+46, s1_hostile 34, ridge 37, kappa_0.5 37, kappa_0.2 44, ridge_static 52, kappa_0.5_static 41, kappa_0.2_static 35.
+Diagnostic, not gating, block 1: static_vol_stress 47, hostile_stress 43, s1_slot_stress 888, ridge_kappa_hostile 43.
+Block 2: static_vol_stress 50, hostile_stress 44, s1_slot_stress 885, ridge_kappa_hostile 38. The reuse judge
+(`ic_sweep_launch.sh --check battery`) exited 0 on each record for its own request.
+
+Reproduction check (21b, 24b): each block's record differs from the 2026-12-20 record of the same seed base only in
+`stepm_sha256` and `seconds`. Every rate, count and statistic is identical, so this run shows the code at the new head
+reproduces the earlier one; it is not an independent second sample.
+
+Effect. The selection read of 17c (Selection), as amended by 24b and 25d, cites the 2026-12-26 record at seed base
+25,000,000; the 2026-12-20 files stay. The attestation's limits are those of 17c item 8 and 21a. Nothing that moves
+`4a9c3d44b4af` lands before that read. The hold on charged attempts stays.
+
+Looks charged: none.
+
+## 2026-12-26f: one concept check of a leveraged-pair rule runs under the hold and outside the runner (owner ruling relayed; one look charged)
+
+Owner, relayed by the chief of staff, read in the chief window at 19:54 EST 2026-12-26, exact: "run leveraged etf
+test". Step as described to the owner: one quick test, rules written down first (reset at 10:00; five pairs measured
+through QQQ, SOXX, XLF, IWM, TLT; about 2015 to 2025-12-23; no tweaking), rough and before borrow; it counts as one
+look (1,897 to 1,898), it is an exception to the 2026-12-22 hold for this one test, it cannot be undone, and once those
+years are seen they cannot confirm this idea. The hold otherwise stands. This entry also excepts this one test from the
+rule that every backtest goes through the research runner.
+
+Fixed before any read (`scripts/research/levpair_concept_check.py`, run once). Each session, short one dollar each of a
+synthetic +3x and -3x daily-reset fund built from the underlying, entered at 10:00 and closed at 10:00 the next
+session: with m the prior close to 10:00, a 10:00 to close and b close to next 10:00, each leg of leverage L returns (1
++ L*day) / (1 + L*m) * (1 + L*b) - 1, day = (1+m)(1+a) - 1. The 10:00 price is the close of the 09:55 canonical 5m bar;
+the close is the canonical 1d close. Entries 2015-01-02 to the last with its exit on or before 2025-12-23. Statistic:
+the daily mean, over sessions, of the equal-weight basket of the five, per gross dollar; reported as annual percent, a
+Newey-West t with 5 lags and Sharpe. Disclosure only: each pair, each year, and the two parts 9am and -9ab. Dropped,
+never filled: a session missing either price; a segment over 30% (a price-basis break); XLF's two entries spanning its
+2016-09-19 spin-off; a full session where the last 5m close differs from the 1d close by over 1%, and its neighbours.
+Dropped dates are printed; on such a day the basket averages the funds it has (known before the run: XLF has no 1d bar
+for 2020-03-12 and 2020-03-16, SOXX lacks seven 09:55 bars). The pre-run review (no price or return viewed) raised the
+limit from 15% and added the XLF line.
+
+Reading rule: a concept check. Nothing is selected or promoted from it unless t clears the counted bar in force (about
+4.04 at 1,898 looks), and no setting is changed and rerun. Gross of fund fees, financing, borrow and trading costs;
+price returns, so dividend mornings carry the drop; the underlyings are not the funds' exact indexes (SOXX, XLF, TLT).
+
+Looks charged: 1, by this entry. `research_run` gets no row, so a count taken from it must add this one.
+
+## 2026-12-26g: result of the 2026-12-26f leveraged pair concept check: not selected (one look, run once)
+
+Run once at 186efa54e, 2026-12-27T00:59Z, exit 0; output sha256
+95e7fa35bb83fb8709c35529f9ed0b889ed1fd34bf530da79662815297c11916 (kept in the lead's private logs). Basket, 2760
+sessions: +2.79% a year per gross dollar, Newey-West t +2.14, Sharpe +0.88. t is far below the counted bar (about
+4.04): nothing is selected or promoted, and no setting is changed or rerun.
+
+Disclosure. Pairs: QQQ +2.99% (t +2.09); SOXX +7.38% (t +2.83); XLF +0.55% (t +0.51); IWM +1.08% (t +0.81); TLT +0.98%
+(t +2.63). Years: 2015 +0.30%, 2016 +0.64%, 2017 -0.09%, 2018 +2.41%, 2019 +0.95%, 2020 +19.27%, 2021 +2.65%, 2022
++1.00%, 2023 -0.15%, 2024 +1.08%, 2025 +2.48%. Without 2020 the basket averages about +1.1% (arithmetic from these
+rows). Parts: 9am +1.48% (t +2.07), -9ab +1.30% (t +1.77). Dropped dates are in the output; XLF lacks 2020-03-11 to
+03-17 and SOXX 14 entry dates in 2015 to 2017.
+
+Limits, as declared in 26f: gross of fees, financing, borrow and trading costs, none of which is measured here; price
+returns; underlyings rather than the funds. 2015 to 2025 is now seen for this idea and cannot confirm it.
+
+Looks charged: the one 26f charged; none further.

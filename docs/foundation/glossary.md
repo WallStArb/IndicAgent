@@ -88,7 +88,7 @@ industry usage; the v2.x meaning above is archived and no new code builds on it.
 
 ### `regime`
 
-A discrete conditioning-state label that partitions bars into groups expected to behave differently downstream (IC stratification, ensemble weights, precedent retrieval). Formerly produced by Stage 1 (Stratification) of the retired AlphaEngine internal layers (see that entry). Two coexisting mechanisms fill this contract today, each with its own sanctioned vocabulary:
+A discrete conditioning-state label that partitions bars into groups expected to behave differently downstream (IC stratification, ensemble weights). Formerly produced by Stage 1 (Stratification) of the retired AlphaEngine internal layers (see that entry). Two coexisting mechanisms fill this contract today, each with its own sanctioned vocabulary:
 
 - **Idiosyncratic regime** (aka **symbol regime**), per-symbol `GaussianHMM` state fit per (symbol, timeframe) from a 2-dimensional observation vector: realized volatility and volatility-of-volatility only. K (2 or 3 states) is configured by `alpha.hmm_volatility.n_components`; the live default is K=3 with labels `calm`, `elevated`, `turbulent`, ordered by realized volatility ascending. Fit walk-forward on an expanding window, so no parameter used to label a bar is ever estimated from data later than that bar. Stored in `feature_vectors.regime_volatility`. "Idiosyncratic" is the standard factor-model term for a security-specific, non-market-wide component, parallel to how `sensitivity`/`factor_regime` also operate at security scope.
 
@@ -131,7 +131,7 @@ Single-membership by design (`AmbiguousRegimeGroupError` — a symbol matching m
 
 ### `conditioning layer` (aka `regime detection layer`)
 
-The layer in the quant stack that detects market states and enables downstream processes to condition predictions on those states. **Internal project name** — emphasizes the stratification purpose (conditioning IC on regime). Takes primitive features (OHLCV-derived signals) as input, outputs categorical labels stamped onto each bar. Enables IC stratification, regime-conditioned ensemble weights, and precedent retrieval filtering.
+The layer in the quant stack that detects market states and enables downstream processes to condition predictions on those states. **Internal project name** — emphasizes the stratification purpose (conditioning IC on regime). Takes primitive features (OHLCV-derived signals) as input, outputs categorical labels stamped onto each bar. Enables IC stratification and regime-conditioned ensemble weights.
 
 **Industry-standard term:** `market state classification` — use that term for external communications, papers, and cross-system discussions. `conditioning layer` is used internally when emphasizing the statistical function (conditional prediction).
 
@@ -158,7 +158,7 @@ Industry-standard term for the layer that detects and classifies market conditio
 
 **Internal name:** `conditioning layer` — used internally when emphasizing the statistical function (conditional prediction via stratified IC). See dedicated entry.
 
-**Purpose:** Enable downstream processes to condition predictions on market context. Classification produces discrete labels per (symbol, tf, bar) that stratify IC measurements, ensemble weights, and precedent retrieval.
+**Purpose:** Enable downstream processes to condition predictions on market context. Classification produces discrete labels per (symbol, tf, bar) that stratify IC measurements and ensemble weights.
 
 **Industry standard:** Quant systems universally stratify by market state — high/low vol, trending/mean-reverting, risk-on/risk-off. The classifier mechanism varies (HMM, threshold rules, ML, change-point detection) but the function is standard: context-aware prediction.
 
@@ -748,17 +748,15 @@ Legacy, retired 2026-09-26 (unified design section 15.1). Was emission; the clos
 
 ### `PrecedentEngine`
 
-The non-parametric pgvector retrieval substrate (v3.0). Embeds `FeatureVector` states as L2-normalized vectors in pgvector. Finds K nearest historical neighbors via HNSW index (cosine similarity). Returns what price did after each retrieved precedent at the canonical gradient horizons (fast/mid/slow/extended), joined from forward returns (the `forward_returns` table at design time; deleted 2026-10 by phase 186 plan 23 — a revival computes them with the `panel.forward_returns` kernel). The null result ("no close precedents exist") is a first-class output and drives the OOD monitor.
-
-A nightly `BaseBatch` job turns retrieved neighbor sets into ordinary predictor columns (`precedent_expected_r`, `precedent_hit_rate`, `precedent_ret_dispersion`, `precedent_nn_dist`, plus a conviction envelope and horizon-profile label) — there is no separate scoring/combiner system; this replaced the pre-rescope design's standalone Scoring Engine.
+Non-parametric retrieval: finds the past cases most similar to a current state. Counted research uses exact search over a pinned in-memory snapshot, one declared term per test; pgvector serves lookups only, which return names, dates and distances and never outcomes. A companion monitor reports when nothing similar is on record.
 
 **Distinction from AlphaEngine — read this carefully, it was wrong before 2026-07-09:** PrecedentEngine is non-parametric (retrieves historical instances via k-NN); AlphaEngine is parametric (measures Spearman correlation on pre-specified features). But PrecedentEngine is **not** a second, independent system — its precedent-derived predictors register into and are measured/weighted by AlphaEngine's own IC machinery and ensemble, exactly like any parametric feature (D4 rescope, `docs/foundation/principles.md`'s "one model, one book" invariant). PrecedentEngine is a second *evidence source* feeding the one book, not a second book. An earlier version of this entry said "both are independent and additive" — that was a real error, since corrected; do not repeat it.
 
 **Plain role noun** — `naming-system.md` plain_role_nouns. Services prefixed `precedent-` (e.g. the retired precedent bar embedder unit). APR namespace: `precedent.*`.
 
-**Status:** design (pre-implementation, v3.0) — gated behind v3.15 (Phase 144/145) completing; retrieval hard-filters on regime labels, so the regime-model unification must land first.
+**Status:** design, nothing built (refined 2026-12-26). Place in the order: `docs/research/intel-precedent-engine.md`.
 
-**Canonical doc:** `docs/research/intel-precedent-engine.md` (the current, correct design — the D4 rescope). `docs/plans/archive/2026-06-20-analogengine-design.md` is the original pre-rescope design doc, superseded, kept for history only.
+**Canonical doc:** `docs/research/intel-precedent-engine.md` (the current design). The pre-rescope design is superseded (git history).
 
 **Formerly called:** "CaseSubstrate" (renamed 2026-07-13 — "Substrate" was a generic materials/infra metaphor that didn't itself pass the Whiteboard Test; "Precedent" states the question the system answers in plain English and avoids collisions "Pattern"/"History" alternatives would have hit). Before that: "AnalogEngine" (renamed 2026-07-09 — "analog" collided with the electronics/signal-processing sense of the word in a codebase already dense with that vocabulary, see `naming-system.md` §1 Whiteboard Test). Before that: "VIL" / "Vector Intelligence Layer" (internal shorthand still acceptable in code comments).
 
@@ -1075,7 +1073,7 @@ The FeatureVector is the atomic unit of v3.0. Everything downstream — IC measu
 
 **Not:** a plugin output (plugins receive FeatureVectors as input in I5-I7). Not a signal (signals are emitted when ensemble alpha crosses a threshold). Not a row in `intelligence_features` (v2.x JSONB table, superseded).
 
-**Canonical doc:** `docs/plans/archive/2026-06-20-alphaengine-architecture.md §FeatureVector Contract`
+**Canonical doc:** the `feature_vectors` schema; the original contract is history (`git show 92c33ce54:docs/plans/archive/2026-06-20-alphaengine-architecture.md`, section FeatureVector Contract)
 **Status:** active — live
 
 ---

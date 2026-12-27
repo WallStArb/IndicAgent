@@ -1,5 +1,7 @@
 # Correlation regime and single-name breadth: design
 
+**Update 2026-12-26:** the sector correlation state is taken up by the [regime layer design](../plans/2026-12-26-macro-sector-regime-layer-design.md) as the first conditioning test. Breadth waits.
+
 Author: Claude Opus 5.5
 Date: 2026-09-23 (v1), revised 2026-09-24 (v2, after adversarial review)
 Status: pre-registration draft, v2. Nothing here has been measured. Every choice below is fixed

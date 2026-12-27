@@ -26,7 +26,7 @@ so the real bar is lower, but still far above the 2.73 a 16-series universe asks
 
 A family whose data has no source after the Massive plan ends (2027-01-09) can be tested on the vintage, but a
 detection cannot start its forward span until a feed exists, so it cannot reach capital (O4). Between equal
-families, prefer the one with a feed. Queue families 1, 5, 6 and 7 keep a feed (FINRA files, the corpus, the 5m
+families, prefer the one with a feed (see the 2026-12-26 note under Plan-end check). Queue families 1, 5, 6 and 7 keep a feed (FINRA files, the corpus, the 5m
 tier, daily OHLCV); queue families 2 and 3 do not.
 
 ## Rulings that bind the charters (lead indicagent-45, 2026-12-05)
@@ -44,6 +44,9 @@ tier, daily OHLCV); queue families 2 and 3 do not.
 - The ledger entries for both wait for the owner's confirmation in the lead's session.
 
 ## Plan-end check (Massive plan ends 2027-01-09, owner correction 2026-12-19)
+
+Owner 2026-12-26 (relayed by the chief): "we have the cheap 29 data plan still", and to which plan it is, "stocks". Read every "no feed after 2027-01-09" below as: the Advanced plan ends; a Stocks Starter feed (prices,
+news, filing texts, short interest) is expected to remain, unverified (todo 843). Families 2 and 3 are re-judged on that.
 
 Nothing below loses data at the plan end. The record is the raw files under
 `data/massive/reference/<endpoint>/<captured_at>/` (not `reference_raw`, which holds only an
@@ -66,7 +69,7 @@ The plan end (2027-01-09) cuts the forward feed. A family that a forward span wo
 
 - short interest: FINRA's free twice-monthly files;
 - 8-K filing dates: held on disk; the SEC itself is a forward source (the owner approved the SEC as a source on 2026-12-24, todo 845);
-- news: none free, so it needs renewal at go-live (owner's rule: renew only if needed then).
+- news: served by the Stocks Starter plan the owner keeps (2026-12-26, relayed; entitlement not verified).
 
 ## Which held Massive data can be dated honestly
 
@@ -243,7 +246,8 @@ Only the announcement-premium member passes the dating test (event dates from th
   - no-look: item 2.02 events found for at least 80 percent of universe name-quarters in the held years (2010 to 2012, 2020 on); the
     filing-time-of-day unknown, so the end-of-date rule is used;
   - counted and promotion as family 1.
-- Forward source: none held after the Massive plan ends (2027-01-09); the SEC may now be one (todo 845), to be re-judged.
+- Forward source: a Stocks Starter feed is expected after 2027-01-09 (plan-end note, unverified) and the SEC is another
+  (todo 845); which fields this family needs from them is to be re-judged.
 
 ### 3. News attention
 
@@ -389,6 +393,7 @@ mechanism was tested and failed in another vehicle. Its build also unlocks style
 This needs the S7 regime slot (todo 548 part A) and a base book. The prior is poor (0 of 270
 persistence cells in the earlier work, which is not evidence now but is the only reading). Run it
 only once a base book exists.
+The states and their order are in the [regime layer design](../plans/2026-12-26-macro-sector-regime-layer-design.md).
 
 ## Checked and not proposed
 
@@ -816,12 +821,50 @@ window, as the 442 draft picks its ridge penalty; the tested series is one attem
 slot is held until then. First cheap step with no battery: read the term structure already recorded at 1,
 5, 21 and 63 sessions. A new horizon is a counted attempt (E21).
 
+## VIX fund decay
+
+Dropped 2026-12-26: not an owner idea (the chief's misreading of "3x vix? etc") and no planned test needs it. Was
+recorded as its own idea, not a member of the leveraged pair basket. Volatility funds hold VIX futures and
+lose to the roll while the curve slopes up; shorting the long fund, or holding the inverse, collects it. Nothing built, no
+returns read.
+
+- The funds do not mirror each other: the long US fund is 1.5x (UVXY) and the inverse -0.5x (SVXY); no US 3x VIX fund
+  exists. An equal-dollar pair is not flat.
+- The risk is the tail: an inverse VIX product (XIV) was wiped out in February 2018. Any test states its worst days and a
+  position limit fixed in advance.
+- Borrow cost on the long fund decides whether anything is left; no source (todo 860 captures flags only). A test is one
+  counted look; the funds' history before 2018 is at different leverage.
+
 ## Leveraged and inverse ETF pair decay
 
 Idea 2026-12-10: short both legs and harvest the decay. Owner origin: the owner ran a strategy that stayed
 short equal dollars of a long leveraged ETF and its inverse mirror, rebalanced daily at a fixed time.
+Added 2026-12-26: it ran as a basket of pairs (about 6 or 10 a side), every leg reset daily to equal dollars so the book
+carried no market exposure. Still open: the reset time, the pair list, and the result after borrow.
 Nothing is built. Data checks: todo 766; draft:
 `docs/plans/archive/2026-12-10-leveraged-etf-pair-decay-prereg-skeleton.md`.
+
+If better funds are sought for the pair idea (2026-12-26): the selection rule is fixed in advance, judged on years the
+choice did not use, with costs in from the start. The five pairs' underlyings are seen for 2015 to 2025 (ledger
+2026-12-26g).
+
+**Candidate 3x pairs held** (owner 2026-12-26 asked for more; daily bar row ranges only, no return read; first month shown,
+all run to 2026-11 unless an end is given). Which to use is a rule fixed before any read, not a pick from results.
+
+- Broad: TQQQ/SQQQ 2010-02; UPRO/SPXU 2009-06 (SPXL/SPXS 2012-06, same index); TNA/TZA 2009-06 (URTY/SRTY 2010-02, same
+  index); UDOW/SDOW 2010-02; UMDD/SMDD 2010-02.
+- Sector: SOXL/SOXS 2010-03; FAS/FAZ 2009-06; TECL/TECS 2012-06; DRN/DRV 2009-07; LABU/LABD 2016-03; HIBL/HIBS 2019-11;
+  WEBL/WEBS 2019-12.
+- Bonds and abroad: TMF/TMV 2009-06; TYD/TYO 2009-06; EDC/EDZ 2009-06; YINN/YANG 2011-06.
+- Exchange-traded notes (issuer credit risk): FNGA then FNGU against FNGD 2018-01; BULZ/BERZ 2021-08; BNKU/BNKD 2021-03;
+  NRGU/NRGD 2021-03; OILU/OILD 2017-03; WTIU/WTID 2023-02; GDXU/GDXD 2020-12; SHNY/DULL 2016-09; FLYU/FLYD 2022-06;
+  CARU/CARD and JETU/JETD 2023-06.
+- Ended pairs, needed so a test is not survivor-only: GASL/GASX 2011 to 2020; DZK/DPK 2011 to 2020; FINU/FINZ 2012 to
+  2020; MIDU/MIDZ 2012 to 2020; WANT/PASS, NEED/LACK and TAWK/MUTE 2019 to 2020; UCOM/SCOM 2019 to 2020.
+- Pairs listed 2026-08 or 09 are too short to use. Inverse legs often run across successor records (todo 766).
+
+**Basket makeup** (owner 2026-12-26: "the portfolio makeup matters"). Part of the design, fixed before any further read:
+which pairs, how correlated they are, the sector mix, and the weights (equal dollar, by volatility or by borrow cost).
 
 **Behavior.** A daily-reset fund with leverage L (negative for inverse) has log growth over a span of about
 `L * r_index - (L^2 - L) / 2 * sigma^2`, so every such fund loses to variance drag, the inverse funds more
@@ -883,6 +926,74 @@ above a few percent by itself.
   may follow bad past returns and lasts a year, the pattern that broke days to cover, so it needs a null size check.
 - **Related:** the same word overlap can define a company's neighbours by business text, a different neighbour list for
   the dropped neighbour lead-lag idea. Try it only if a return-based form is ever selected.
+
+### Similarity search for edge, ranked
+
+Owner 2026-12-26: "its fine its more using our vector db pgvectorvtobsome good quant edgevfinding". Ideas only, no look. Ranked
+by our judgment of what could be left after costs. Published figures are gross, from abstracts or summaries. Filings still
+come after price and time strategies (owner 2026-12-25, todo 845).
+
+**None of these needs a vector database.** A year of filings is about 5,000 documents, or 12.5 million pairs, which fits in
+memory, and a counted test needs exact search on a pinned file anyway. pgvector earns its place for browsing, such as "which
+companies read like this one". The edge, if any, is in the text and the links.
+
+| # | Use | Published evidence | Trading cost | Data, and what we hold |
+|---|---|---|---|---|
+| 1 | **Year-over-year change in filing wording.** Avoid or short firms that rewrite, hold firms that do not | Cohen, Malloy and Nguyen 2020: [30 to 60 bp a month](https://alphaarchitect.com/lazy-prices/) for the basic spread, [up to 188](https://www.nber.org/papers/w25084) for risk factors; sample 1995 to 2014 | Lowest: 3-month holds. At 4 turns a year, about 60 bp above $250M a day, against 180 to 360 bp a year at half the basic spread | 10-K sections and risk factors, filing months 2000-01 to 2026-12, last captured 2026-12-19. No 10-Q text: about 40 GB and 16 to 20 hours of SEC requests |
+| 2 | **Peer groups from business descriptions.** Returns of companies that read alike but carry different industry codes lead a name's own | Hoberg and Phillips 2018: [large for less visible peers, small and short-lived for SIC peers](https://ideas.repec.org/a/cup/jfinqa/v53y2018i06p2355-2388_00.html). A 2024 S&P 500 study reports [Sharpe 0.85 against 0.55](https://link.springer.com/article/10.1007/s11408-024-00455-4) for SIC industry momentum | Middling: about 150 bp a year at 10 turns, a guess | The same 10-K sections. One filing a year is enough, not a matched pair, so coverage should beat idea 1's; not counted |
+| 3 | **Companies with similar patents.** Peers' returns lead a name's own | Lee, Sun, Wang and Zhang 2019: [117 bp a month](https://econpapers.repec.org/RePEc:eee:jfinec:v:132:y:2019:i:3:p:76-96), [69 value-weighted](https://alphaarchitect.com/2019/09/technological-links-and-predictable-returns/), distinct from industry momentum | As idea 2 | Not held. Patent records are public; matching patent owners to our names is most of the work |
+| 4 | **Candidate pairs for spread trading.** Similar text or traits narrow millions of pairs to a short declared list | Mixed: [largely unprofitable after 2002](https://researchers.westernsydney.edu.au/en/publications/are-pairs-trading-profits-robust-to-trading-costs/) (Do and Faff 2012); [Sharpe 2.69, profitable after costs](https://econpapers.repec.org/RePEc:eee:ejores:v:307:y:2023:i:2:p:929-947) with firm traits (Han, He and Toh 2023), no replication found | Highest | Daily bars and the 10-K sections. A helper for queue family 8, not an idea of its own |
+
+**1, wording change.** Parked because matched filings cover under 70% of name-years. The SEC's own filings could fill the holes
+(Massive's 2014-04 to 06 months are nearly empty) and add 10-Qs. The change should be measured against peers: when every bank
+rewrites the same paragraph, a new rule did it, not bad news (our reasoning, unpublished as far as we know). That is one
+declared form, not a second try. Word counts are enough; the paper's plain measures agree with each other.
+
+**2, text peers.** It also has a use that charges no look: a group for names with no industry code, and one that is true to its
+date, since the filing says what the company did then. Vendor codes miss 31% to 38% or more of the names we do not track and show
+only the last code (todo 858). The catch: a name often lacks a code because its company number is missing, and the same number
+finds its 10-K, so the gain must be counted, not assumed. As a forecast it faces what ended neighbour lead-lag: S1 removes most of a
+group's move, so an effect planted in made-up data must first survive S1.
+
+**A warning on 2 and 3.** Ali and Hirshleifer 2020 find that links through [shared analysts](https://www.nber.org/papers/w25201)
+absorb the industry, customer and technology versions. We hold no analyst data, so these may be parts of one effect. Test
+one, not both.
+
+**Traps.** Text is dated by filing, and usable the next session. A pretrained language model may already know what
+happened, so use word counts, or a model trained before the test years. Company numbers must be dated first (todo 810).
+
+**Power.** None passes alone; each is a possible member of a second book.
+
+**Next, no look:** after todo 810, count by year how many universe names have a 10-K business section filed in the last 15 months,
+overall and among names with no industry code. That one count decides both uses of idea 2.
+
+**Similarity of our own signals and days** (owner 2026-12-26: "allbthe ideasvare worthy ofvrevording in our pkan docs").
+All fit in memory; pgvector is a convenience. The sizes and costs below are judgment, unmeasured.
+
+- Memory of everything tried: keep each tested signal as a fingerprint of its values, and before a new look report the
+  nearest earlier ones. Used by: the duplicate check ahead of any spec (todo 859's screen). Reads no returns. Cost: a
+  day or two to build; storage small. Catches a near-duplicate before it spends a look.
+- Map of the features: cluster features by how their values move together, to count how many distinct ones there are.
+  Used by: picking members for a fitted book and the retest screen. Reads no returns; values before `oos_start` only.
+  Cost: hours of one core on a sample of dates.
+- A fingerprint for each day ("past days like today", "unlike any before"): already the monitor and similar-dates
+  lookup of `docs/research/intel-precedent-engine.md`, staged with todo 858. Not a second item.
+- Features whose IC rises and falls together across regimes: reads results, so every use is a counted look and is
+  confirmed on later data. No planned test needs it yet, so nothing is built; it waits for the regime layer (858).
+
+**Dropped as not material**
+
+- News similarity and novelty: repeated news [reverses within a week](https://ideas.repec.org/a/oup/rfinst/v24y2011i5p1481-1512.html)
+  (Tetlock 2011), but our news is dense only from 2021-04, so it needs a Sharpe of about 1.9, dead names are thin. It stays
+  dropped on history alone; the kept Stocks plan would still
+  serve news (843).
+- 8-K wording: one 2026 preprint reports [39 bp over the next week](https://arxiv.org/abs/2611.36771), gross. Weekly trading would take
+  most of it, and our text has nothing for 2013 to 2019.
+- Price-based similar-stock lead-lag, chart images and similar past states: settled above, in the
+  [price and time ideas](2026-12-25-price-time-ideas.md) and in the [precedent design](../research/intel-precedent-engine.md).
+
+**Disclosure for a later preregistration on idea 1:** a search summary said a filing-similarity strategy on 100 liquid stocks beat
+SPY from 2020-01 to 2026-06, which includes months after `oos_start`. It was not opened or used.
 
 ### One-month momentum in busy names
 

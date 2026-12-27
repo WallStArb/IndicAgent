@@ -14,19 +14,49 @@ Reading since option A (lead, 2026-12-24): no dividend rebuild runs before the 4
 The one dated plan (owner 2026-12-26). Each line passes or fails; the lead updates it at the weekly triage and drops a
 week when it ends. Ranks below say what each todo gets us.
 
+Order (lead 2026-12-26): the price fix, then the daily blend, then the test-process redesign, then the universe rule and
+retests; the regime layer before the next feature rebuild.
+
 | By | Deliverable | Done when | Needs the owner |
 |---|---|---|---|
 | 12-27 | 442 Part C | both blocks pass and both records are committed | no |
 | 12-27 | 650 switch ready | the T5 dry run is read and apply or not is ruled | no |
 | 12-27 | Every push records `/simplify` | the pre-push check is on main | no |
 | 12-29 | 650 switched, ahead of the daily blend (owner 2026-12-26, relayed: "this needs fixing now") | the latest canonical 1d bar is at most one session behind (K2.2); the daily blend's static check, repeat rehearsal and hold question follow the switch, and its 01-01 and 01-08 rows move with it | no |
+| 12-31 | Test-process plan | few certified test shapes and the path to several counted tests a week, reviewed; its owner decisions sent (todo from that plan) | yes or no per decision |
 | 01-01 | 442 ready to run | registration entry filled and reviewed, rehearsal passes at the bind commit, static-size check settled | hold lift, registration |
 | 01-08 | 442 counted and read | ledger result entry (K1.2 = 1) | follows the hold lift |
+| 01-08 | Every listed name loads | the identity increment is installed after the switch and the nightly keeps it current (857) | no |
+| 01-08 | Retest list screened | each retest candidate has a synthetic power and cost line in the hypothesis queue (no look) | no |
 | 01-08 | Massive captured | every 843 family verified on both hosts or given a written reason; 830 hashes exit 0; 01-06 captures pulled (836) | no |
 | 01-08 | One home each | ideas are one row each in the hypothesis queue (`IDEAS.md` and seeds gone); every deferred todo names its gate; every plan is a record or has an open owner | no |
 | 01-15 | After 442 | a selected book has its sealed forward test running (745); if not selected, the next counted test is named | the daily before intraday order, if no daily book passes power |
 | 01-15 | Idea speed measured | K1.3 baseline recorded | target sign-off |
+| 01-15 | Tests per week tracked | counted results and screen verdicts per week reported at the weekly triage (K1.3, K1.4) | no |
+| 01-15 | Universe per strategy | the spec eligibility predicate is built after the blend's read (837) | design decisions 2 and 3 |
 | 01-15 | Intraday gate | the 1h and 5m data gate has a dated pass or a named blocker (K2.1) | no |
+
+## Phases after the blend's read
+
+Bigger todos and ideas become GSD phases (owner 2026-12-26, relayed: "we will need to turn some of thevbigger
+todo/ideas$plans into formsl gsd plans/phases"). Order (lead), weighted to what the whole project reuses (owner:
+"we shpuld likely focus on things that have more ultilty to to entire project"); none is planned or launched yet.
+
+1. Sealed forward test (745, phase 188), first if the blend is selected.
+2. Certified test shapes (859).
+3. Macro and sector regime layer (858); it gates the next feature rebuild.
+4. One data rebuild: dividends (846), per-strategy universe and tier floors (837, design
+   `docs/plans/2026-12-26-per-strategy-universe-design.md`), the listing gaps (848) and the dated company-to-ticker table
+   (810), which SEC data, news, the universe and rename handling all need.
+
+Precedent search (similar past cases; owner 2026-12-26: raise it) gets no phase of its own
+([design](../../docs/research/intel-precedent-engine.md)). Its synthetic kill test follows the eight-row screen in 859, and its
+no-look monitor and lookup join 858's second stage, gating nothing. The forecast fails power and cost on our estimates, so it
+displaces nothing and waits for the 442 read and a second combined book.
+
+Widest reuse: 810, the freshness and gap monitor (843), 859. Not phases: the price switch (650), loading every name
+(857), the daily blend (442) and the audit leftovers (614, fixed when the file is touched). GSD stays at 1.42.3; no
+change before the blend's read.
 
 ## Critical path
 
@@ -60,6 +90,7 @@ Families after these: the daily residual hold (todo 669) is decided before the l
 | [830](pending/830-tape-outputs-integrity-pass-before-the-archive-plan-ends.md) | P0. Prove the tape outputs complete and hashed, and settle a second copy. |
 | [843](pending/843-whole-market-capture-and-one-freshness-monitor.md) | P0. Capture everything Massive serves; one freshness monitor. |
 | [836](pending/836-dated-massive-pulls-before-the-plan-ends.md) | P0. Weekly bar pulls and the 2027-01-06 reference captures. |
+| [860](pending/860-daily-borrow-flag-snapshot.md) | P0. Capture the broker's borrow flags daily; the history cannot be rebuilt. |
 
 ## P1
 
@@ -69,6 +100,7 @@ Families after these: the daily residual hold (todo 669) is decided before the l
 | [857](pending/857-load-all-names-and-keep-the-identity-map-current.md) | Owner: load every name; about 300 tickers since 11-09 have no raw bar and the Massive plan ends 01-09. |
 | [839](pending/839-sharpe-ignores-hold-overlap-and-power-bar-is-not-the-selection-bar.md) | Stored Sharpe ignores the hold overlap; plan no test date from it. |
 | [842](pending/842-stale-arbitration-quarantine-flags-drop-good-massive-bars.md) | Stale flags drop good daily bars; re-judge before the window closes if it fits. |
+| [859](pending/859-test-cadence-certified-shapes.md) | Owner: several counted tests a week. Screen ideas free, certify each test shape once, stop per-idea batteries. |
 | [852](pending/852-edge-seat-skill-and-lane.md) | Senior quant edge lane and its skill; Opus pass over the session skills. |
 | [848](pending/848-names-with-no-ticker-span-are-outside-the-universe.md) | 13 names, CRH and WBD among them, are in no universe month; disclose for 442, fix after the read. |
 
@@ -95,7 +127,7 @@ Families after these: the daily residual hold (todo 669) is decided before the l
 | [854](pending/854-massive-nightly-holds-and-excluded-names.md) | Massive nightly holds to release and three names that fail the unit each night. |
 | [856](pending/856-1d-verdicts-stop-at-the-capture-set.md) | 1d verdicts judge the capture set only; derived names outside it carry none. |
 | [844](pending/844-post-442-feature-layer-batch.md) | Feature-layer batch after the read. |
-| [858](pending/858-macro-and-sector-regime-layer.md) | Point-in-time macro and sector states; gates the next feature rebuild (owner 2026-12-26). |
+| [858](pending/858-macro-and-sector-regime-layer.md) | A trend regime for every sector, industry and group, from its members; gates the next feature rebuild (owner 2026-12-26). |
 
 ## P3
 

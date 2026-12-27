@@ -1,5 +1,7 @@
 # Macro context layer: market-wide series and events, point in time by measurement - Idea
 
+**Update 2026-12-26:** the rate quadrants are taken up by the [regime layer design](../plans/2026-12-26-macro-sector-regime-layer-design.md), as yield change and slope kept continuous.
+
 **Status:** Idea, design refined 2026-10-01 by a council pass (below), extended same day with the
 cross-timeframe stratification design, and 2026-11-03 with the four-quadrant rate regime (below).
 The series store exists (`economic_series_observation`,

@@ -18,6 +18,21 @@ Current position and standing rulings only. Phases: `ROADMAP.md`. Goals: `OBJECT
 `todos/PRIORITIES.md`. A todo holds its own scope (ownership table: `PLANNING-SYSTEM.md`). History: git,
 `MILESTONES.md`, `milestones/v3.4-STATE.md`. Replace stale bullets; no dated narrative.
 
+## Owner rulings 2026-12-26, regime data (relayed by the chief, read in the chief window at 18:30 EST)
+
+- Words as typed: "1 yes 2 is there little value to understanding a singke securitues trebd? if the compute and storage
+  costvdontvearn its place wevcan remove=dekete it  - it needs to earn its value".
+- 1, step as described: "delete the old market-regime rows and the unused macro table? Yes: they're exported, checked and
+  copied to the standby server, then deleted. They can't be recomputed, so that copy is the only way back."
+- 1 done 2026-12-26 18:32 EST: `market_regimes` (5,354,790 rows) and `macro_features` (5,977) exported to
+  `~/backups/oldregimes-20261226/`, verified by restore (no row differs either way), copied to the standby with hashes
+  checked there, then truncated; both tables stay, empty. Nothing wrote them since 2026-08-14.
+- 2, on dropping the old per-stock trend regime values at the next rebuild: the lead reads it as conditional (remove only
+  if they do not earn their compute and storage). Measured (todo 858): the trend HMM columns and `regime` label take about
+  0.72 GB and about 5.3 core-hours a rebuild (estimate), nothing reads them for a decision and no sound result shows
+  value; lead: the condition is met, drop them at the next rebuild after the 442 read, `regime_coverage_auditor` moved
+  to `regime_volatility` first.
+
 ## Strategic plan (read first)
 
 - Design: `docs/plans/2026-09-26-unified-research-to-production-design.md` (ADOPTED, E18; section 16 is the
@@ -75,8 +90,8 @@ One heavy job at a time, none 01:00 to 05:00Z.
 
 442 runs on option A for dividends (ruling above, todo 846). Owner, typed in the lead window 2026-12-24 before it: "We
 also need to fix/correct our dividend data if you are planning to use it as a feature". The feature rebuild
-(`docs/plans/2026-12-24-dividend-data-fix.md`) follows the 442 read. Part C has not run; never launch it at
-`0470dc76e`. A rehearsal must pass at the final head before Part C (ledger 2026-12-24e).
+(`docs/plans/2026-12-24-dividend-data-fix.md`) follows the 442 read. Part C passed both blocks at 578452d18 on
+2026-12-26 (ledger 2026-12-26e).
 
 Todo 820 is merged (ledger 2026-12-25b); Part C is re-declared at the final head.
 

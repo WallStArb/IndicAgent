@@ -1,5 +1,7 @@
 # Political/Policy Regime — Idea
 
+**Update 2026-12-26:** `market_regimes` and its group registry are to be deleted ([design](../plans/2026-12-26-macro-sector-regime-layer-design.md)). A policy state would be one more macro formula there.
+
 **Status:** Idea — not planned. Needs a Fable rigor pass before promotion to `docs/research/`.
 Refreshed 2026-10-01: FRED plumbing now exists, a presidential-cycle section was added, and the
 family this belongs to is mapped in `docs/ideas/signal-macro-context-layer.md`.

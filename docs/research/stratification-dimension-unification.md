@@ -1,5 +1,7 @@
 # StratificationDimension - A Unified Conditioning Layer (stub)
 
+**Superseded 2026-12-26:** the contract is dropped; the rule that a new axis must beat scrambled data stays ([design](../plans/2026-12-26-macro-sector-regime-layer-design.md)).
+
 Status: stub 2026-12-18. Draft design from the v3.15 era (Phase 144 `regime_group` producer complete 2026-07-22; Phase 145 formalization unblocked, not yet started). The full prior text is in git history: `git log --follow -- docs/research/stratification-dimension-unification.md`; last full commit `38545a86a`. Migration 327, the glossary, `docs/foundation/instrument-tag-registry.md`, deferred todos 038 and 135, pending todo 747 and several research and idea docs cite this path.
 
 ## The idea

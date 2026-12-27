@@ -1,5 +1,8 @@
 # One data layer for everything that is not price
 
+**Where it lands (lead 2026-12-26):** a phase after the four in PRIORITIES "Phases after the blend's read"; only the
+capture part has a date (todos 836, 843). Its dated identity table (810) comes earlier, with the data rebuild.
+
 **Status:** idea, design only; nothing is built (owner 2026-12-25: design now, execute later; price and time first). One research agent's draft, not independently reviewed; vendor and SEC figures marked unverified in the text stay unverified.
 
 Design only, 2026-12-25. Nothing is built, no database was queried, no return was read. Labels: [M] measured on this host, [S] stated by the source page linked at the end, [E] estimate with its basis given.
@@ -129,7 +132,7 @@ Live use: start without an index, since a filtered exact scan may be fast enough
 
 Text models carry another trap: a model trained after a filing date may already know the outcome. Any text test states the model's training cutoff.
 
-Order of work: state vectors first, because they need only price and feature data already here, and only once a similarity hypothesis is filed. Text embeddings come after. Neither is part of Phases 1 to 6.
+Order of work: the monitor and a dates-only lookup first, in memory with no table ([precedent design](../research/intel-precedent-engine.md)). Stored state vectors come only when a measured lookup is too slow; they need only price and feature data already here. Text embeddings come after. Neither is part of Phases 1 to 6.
 
 ## Services and the bus
 
@@ -142,7 +145,7 @@ All are `BaseBatch` oneshots today. The last column is what would trigger a live
 | `sec_filings` | `filing_registry`, `insider_transaction`, `fundamental_fact`, `institutional_holding` | A frozen book uses filings intraday |
 | `finra_short` | existing `short_interest_writer`; `short_volume` | Not expected; published once a day or slower |
 | existing FRED, NY Fed, Yahoo sources | existing `economic_series_writer` | A book trades on a release |
-| `news` (no source after 01-09) | `news_article` | A source is chosen |
+| `news` (Stocks Starter after 01-09, unverified) | `news_article` | A source is chosen |
 | none: derived from filings and releases | `scheduled_event` | With its inputs |
 | none: derived | `listing_issuer` | Never; nightly is enough |
 
@@ -286,7 +289,7 @@ Do not rebuild the aggregator with Kafka state, the replay provider, the config 
 
 ### News
 
-- Massive only, dense from 2021-04, about 0.5k characters an article [M]. No source after 2027-01-09, and none is recommended until a news hypothesis earns one.
+- Massive only, dense from 2021-04, about 0.5k characters an article [M]. After 2027-01-09 the Stocks Starter plan the owner keeps (2026-12-26, relayed) is expected to serve it; entitlement not verified (todo 843).
 - Traps: ticker tags mix old and new symbols (META on a 2020-01 article, FB in 2021-03) [M]. Resolve by date and treat tags as vendor labels.
 
 ### Events and calendars
@@ -359,7 +362,7 @@ It produces counts only: no return, no price join and no look charged. After Pha
 |---|---|
 | Platform blueprint, "Data plumbing" and "Live data" | Extended: envelope fields, ingest per source, writer per area |
 | Macro context layer | Its three-times model becomes the general rule; the tables stay |
-| Precedent engine stub | Counted retrieval moves from an HNSW index to exact search on a snapshot; pgvector serves lookups |
+| Precedent engine design | Done 2026-12-26: counted retrieval uses exact search on a snapshot; pgvector serves lookups |
 | Semantic and entity layer, todo 810 | Kept; the SEC insider sets are added as dated evidence |
 | Todos 843 and 845 | Reverse "Massive index first"; rule on the 13F pull |
 | Hypothesis queue and data register | Remove "EDGAR is closed"; the owner approved SEC on 2026-12-24 |

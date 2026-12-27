@@ -52,6 +52,8 @@ One home each, 2026-12-26 (`wip/lead-docs-design`, reviewed 2026-12-26 (Opus, fo
 
 Open: the rows marked waiting or after the 442 read, and 10 doc paths named in `concept_registry` rows that are not on main (checked 2026-12-24, read-only; 5 completed todos, 3 plans dated 09-25, one 09-02 plan, one research note; all in git history, fixing them is a database write).
 
+Archive round 2026-12-26 (`cleanup/826`, awaiting independent review): 10 archived plan stubs and 2 research stubs that only live docs cited are deleted, citations repaired, ideas in the platform blueprint (section 14), the futures idea doc and todo 527. `HELD` is 49. The 10 `concept_registry` paths are 11 with the deleted idea inbox; migration 710 repoints them and is not applied.
+
 Platform part done 2026-12-24: `docs/ideas/platform-blueprint.md` is the one platform design input (phase outline in its section 10, conflicts and open questions in 12 and 14, sources in 13). Added from phases 156 to 159 and design section 18; nothing deleted; no independent review of these additions.
 
 ## Disposition of root `docs/plans/` (2026-12-24, from each file's header and its references, not a full read)
