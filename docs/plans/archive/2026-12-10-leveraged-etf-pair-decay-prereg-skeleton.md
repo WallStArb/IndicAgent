@@ -19,13 +19,13 @@ Source of membership: the `leveraged` and `inverse` human tags of the drafted ta
 | Instrument lineage | a fund is several instruments (`SYM~key` successors, todo 766 part 1); the test reads the fund through its full lineage with the month hole disclosed, never one instrument |
 | Eligibility by date | tag `valid_from` per instrument (the drafted tag migration) |
 
-## Rule fields (all OPEN, the owner has not given them)
+## Rule fields (open unless a value is given)
 
 | Field | Value |
 |---|---|
 | Rebalance time | OPEN (a bar time on the 5m clock, or the close) |
-| Leg ratio | OPEN (equal dollar, equal share, multiple-weighted, other) |
-| Holding rule | OPEN (reset every rebalance, or fixed shares between rebalances) |
+| Leg ratio | equal dollar (2026-12-26) |
+| Holding rule | reset every day, over a basket of about 6 to 10 pairs (2026-12-26); pair list OPEN |
 | Rebalance cadence | OPEN; include daily, weekly and monthly variants of the same pair as separate counted members (the standing preference for a longer holding horizon) |
 | Entry and exit prices | from the declared bar time through the research kernel; the market-on-open default does not apply to an intraday rule |
 | Dividends | `panel.total_return`, since the legs hold across sessions; outside `dividend_event_coverage` unknown, never zero |

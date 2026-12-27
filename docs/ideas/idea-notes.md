@@ -825,6 +825,8 @@ slot is held until then. First cheap step with no battery: read the term structu
 
 Idea 2026-12-10: short both legs and harvest the decay. Owner origin: the owner ran a strategy that stayed
 short equal dollars of a long leveraged ETF and its inverse mirror, rebalanced daily at a fixed time.
+Added 2026-12-26: it ran as a basket of pairs (about 6 or 10 a side), every leg reset daily to equal dollars so the book
+carried no market exposure. Still open: the reset time, the pair list, and the result after borrow.
 Nothing is built. Data checks: todo 766; draft:
 `docs/plans/archive/2026-12-10-leveraged-etf-pair-decay-prereg-skeleton.md`.
 
