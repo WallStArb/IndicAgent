@@ -823,7 +823,8 @@ slot is held until then. First cheap step with no battery: read the term structu
 
 ## VIX fund decay
 
-Owner 2026-12-26, relayed. Its own idea, not a member of the leveraged pair basket. Volatility funds hold VIX futures and
+Dropped 2026-12-26: not an owner idea (the chief's misreading of "3x vix? etc") and no planned test needs it. Was
+recorded as its own idea, not a member of the leveraged pair basket. Volatility funds hold VIX futures and
 lose to the roll while the curve slopes up; shorting the long fund, or holding the inverse, collects it. Nothing built, no
 returns read.
 
@@ -846,6 +847,21 @@ Nothing is built. Data checks: todo 766; draft:
 If better funds are sought for the pair idea (2026-12-26): the selection rule is fixed in advance, judged on years the
 choice did not use, with costs in from the start. The five pairs' underlyings are seen for 2015 to 2025 (ledger
 2026-12-26g).
+
+**Candidate 3x pairs held** (owner 2026-12-26 asked for more; daily bar row ranges only, no return read; first month shown,
+all run to 2026-11 unless an end is given). Which to use is a rule fixed before any read, not a pick from results.
+
+- Broad: TQQQ/SQQQ 2010-02; UPRO/SPXU 2009-06 (SPXL/SPXS 2012-06, same index); TNA/TZA 2009-06 (URTY/SRTY 2010-02, same
+  index); UDOW/SDOW 2010-02; UMDD/SMDD 2010-02.
+- Sector: SOXL/SOXS 2010-03; FAS/FAZ 2009-06; TECL/TECS 2012-06; DRN/DRV 2009-07; LABU/LABD 2016-03; HIBL/HIBS 2019-11;
+  WEBL/WEBS 2019-12.
+- Bonds and abroad: TMF/TMV 2009-06; TYD/TYO 2009-06; EDC/EDZ 2009-06; YINN/YANG 2011-06.
+- Exchange-traded notes (issuer credit risk): FNGA then FNGU against FNGD 2018-01; BULZ/BERZ 2021-08; BNKU/BNKD 2021-03;
+  NRGU/NRGD 2021-03; OILU/OILD 2017-03; WTIU/WTID 2023-02; GDXU/GDXD 2020-12; SHNY/DULL 2016-09; FLYU/FLYD 2022-06;
+  CARU/CARD and JETU/JETD 2023-06.
+- Ended pairs, needed so a test is not survivor-only: GASL/GASX 2011 to 2020; DZK/DPK 2011 to 2020; FINU/FINZ 2012 to
+  2020; MIDU/MIDZ 2012 to 2020; WANT/PASS, NEED/LACK and TAWK/MUTE 2019 to 2020; UCOM/SCOM 2019 to 2020.
+- Pairs listed 2026-08 or 09 are too short to use. Inverse legs often run across successor records (todo 766).
 
 **Behavior.** A daily-reset fund with leverage L (negative for inverse) has log growth over a span of about
 `L * r_index - (L^2 - L) / 2 * sigma^2`, so every such fund loses to variance drag, the inverse funds more
