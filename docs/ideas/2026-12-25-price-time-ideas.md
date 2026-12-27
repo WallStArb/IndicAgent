@@ -328,6 +328,14 @@ and are not checked against the final published versions; member strengths marke
 | - | Cross-timeframe divergence | as above | not computed | not computed | no size; kernel unbuilt |
 | - | Volume-price and dominance | as above | not computed | not computed | no size |
 
+**Tested span, corrected 2026-12-27.** Daily bars run from 2003-09, 22.3 years to `oos_start`. A tested span is that
+less one warmup year less the signal's memory L. 15.5 years is the daily blend's span at its declared memory (L 1,427);
+a single short-memory signal gets about 20, where even odds need 0.90, not 1.03. Holding 25 years would need data from
+before 2003, which we do not have. Each card states its own span. At 20 years: stat arb 0.46 to 0.94 on 1997-2007 gross
+and 0.09 to 0.63 on 2003-2007 (the best row's ceiling rises above 0.5 on the recent period too); night and day (nothing
+permanent, no breadth loss) 0.91; time-series momentum 0.08. Seasonality keeps about 15.5 (1,403 sessions of history),
+so the 9 years quoted above belongs to the fitted price-only sets, not to it alone. Ranking and cost verdicts stand.
+
 **Stat arb derivation.** The test statistic charges no cost, so power needs a gross Sharpe. Gross = net + (252 x traded
 per day x 5 bp) / annual volatility. The paper states neither turnover nor gross: traded per day per $1 long and $1
 short is assumed 0.25 to 0.5 and volatility 6% to 10%. A book held for the median reversion time of 7.5 days trades
