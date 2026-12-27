@@ -4,7 +4,7 @@ Provides the Renaissance Agentic DAG standard lifecycle:
 - SIGTERM/SIGINT drain via asyncio event (asyncio.get_running_loop, not deprecated get_event_loop)
 - Structured logging via structlog bound with agent name (configured before logger creation)
 - Consumer lag reporting scaffolding (override in concrete agents)
-- OTel MeterProvider + TracerProvider via init_otel_providers(name) — graceful degradation
+- OTel MeterProvider + TracerProvider via init_otel_providers(name), raises if metrics export fails
 - _setup()/_teardown() lifecycle hooks (no-op by default, override in subclasses)
 - running property derived from stop_event state
 - topics_consumed/topics_produced/lag_threshold_messages for ProcessManifest (Plan 03)

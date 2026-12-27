@@ -38,7 +38,7 @@ Services (all)
 **Key design decisions:**
 - **Push-only** — `otel.py` initializes a `MeterProvider` with `PeriodicExportingMetricReader` (15s interval) and a `TracerProvider` with `BatchSpanProcessor`, both exporting via OTLP gRPC to `localhost:4317`. Services never open HTTP `/metrics` endpoints.
 - **Single Prometheus scrape target** — Prometheus only scrapes the Collector's `:8889` Prometheus exporter. All service metrics flow through one path.
-- **Failure behaviour**: a metrics hard failure is intended (the `otel.py` docstring), but an unreachable Collector only logs export errors and the service keeps running without metrics. Tracing degrades to a warning.
+- **Failure behaviour**: if the startup metrics export is not accepted, `init_otel_providers` raises `OTelInitError`. `BaseDaemon` services exit and systemd restarts them; batch jobs catch it, log a warning and run without metrics. A Collector that dies after startup only logs export errors. Tracing degrades to a warning.
 - **`deployment.environment` tagged at Collector** — the Collector's `resource` processor injects `INDICAGENT_ENV`, so dev/prod metrics are tagged centrally.
 
 ## Component Stack
