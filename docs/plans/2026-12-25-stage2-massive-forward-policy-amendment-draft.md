@@ -1,11 +1,13 @@
 # Stage 2 preregistration amendment: Massive as the daily vendor after the archive end
 
-Status: DRAFT, not adopted (todo 650 T5, written 2026-12-25, figures updated 2026-12-26). It changes nothing until it is
-ruled and entered in `docs/plans/2026-11-13-stage2-universe-preregistration.md`. It must be
-adopted before the 1d policy write. No counted look is added.
+Status: ADOPTED 2026-12-27 (lead ruling, todo 650 T5). It takes effect with the 1d policy write and is entered
+in `docs/plans/2026-11-13-stage2-universe-preregistration.md`. No counted look is added.
 
-Pre-look status: open. The adopting entry states it at the time of adoption. At drafting,
-`universe_membership` holds no month after 2026-10-30.
+Status of looks at adoption: return-based runs on the universe exist before this date (research ledger), so this is
+a dated design choice under E18, not a pre-look change to the universe. It is pre-look for what it changes: no
+month after L is built (`universe_membership` ends 2026-10-30) and no return-based statistic is computed on
+canonical 1d from 2026-11-16. Reads past `alpha.validation.oos_start` on record: ledger 2026-12-25e, 25i, 26d,
+26f, 26g.
 
 ## What changes
 
@@ -22,20 +24,26 @@ Pre-look status: open. The adopting entry states it at the time of adoption. At 
 3. Splits. Massive day bars are unadjusted, so every split of a fed name after the archive end
    needs a `corporate_action` row before canonical takes Massive across it. The level test is in
    `src/intelligence/bars/split_record_gap.py`; the writer is in `scripts/ops/bars/`.
-4. Derived names. The daily derivation and the 1d verdict report read the 1d capture set (every closed-list
-   candidate with a live span, plus every active name; `services/capture_universe.py`), not the active names.
-   An inactive name is judged to the earliest of its membership month-end, the day before the archive end and its
-   last stored bar.
-5. Holds. A name with an unrecorded split and sessions after the archive end gets no new canonical bar, whatever
-   feed supplies them; a misdated row holds it only where Massive supplies them. A held name is listed, never read
-   as "did not trade".
+4. Derived names. The daily derivation reads the 1d capture set (every closed-list candidate with a live span, plus
+   every active name; `services/capture_universe.py`) and every other name with Massive 1d raw from 2026-11-16. The
+   1d verdicts judge the capture set in the nightly audit, and every member in `ops_member_verdicts_1d`. A captured
+   name is judged to the last delivered session unless it has a `listing_end` row. Only a name outside the capture
+   set is judged to the earliest of its membership month-end, the day before the archive end and its last stored bar
+   (ledger 2026-12-26a).
+5. Holds. A name with an unrecorded, duplicated or misdated split and sessions after the archive end gets no new
+   canonical bar (a misdated row holds it only where Massive supplies them). The derivation records the hold
+   (`bar_hold`, reason `split_doubt`, migration 711) and releases it once the doubt is gone; a missing splits
+   capture holds every Massive name and records nothing. A held name is listed, never read as "did not trade".
+   No hold is released on an ended span before the 1d policy write.
+6. Names with no Massive span. CRH and FTAI have none, so the Massive default would remove their bars from
+   2026-11-16. Each gets a 1d Alpaca policy row from 2026-11-16.
 
 ## What does not change
 
 The closed list (L = 2026-11-09, rule id `stage2-closed-list`, no entrants) and its pinned
 candidate set; the floors, window, price test and security types; the gates; every built
 membership month. The 270 live 1d symbol rows (all Alpaca, all closed on or before 2026-11-16)
-are kept: none serves a session after the archive end.
+are kept: none serves a session after the archive end. The two rows of item 6 are new and do.
 
 Canonical before 2026-11-16 keeps its vendor, but each split recorded here rescales that name's
 whole earlier history. That is the only change before 2026-11-16 that is expected: any other new, changed or

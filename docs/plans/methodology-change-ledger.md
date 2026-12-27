@@ -3794,3 +3794,12 @@ Limits, as declared in 26f: gross of fees, financing, borrow and trading costs, 
 returns; underlyings rather than the funds. 2015 to 2025 is now seen for this idea and cannot confirm it.
 
 Looks charged: the one 26f charged; none further.
+
+## 2026-12-27a: an issuer's declaration witnesses a stock dividend too small for the tape (lead ruling 2026-12-26; todo 650; no look)
+
+A market split row needs a witness. Where the factor is under `infra.bars.split_gap.min_ratio` (1.5 at this date) two closes cannot show it, and the witness is the issuer's own declaration: a line in `scripts/ops/bars/split_gap_witnessed.csv` with reason `issuer_declaration`, the same factor, the release and its URL, for a split already executed and dated to the session before execution. Everything at or above the bound still needs the tape or the calendar witness. One name today: CBSH, 5% stock dividend, factor 1.05.
+
+This changes what evidence admits a data row. No pass rule of a counted test, book or gate changes.
+
+Looks charged: none.
+
