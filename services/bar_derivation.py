@@ -65,7 +65,9 @@ previous applied daily load, or no such load exists. A refused or failed symbol 
 the batch closes partial; other symbols' writes stand. --changed-only skips a symbol with no
 answer, corporate action or policy record or close after that same per-symbol baseline. A held
 name (bar_hold_current, services/bar_hold.py; plan 185-51) is skipped whatever the scope: its
-report row has outcome held, the cause and zero counts, and nothing is read or written for it. No
+report row has outcome held, the cause and zero counts, and nothing is read or written for it.
+The stage records two holds of its own, unresolved_load and split_doubt, and judges those names
+again each run. No
 canonical_bar_lineage row is written (185-38 replaced the table with the
 lineage view and made this stage the single 1d writer).
 """
@@ -96,6 +98,7 @@ from scripts.ops.bars import ops_massive_identity_check as massive_identity
 from scripts.ops.bars import ops_massive_split_gap as split_gap
 from services.bar_derivation_batch import close_batch, open_batch
 from services.bar_hold import (
+    REASON_SPLIT_DOUBT,
     REASON_UNRESOLVED_LOAD,
     Hold,
     identity_doubted,
@@ -110,6 +113,7 @@ from services.capture_universe import CAPTURE_UNIVERSE_SQL
 from services.feed_load import VENDOR as FEED_VENDOR
 from services.feed_load import (
     FeedLoad,
+    in_recorded_loads,
     left_unresolved,
     read_loads,
     unrecorded_days,
@@ -412,6 +416,7 @@ _DAILY_FLAG_RULES = frozenset({FLAG_FALLBACK_SEAM, FLAG_PRE_SPLIT, FLAG_NO_VOLUM
 _RAW_DAILY_VENDORS = [vendor for vendor, _kind in RAW_DAILY_SERIES]
 _RAW_DAILY_KINDS = [kind for _vendor, kind in RAW_DAILY_SERIES]
 _RAW_DAILY_ZONES = [RAW_DAILY_SESSION_ZONE[series] for series in RAW_DAILY_SERIES]
+_STAGE_HOLDS = (REASON_UNRESOLVED_LOAD, REASON_SPLIT_DOUBT)
 _DAILY_OUTCOMES = ("derived", "unchanged", "no_observations", "refused", "failed", "held")
 _DAILY_ROW_COUNTS = ("new", "changed", "unchanged", "removed")
 _DAILY_REPORT_COLUMNS = (
@@ -1664,8 +1669,8 @@ class BarDerivation(BaseBatch):
                     ):
                         for symbol in targets[offset : offset + symbol_batch]:
                             open_holds = holds.get(symbol, ())
-                            # an unresolved_load hold is the stage's own: it is judged again
-                            if any(h.reason != REASON_UNRESOLVED_LOAD for h in open_holds):
+                            # the stage's own holds are judged again
+                            if any(h.reason not in _STAGE_HOLDS for h in open_holds):
                                 cause = "; ".join(h.cause() for h in open_holds)
                                 self.logger.warning(
                                     "bar_derivation.daily_held", symbol=symbol, cause=cause
@@ -1761,6 +1766,25 @@ class BarDerivation(BaseBatch):
             raise RuntimeError(f"bar_derivation: {len(failed)} symbol failure(s): {failed}")
         return {"totals": totals, "rows": rows, **summary}
 
+    async def _hold_split_doubt(self, conn: Any, symbol: str, doubt: str, first: date) -> None:
+        """Record the doubt as the name's open hold. A missing splits capture doubts every name
+        and records none: it is a fault of the run, not of a name."""
+        if doubt == _NO_SPLITS_CAPTURE:
+            return
+        await record_hold(
+            conn,
+            symbol=symbol,
+            timeframe="1d",
+            reason=REASON_SPLIT_DOUBT,
+            detail={"cause": doubt},
+            recorded_by=_JOB,
+            first_affected_date=first,  # open-ended until released
+        )
+
+    async def _release_holds(self, conn: Any, holds: Sequence[Hold], why: str) -> None:
+        for hold in holds:
+            await release_hold(conn, hold_id=hold.hold_id, why=why, recorded_by=_JOB)
+
     async def _run_daily_symbol(
         self,
         conn: asyncpg.Connection,
@@ -1819,6 +1843,8 @@ class BarDerivation(BaseBatch):
             )
             for r in stored_rows
         }
+        days = {o.bar_date for o in observations} | set(stored)
+        doubt = _split_doubt(params, symbol, days)
         if unvouched := unrecorded_days(
             observations, stored, params.policy, symbol, params.archive_end, params.massive_loads
         ):
@@ -1837,34 +1863,26 @@ class BarDerivation(BaseBatch):
                     recorded_by=_JOB,
                     first_affected_date=unvouched[0],  # open-ended until released
                 )
-            return _DailyResult(symbol, "held", held=cause)
-        doubt = params.split_doubts.duplicated.get(symbol)
-        unsettled = params.split_doubts.unsettled
-        listed = "no usable splits capture" if unsettled is None else unsettled.get(symbol)
-        if doubt is None and listed:
-            # an unrecorded split steps any feed's new sessions; a misdated row only Massive's
-            any_feed = listed.startswith(split_gap.UNRECORDED)
-            if any(
-                day >= params.archive_end
-                and (
-                    any_feed
-                    or resolve_policy(params.policy, symbol, day).primary_source == FEED_VENDOR
+            elif self._apply and doubt and in_recorded_loads(unvouched, params.massive_loads):
+                await self._hold_split_doubt(conn, symbol, doubt, unvouched[0])
+            if self._apply and not doubt:  # a stale load record alone excuses nothing
+                await self._release_holds(
+                    conn,
+                    [h for h in load_holds if h.reason == REASON_SPLIT_DOUBT],
+                    "the split doubt is gone",
                 )
-                for day in {o.bar_date for o in observations} | set(stored)
-            ):
-                doubt = listed
+            return _DailyResult(symbol, "held", held=cause)
         if doubt:
             cause = f"split doubt: {doubt}"
             self.logger.warning("bar_derivation.daily_split_doubt", symbol=symbol, cause=cause)
+            after = [d for d in days if d >= params.archive_end]
+            if self._apply and after:
+                await self._hold_split_doubt(conn, symbol, doubt, min(after))
             return _DailyResult(symbol, "held", held=cause)
         if self._apply:
-            for hold in load_holds:
-                await release_hold(
-                    conn,
-                    hold_id=hold.hold_id,
-                    why="a later load vouches for the sessions",
-                    recorded_by=_JOB,
-                )
+            await self._release_holds(
+                conn, load_holds, "a later load vouches and no split doubt is open"
+            )
         # base is NULL on every 1d row today; the write carries the stored value if one exists.
         base = next((r["base"] for r in stored_rows if r["base"] is not None), None)
         incoming: dict[date, BarValues] = {
@@ -2190,6 +2208,27 @@ def read_split_doubts(dsn: str, archive_end: date, max_age_days: int) -> SplitDo
         else:
             unsettled[row["symbol"]] = why
     return SplitDoubts(duplicated, unsettled)
+
+
+_NO_SPLITS_CAPTURE = "no usable splits capture"
+
+
+def _split_doubt(params: _DailyParams, symbol: str, days: set[date]) -> str | None:
+    """Why the name's sessions after the archive end may sit on two split scales, else None."""
+    if doubt := params.split_doubts.duplicated.get(symbol):
+        return doubt
+    unsettled = params.split_doubts.unsettled
+    listed = _NO_SPLITS_CAPTURE if unsettled is None else unsettled.get(symbol)
+    if not listed:
+        return None
+    # an unrecorded split steps any feed's new sessions; a misdated row only Massive's
+    any_feed = listed.startswith(split_gap.UNRECORDED)
+    applies = any(
+        day >= params.archive_end
+        and (any_feed or resolve_policy(params.policy, symbol, day).primary_source == FEED_VENDOR)
+        for day in days
+    )
+    return listed if applies else None
 
 
 async def read_daily_params(conn: Any, apr: dict, dsn: str) -> _DailyParams:

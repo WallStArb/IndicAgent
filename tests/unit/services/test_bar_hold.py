@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from datetime import UTC, date, datetime
+from pathlib import Path
 
 import pytest
 
@@ -321,3 +323,18 @@ def test_each_doubted_name_is_held_once_and_a_cleared_one_is_named_never_release
         ("NEW", "1d", "identity_doubt", {"doubt": "listing differs"}, None),
         ("NEW", "5m", "identity_doubt", {"doubt": "listing differs"}, None),
     ]
+
+
+def test_the_newest_reason_constraint_admits_every_reason_the_writer_takes():
+    migrations = sorted(
+        (Path(bh.__file__).parents[1] / "production" / "migrations").glob("*.sql"),
+        key=lambda p: int(p.name.split("_")[0]),
+    )
+    newest = [
+        m.group(1)
+        for p in migrations
+        for m in re.finditer(r"CHECK \(reason IN \(([^)]*)\)\)", p.read_text())
+        if "bar_hold" in p.read_text()
+    ][-1]
+    assert set(re.findall(r"'(\w+)'", newest)) == bh._HOLD_REASONS | {"release"}
+    assert "split_doubt" in bh._HOLD_REASONS

@@ -1362,3 +1362,73 @@ def test_the_derived_names_are_the_capture_set_and_every_name_massive_serves():
     assert CAPTURE_UNIVERSE_SQL["1d"] in bd.DERIVED_1D_SYMBOLS_SQL
     for part in ("vendor = 'massive'", "kind = 'sip_flat'", '"timestamp" >= $1'):
         assert part in bd.DERIVED_1D_SYMBOLS_SQL
+
+
+# -- the split_doubt hold (todo 650, lead ruling 2026-12-27) --------------------------------------
+
+_UNRECORDED = "unrecorded_split 2026-11-18"
+
+
+def _inserted(conn: FakeConn) -> list[str]:
+    return [a[3] for a in conn.executed("INSERT INTO bar_hold")]
+
+
+@pytest.mark.parametrize(
+    "loads",
+    [[_load(_NEW)], [_load(_NEW, {"TEST": _UNRECORDED})]],
+    ids=["vouched", "load_left_it_unresolved_for_the_split"],
+)
+def test_a_name_held_for_a_split_doubt_gets_a_reason_coded_hold(split_doubts, loads):
+    split_doubts.unsettled["TEST"] = _UNRECORDED
+    conn = _switched(loads)
+    assert _run(conn, apply=True)[0]["totals"]["held"] == 1
+    ((args),) = conn.executed("INSERT INTO bar_hold")
+    assert args[3] == "split_doubt" and args[5:7] == (_NEW[0], None)
+
+
+@pytest.mark.parametrize(
+    ("loads", "apply"),
+    [([_load(_NEW)], False), ([], True), ([_load(_NEW[:1])], True)],
+    ids=["dry_run", "month_never_loaded", "a_day_in_no_load"],
+)
+def test_no_split_hold_on_a_dry_run_or_over_a_day_no_load_holds(split_doubts, loads, apply):
+    split_doubts.unsettled["TEST"] = _UNRECORDED
+    conn = _switched(loads)
+    _run(conn, apply=apply)
+    assert not conn.executed("INSERT INTO bar_hold")
+
+
+def test_a_duplicate_with_no_session_after_the_archive_end_is_held_without_a_hold_row(
+    split_doubts,
+):
+    split_doubts.duplicated["TEST"] = "duplicate_split 2026-11-18"
+    conn = FakeConn(observations={"TEST": [_obs(date(2026, 11, 13), 10.0)]})
+    assert _run(conn, apply=True)[0]["totals"]["held"] == 1
+    assert not conn.executed("INSERT INTO bar_hold")
+
+
+def test_a_missing_splits_capture_writes_no_hold(monkeypatch):
+    monkeypatch.setattr(
+        bar_derivation_module,
+        "read_split_doubts",
+        lambda *_: bar_derivation_module.SplitDoubts({}, None),
+    )
+    conn = _switched([_load(_NEW)])
+    assert _run(conn, apply=True)[0]["totals"]["held"] == 1
+    assert not conn.executed("INSERT INTO bar_hold")
+
+
+def test_a_split_hold_is_released_and_derived_once_the_doubt_is_gone():
+    conn = _switched([_load(_NEW)])
+    conn.held = {"TEST": [_hold("TEST", reason="split_doubt", factor=None)]}
+    assert _run(conn, apply=True)[0]["totals"]["derived"] == 1
+    assert _inserted(conn) == ["release"]
+
+
+def test_a_recorded_split_releases_the_hold_though_the_load_record_is_stale():
+    """The record still names the split until the month is loaded again: the name stays held,
+    with no open hold to excuse it."""
+    conn = _switched([_load(_NEW, {"TEST": _UNRECORDED})])
+    conn.held = {"TEST": [_hold("TEST", reason="split_doubt", factor=None)]}
+    assert _run(conn, apply=True)[0]["totals"]["held"] == 1
+    assert _inserted(conn) == ["release"]

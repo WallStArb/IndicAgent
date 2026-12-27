@@ -1,7 +1,7 @@
 """BarHold: the one definition of a held name (phase 185 plan 51, todo 515; migration 461).
 
 A name is held for a timeframe while ``bar_hold_current`` has a row for it: its canonical bars
-stay as they are until a decision releases it. Four reasons:
+stay as they are until a decision releases it. Five reasons:
 
 - ``unclassified_rescale``: a vendor rescale of the name's history whose factor is no recognised
   split ratio (src/intelligence/bars/corporate_actions.recognised_split_ratio), for example CTVA's
@@ -22,6 +22,10 @@ stay as they are until a decision releases it. Four reasons:
   identity unresolved, so the daily stage does not derive its sessions after the archive end. The
   daily stage records it and releases it once a later load vouches for the sessions; the month-end
   guard excuses only the days such a load covers, and counts the names. No factor.
+- ``split_doubt`` (migration 711, todo 650; 1d only): the splits list and the recorded split rows
+  disagree about a name with sessions after the archive end, so the daily stage derives nothing for
+  it. The daily stage records it and releases it once the doubt is gone; the month-end guard treats
+  it as any other hold and lists the name. No factor.
 
 One writer: ``record_hold`` and ``release_hold`` here, under bar_derivation_writer. Callers are
 the fetcher's in-process overlap judge, scripts/ops/bars/ops_split_detect.py (both through
@@ -48,6 +52,7 @@ REASON_UNCLASSIFIED_RESCALE = "unclassified_rescale"
 REASON_SLOT_COVERAGE_GAP = "slot_coverage_gap"
 REASON_IDENTITY_DOUBT = "identity_doubt"
 REASON_UNRESOLVED_LOAD = "unresolved_load"
+REASON_SPLIT_DOUBT = "split_doubt"
 _REASON_RELEASE = "release"
 _HOLD_REASONS = frozenset(
     {
@@ -55,6 +60,7 @@ _HOLD_REASONS = frozenset(
         REASON_SLOT_COVERAGE_GAP,
         REASON_IDENTITY_DOUBT,
         REASON_UNRESOLVED_LOAD,
+        REASON_SPLIT_DOUBT,
     }
 )
 _WRITER_ROLE_SQL = "SET LOCAL ROLE bar_derivation_writer"

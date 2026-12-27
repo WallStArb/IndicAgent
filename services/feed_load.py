@@ -137,16 +137,19 @@ def unvouched_days(
     return out
 
 
+def in_recorded_loads(days: Iterable[date], loads: Mapping[tuple[int, int], FeedLoad]) -> bool:
+    """Whether a recorded load of its month held every one of ``days``."""
+    return all((load := loads.get((d.year, d.month))) and d in load.file_days for d in days)
+
+
 def left_unresolved(
     days: Iterable[date], symbol: str, loads: Mapping[tuple[int, int], FeedLoad]
 ) -> bool:
     """Whether every one of ``days`` is in a recorded load that left the name's identity
     unresolved: the one unvouched state a hold records. A day in no recorded load, a hand
     exclusion or a split not recorded is not that."""
-    for day in days:
-        load = loads.get((day.year, day.month))
-        if load is None or day not in load.file_days:
-            return False
-        if not load.unresolved.get(symbol, "").startswith(IDENTITY_REASON_MARK):
-            return False
-    return True
+    days = list(days)
+    return in_recorded_loads(days, loads) and all(
+        loads[d.year, d.month].unresolved.get(symbol, "").startswith(IDENTITY_REASON_MARK)
+        for d in days
+    )
