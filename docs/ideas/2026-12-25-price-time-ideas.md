@@ -306,3 +306,49 @@ It helps the daily blend most. It does not rescue an idea that fails on cost: th
 
 A longer daily history with dead names (30 years lowers the Sharpe needed from 1.03 to 0.74; needs a paid source, owner
 decision), or members of 0.6 in place of 0.4.
+
+## Retest screens (2026-12-27)
+
+Analytic screens of the ten queue rows marked for a fresh test. No return, IC, selection or book result was computed, no
+look taken, no kill review. Power is `book_power_screen.power` at z 4.04 (about 1,900 looks; each family's own 2 to 6
+declared looks do not move it) for one series at half the published gross Sharpe, over 15.5 tested years (18 where
+shown). Even odds need a Sharpe of 1.03 (0.95 over 18). Published figures come from search results or the paper's text
+and are not checked against the final published versions; member strengths marked "judged" are not from any paper.
+
+| Rank | Row | Effect used | Power | Cost | What stops it |
+|---|---|---|---|---|---|
+| 1 | Equity stat arb, PCA residuals | Avellaneda and Lee: 1.44 net 1997-2007, 0.9 in 2003-2007, at 5 bp a trade, fills at the signal's close; gross derived below | 0.05 to 0.80; 0.05 to 0.42 on 2003-2007 | fails at the open; can pay at the close | close execution is not ruled; overlap with the blend |
+| 2 | F2 overnight versus intraday | night and day persistence, table above | 0.75 (nothing permanent, no breadth loss) down to 0.11; 0.23 with a quarter permanent | fails the half-spread | cost rule, a second statistic, close-to-open target |
+| 3 | Time-series momentum | Moskowitz and others: 1.17 gross over 67 futures and forwards | 0.04 (0.09 over 20 years), an upper bound for our ETFs | low turnover, not computed | power; does not fit the residual target, construction unbuilt |
+| 4 | H-C seasonality | 0.40, or 0.68 on one agent's reading (judged) | 0.01 to 0.09, upper bound: seasonality sets have about 9 tested years | not computed here | power; already screened |
+| 5 | F10 volume and order flow | 0.30 (judged) | below 0.01 | not computed | power; inputs already in the blend |
+| 6 | F9 52-week high | 0.20 (judged) | below 0.01 | not computed | power; input already in the blend |
+| - | Spread and pair reversion | Gatev and others report about 11% a year on top pairs to 2002, later work a decline; no Sharpe checked | not computed, needs about 1.0 | not computed | no usable size; construction unbuilt |
+| - | Cross-timeframe family | no published effect found or searched for | not computable, needs about 1.0 | not computed | no size; at 1d `ctf_momentum` is a same-timeframe oscillator |
+| - | Cross-timeframe divergence | as above | not computable | not computed | no size; kernel unbuilt |
+| - | Volume-price and dominance | as above | not computable | not computed | no size |
+
+**Stat arb derivation.** The test statistic charges no cost, so power needs a gross Sharpe. Gross = net + (252 x traded
+per day x 5 bp) / annual volatility. The paper states neither turnover nor gross: traded per day per $1 long and $1
+short is assumed 0.25 to 0.5 (median reversion time 7.5 days) and volatility 6% to 10%.
+
+| Period | Derived gross | Half | Gross return at half, % a year | Power 15.5 / 18 years |
+|---|---|---|---|---|
+| 1997-2007 | 1.75 to 2.49 | 0.88 to 1.25 | 5.9 to 10.3 | 0.28 to 0.80 / 0.37 to 0.89 |
+| 2003-2007 | 1.22 to 1.95 | 0.61 to 0.98 | 4.3 to 7.7 | 0.05 to 0.42 / 0.07 to 0.54 |
+
+Cost at 0.25 to 0.5 traded a day (`book_turnover_screen`): at the open, median spread, 11 to 22% a year for the mean of
+the buckets above $25M and 4.8 to 9.6% above $250M; at the close 2.3 to 4.6% and 1.1 to 2.3%. The paper fills at the
+close that makes the signal; our rule fills at the next open, and what one session's delay costs is not measured.
+
+**Verdict.** No row is shown to clear both power and cost. Stat arb ranks first because it is the only row that fits the
+residual target and reaches power 0.5 under any assumption without also needing a second statistic; F2 needs one, and
+time-series momentum cannot reach 0.5 even as an upper bound. It is not ready for a card to be counted: the recent period
+says power below 0.5, and short-term reversal members already sit in the blend. What would change the odds: close
+execution (todo 847: ruled only if 442 is selected), longer history, or members near 0.6. The next no-look step is rank
+overlap of a residual reversion score with the 199 blend members (inputs only, lead to rule first).
+
+Sources: [Avellaneda and Lee](https://math.nyu.edu/~avellane/AvellanedaLeeStatArb071008.pdf),
+[Gatev and others](https://nber.org/papers/w7032),
+[time-series momentum](https://papers.ssrn.com/abstract=2089463),
+[Hurst, Ooi and Pedersen](https://fairmodel.econ.yale.edu/ec439/hurst.pdf).
