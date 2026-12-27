@@ -3803,9 +3803,8 @@ This changes what evidence admits a data row. No pass rule of a counted test, bo
 
 Looks charged: none.
 
-## 2026-12-27b: the month-end guard excuses a split-doubt hold on loaded days only, under a limit (lead ruling; todo 650; no look)
+## 2026-12-27b: the month-end guard can excuse a split-doubt hold on loaded days only, limit zero (lead ruling; todo 650; no look)
 
-Against main before todo 650's switch this loosens: a name with an unrecorded split and raw bars after the archive end refused the month, and it is now excused, so the month is built on its bars up to its last derived day. The excuse covers only days a recorded load holds, from the hold's first affected day; the names are warned with a count; past `threshold.universe_membership.max_excused_split_doubt` (40, migration 712; 18 capture-set names held after the reviewed split rows on 2026-12-27) the month refuses. A missing splits capture records no hold, so it excuses nothing. The held names are disclosed in the switch's result record (ledger 2026-12-26a). No month after L is built yet. The owner's confirmation of this loosening is not recorded; it is needed before the first month it applies to.
+A `split_doubt` hold may excuse only raw bars on days a recorded load holds, from the hold's first affected day, counted and warned by name, up to `threshold.universe_membership.max_excused_split_doubt`. Migration 712 sets that limit to 0: a month with any such name refuses, as it did before the hold existed, so nothing is loosened. Raising the limit is a loosening and needs its own entry with the owner's confirmation before the first month it applies to; 18 capture-set names were held after the reviewed split rows on 2026-12-27. A missing splits capture records no hold. The held names are disclosed in the switch's result record (ledger 2026-12-26a). No month after L is built yet.
 
 Looks charged: none.
-

@@ -774,4 +774,6 @@ def test_excused_names_past_the_limit_refuse_the_month():
 
 def test_each_excusal_has_its_own_limit_and_gap_field():
     assert {key for key, *_ in w._EXCUSALS} == {w.MAX_EXCUSED_KEY, w.MAX_SPLIT_EXCUSED_KEY}
-    assert {field for _, field, *_ in w._EXCUSALS} <= set(w.CaptureGap._fields)
+    gap = w.CaptureGap("A", "no_load", None)._replace(excused_split=True)
+    picked = {key: is_excused(gap) for key, is_excused, *_ in w._EXCUSALS}
+    assert picked == {w.MAX_EXCUSED_KEY: False, w.MAX_SPLIT_EXCUSED_KEY: True}

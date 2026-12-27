@@ -342,14 +342,14 @@ MAX_SPLIT_EXCUSED_KEY = "threshold.universe_membership.max_excused_split_doubt"
 _EXCUSALS = (
     (
         MAX_EXCUSED_KEY,
-        "excused_unresolved",
+        lambda g: g.excused_unresolved,
         "unresolved_excused",
         "an unresolved load",
         "rule their identities and load the month again",
     ),
     (
         MAX_SPLIT_EXCUSED_KEY,
-        "excused_split",
+        lambda g: g.excused_split,
         "split_doubt_excused",
         "a split doubt",
         "record their splits and derive them",
@@ -708,8 +708,8 @@ class UniverseMembershipWriter(BaseBatch):
         ]
         if held:  # disclosed, not refused: a hold is a recorded decision to keep canonical off
             self.logger.info("universe_membership.held_candidates", as_of=str(month_end), held=held)
-        for key, field, event, cause, remedy in _EXCUSALS:
-            excused = [g.symbol for g in (CaptureGap(*r) for r in gaps) if getattr(g, field)]
+        for key, is_excused, event, cause, remedy in _EXCUSALS:
+            excused = [g.symbol for g in (CaptureGap(*r) for r in gaps) if is_excused(g)]
             if not excused:
                 continue
             # never silent: these names enter the build on bars up to their last vouched day
