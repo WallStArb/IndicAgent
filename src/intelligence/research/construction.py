@@ -29,6 +29,7 @@ from src.intelligence.research.portfolio import (
     rank_vol_neutral_weights,
 )
 from src.intelligence.research.spec import BookSpec, FamilySpec
+from src.intelligence.research.timing import MIN_HISTORY_SESSIONS
 
 
 class ConstructionRule(Protocol):
@@ -62,6 +63,43 @@ class ConstructionRule(Protocol):
 Arrays = np.ndarray
 
 
+def scored_name_vol(
+    vol: Arrays,
+    fwd: Arrays,
+    trade: Arrays,
+    *,
+    memory_sessions: int,
+    bars_per_session: int,
+    min_history_sessions: int = MIN_HISTORY_SESSIONS,
+) -> Arrays:
+    """`vol` with NaN for a name the timing statistic does not yet score, so a rule gives it no
+    weight. The statistic's own history rule (timing.timing_series) without today's return: at
+    least `min_history_sessions` finite targets in traded sessions below s - L. It reads no
+    target the weights could not have known."""
+    n, m = vol.shape
+    s_n = n // bars_per_session
+    shape = (s_n, bars_per_session, m)
+    traded = trade.reshape(s_n, bars_per_session)
+    finite = np.isfinite(fwd).reshape(shape) & traded[:, :, None]
+    total = np.cumsum(finite, axis=0, dtype=np.int32)
+    lag = memory_sessions + 1
+    scored = np.zeros(shape, dtype=bool)
+    if s_n > lag:
+        scored[lag:] = total[: s_n - lag] >= min_history_sessions
+    return np.where(scored.reshape(n, m), vol, np.nan)
+
+
+def floored_vol(forecast: Arrays, vol: Arrays, quantile: float) -> Arrays:
+    """`vol` with every ranked name (finite forecast, positive finite vol) raised to at least the
+    row's `quantile` of those names' vol, so a quiet name cannot take a large weight."""
+    ranked = np.isfinite(forecast) & np.isfinite(vol) & (vol > 0)
+    out = vol.copy()
+    for t in np.flatnonzero(ranked.any(axis=1)):
+        names = ranked[t]
+        out[t, names] = np.maximum(vol[t, names], np.quantile(vol[t, names], quantile))
+    return out
+
+
 def _positioned(w: Arrays) -> tuple[Arrays, Arrays]:
     """A calibrated arm's [n, m] weights in the protocol's form: a row before the first
     calibration (all NaN) holds no position and is zero; any other NaN stays NaN, loud."""
@@ -84,12 +122,21 @@ class RankVolNeutral:
     direction: float
     coverage_floor: int
     name: str = RANK_VOL_NEUTRAL_ARM
+    vol_floor_quantile: float | None = None
+
+    def _floored(self, forecast: Arrays, vol: Arrays) -> Arrays:
+        if self.vol_floor_quantile is None:
+            return vol
+        return floored_vol(forecast, vol, self.vol_floor_quantile)
 
     def weights(
         self, forecast: Arrays, *, vol: Arrays, fwd: Arrays | None, plan: CovariancePlan | None
     ) -> tuple[Arrays, Arrays]:
         return rank_vol_neutral_weights(
-            forecast, vol=vol, direction=self.direction, coverage_floor=self.coverage_floor
+            forecast,
+            vol=self._floored(forecast, vol),
+            direction=self.direction,
+            coverage_floor=self.coverage_floor,
         )
 
     def returns(
@@ -99,7 +146,7 @@ class RankVolNeutral:
             forecast,
             fwd,
             plan,
-            vol=vol,
+            vol=self._floored(forecast, vol),
             direction=self.direction,
             coverage_floor=self.coverage_floor,
         )
@@ -163,7 +210,9 @@ def resolve_rule(spec: FamilySpec | BookSpec, bars_per_session: int) -> Construc
     their own."""
     c = spec.construction
     if c.name == RANK_VOL_NEUTRAL_ARM:
-        return RankVolNeutral(float(c.direction), c.coverage_floor)
+        return RankVolNeutral(
+            float(c.direction), c.coverage_floor, vol_floor_quantile=c.vol_floor_quantile
+        )
     if c.name == FIXED_SIGN_ARM:
         return FixedSign(float(c.direction))
     cfg = rows_config(spec.scoring.evaluation_config(), bars_per_session)

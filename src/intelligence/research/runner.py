@@ -81,7 +81,7 @@ from src.intelligence.research import (
 from src.intelligence.research.book import BookResult, book_memory, book_timing
 from src.intelligence.research.combiner import Combiner, EqualWeight, RidgeSpec, SignFold
 from src.intelligence.research.combiner_multi import MultiInputRidgeSpec, walk_forward_ridge_multi
-from src.intelligence.research.construction import resolve_rule
+from src.intelligence.research.construction import resolve_rule, scored_name_vol
 from src.intelligence.research.evaluate import (
     PoolFactory,
     evaluate,
@@ -2553,6 +2553,7 @@ def _power_problem(
                 bar=bar,
                 horizon_rule=horizon_rule,
                 row_session_dates=row_session_dates,
+                scored_names_only=bool(c.scored_names_only),
             )
         )
         calibrated.append(plant)
@@ -2637,6 +2638,7 @@ def _member_power_problem(
         bar=bar,
         horizon_rule=horizon_rule,
         row_session_dates=row_session_dates,
+        scored_names_only=bool(c.scored_names_only),
     )
     return problem, calibration
 
@@ -3116,6 +3118,10 @@ async def run_book(
         vol = _vol(book, residuals.bar, bps)
         cfg = book.scoring.evaluation_config()
         trade = _trade(panel, cfg)
+        if book.construction.scored_names_only:
+            vol = scored_name_vol(
+                vol, residuals.fwd, trade, memory_sessions=mem.sessions, bars_per_session=bps
+            )
         # plan 2 T19: S8 walks a copy of the stored combiner carrying the fold sinks
         sinks: _FoldSinks | None = None
         s8_combiner: Combiner = combiner

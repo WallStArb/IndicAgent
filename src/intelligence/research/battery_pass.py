@@ -137,7 +137,8 @@ def battery_input_hash(spec) -> str:
             }
             for m in spec.members
         ],
-        "construction": spec.construction.model_dump(mode="json"),
+        # exclude_none: the book-only scope fields are unset on every family spec
+        "construction": spec.construction.model_dump(mode="json", exclude_none=True),
         "scoring": {
             "warmup_sessions": spec.scoring.warmup_sessions,
             "timing_statistic": spec.scoring.timing_statistic,

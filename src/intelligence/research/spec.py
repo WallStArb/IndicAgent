@@ -356,6 +356,11 @@ class ConstructionSpec(BaseModel):
     coverage_floor: int = Field(ge=2)
     vol_window_sessions: int = Field(ge=2)
     vol_min_finite_fraction: float = Field(gt=0, le=1)
+    # Book only (442 universe proposal page 1); absent from every earlier spec, so their hashes
+    # are unchanged. scored_names_only: a name the timing statistic does not yet score gets no
+    # weight. vol_floor_quantile: ranked names' vol is at least this quantile of theirs.
+    scored_names_only: Literal[True] | None = None
+    vol_floor_quantile: float | None = Field(default=None, gt=0, lt=1)
 
     @field_validator("direction")
     @classmethod
@@ -470,6 +475,15 @@ class FamilySpec(BaseModel):
     scoring: ScoringSpec
     guards: GuardSpec
     costs: CostSpec
+
+    @model_validator(mode="after")
+    def _position_scope_is_the_books(self) -> FamilySpec:
+        c = self.construction
+        if c.scored_names_only or c.vol_floor_quantile is not None:
+            raise ValueError(
+                "scored_names_only and vol_floor_quantile apply to a book's construction"
+            )
+        return self
 
     @field_validator("members")
     @classmethod
@@ -787,6 +801,7 @@ TIMING_STATISTICS = (TIMING_STATISTIC, TIMING_STATISTIC_PERSISTENT)
 
 
 _OPTIONAL_BOOK_FIELDS = ("horizon_rule",)
+_OPTIONAL_CONSTRUCTION_FIELDS = ("scored_names_only", "vol_floor_quantile")
 _OPTIONAL_POWER_FIELDS = ("signal_share",)  # plan 2 R16
 
 
@@ -805,6 +820,7 @@ def _family_dump(model: FamilySpec) -> dict:
     if total_return is not None and total_return["unknown_dividends"] is None:
         del total_return["unknown_dividends"]
     _drop_unset(data, "scoring", _OPTIONAL_SCORING_FIELDS)
+    _drop_unset(data, "construction", _OPTIONAL_CONSTRUCTION_FIELDS)
     for member in data["members"]:
         for key in _OPTIONAL_MEMBER_FIELDS:
             if member[key] is None:
@@ -823,6 +839,7 @@ def _book_dump(model: BookSpec) -> dict:
     _drop_unset(data, "combiner", _OPTIONAL_COMBINER_FIELDS)
     _drop_unset(data, None, _OPTIONAL_BOOK_FIELDS)
     _drop_unset(data, "power", _OPTIONAL_POWER_FIELDS)
+    _drop_unset(data, "construction", _OPTIONAL_CONSTRUCTION_FIELDS)
     return data
 
 

@@ -91,6 +91,7 @@ class PowerProblem:
     bar: float  # alpha / M
     horizon_rule: HorizonRule = HorizonRule()  # the book's (the identity unless the spec sets one)
     row_session_dates: np.ndarray | None = None  # each row's session date (anchored refits)
+    scored_names_only: bool = False  # the book's construction.scored_names_only
 
 
 @dataclasses.dataclass(frozen=True)
@@ -117,6 +118,7 @@ class MemberPowerProblem:
     horizon: int = sm.HORIZON
     horizon_rule: HorizonRule = HorizonRule()
     row_session_dates: np.ndarray | None = None
+    scored_names_only: bool = False
 
 
 class _PlantSource:
@@ -162,6 +164,7 @@ def power_code_key() -> str:
 def run_member_replicate(problem: MemberPowerProblem, seed: int) -> ReplicateOutcome:
     """One member-plant replicate scored by the ridge_multi book's statistic,
     `persistent_book_timing` at horizon - 1 overlap sessions (plan 2 T8, T11)."""
+    from src.intelligence.research.construction import scored_name_vol
     from src.intelligence.research.evaluate import trade_mask
     from src.intelligence.research.timing_persistence import persistent_book_timing
 
@@ -178,11 +181,16 @@ def run_member_replicate(problem: MemberPowerProblem, seed: int) -> ReplicateOut
         window_rows=problem.vol_window_rows,
         min_finite=problem.vol_min_finite,
     )
+    trade = trade_mask(problem.dates, problem.cfg) & problem.valid
+    if problem.scored_names_only:
+        vol = scored_name_vol(
+            vol, target, trade, memory_sessions=problem.memory_sessions, bars_per_session=1
+        )
     result = persistent_book_timing(
         _PlantSource(sm.MemberRows(problem.plant, finite, seed)),  # type: ignore[arg-type]
         target,
         vol,
-        trade_mask(problem.dates, problem.cfg) & problem.valid,
+        trade,
         combiner=problem.combiner,
         rule=problem.rule,
         bars_per_session=1,
@@ -202,6 +210,7 @@ def run_replicate(problem: PowerProblem | MemberPowerProblem, seed: int) -> Repl
     if isinstance(problem, MemberPowerProblem):
         return run_member_replicate(problem, seed)
     from src.intelligence.research.book import book_timing
+    from src.intelligence.research.construction import scored_name_vol
     from src.intelligence.research.evaluate import trade_mask
     from src.intelligence.research.portfolio import trailing_vol
     from src.intelligence.research.synthetic import _member_stack
@@ -218,11 +227,16 @@ def run_replicate(problem: PowerProblem | MemberPowerProblem, seed: int) -> Repl
         resid, window_rows=problem.vol_window_rows, min_finite=problem.vol_min_finite
     )
     del resid
+    trade = trade_mask(problem.dates, problem.cfg) & problem.valid
+    if problem.scored_names_only:
+        vol = scored_name_vol(
+            vol, target, trade, memory_sessions=problem.memory_sessions, bars_per_session=bps
+        )
     result = book_timing(
         stack,
         target,
         vol,
-        trade_mask(problem.dates, problem.cfg) & problem.valid,
+        trade,
         combiner=problem.combiner,
         rule=problem.rule,
         bars_per_session=bps,
