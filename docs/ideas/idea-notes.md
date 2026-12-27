@@ -929,6 +929,20 @@ happened, so use word counts, or a model trained before the test years. Company 
 **Next, no look:** after todo 810, count by year how many universe names have a 10-K business section filed in the last 15 months,
 overall and among names with no industry code. That one count decides both uses of idea 2.
 
+**Similarity of our own signals and days** (owner 2026-12-26: "allbthe ideasvare worthy ofvrevording in our pkan docs").
+All fit in memory; pgvector is a convenience. The sizes and costs below are judgment, unmeasured.
+
+- Memory of everything tried: keep each tested signal as a fingerprint of its values, and before a new look report the
+  nearest earlier ones. Used by: the duplicate check ahead of any spec (todo 859's screen). Reads no returns. Cost: a
+  day or two to build; storage small. Catches a near-duplicate before it spends a look.
+- Map of the features: cluster features by how their values move together, to count how many distinct ones there are.
+  Used by: picking members for a fitted book and the retest screen. Reads no returns; values before `oos_start` only.
+  Cost: hours of one core on a sample of dates.
+- A fingerprint for each day ("past days like today", "unlike any before"): already the monitor and similar-dates
+  lookup of `docs/research/intel-precedent-engine.md`, staged with todo 858. Not a second item.
+- Features whose IC rises and falls together across regimes: reads results, so every use is a counted look and is
+  confirmed on later data. No planned test needs it yet, so nothing is built; it waits for the regime layer (858).
+
 **Dropped as not material**
 
 - News similarity and novelty: repeated news [reverses within a week](https://ideas.repec.org/a/oup/rfinst/v24y2011i5p1481-1512.html)
