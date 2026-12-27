@@ -53,6 +53,7 @@ from src.intelligence.research import feature_inputs, membership, snapshot
 from src.intelligence.research.member_memory import warmup_prefix_sessions
 from src.intelligence.research.null_battery_combined_features import MemberSet
 from src.intelligence.research.panel import Panel
+from src.intelligence.research.spec import Eligibility
 
 _TF = "1d"
 GUARDED_STAGE = "s0_grid"  # run_guarded's stage label for this job
@@ -167,6 +168,9 @@ async def produce(args: argparse.Namespace) -> dict[str, Any]:
         start=args.start,
         end_exclusive=args.end,
         exclusion=args.universe_exclusion,
+        eligibility=(
+            None if args.eligibility is None else Eligibility.model_validate_json(args.eligibility)
+        ),
     )
     requested = sorted(inputs.symbols)
     # build_panel's provenance span for a source: the warmup fetch start to the end
@@ -212,6 +216,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--universe", required=True, help="the spec's panel.universe")
     parser.add_argument("--universe-exclusion", default=None, help="panel.universe_exclusion")
+    parser.add_argument("--eligibility", default=None, help="panel.eligibility, as JSON")
     parser.add_argument("--member-set", required=True, help="the resolver's member-set file")
     parser.add_argument("--start", required=True, help="the spec's start (ISO)")
     parser.add_argument("--end", required=True, help="the spec's end_exclusive (ISO)")

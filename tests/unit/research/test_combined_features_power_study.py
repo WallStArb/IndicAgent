@@ -4,6 +4,7 @@ unpacking through the runner's own `write_member_masks`)."""
 
 from __future__ import annotations
 
+import dataclasses
 import datetime
 import hashlib
 import json
@@ -28,6 +29,14 @@ def _resolved() -> nb.MemberSet:
     return _fixture_set()
 
 
+ELIGIBILITY = {
+    "types": ["ADRC", "CS"],
+    "dollar_volume_enter": 1e6,
+    "dollar_volume_exit": 5e5,
+    "min_close": 1.0,
+}
+
+
 @pytest.fixture
 def world(tmp_path, monkeypatch, _resolved):
     """A root holding the member-set file, the S0 grid and a mask directory with its manifest."""
@@ -47,6 +56,7 @@ def world(tmp_path, monkeypatch, _resolved):
         "start": gen.PANEL_START.isoformat(),
         "end_exclusive": gen.END_EXCLUSIVE.isoformat(),
         "config_projection_hash": PIN,
+        "membership": {"eligibility": ELIGIBILITY},
     }
     grid = tmp_path / "grid.npz"
     np.savez(
@@ -243,3 +253,11 @@ def test_main_tells_a_refused_input_from_a_stopped_study(
     argv = ["--grid", "g", "--masks", "m", "--signal-share", share]
     argv += ["--work-dir", str(tmp_path), "--report", str(tmp_path / "r.json")]
     assert study.main(argv) == code
+
+
+def test_a_grid_built_without_the_familys_predicate_is_refused(world):
+    inputs = _load(world)
+    study.study_family(inputs)
+    bare = dataclasses.replace(inputs, manifest={**inputs.manifest, "s0": {}})
+    with pytest.raises(study.StudyRefused, match="eligibility"):
+        study.study_family(bare)

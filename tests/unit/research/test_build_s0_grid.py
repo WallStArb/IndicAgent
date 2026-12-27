@@ -114,6 +114,7 @@ def test_produce_refuses_outside_its_guarded_stage(tmp_path, monkeypatch):
     args = argparse.Namespace(
         universe="universe_membership",
         universe_exclusion=None,
+        eligibility=None,
         member_set=str(tmp_path / "m.json"),
         start="2024-01-02",
         end="2024-02-01",
@@ -142,8 +143,9 @@ def test_produce_writes_s0_membership_and_memories(tmp_path, monkeypatch):
     }
     calls: dict = {}
 
-    async def _membership_inputs(dsn, universe, *, start, end_exclusive, exclusion):
+    async def _membership_inputs(dsn, universe, *, start, end_exclusive, exclusion, eligibility):
         calls["membership"] = (universe, start, end_exclusive, exclusion)
+        calls["eligibility"] = eligibility.types
         return snapshot.MembershipInputs(
             ["CCC", "AAA", "BBB", "ZZZ"], members, {"membership": {"rule_id": "r1"}}
         )
@@ -196,12 +198,17 @@ def test_produce_writes_s0_membership_and_memories(tmp_path, monkeypatch):
     args = argparse.Namespace(
         universe="universe_membership",
         universe_exclusion=None,
+        eligibility=(
+            '{"types": ["CS"], "dollar_volume_enter": 1e6, "dollar_volume_exit": 5e5, '
+            '"min_close": 1}'
+        ),
         member_set=str(member_set),
         start="2024-01-04",
         end="2024-01-10",
         out=str(tmp_path / "g.npz"),
     )
     asyncio.run(producer.produce(args))
+    assert calls["eligibility"] == ["CS"]
     assert calls["membership"] == ("universe_membership", "2024-01-04", "2024-01-10", None)
     sources, lo, hi, symbols = calls["configs"]
     assert symbols == ["AAA", "BBB", "CCC", "ZZZ"]

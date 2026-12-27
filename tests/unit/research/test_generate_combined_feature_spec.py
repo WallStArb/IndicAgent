@@ -404,6 +404,18 @@ def test_the_launch_check_refuses_a_power_record_that_names_no_scope(tmp_path, m
     assert got == ["T18's power record names no scope (universe, mask, target): rerun the study"]
 
 
+def test_the_family_declares_common_stock_and_adr_only(tmp_path, member_set):
+    from src.intelligence.research.spec import parse_spec_text
+
+    family, _, _ = gen.generate(member_set, PIN, SESSIONS, RECORD)
+    assert parse_spec_text(family).panel.eligibility.model_dump() == {
+        "types": ["ADRC", "CS"],
+        "dollar_volume_enter": 1e6,
+        "dollar_volume_exit": 5e5,
+        "min_close": 1.0,
+    }
+
+
 def test_check_family_plant_reads_the_share_from_a_real_power_spec(tmp_path, member_set):
     """R16 on the real path: the generated book (a real PowerSpec, not a stand-in) passes the
     pre-ledger plant check, and the same book without the share is refused before the ledger."""

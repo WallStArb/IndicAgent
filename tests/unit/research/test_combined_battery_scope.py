@@ -6,6 +6,9 @@ import numpy as np
 
 from src.intelligence.research import certificate
 from src.intelligence.research import null_battery_combined_features as nb
+from src.intelligence.research.construction import RankVolNeutral, scored_name_vol
+from src.intelligence.research.portfolio import trailing_vol
+from src.intelligence.research.timing_persistence import persistent_book_timing
 
 SMALL = nb.CombinedScenario("s", members=4, names=400, sessions=600, vol_spread=True)
 
@@ -57,3 +60,37 @@ def test_the_certificate_binds_the_scope_the_cells_ran():
     listed = certificate.certified_code("ridge_multi")
     for name in ("scored_name_vol", "floored_vol"):
         assert ("src/intelligence/research/construction.py", name) in listed
+
+
+def test_the_mask_removes_no_tested_session_from_the_books_statistic():
+    """End to end with the real rule's has_position: the history count runs on traded sessions,
+    so an unscored book does not start the count a second time."""
+    sc = nb.CombinedScenario(
+        "s", members=4, names=60, sessions=1700, max_member_memory=100, vol_spread=True
+    )
+    resid, target = nb.null_panel(sc, 2)
+    stack = nb.member_stack(sc, 2, resid)
+    vol = trailing_vol(resid, window_rows=nb.VOL_WINDOW_SESSIONS, min_finite=30)
+    trade = np.zeros(len(resid), dtype=bool)
+    trade[nb._WARMUP_SESSIONS :] = True
+    memory = nb.cell_memory_sessions(sc)
+    masked = scored_name_vol(vol, target, trade, memory_sessions=memory, bars_per_session=1)
+    tested = [
+        persistent_book_timing(
+            stack,
+            target,
+            v,
+            trade,
+            combiner=nb.spec_for(sc),
+            rule=RankVolNeutral(1.0, nb.COVERAGE_FLOOR),
+            bars_per_session=1,
+            warmup_sessions=nb._WARMUP_SESSIONS,
+            memory_sessions=memory,
+            overlap_sessions=nb.HORIZON - 1,
+            row_session_dates=nb._session_bounds(sc.sessions)[0],
+        ).timing
+        for v in (vol, masked)
+    ]
+    assert tested[0].hac.n == tested[1].hac.n > 0
+    first = [int(np.flatnonzero(np.isfinite(t.series))[0]) for t in tested]
+    assert first[0] == first[1]

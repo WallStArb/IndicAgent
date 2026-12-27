@@ -316,6 +316,11 @@ _CONSTRUCTION = (
 _BOOK_SCOPE = "  scored_names_only: true\n" f"  vol_floor_quantile: {nb.VOL_FLOOR_QUANTILE}\n"
 
 
+_ELIGIBILITY = (
+    "{types: [ADRC, CS], dollar_volume_enter: 1000000, dollar_volume_exit: 500000, min_close: 1}"
+)
+
+
 BLANKED_MEMBERS = ("dividend_yield",)  # todo 846 option A
 
 
@@ -361,6 +366,8 @@ def family_text(member_set: nb.MemberSet, projection_hash: str, rules: Rules) ->
         "factor_spec: vintage_1\n"
         "panel:\n"
         "  universe: universe_membership\n"
+        "  # common stock and ADR, the table's own floors (442 universe proposal page 1)\n"
+        f"  eligibility: {_ELIGIBILITY}\n"
         '  tf: "1d"\n'
         "  bars_per_session: 1\n"
         "  fields: [closes_at]  # member inputs align on the session close\n"
