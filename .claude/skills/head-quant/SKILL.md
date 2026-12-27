@@ -43,14 +43,22 @@ Fill every line before asking for a build or a look. An empty line is the next t
 
 1. **Claim:** the change, and the number it should move.
 2. **Other side:** who loses the money, and why it persists.
-3. **Fixed now:** sign, horizon, universe, members.
-4. **Prior looks:** what the ledgers show for this family, its inputs and its window, listed as `informed_by`.
-5. **Costs:** expected turnover and breadth, the cost at that turnover, and the gross effect needed to stay positive.
-6. **Power:** synthetic power through the same statistic and bar selection will use, at half the published or
+3. **Fixed now:** sign, horizon, universe, members. Members and signs come from inputs and published priors before any
+   result. A weak member joins only by a rule written first that uses no real return; all that meet it join, and any
+   later change is a new counted book version.
+4. **Overlap with the current book:** rank correlation with its members, from inputs before `oos_start` only, never
+   returns. Until measured, power assumes 1.
+5. **Prior looks:** what the ledgers show for this family, its inputs and its window, listed as `informed_by`.
+6. **Costs:** expected turnover and breadth, the cost at that turnover, and the gross effect needed to stay positive.
+7. **Power:** synthetic power through the same statistic and bar selection will use, at half the published or
    plausible effect. Books: the power check in `src/intelligence/research/power.py`. Event or cluster-mean tests:
    `scripts/research/earnings_premium_power.py` with `--prior-looks`, `--sd-bp` and `--prior-bp` set, as a screen only.
-   Below 0.5, stop and record it in the queue.
-7. **Looks charged:** the count, and the result that would change the plan either way.
+   Below 0.5, stop and record it in the queue. An idea too weak alone may instead be a candidate book member, never
+   added to a frozen or running book. The 0.5 bar then applies to the new book version's test, with every member's
+   effect halved and line 4's correlation. Show power with and without the candidate; if it adds none, stop and record
+   it. Any member read alone is a declared, counted look.
+8. **Looks charged:** the count, and the result that would change the plan either way. A new book version is at least
+   one look.
 
 Rank candidates by power and net effect per look and per week of build. Say why the pick beats the next two.
 
