@@ -821,6 +821,19 @@ window, as the 442 draft picks its ridge penalty; the tested series is one attem
 slot is held until then. First cheap step with no battery: read the term structure already recorded at 1,
 5, 21 and 63 sessions. A new horizon is a counted attempt (E21).
 
+## VIX fund decay
+
+Owner 2026-12-26, relayed. Its own idea, not a member of the leveraged pair basket. Volatility funds hold VIX futures and
+lose to the roll while the curve slopes up; shorting the long fund, or holding the inverse, collects it. Nothing built, no
+returns read.
+
+- The funds do not mirror each other: the long US fund is 1.5x (UVXY) and the inverse -0.5x (SVXY); no US 3x VIX fund
+  exists. An equal-dollar pair is not flat.
+- The risk is the tail: an inverse VIX product (XIV) was wiped out in February 2018. Any test states its worst days and a
+  position limit fixed in advance.
+- Borrow cost on the long fund decides whether anything is left; no source (todo 860 captures flags only). A test is one
+  counted look; the funds' history before 2018 is at different leverage.
+
 ## Leveraged and inverse ETF pair decay
 
 Idea 2026-12-10: short both legs and harvest the decay. Owner origin: the owner ran a strategy that stayed
@@ -829,6 +842,10 @@ Added 2026-12-26: it ran as a basket of pairs (about 6 or 10 a side), every leg 
 carried no market exposure. Still open: the reset time, the pair list, and the result after borrow.
 Nothing is built. Data checks: todo 766; draft:
 `docs/plans/archive/2026-12-10-leveraged-etf-pair-decay-prereg-skeleton.md`.
+
+If better funds are sought for the pair idea (2026-12-26): the selection rule is fixed in advance, judged on years the
+choice did not use, with costs in from the start. The five pairs' underlyings are seen for 2015 to 2025 (ledger
+2026-12-26g).
 
 **Behavior.** A daily-reset fund with leverage L (negative for inverse) has log growth over a span of about
 `L * r_index - (L^2 - L) / 2 * sigma^2`, so every such fund loses to variance drag, the inverse funds more
