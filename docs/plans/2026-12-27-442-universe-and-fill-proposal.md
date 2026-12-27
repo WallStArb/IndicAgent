@@ -1,6 +1,6 @@
 # Proposal: the daily book's universe and fill time, before the 442 read (2026-12-27)
 
-**Status:** draft for the lead's opus review and ruling. Nothing changes: no spec, pin, launcher or ledger entry is
+**Status:** revised after the lead's opus review (adopt with changes, both pages; 2026-12-27). Nothing changes: no spec, pin, launcher or ledger entry is
 edited, no look is taken, the hold stands. Chosen on inputs and cost arithmetic only. A change of fill rule goes to the
 owner. Background: [method review](../research/method-review-2026-12-27.md).
 
@@ -16,68 +16,101 @@ ranking, ETFs are 34% of names and 86% of dollars; near-cash and short-bond-like
 | Short-bond-like ETF (volatility bucket) | 5.6% | 0.033 / 0.079 / 0.165 |
 | Near-cash ETF | 1.1% | 0.013 / 0.029 / 0.057 |
 
-**Proposed, three parts:**
+**Proposed:**
 
 1. **Predicate: common stock and ADR only** (`security_type` CS, ADRC), applied with the members' universe filter, so S1
-   factors come from the same names. Published effects being tested are stock effects, it has no free level, and it
-   removes accruing funds. ETF data is kept; this is one book's universe.
-2. **Volatility floor:** each session, `max(vol_i, p10 of vol across eligible names)`. A floor, not an exclusion, so a
-   quiet stock (a pinned merger target) cannot take a large weight. p10 is fixed here, not tuned.
-3. **Unscored names get no weight: yes.** A weight the statistic never scores is untested risk. About half of 2025 dollars
-   (all instruments, random ranking) sit in such names. The cost: a name trades only after about 1,487 sessions (5.9
-   years), an age tilt. The other route, dropping the longest-memory members to shorten L, changes the member set and is
-   not proposed here.
+   factors come from the same names. No $25M floor. `security_type` is not point in time; the registration says so.
+2. **Unscored names get no weight**, masked on weights only; the ridge still trains on them. A weight the statistic never
+   scores is untested risk (about half of 2025 dollars on a random ranking, all instruments).
+3. **Volatility floor:** `max(vol_i, p10)`, p10 computed after the mask, over scored names, each session. A floor, not an
+   exclusion, so a quiet stock (a pinned merger target) cannot take a large weight. Fixed here, not tuned.
+4. **Shorter memory: yes.** The preregistration's reach standard (section 4.6: 7 e-folds, a thousandth of the weight)
+   puts L near 660 instead of 1,427 with all 199 members kept and no stored value changed. An earlier version of this
+   page said shortening needed members dropped; that was wrong.
+
+| Memory | L | A name trades after | Tested sessions from 2003-09 data (derived) |
+|---|---|---|---|
+| Declared, today | 1,427 | about 5.9 years | about 4,050 |
+| Reach standard | about 660 | about 2.9 years | about 4,800, t up by about 9% |
+
+   It halves the age tilt that part 2 creates, and E17 reruns anyway, so it adds no certification run. Against it: it is
+   not built (the registry declares one memory per column), it needs its own ledger entry and determinism proof, and a
+   shorter own-mean window removes more of a very persistent signal.
 
 **Effect.**
 
 - Members: none of the 199 is removed by rule; their cross-sectional ranks change. A dry S0 build must show coverage and
   constant columns on the new universe before anything is pinned.
-- Breadth: at most 3,567 of 5,392 names, fewer after part 3 (not measured). If Sharpe scales with names to the power 0 to
-  0.5, part 1 alone multiplies it by 0.81 to 1.0; power falls unless the funds carried no signal. Not measured.
+- Breadth: at most 3,567 of 5,392 names, fewer after part 2 (not measured). If Sharpe scales with names to the power 0
+  to 0.5, part 1 alone multiplies it by 0.81 to 1.0. Not measured.
 - Factor exposure: random-rank volatility on total against residual returns is 1.25 for stocks only against 2.7 for all.
   A projection of weights off the loadings is not proposed for 442.
 
-**What reruns:** Part C both blocks (about 35 h), the static-size check (about 45 min), the dry S0 build, the rehearsal.
-New code: the predicate ([design](2026-12-26-per-strategy-universe-design.md)), the floor and the scored-names mask.
-442 therefore runs after the 12-28 data switch.
+**Wording that keeps it blind.**
 
-**Synthetic size check:** pending (`logs/lead/442-vol-cell-1227/`).
+- `informed_by` lists the 1,896 counted looks and the 2026-12-16 selection read.
+- This replaces the old 442. If the new certificate fails there is no fallback to the old one.
+- Ledger 26c (static-size check and its ladder) is amended before any static-size verdict is read.
+- STATE's "close execution is ruled only if 442 is selected" is superseded.
 
-## Page 2: fill time
+**What reruns.**
 
-The fill time is part of the target, so it has to be fixed before any result can inform it.
+| Step | Hours of compute |
+|---|---|
+| Dry S0 build and a passed rehearsal at the final head | not separately measured |
+| E17 certificate: void (new weights and target); cells use the measured volatility spread | about 47 |
+| Part C, both blocks | about 21 (the 12-26 run) |
+| Static-size count, synth and check | about 0.75 |
+| Power record: stale; masks and study redone | not measured |
+| Ridge floor recount, specs | small |
 
-| Rule | Half-spread, bp, median name: above $25M / above $250M | What it needs | Delay after the signal's close |
-|---|---|---|---|
-| Next open (today) | 17.4 / 7.6 | nothing | overnight |
-| Next morning, 09:35 on | not measured separately; inside the 09:30-10:00 figure above | 5m bars for every name; thin below $5M | overnight plus minutes |
-| Same-day close, signal at about 15:45 | 3.6 / 1.8 | all 199 features rebuilt as of 15:45 from 5m bars (held from 2003-09 for the names checked) | none |
-| **Next session's close** | 3.6 / 1.8 | a close-based target; no new data | one full session |
+`power_refusals` (`scripts/ops/book_launch_check.py`) would pass the stale power record, since it checks the book name,
+share and IC only; a check on the universe, mask and target is added. New code: the predicate
+([design](2026-12-26-per-strategy-universe-design.md)), the weight mask, the floor, the reach standard, the close target.
 
-Spreads are the ledger 2026-12-19a 30-minute windows (three 2026 days), not auction impact. Todo 855 holds the auction
-impact estimates, which are not much cheaper at the open for Nasdaq names.
+**Total and date.** About 69 hours of compute plus the unmeasured steps, one heavy job at a time, after the 12-28 data
+switch is verified. With build and review done by about 12-29 (judged), the hold-lift ask is not before about 2027-01-02,
+and later if any step fails.
+
+**Synthetic size check of the old universe:** pending (`logs/lead/442-vol-cell-1227/`).
+
+## Page 2: fill time (goes to the owner)
+
+The fill time is part of the target, so it is fixed before any result can inform it.
+
+| Rule | What it needs | Delay after the signal's close |
+|---|---|---|
+| Next open (today) | nothing | overnight |
+| Next morning, 09:35 on | 5m bars for every name; thin below $5M | overnight plus minutes |
+| Same-day close, signal at about 15:45 | all 199 features rebuilt as of 15:45 from 5m bars (held from 2003-09 for the names checked) | none |
+| **Next session's close** | a close-based target; no new data | one full session |
+
+| Half-spread, bp, name-weighted over stocks and ADRs | Open | Close |
+|---|---|---|
+| Median spread | 21.3 | 6.5 |
+| p75 spread | 42.6 | 13.3 |
+
+Ledger 2026-12-19a 30-minute windows on three 2026 quote days, no stress day; not auction impact. 53% of stocks and ADRs
+are under $25M a day, so ledger 26b applies: a per-name position limit in the registration, and the spread re-measured on
+more days including a stressed one before promotion. The 09:35 spread is not measured separately.
 
 **Recommended: fill at the next session's closing auction**, target `ln(close[T+1+h] / close[T+1])`, charged the
 close-window half-spread.
 
-- Cost per dollar traded falls about 75 to 80%.
-- The stored close matched the official auction print on every name-session of a 33-session scan; the stored open matched
-  on 62% (mean gap 5.5 bp). The close is the price we can trust.
+- Cost per dollar traded falls about 70%.
+- The stored close matched the official auction print on every name-session of a 33-session scan, the stored open on 62%
+  (mean gap 5.5 bp). That is shown on about 233 names in 2026 only.
 - No new data or feature pipeline, and a full session to compute and submit.
-- What it gives up: one session of the forecast. Fast members (one-day reversal and gap inputs) lose most; slow ones lose
-  little. How much is a question about returns, so it is a counted test and is not run here.
+- What it gives up: one session of the forecast. Fast members (one-day reversal and gap inputs) lose most. How much is a
+  question about returns, so it is a counted test and is not run here.
 
 Rejected: 09:35 (pays the opening spread and needs intraday bars); 15:45 signal (a large feature build for a few hours of
 delay).
 
-**What it changes.**
-
-- 442: the target and its spec, so it is a new hypothesis fixed blind; a ledger entry and the owner's ruling, since the
-  executable-return rule says open to open. Part C reruns anyway for page 1, so bundling adds no certification run.
-- Todo 847 and later books: same target; its cost screens redo at close spreads. The slower 442 draft becomes moot as a
-  cost workaround.
-- Looks: none for choosing now. Comparing open against close on real returns later costs one declared look per variant.
-  A variant is not run unless declared before the 442 read.
+**What it changes.** 442's target and spec; a ledger entry and the owner's ruling, since the executable-return rule says
+open to open; E17, Part C and the power record rerun as on page 1. Todo 847 and later books take the same target and redo
+their cost screens. Looks: none for choosing now; comparing open against close on real returns costs one declared look per
+variant, and none is run unless declared before the 442 read.
 
 **Not verified:** close-auction cutoffs and fill quality at our size; that a session's delay leaves enough edge; 09:35
 spreads; spreads in stress periods.
