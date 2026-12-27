@@ -482,7 +482,7 @@ def main() -> int:
             freshness,
             args.vendor,
             coverage,
-            summary["unselected_other_vendor_rth"],
+            nightly_other_vendor_rth(summary, args.symbols, args.start, timeframes),
         )
     return code
 
@@ -525,6 +525,16 @@ def capture_coverage(
             )
             ratios[timeframe] = coverage_ratio(dict(cur.fetchall()), universe, now)
     return ratios
+
+
+def nightly_other_vendor_rth(
+    summary: dict, symbols: list[str] | None, start: date | None, timeframes: tuple[str, ...]
+) -> int | None:
+    """The count the gauge takes, None for a run that would overwrite the night's value: a
+    --symbols subset, a --start history re-ask, or no 5m pages (the only ones that count)."""
+    if symbols or start is not None or "5m" not in timeframes:
+        return None
+    return summary["unselected_other_vendor_rth"]
 
 
 def emit_run_metrics(

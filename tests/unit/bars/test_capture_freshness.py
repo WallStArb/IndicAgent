@@ -1,7 +1,9 @@
 """Sessions the captured bars trail the last completed NYSE session (todo 614 row 21)."""
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from unittest.mock import MagicMock
+
+import pytest
 
 from src.intelligence.bars.capture_freshness import (
     completed_sessions,
@@ -239,3 +241,19 @@ def test_emit_publishes_the_other_vendor_regular_hours_count_including_zero(monk
     nightly.emit_run_metrics("failure", 1.0, {}, "alpaca")
 
     gauge.set.assert_called_once_with(0, {"vendor": "alpaca"})
+
+
+@pytest.mark.parametrize(
+    ("symbols", "start", "timeframes", "published"),
+    [
+        (None, None, ("5m", "1d"), 7),
+        (["SPY"], None, ("5m", "1d"), None),  # a subset
+        (None, date(2020, 1, 1), ("5m",), None),  # a history re-ask
+        (None, None, ("1d",), None),  # only 5m pages feed the count
+    ],
+)
+def test_other_vendor_gauge_takes_only_the_nightly_scope(symbols, start, timeframes, published):
+    from scripts.ops.bars.ops_bar_nightly import nightly_other_vendor_rth
+
+    summary = {"unselected_other_vendor_rth": 7}
+    assert nightly_other_vendor_rth(summary, symbols, start, timeframes) == published
