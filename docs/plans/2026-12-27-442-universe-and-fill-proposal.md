@@ -118,3 +118,17 @@ variant, and none is run unless declared before the 442 read.
 
 **Not verified:** close-auction cutoffs and fill quality at our size; that a session's delay leaves enough edge; 09:35
 spreads; spreads in stress periods.
+
+## Review note (2026-12-27, lead)
+
+Reviewed by an opus subagent, `codex` and `agy`: adopt with changes on every choice. Dispositions, carried into the
+build:
+
+- Weights are ranked and centred over scored names only, after the mask.
+- The floor is computed over finite, eligible, scored names, with defined behaviour when coverage is sparse.
+- The power study and certification use the exact mask, floor and training behaviour; the battery carries the measured
+  volatility mix; the launch check refuses a power record whose universe, mask or target differ.
+- The 26b per-name position limit is in the backtest, not only live.
+- Shorter memory goes in only if built with its determinism proof before E17 arms; else the declared memory stands.
+- Fill time (page 2) is the owner's ruling. One real read is never used to choose between open and close.
+- Not closed: security type is not point in time; cost figures rest on three 2026 quote days, not auction impact.
