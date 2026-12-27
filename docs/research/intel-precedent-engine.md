@@ -123,6 +123,8 @@ Rank: the forecast sits behind all eight ideas in the 859 screen. The monitor an
 3. The monitor and lookup, in 858's second stage after the trend reading. They do not gate the feature rebuild.
 4. The forecast, only after a pass, the 442 read and a decision to build a second combined book. It gets no phase of its own.
 
+Similarity over filing text and company links is a separate set of ideas, ranked in the [idea notes](../ideas/idea-notes.md#similarity-search-for-edge-ranked).
+
 ## Dropped from the earlier design
 
 Its own measurement stack; approximate search for counted work; cosine distance; hard regime filters (the stored regime labels are deleted, and each filter splits the sample); the four sub-scores and outcome-shape labels, each of which would be its own look; the multi-timeframe form. Retrieval per feature family (todo 167) stays an idea, a new attempt for each family.

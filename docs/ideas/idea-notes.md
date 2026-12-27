@@ -885,6 +885,59 @@ above a few percent by itself.
 - **Related:** the same word overlap can define a company's neighbours by business text, a different neighbour list for
   the dropped neighbour lead-lag idea. Try it only if a return-based form is ever selected.
 
+### Similarity search for edge, ranked
+
+Owner 2026-12-26: "its fine its more using our vector db pgvectorvtobsome good quant edgevfinding". Ideas only, no look. Ranked
+by our judgment of what could be left after costs. Published figures are gross, from abstracts or summaries. Filings still
+come after price and time strategies (owner 2026-12-25, todo 845).
+
+**None of these needs a vector database.** A year of filings is about 5,000 documents, or 12.5 million pairs, which fits in
+memory, and a counted test needs exact search on a pinned file anyway. pgvector earns its place for browsing, such as "which
+companies read like this one". The edge, if any, is in the text and the links.
+
+| # | Use | Published evidence | Trading cost | Data, and what we hold |
+|---|---|---|---|---|
+| 1 | **Year-over-year change in filing wording.** Avoid or short firms that rewrite, hold firms that do not | Cohen, Malloy and Nguyen 2020: [30 to 60 bp a month](https://alphaarchitect.com/lazy-prices/) for the basic spread, [up to 188](https://www.nber.org/papers/w25084) for risk factors; sample 1995 to 2014 | Lowest: 3-month holds. At 4 turns a year, about 60 bp above $250M a day, against 180 to 360 bp a year at half the basic spread | 10-K sections and risk factors, filing months 2000-01 to 2026-12, last captured 2026-12-19. No 10-Q text: about 40 GB and 16 to 20 hours of SEC requests |
+| 2 | **Peer groups from business descriptions.** Returns of companies that read alike but carry different industry codes lead a name's own | Hoberg and Phillips 2018: [large for less visible peers, small and short-lived for SIC peers](https://ideas.repec.org/a/cup/jfinqa/v53y2018i06p2355-2388_00.html). A 2024 S&P 500 study reports [Sharpe 0.85 against 0.55](https://link.springer.com/article/10.1007/s11408-024-00455-4) for SIC industry momentum | Middling: about 150 bp a year at 10 turns, a guess | The same 10-K sections. One filing a year is enough, not a matched pair, so coverage should beat idea 1's; not counted |
+| 3 | **Companies with similar patents.** Peers' returns lead a name's own | Lee, Sun, Wang and Zhang 2019: [117 bp a month](https://econpapers.repec.org/RePEc:eee:jfinec:v:132:y:2019:i:3:p:76-96), [69 value-weighted](https://alphaarchitect.com/2019/09/technological-links-and-predictable-returns/), distinct from industry momentum | As idea 2 | Not held. Patent records are public; matching patent owners to our names is most of the work |
+| 4 | **Candidate pairs for spread trading.** Similar text or traits narrow millions of pairs to a short declared list | Mixed: [largely unprofitable after 2002](https://researchers.westernsydney.edu.au/en/publications/are-pairs-trading-profits-robust-to-trading-costs/) (Do and Faff 2012); [Sharpe 2.69, profitable after costs](https://econpapers.repec.org/RePEc:eee:ejores:v:307:y:2023:i:2:p:929-947) with firm traits (Han, He and Toh 2023), no replication found | Highest | Daily bars and the 10-K sections. A helper for queue family 8, not an idea of its own |
+
+**1, wording change.** Parked because matched filings cover under 70% of name-years. The SEC's own filings could fill the holes
+(Massive's 2014-04 to 06 months are nearly empty) and add 10-Qs. The change should be measured against peers: when every bank
+rewrites the same paragraph, a new rule did it, not bad news (our reasoning, unpublished as far as we know). That is one
+declared form, not a second try. Word counts are enough; the paper's plain measures agree with each other.
+
+**2, text peers.** It also has a use that charges no look: a group for names with no industry code, and one that is true to its
+date, since the filing says what the company did then. Vendor codes miss 31% to 38% or more of the names we do not track and show
+only the last code (todo 858). The catch: a name often lacks a code because its company number is missing, and the same number
+finds its 10-K, so the gain must be counted, not assumed. As a forecast it faces what ended neighbour lead-lag: S1 removes most of a
+group's move, so an effect planted in made-up data must first survive S1.
+
+**A warning on 2 and 3.** Ali and Hirshleifer 2020 find that links through [shared analysts](https://www.nber.org/papers/w25201)
+absorb the industry, customer and technology versions. We hold no analyst data, so these may be parts of one effect. Test
+one, not both.
+
+**Traps.** Text is dated by filing, and usable the next session. A pretrained language model may already know what
+happened, so use word counts, or a model trained before the test years. Company numbers must be dated first (todo 810).
+
+**Power.** None passes alone; each is a possible member of a second book.
+
+**Next, no look:** after todo 810, count by year how many universe names have a 10-K business section filed in the last 15 months,
+overall and among names with no industry code. That one count decides both uses of idea 2.
+
+**Dropped as not material**
+
+- News similarity and novelty: repeated news [reverses within a week](https://ideas.repec.org/a/oup/rfinst/v24y2011i5p1481-1512.html)
+  (Tetlock 2011), but our news is dense only from 2021-04, so it needs a Sharpe of about 1.9, dead names are thin, and no
+  feed is planned after 2027-01-09.
+- 8-K wording: one 2026 preprint reports [39 bp over the next week](https://arxiv.org/abs/2611.36771), gross. Weekly trading would take
+  most of it, and our text has nothing for 2013 to 2019.
+- Price-based similar-stock lead-lag, chart images and similar past states: settled above, in the
+  [price and time ideas](2026-12-25-price-time-ideas.md) and in the [precedent design](../research/intel-precedent-engine.md).
+
+**Disclosure for a later preregistration on idea 1:** a search summary said a filing-similarity strategy on 100 liquid stocks beat
+SPY from 2020-01 to 2026-06, which includes months after `oos_start`. It was not opened or used.
+
 ### One-month momentum in busy names
 
 - **Claim:** last month's return reverses when few shares traded and continues when many did; sellers who fade informed
