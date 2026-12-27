@@ -405,7 +405,9 @@ def test_the_row_writer_stores_the_files_once_in_order_and_the_old_note_reconstr
 
     monkeypatch.setattr(contract, "preview_series", lambda conn, rows, answered_at: delta(rows))
     monkeypatch.setattr(contract, "write_raw", lambda conn, rows, **kw: (delta(list(rows)),))
-    monkeypatch.setattr(contract, "_select", lambda conn, spans, offered, params, horizon: (0, 0, 0, 0))
+    monkeypatch.setattr(
+        contract, "_select", lambda conn, spans, offered, params, horizon: (0, 0, 0, 0)
+    )
     # files out of sorted order, and one named twice: the ids keep the loader's order
     files = [FILES[0], FILES[1], FILES[0]]
     lineage = _lineage(files)
