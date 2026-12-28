@@ -1,6 +1,7 @@
 # Proposal: the daily book's universe and fill time, before the 442 read (2026-12-27)
 
-**Status:** revised after the lead's opus review (adopt with changes, both pages; 2026-12-27). Nothing changes: no spec, pin, launcher or ledger entry is
+**Status:** revised after the lead's opus review (adopt with changes, both pages; 2026-12-27); its cost table corrected
+2026-12-28. Nothing changes: no spec, pin, launcher or ledger entry is
 edited, no look is taken, the hold stands. Chosen on inputs and cost arithmetic only. A change of fill rule goes to the
 owner. Background: [method review](../research/method-review-2026-12-27.md).
 
@@ -89,10 +90,18 @@ The fill time is part of the target, so it is fixed before any result can inform
 | Same-day close, signal at about 15:45 | all 199 features rebuilt as of 15:45 from 5m bars (held from 2003-09 for the names checked) | none |
 | **Next session's close** | a close-based target; no new data | one full session |
 
-| Half-spread, bp, name-weighted over stocks and ADRs | Open | Close |
-|---|---|---|
-| Median spread | 21.3 | 6.5 |
-| p75 spread | 42.6 | 13.3 |
+| Half-spread, bp, common stock and ADR names, name-weighted | Open 09:30 to 10:00 | Window 10:00 to 15:30 | Close 15:30 to 16:00 |
+|---|---|---|---|
+| Median | 35.5 | 11.0 | 6.7 |
+| p75 | 70.8 | 21.2 | 13.2 |
+
+Correction 2026-12-28. The first version of this table read 21.3 and p75 42.6 at the open and 6.5 and p75 13.3 at the
+close. Those were the calibration file's per-bucket values averaged by the common stock and ADR name count. The
+per-bucket values are medians over all security types, so fund quotes sit inside stock buckets; and for the open and
+close windows the file's p25 and p75 are an assumed band, flagged `band_assumed`, each bucket's all-day ratio applied
+to the window median, not a measured quantile. The table now gives the measured figures on common stock and ADR
+names: the median and p75 across names, weighted by the 3,645 names in each dollar-volume bucket at the last month-end
+before 2025-12-22, a mean over the same three quote days. The window column is the mid-session window of 2026-12-28.
 
 Ledger 2026-12-19a 30-minute windows on three 2026 quote days, no stress day; not auction impact. 53% of stocks and ADRs
 are under $25M a day, so ledger 26b applies: a per-name position limit in the registration, and the spread re-measured on
@@ -101,7 +110,8 @@ more days including a stressed one before promotion. The 09:35 spread is not mea
 **Recommended: fill at the next session's closing auction**, target `ln(close[T+1+h] / close[T+1])`, charged the
 close-window half-spread.
 
-- Cost per dollar traded falls about 70%.
+- Cost per dollar traded falls about 80% (35.5 to 6.7 at the median, 70.8 to 13.2 at p75); for the mid-session
+  window of 2026-12-28 about 70% (35.5 to 11.0, 70.8 to 21.2).
 - The stored close matched the official auction print on every name-session of a 33-session scan, the stored open on 62%
   (mean gap 5.5 bp). That is shown on about 233 names in 2026 only.
 - No new data or feature pipeline, and a full session to compute and submit.
