@@ -81,15 +81,18 @@ def test_unknown_provider_raises_before_any_sql():
     assert cur.calls == []
 
 
-def test_refresh_1d_reads_the_providers_raw_rows_of_every_kind():
+def test_refresh_1d_reads_only_the_named_symbols_raw_rows_in_one_statement():
     cur = _Cursor()
-    refresh_1d_bounds(cur, ["B", "A", "A"], provider="ibkr")
-    (sql, params), _zero = cur.calls
-    assert "FROM ohlcv_raw" in sql and "vendor = %s" in sql
+    assert refresh_1d_bounds(cur, ["B", "A", "A"], provider="ibkr") == 1
+    ((sql, params),) = cur.calls  # raw is read once per call, never again for the zeroing
+    assert "FROM ohlcv_raw" in sql and "vendor = %(provider)s" in sql
     # a slot counts once whatever its covering kinds; the adjusted series is not one
-    assert "kind <> ALL(%s)" in sql
+    assert "kind <> ALL(%(not_coverage)s)" in sql
+    # the symbol is the scan's own condition on every chunk, never only a join condition
+    assert "WHERE m.symbol = s.symbol" in sql and "unnest(%(symbols)s::text[])" in sql
+    assert "FROM ohlcv_raw m WHERE m.symbol = c.symbol" not in sql
     assert "market_data_ohlcv" not in sql
-    assert params == ("ibkr", "ibkr", ["smart_adjusted"], ["A", "B"])
+    assert params == {"provider": "ibkr", "symbols": ["A", "B"], "not_coverage": ["smart_adjusted"]}
 
 
 def test_rebuild_zeroes_a_provider_row_that_has_no_raw_row_of_its_own():
@@ -112,14 +115,6 @@ def test_unscoped_rebuild_zeroes_across_every_series_of_the_provider():
     _upsert, (sql, params) = cur.calls
     assert "symbol = ANY" not in sql
     assert params == {"provider": "alpaca", "not_coverage": ["smart_adjusted"]}
-
-
-def test_refresh_1d_zeroes_a_symbol_the_provider_holds_no_1d_raw_for():
-    cur = _Cursor()
-    refresh_1d_bounds(cur, ["QRVO"], provider="ibkr")
-    _refresh, (sql, params) = cur.calls
-    assert "c.timeframe = '1d'" in sql and "NOT EXISTS" in sql
-    assert params == {"provider": "ibkr", "symbols": ["QRVO"], "not_coverage": ["smart_adjusted"]}
 
 
 class _HeldCursor(_Cursor):

@@ -126,8 +126,10 @@ def test_coverage_is_per_source_over_ohlcv_raw_only():
         "existing_timestamps",
     ):
         assert gone not in source, gone
-    scans = re.findall(r"FROM ohlcv_raw\s+WHERE ([^\n]*)", source)
-    assert len(scans) == 3, scans  # the slot count of a chunk, the 1d refresh and the rebuild
+    scans = re.findall(r"FROM ohlcv_raw(?:\s+\w+)?\s+WHERE ([^\n]*)", source)
+    assert (
+        len(scans) == 4
+    ), scans  # the slot count of a chunk, the 1d refresh, the rebuild, its zeroing
     assert all("vendor = " in scan for scan in scans), scans
 
 

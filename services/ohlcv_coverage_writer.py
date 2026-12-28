@@ -262,12 +262,25 @@ def count_new_slots(
 
 _NOT_COVERAGE = list(DAILY_NOT_COVERAGE_KINDS)
 
+# One statement, and it reads only the named symbols' rows: each symbol's aggregate is a lateral
+# subquery, so the symbol is a condition of every chunk scan. Written as an anti join against the
+# ledger instead, the same recompute read every 1d row of the vendor on each call (about 1.2 s).
+# A symbol with no covering row zeroes its existing ledger row; one with neither gets no row.
 _REFRESH_1D_SQL = """
 INSERT INTO ohlcv_coverage (symbol, timeframe, earliest_timestamp, latest_timestamp, row_count, provider)
-SELECT symbol, '1d', min("timestamp"), max("timestamp"), count(DISTINCT "timestamp"), %s
-FROM ohlcv_raw
-WHERE vendor = %s AND timeframe = '1d' AND kind <> ALL(%s) AND symbol = ANY(%s)
-GROUP BY symbol
+SELECT s.symbol, '1d', b.earliest, b.latest, b.n, %(provider)s
+FROM unnest(%(symbols)s::text[]) AS s(symbol)
+LEFT JOIN LATERAL (
+    SELECT min(m."timestamp") AS earliest, max(m."timestamp") AS latest,
+           count(DISTINCT m."timestamp") AS n
+    FROM ohlcv_raw m
+    WHERE m.symbol = s.symbol AND m.timeframe = '1d' AND m.vendor = %(provider)s
+      AND m.kind <> ALL(%(not_coverage)s)
+) b ON TRUE
+WHERE b.n > 0 OR EXISTS (
+    SELECT 1 FROM ohlcv_coverage c
+    WHERE c.symbol = s.symbol AND c.timeframe = '1d' AND c.provider = %(provider)s
+)
 ON CONFLICT (symbol, timeframe, provider) DO UPDATE SET
     earliest_timestamp = EXCLUDED.earliest_timestamp,
     latest_timestamp = EXCLUDED.latest_timestamp,
@@ -304,20 +317,19 @@ def refresh_1d_bounds(cur: Any, symbols: Iterable[str], *, provider: str = "ibkr
     stamps (a vendor's listing-venue and adjusted kinds share a stamp). Recomputed, not
     widened: a vendor may restate a history. Fetch status and the failure counter are left to
     record_fetch_outcome. A symbol with no raw 1d row of the provider has its row zeroed (no
-    bounds, no rows): the ledger never states bars the provider does not hold.
+    bounds, no rows): the ledger never states bars the provider does not hold. A symbol with
+    neither raw rows nor a ledger row gets none.
     Runs under SET LOCAL ROLE bar_derivation_writer. Returns rows written.
     """
     symbol_list = sorted(set(symbols))
     if not symbol_list:
         return 0
     take_ledger_lock(cur, exclusive=False)
-    cur.execute(_REFRESH_1D_SQL, (provider, provider, list(DAILY_NOT_COVERAGE_KINDS), symbol_list))
-    written = int(cur.rowcount)
     cur.execute(
-        _ZERO_NO_RAW_SQL.format(where="AND c.timeframe = '1d' AND c.symbol = ANY(%(symbols)s)"),
+        _REFRESH_1D_SQL,
         {"provider": provider, "symbols": symbol_list, "not_coverage": _NOT_COVERAGE},
     )
-    return written + int(cur.rowcount)
+    return int(cur.rowcount)
 
 
 # The per-source aggregate: every row derives from this vendor's own ohlcv_raw rows, grouped by

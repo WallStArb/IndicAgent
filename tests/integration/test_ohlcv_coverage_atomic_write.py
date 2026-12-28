@@ -18,6 +18,7 @@ symbol. That bypass is test-only; production code never deletes a request.
 
 from __future__ import annotations
 
+import re
 import threading
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -322,6 +323,146 @@ def test_a_1d_row_deleted_at_either_end_is_set_right_only_by_the_recompute(live,
     assert _ledger_1d(conn, symbol) == (d[0], d[3], 4)  # stale until recomputed
     _recompute_1d(conn, symbol)
     assert _ledger_1d(conn, symbol) == (d[lo], d[hi], 3)
+
+
+class _RecordingCursor:
+    """Keeps every ledger statement with its parameters; the lock statement is not ledger SQL."""
+
+    rowcount = 1
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, object]] = []
+
+    def execute(self, sql: str, params: object = None) -> None:
+        if "pg_advisory_xact_lock" not in sql:
+            self.calls.append((sql, params))
+
+
+# The two statements refresh_1d_bounds issued before it probed the named symbols: an aggregate
+# over raw and a zeroing UPDATE whose NOT EXISTS read every 1d row of the vendor.
+_OLD_UPSERT = """
+INSERT INTO ohlcv_coverage (symbol, timeframe, earliest_timestamp, latest_timestamp, row_count, provider)
+SELECT symbol, '1d', min("timestamp"), max("timestamp"), count(DISTINCT "timestamp"), %s
+FROM ohlcv_raw
+WHERE vendor = %s AND timeframe = '1d' AND kind <> ALL(%s) AND symbol = ANY(%s)
+GROUP BY symbol
+ON CONFLICT (symbol, timeframe, provider) DO UPDATE SET
+    earliest_timestamp = EXCLUDED.earliest_timestamp,
+    latest_timestamp = EXCLUDED.latest_timestamp,
+    row_count = EXCLUDED.row_count
+"""
+_OLD_ZERO = """
+UPDATE ohlcv_coverage c SET earliest_timestamp = NULL, latest_timestamp = NULL, row_count = 0
+WHERE c.provider = %s AND c.timeframe = '1d' AND c.symbol = ANY(%s)
+  AND (c.row_count <> 0 OR c.earliest_timestamp IS NOT NULL OR c.latest_timestamp IS NOT NULL)
+  AND NOT EXISTS (SELECT 1 FROM ohlcv_raw m WHERE m.symbol = c.symbol AND m.timeframe = c.timeframe
+                  AND m.vendor = c.provider AND NOT (m.timeframe = '1d' AND m.kind = ANY(%s)))
+"""
+
+
+def _ledger_rows(conn: psycopg.Connection, names: list[str]) -> list[tuple]:
+    return conn.execute(
+        "SELECT symbol, timeframe, provider, earliest_timestamp, latest_timestamp, row_count, "
+        "last_fetch_status, consecutive_failures FROM ohlcv_coverage "
+        "WHERE symbol = ANY(%s) ORDER BY 1, 2, 3",
+        (names,),
+    ).fetchall()
+
+
+def test_the_1d_recompute_equals_the_two_statements_it_replaces(live):
+    """One statement now does what the aggregate and the zeroing UPDATE did: covering rows set the
+    bounds and the count, a row held only under an adjusted kind or none at all zeroes an existing
+    ledger row, a symbol with neither gets no row, an unnamed symbol is not touched, and the
+    fetch status and the failure counter stay the fetcher's."""
+    conn, named = live
+    covered, adjusted_only, bare, never_seen, unnamed = (
+        named,
+        _symbol(),
+        _symbol(),
+        _symbol(),
+        _symbol(),
+    )
+    names = [covered, adjusted_only, bare, never_seen, unnamed]
+    for extra in names[1:]:
+        _register(conn, extra)
+    d = _days(4)
+    try:
+        with conn.transaction():
+            _insert_raw(conn, covered, "1d", "ibkr", "smart_trades", d[:2])
+            _insert_raw(conn, covered, "1d", "ibkr", "smart_adjusted", [d[2]])
+            _insert_raw(conn, adjusted_only, "1d", "ibkr", "smart_adjusted", [d[0]])
+            _insert_raw(conn, unnamed, "1d", "ibkr", "smart_trades", d)
+            for name, count in ((covered, 9), (adjusted_only, 1), (bare, 7), (unnamed, 40)):
+                conn.execute(
+                    "INSERT INTO ohlcv_coverage (symbol, timeframe, provider, earliest_timestamp, "
+                    "latest_timestamp, row_count, last_fetch_status, consecutive_failures) "
+                    "VALUES (%s, '1d', 'ibkr', %s, %s, %s, 'error', 3)",
+                    (name, d[0], d[1], count),
+                )
+        asked = [covered, adjusted_only, bare, never_seen]
+        kinds = ["smart_adjusted"]
+        old = [
+            (_OLD_UPSERT, ("ibkr", "ibkr", kinds, sorted(asked))),
+            (_OLD_ZERO, ("ibkr", sorted(asked), kinds)),
+        ]
+        recorder = _RecordingCursor()
+        refresh_1d_bounds(recorder, asked, provider="ibkr")
+        assert len(recorder.calls) == 1
+
+        def ledger_after(statements: list[tuple[str, object]]) -> dict[str, tuple]:
+            with conn.transaction(force_rollback=True):
+                conn.execute("SET LOCAL ROLE bar_derivation_writer")
+                conn.execute(
+                    "SELECT pg_advisory_xact_lock_shared(hashtextextended('ohlcv_coverage_ledger', 0))"
+                )
+                for sql, params in statements:
+                    conn.cursor().execute(sql, params)
+                return {row[0]: row for row in _ledger_rows(conn, names)}
+
+        want = {
+            row[0]: row
+            for row in (
+                (covered, "1d", "ibkr", d[0], d[1], 2, "error", 3),
+                (adjusted_only, "1d", "ibkr", None, None, 0, "error", 3),
+                (bare, "1d", "ibkr", None, None, 0, "error", 3),
+                (unnamed, "1d", "ibkr", d[0], d[1], 40, "error", 3),  # not named: not touched
+            )
+        }
+        assert ledger_after(old) == want
+        assert ledger_after(recorder.calls) == want
+    finally:
+        for extra in names[1:]:
+            _cleanup(conn, extra)
+
+
+def test_every_raw_scan_of_the_1d_recompute_carries_the_symbol_as_its_own_condition(live):
+    """The plan, not the row counts: on any data size each scan of raw must filter by the symbol
+    itself. The zeroing UPDATE it replaces met the symbol only as a join condition, so the planner
+    read every 1d row of the vendor on each call."""
+    conn, symbol = live
+    with conn.transaction():
+        _insert_raw(conn, symbol, "1d", "ibkr", "smart_trades", _days(2))
+    recorder = _RecordingCursor()
+    refresh_1d_bounds(recorder, [symbol], provider="ibkr")
+    ((sql, params),) = recorder.calls
+    plan = "\n".join(
+        line for (line,) in conn.execute("EXPLAIN (COSTS OFF) " + sql, params).fetchall()
+    ).splitlines()
+    scans = [
+        (i, len(line) - len(line.lstrip()))
+        for i, line in enumerate(plan)
+        if re.search(r"->.*\bScan\b.* on _hyper_\d+_\d+_chunk\b", line)
+    ]
+    assert scans, plan
+    for i, depth in scans:
+        conditions = []
+        for line in plan[i + 1 :]:
+            if len(line) - len(line.lstrip()) <= depth:
+                break
+            conditions.append(line)
+        assert any(
+            ("Index Cond:" in c or "Filter:" in c) and "symbol" in c for c in conditions
+        ), plan
 
 
 def test_rebuild_from_stored_state_recomputes_stale_rows_in_place(live):
