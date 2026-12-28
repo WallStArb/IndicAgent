@@ -27,6 +27,10 @@ fix table and the old pin table: `git show 940b5d2fa:.planning/todos/pending/584
       `git show 204020db2:.planning/todos/pending/804-intraday-freshness-gate-latest-5m-session-is-the-expected-nyse-session.md`
 - [ ] 32-name Massive 5m load (0 of 32 had raw bars in 2012-03).
 - [ ] 20 Class A names excluded for splits, after the raw-kind cutover.
+- [ ] Derivation's `partial_constituents` flag reads only IBKR SMART request windows as answered
+      (`services/bar_derivation.py`, the two answered-window reads), so a no-trade 5m slot under Massive or Alpaca canonical
+      flags its 15m and 1h bar partial; read the same evidence as the audit (`answered_windows_5m`) before the rerun reads
+      the flag (was todo 567; how many bars carry it is not counted).
 - [ ] AAOX split recorded ([650](650-forward-feed-covers-a-quarter-of-the-stage-2-members.md)).
 - [ ] C6: recount n_looks per timeframe with `tools/sweep_nlooks.py` on the launch head and append an increment ledger
       entry before any intraday record.

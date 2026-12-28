@@ -133,3 +133,8 @@ number had been seen. The launch hold on this question is lifted (not the charge
 
 Before the 442 bind (lead 2026-12-23): a dry S0 build of the book's exact panel at the bind commit (snapshot only, no position or statistic; todo 442), because an S0 refusal at the counted run is charged.
 Scope declaration, filed before the launch (lead 2026-12-24, ordered by the owner's "push in most effective way", relayed about 05:46 EST): dry S0 build of the 442 book's panel at `d89af426a`, repeated at `0470dc76e` (same S0 code): `runner._load_panel` on `combined_features_book_h5`'s one family, then every member read through `runner.member_input` (the S2b input alignment, inputs only, no member signal or guard). It reads membership, 1d bars, the 199 stored feature columns, dividend facts and S0's configs, and applies S0's refusals. No S1, weight, statistic, ledger row or look; only hashes, shape, time, memory and the snapshot manifest are printed. A second build is compared by per-file hash. Order after E17: pass check, book smoke, admission exercised uncharged with the real certificate (moved ahead of Part C, since a runner fix after Part C starts voids it), dry S0, Part C. The security window is off this path.
+
+## Universe and fill time, proposed 2026-12-27 (draft, not ruled)
+
+The hold-lift ask waits on a lead ruling about ETF and near-cash weight in the traded book. Proposal:
+[2026-12-27-442-universe-and-fill-proposal](../../../docs/plans/2026-12-27-442-universe-and-fill-proposal.md).

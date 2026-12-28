@@ -20,6 +20,9 @@ First snapshot 2026-12-26: `data/alpaca/assets/assets-20261226T214934Z.json.gz` 
 equities, 4,851 shortable, 4,852 easy to borrow). The paper host answered; the live host refused these keys, so record
 the host used. Flags only: no fee or available quantity.
 
+On main 2026-12-26: the capture script, its service, timer and test (3d604b842, d8f77e7ff). The timer is not installed;
+that follows the 2026-12-28 switch.
+
 ## Done when
 
 - [ ] A tracked script and a daily timer write one dated file a day, files only, no database write, and fail loudly on

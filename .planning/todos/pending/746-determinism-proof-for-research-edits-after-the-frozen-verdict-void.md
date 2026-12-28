@@ -40,8 +40,8 @@ rebuild Arm 1 needs a new source record ([846](846-dividend-data-fix.md)).
 
 ## Boundaries
 
-CLAUDE.md's `repro_frozen` SOP line stays until the owner rules on the replacement. The decision
-is due at family 1's landing (queue family 1, short interest: todo 736 lands after the intraday
+The replacement is ruled and live (status above). The decision
+was due at family 1's landing (queue family 1, short interest: todo 736 lands after the intraday
 stage's compute and carries a methodology-change entry), the first research edit that needs the
 proof.
 
