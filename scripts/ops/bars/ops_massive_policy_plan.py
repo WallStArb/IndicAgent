@@ -249,9 +249,15 @@ def build_forward_plan(*, live: Sequence[LiveRow], archive_end: date) -> dict[st
     return {
         "timeframe": "1d",
         "seam": FAR_PAST.isoformat(),
-        "reason": "Massive is the only daily feed (todo 650 T5, owner 2026-12-23)",
+        "reason": (
+            "1d forward feed: Massive primary, Alpaca where Massive does not serve "
+            "(todo 650 T5; owner 2026-12-25, superseding 2026-12-23)"
+        ),
         "evidence": {
-            "ruling": "owner 2026-12-23: Massive is the only data feed for now (todo 650)",
+            "ruling": (
+                "owner 2026-12-25, relayed: use both feeds; supersedes owner 2026-12-23: "
+                "Massive only for now (todo 650)"
+            ),
             "archive_end": archive_end.isoformat(),
             "design": "docs/plans/2026-12-23-massive-forward-feed-plan.md",
         },

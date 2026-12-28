@@ -243,6 +243,23 @@ def test_forward_plan_makes_massive_the_default_and_keeps_every_symbol_row():
     assert [r.symbol for r in kept_off_massive(live, end)] == ["BBB"]
 
 
+def test_forward_plan_cites_the_ruling_in_force_in_its_reason_and_evidence():
+    end = date(2026, 11, 16)
+    live = [
+        LiveRow("d1", None, date(1990, 1, 1), end, "massive", None, "seam", {}),
+        LiveRow("d2", None, end, None, "alpaca", None, "seam", {}),
+    ]
+    plan = build_forward_plan(live=live, archive_end=end)
+    assert plan["reason"] == (
+        "1d forward feed: Massive primary, Alpaca where Massive does not serve "
+        "(todo 650 T5; owner 2026-12-25, superseding 2026-12-23)"
+    )
+    assert plan["evidence"]["ruling"] == (
+        "owner 2026-12-25, relayed: use both feeds; supersedes owner 2026-12-23: "
+        "Massive only for now (todo 650)"
+    )
+
+
 def test_forward_plan_refuses_a_live_ibkr_symbol_row():
     live = [
         LiveRow("d1", None, date(1990, 1, 1), date(2026, 11, 16), "massive", None, "x", {}),
