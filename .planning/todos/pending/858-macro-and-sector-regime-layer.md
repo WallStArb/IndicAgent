@@ -10,13 +10,14 @@ claimable: false
 # A trend regime for every sector, industry and group, before the next feature rebuild
 
 [Design](../../../docs/plans/2026-12-26-macro-sector-regime-layer-design.md), revised 2026-12-26. First deliverable: for each
-sector, industry and other major group, the share of its members trending up (0 to 1, with up, down, mixed and turning),
-from the monthly universe with dead names and vendor industry codes (joined by ticker and listing dates;
+sector, industry and other major group, three numbers a day (the weighted share of its members trending up, one member one vote;
+the member count; the share's 21-session change), from the monthly universe with dead names and vendor industry codes (joined by ticker and listing dates;
 a name with no start date needs unbroken bars or one identity span, else it is uncoded). Funds stand in only where we hold no members.
 Volatility, correlation, dispersion and macro states come second. Computed on read, no table. The stored market labels
 and their code go; the per-name volatility HMM stays.
 
-It gates the next `feature_vectors` rebuild and, through the column list only, todo 584. It does not hold 650 or 442.
+Its column list, with todo 844, gates the next `feature_vectors` rebuild and, through it, todo 584; the layer itself gates neither.
+It does not hold 650 or 442 (lead ruling 2026-12-28).
 It settles deferred [481](../deferred/481-rates-regime-curve-label-measures-rate-direction-not-slope.md) (rates from
 yields) and [135](../deferred/135-cross-sectional-regime-grid-shape-never-validated.md) (the label grid goes); close both
 when the old code is deleted.
@@ -83,12 +84,14 @@ Drop them in the next rebuild, after the 442 read (`_hmm.py` and the column list
 
 - [x] Independent opus review of the first revision (37c13b00a): fix first, fixed 2026-12-26.
 - [x] Second review, of the member-based design (5dd05ee6f): two text fixes, made 2026-12-26; no further round.
-- [ ] Ledger entry as listed in the design, amending unified design 5.2, before 442 registers.
+- [ ] Ledger entry as listed in the design, amending unified design 5.2, filed when the first conditioning test is declared
+      (nothing is filed for 442; lead ruling 2026-12-28).
 - [ ] SIC to sector and industry map, and the trend reading with fixture tests, outside the 442 closure (check
-      `code_identity.import_closure`). Windows and cuts are APR keys.
+      `code_identity.import_closure`). A state's window and cuts are declared in the spec that uses it; the registry keeps display
+cuts only. The industry-code input is one committed file or one small parsed table, built by the data lane.
 - [ ] The seven checks run, each result recorded here.
 - [ ] Column list handed to [844](844-post-442-feature-layer-batch.md): nine market-wide columns leave; the trend HMM
-      columns follow the owner's answer ([750](../deferred/750-retire-the-trend-hmm-and-drop-redundant-volatility-hmm-columns.md)).
+      columns leave too (owner 2026-12-26); the list alone gates the rebuild ([750](../deferred/750-retire-the-trend-hmm-and-drop-redundant-volatility-hmm-columns.md)).
 
 ## Owner
 

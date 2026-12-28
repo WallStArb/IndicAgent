@@ -1,35 +1,32 @@
 # Regime layer: a trend regime for every sector, industry and group
 
-**Status:** proposed, revised 2026-12-26 after an independent review and the owner's scope notes. It replaces the first version (`fe21316e0`, same path) in place. Nothing built. Owning todo: [858](../../.planning/todos/pending/858-macro-and-sector-regime-layer.md).
+**Status:** proposed, third revision 2026-12-28, in place, after the lead's engineering read and the quant seat's checks on inputs and simulated data. The second revision (2026-12-26) followed an independent review and the owner's scope notes; the first was `fe21316e0`, same path. Nothing built. Owning todo: [858](../../.planning/todos/pending/858-macro-and-sector-regime-layer.md).
 
-**What was read.** No return, IC, feature value or book result, and no look taken. The agent that wrote the first version did count `market_regimes` labels and rows past `oos_start` (2025-12-24), against its brief (ledger 2026-12-26d); a forward test using those states lists that entry. This revision read registry rows, universe rows to 2025-11-28, vendor industry codes, whether daily bars exist before `oos_start`, and yearly filing counts to the end of 2025, a week past it. Its simulations use made-up data only.
+**What was read.** No return, IC, feature value or book result, and no look taken. The agent that wrote the first version did count `market_regimes` labels and rows past `oos_start` (2025-12-24), against its brief (ledger 2026-12-26d); a forward test using those states lists that entry. The second revision read registry rows, universe rows to 2025-11-28, vendor industry codes, whether daily bars exist before `oos_start`, and yearly filing counts to the end of 2025, a week past it. Its simulations use made-up data only. The third revision (2026-12-28) added counts on inputs only: which month-end members have a dividend on record, by vendor industry division, and how many members have no industry code. No return was read in any revision.
 
 Owner 2026-12-26, relayed: "a trend regime for major sectors and major cross sectikns like industry etc" (first word read from a typo); "semis etc were just an example of the conceptusl grouping that we track its regime as a who (cross sectionsl)"; "do we want it? [...] do some strategies work better in bullish rate environment or maybe cetain macro regimes favor industrials or consumer cyclicals"; "some signals might not work in all regimes but might work well in specific regimes or when regimes are transitioning"; and rebuilding is as open as refactoring.
 
 ## Verdict
 
-**Yes. Build the group trend reading first, from the members of each group.** Volatility, correlation, dispersion and macro states come second. Keep the per-name volatility HMM. Delete the stored market labels and the code behind them.
+**Yes. Build the group trend reading first, from the members of each group, one member one vote.** Stage one is three numbers per group and day, computed on read. Volatility, correlation, dispersion and macro states come second. Keep the per-name volatility HMM. Delete the stored market labels and the code behind them.
 
 ## The trend regime
 
-**The reading.** For each group and day: the share of its members whose own total return over the last 126 sessions is above zero. It runs from 0 to 1, and every member has one vote, so a few giant companies cannot speak for an industry the way they do in a fund.
+**The reading.** For each group and day: the share of its members whose own return over the last 126 sessions is above zero (the return is defined once, under "Members"). It runs from 0 to 1, and every member has one vote, so a few giant companies cannot speak for an industry the way they do in a fund.
 
-| Shown as | Rule |
+**Stage one is three numbers per group and day.**
+
+| Number | Definition |
 |---|---|
-| Up | Above 0.5 by the group's margin |
-| Down | Below 0.5 by the same margin |
-| Mixed | Between |
-| Turning up or down | The reading has moved over the last 21 sessions by more than the group's cut, set on simulated data |
+| The share | The weighted share of coded members whose 126-session return is above zero, one member one vote (the weights are under "Members") |
+| The member count | The coded members that voted |
+| The change | The share less its value 21 sessions ago |
 
-**Both cuts depend on the member count.** With a fixed 0.6 and 0.4, a group of 20 with no trend at all would read up or down half the time by chance. The margin is therefore 0.82 divided by the square root of the member count, and never below 0.10: 0.18 for 20 members, 0.12 for 50, 0.10 from 67. That keeps chance labels near 10% if members were independent. They are not, so the true rate is higher and check 7 reports it.
+Two shares are reported beside them and measure nothing: the raw share, one vote per coded member, and the share of the group's members with a dividend on record. The display words, the margin that depends on the member count and the list-wide turning cut wait for a consumer; their rule is kept under "What waits: the display rules", and the three numbers are what a consumer reads.
 
-**False turns add up over the list.** One false turn per 504 sessions in each group would be one every 13 to 17 sessions across the 29 to 39 groups shown. The turning cut is set for the whole list instead: one false turn per 63 sessions over all groups together. That makes it stricter for each group, and later.
+**Not in stage one, kept for a consumer:** the share of members beating the median stock over the same window. In a strong market nearly every group reads up; this second number says which groups lead. Also the group's equal-weighted 126-session return and the share of members left out.
 
-The words are for display. Tests use the number.
-
-**Beside it, always:** the share of members beating the median stock over the same window. In a strong market nearly every group reads up; this second number says which groups lead. Also the group's equal-weighted 126-session return, the member count, and the share of members left out.
-
-**What it tells us:** which groups are rising or falling, how widely, which lead, and whether that is spreading or fading.
+**What it tells us:** which groups are rising or falling, on how many members, and whether that is spreading or fading.
 
 **What it does not:**
 
@@ -53,14 +50,17 @@ The words are for display. Tests use the number.
 
 **The code has two more flaws, both reported with every reading.**
 
-- **Survivorship.** It covers 97% to 99% of the names we still track and at most 62% to 69% of the rest, which include the dead. Check 4 compares the whole-market reading from coded names with the one from all names. It tests the market as a whole only: a tilt inside one sector would not show, because an uncoded name's sector is unknown.
+- **Unequal coverage.** It covers 97% to 99% of the names we still track and at most 62% to 69% of the rest, which include the dead. A group where down voters die more often than up voters would read too high. A coverage floor cannot mend that. In simulation the tilt is +1.4 points of the up share when 20% of a group is dead and down voters die 1.5 times as often as up voters, and +3.9 at 50% dead: the same at every group size, and the same before and after any floor. So every coded member's vote is weighted back to one member. A coded name we still track weighs 1 / 0.97 and a coded dead name 1 / 0.65, two declared constants taken from the measured coverage. In the same simulation the tilt falls to +0.0 to +0.1 points and the noise does not rise (the error at the 95th percentile goes from 13.5 to 11.0 points at 80 members). A dead-name coverage of 0.69 instead of 0.65 would leave about 0.7 points. The weights use today's tracked status, which is a property of the record and not of the past date; a live reading has every weight equal. The raw share is reported beside the weighted one.
+- **No code at all.** 374 to 480 members a year (18% to 24% of those with a vendor record) carry no industry code, and 91% to 99% of those are dead today. They sit in no group. So the market-wide reading comes from all names, coded or not, and only group readings from coded names.
 - **Hindsight.** The code is the one a company ended with, not the one it had at the time. A test that uses it says so. Filing headers may carry the code as filed (todo 810, unverified).
 
 SIC codes are mapped to our sectors and industries by one declared table, checked against our own classification on live names.
 
-**Size floor: 20 members.** Below that a group reports its parent. Today 24 of 86 classification nodes reach it. By SIC, 17 to 27 broad industries do, and semiconductors have 48 to 64 members in every year sampled (counted before the unbroken-bars rule, so slightly high).
+**Size floor: 40 names, and at least 20 coded members on a group-day.** Below either a group reports its parent. In simulation a 20-name group has only 16 to 18 coded members, and the reading's error at the 95th percentile is about 20 points there, 15 at 40 coded members and 10 at 80. 24 of 86 classification nodes reached 20 names on 2026-12-26; how many reach 40 is counted when the reading is built. By SIC, 17 to 27 broad industries do, and semiconductors have 48 to 64 members in every year sampled (counted before the unbroken-bars rule, so slightly high).
 
-**A usable return** needs a close 126 sessions ago and a last close. A member that stops trading during the month keeps its vote, measured to its last close with any recorded final payment, until the next month-end list drops it. It is counted as stopped. A bankrupt company's last loss may be missing, but it is normally already a down vote. A member with under 126 sessions of history has no vote and counts as left out.
+**A usable return** is the member's own return from the close 126 sessions back to its last close, in one definition for every reading: total return where a dividend is on record for those sessions, price-only where none is. That is the owner's option A rule (STATE, 2026-12-24) applied to this layer on the lead's default, which the owner may veto. A member that stops trading during the month keeps its vote, measured to its last close, until the next month-end list drops it. It is counted as stopped. A bankrupt company's last loss may be missing, but it is normally already a down vote. A member with under 126 sessions of history has no vote and counts as left out.
+
+**The dividend record differs by industry, so the share with a dividend on record is reported beside each reading.** Of common-stock members with a dividend on record in the last 12 months (month-ends 2006, 2015 and 2025, by vendor industry division): 17% to 41% in pharmaceuticals, technology, business services and health care, and 65% to 91% in REITs, utilities, banks, insurance and staples. A price-only vote drags a payer down by half its annual yield over 126 sessions. With assumed yields of 2% to 4% and 1.3 to 2 members per point of return near zero (both assumed, not measured), that tilts the up share about 2 to 3 points in REITs and utilities and under 0.5 in technology, against a margin of 10 to 18 points. With total return where a dividend is on record, the tilt left is estimated under half a point. If the owner vetoes the rule, the fallback is price-only for every member, declared, with that cost stated.
 
 **A fund or yield stands in when:**
 
@@ -82,7 +82,7 @@ A fund is never spliced into a member series; the answer names its source.
 | Basket by trailing sensitivity to the sector | Any past date, any name, coded or not; captures a retailer that trades like a tech stock | Picking stocks because they move with the sector makes the basket agree with itself, so breadth and correlation read too high. Membership drifts |
 | Basket by cointegration | None beyond the above | Needs years of prices, breaks without warning, and 0 of 471 same-sector pairs passed our earlier screen (older data). A basket tied to the fund only repeats the fund's trend |
 
-**Choice:** members by industry code are the reading. The sensitivity basket is the second opinion and the way to place names with no code: 252-session loadings on the sector funds after the market, from a window that ends before the 126-session trend window begins, so a stock is not chosen on the days it is then judged on. The fund is the cross-check. Cointegration is dropped here; it stays in the queue as pair trading.
+**Choice:** members by industry code are the reading. The fund is the cross-check (check 6). The sensitivity basket waits for a consumer: as a second opinion and the way to place names with no code, with 252-session loadings on the sector funds after the market, from a window that ends before the 126-session trend window begins, so a stock is not chosen on the days it is then judged on. Cointegration is dropped here; it stays in the queue as pair trading.
 
 ## Second: the other measures
 
@@ -96,7 +96,7 @@ A fund is never spliced into a member series; the answer names its source.
 
 - **The owner's three examples.** Semiconductors: trend and volatility from its 48 to 64 members. Rates: 10-year and 2-year change, slope and rate volatility, from 2005-06; this is todo 481's fix. Developed Europe: funds, as above, in dollars.
 - **Rules for all.** Each is shown raw and as its rank in the trailing 252 sessions. A value counts from the later of the close and its input's release. An intraday reader sees only what was known. A yield older than five business days is missing, and nothing is filled. Members are those of the last month-end before the day.
-- **Fixed windows only.** The longest reach is about 400 sessions. A fitted book must declare its memory (E17), which an HMM or an all-history rank cannot. Windows and cuts are parameters in the registry (APR), set before any result.
+- **Fixed windows only.** The longest reach is about 400 sessions. A fitted book must declare its memory (E17), which an HMM or an all-history rank cannot. A state used in a test declares its window and cuts in the spec that uses it, so they are hashed with the spec and a counted run is bit-exact from snapshot, code and spec. The registry (APR) keeps display cuts only.
 
 **Variance scan.** Try every split 10 to 63 sessions back, compare variance after it with the 252 sessions before, keep the most likely split. It returns a score, a date and a direction.
 
@@ -229,7 +229,7 @@ Comparing the raw returns of the two books instead would cut the first figure fr
 
 The same book with the state series shifted in time is disclosure: no look, no pass or fail. If it does as well, that is a warning. Acting on it is a new look.
 
-**Order, after a base book exists:** sector correlation, then the 10-year change (the owner's bullish-rates question), then each stock's group trend. Each needs simulated power of at least 0.5 first.
+**Order, after a base book exists:** each stock's group trend first, since the market changes state perhaps 20 times in 20 years while thousands of stocks change far more often. Before it, an effect half the published size is planted in simulated data and run through the real S1, a check that reads no return: power below 0.5 means no test. Sector correlation and the 10-year change (the owner's bullish-rates question) are market-wide states, at 1% to 2% power at the counted bar by the table above, so they are disclosure only until a test has power. Each test needs simulated power of at least 0.5 first.
 
 ## Do groups keep trending, and do macro regimes favor sectors?
 
@@ -263,35 +263,46 @@ The first is the one to draft after a base book exists.
 
 Nothing here is stored in `feature_vectors`, so the rebuild needs:
 
-1. **The trend reading** for the US market, 11 sectors and the industries with 20 members, passing the checks.
-2. **The column list:** nine market-wide columns leave; the trend HMM columns follow the owner's answer. `hmm_vol_prob_calm` stays while `segments.py` reads it.
+1. **The trend reading** for the US market (all names, coded or not), 11 sectors and the industries with 40 names and 20 coded members, passing the checks. It is one research module that nothing imports until a spec names it, so no recorded code key moves.
+2. **The column list,** which goes to todo 844: nine market-wide columns leave and the trend HMM columns go, as the owner ruled on 2026-12-26. `hmm_vol_prob_calm` stays while `segments.py` reads it. The rebuild is gated by that list alone; this layer does not gate it.
 
 | # | Check, before `oos_start` | Pass |
 |---|---|---|
 | 1 | 200 random sessions per measure, inputs cut at what was known | 0 differences |
 | 2 | Two full runs | Identical |
 | 3 | SIC map against our classification, live names | 90% agree on sector |
-| 4 | Whole-market reading, coded names against all names (survivorship, market-wide only) | Within 0.03 on 95% of days; the mean gap reported |
+| 4 | Each sector: the coded share, and the gap between the reading from tracked-coded members and the one from dead-coded members | Both reported with the reading; not a gate |
 | 5 | Members with a usable return, each group and day | 95%; the rest counted, never filled |
 | 6 | Sector reading against the sector fund's own 126-session trend | Rank correlation 0.7; larger gaps explained |
-| 7 | Turning rule and scan on simulated data | False turns near one per 63 sessions over the whole list; chance up and down labels by member count, and lag, reported |
+| 7 | The weights on simulated data | Survivor tilt within 1 point of the up share at 20% and at 50% dead; the noise by coded member count reported |
 
-A failed check blocks that group. If 3 or 4 fails, history falls back to sector funds, labelled as funds. The checks show the reading is right and causal, not that it is useful. The second-stage measures repeat checks 1, 2, 5 and 7; yields are also checked against `T10Y2Y`, and two states correlated above 0.80 cannot both be tested.
+A failed check blocks that group. If 3 fails, history falls back to sector funds, labelled as funds. The checks show the reading is right and causal, not that it is useful. The second-stage measures repeat checks 1, 2, 5 and 7; yields are also checked against `T10Y2Y`, and two states correlated above 0.80 cannot both be tested.
 
 **The XLF trap.** On 2016-09-19 XLF handed out $4.44 a share of real estate holdings that our preferred dividend record lacks, so its close shows a false 18% fall. Any fund use reads that event from the Massive record.
 
-**Computed on read, no table.** One pass over daily closes. A dashboard route calls the same functions and refuses when its inputs are stale. This drops the first version's migration, writer and timer.
+**Computed on read, no table, writer or timer.** One pass over daily closes. A dashboard route calls the same functions and refuses when its inputs are stale. This drops the first version's migration, writer and timer.
 
-**What waits:** the second-stage measures, regions and themes, the live reading (todo 650), events, the S7 slot and every test.
+**The industry-code input** has no home today: the vendor bodies are stored unparsed and S0 reads Postgres only. The data lane builds it as one committed file or one small parsed table, pinned by capture date and hash, and the reading takes it from there.
+
+**What waits:** the display words, the margin and the turning cut (next section), the sensitivity basket, the second-stage measures, regions and themes, the live reading (todo 650), events, the S7 slot and every test.
+
+## What waits: the display rules, kept as designed
+
+A consumer declares these in the spec that uses them (under "Second: the other measures").
+
+- **Words.** Up and down when the share is above or below 0.5 by the group's margin; mixed between; turning when it has moved over the last 21 sessions by more than the group's cut.
+- **Margin by member count.** With a fixed 0.6 and 0.4, a group of 20 with no trend at all would read up or down half the time by chance. The margin is 0.82 divided by the square root of the member count, and never below 0.10: 0.18 for 20 members, 0.12 for 50, 0.10 from 67. That keeps chance labels near 10% if members were independent. They are not, so the true rate is higher and must be reported.
+- **Turning cut for the whole list.** One false turn per 504 sessions in each group would be one every 13 to 17 sessions across the 29 to 39 groups shown. The cut is set for the list instead: one false turn per 63 sessions over all groups together, which makes it stricter for each group, and later.
+- **The sensitivity basket.** 252-session loadings on the sector funds after the market, from a window that ends before the 126-session trend window begins, as a second opinion and the way to place names with no code.
 
 ## Ledger entry this needs
 
-Before the daily blend (442) registers, one entry amends unified design 5.2 and states:
+Nothing is filed for the daily blend (442). One entry is filed when the first conditioning test is declared, and then amends unified design 5.2 and states:
 
 1. The seven states, their formulas and their thirds as tabled above replace the four `market_regimes` groups and their 31 cells.
 2. **More than one conditioning variant is allowed,** each its own look. Rule 3 allows one. Its state list (volatility, breadth, curve, dollar) gains sector correlation, yield changes, credit, group trend and each name's own state.
 3. The tested book is the state part alone, or a combiner on signal-times-state terms alone.
-4. Kept per state: share of P&L, mean, HAC t, hit rate, effective observations and the regime-explained share. For 442 these come from the stored tested series (`research_run_series.d_s`), after the read. IC by state, and the split by member and family, need the book's arrays. The one permitted replay (2026-12-25h) prints only the member table, so 442 goes without them; later books report them.
+4. Kept per state: share of P&L, mean, HAC t, hit rate, effective observations and the regime-explained share. For a book already read these come from its stored tested series (`research_run_series.d_s`). IC by state, and the split by member and family, need the book's arrays; the daily blend goes without them, later books report them.
 5. Under 10 episodes, disclosure only.
 6. The 2026-11-09 amendment on regime-stratified IC names the `market_regimes` groups. They are replaced by these states. Each stratified cell stays a counted attempt.
 7. The checks above and the rule for choosing a number of regimes.
@@ -300,14 +311,20 @@ Until it lands, 5.2 stands as written.
 
 ## Order
 
-1. The ledger entry (both reviews are done).
-2. Build the trend reading outside the 442 closure (`code_identity.import_closure` first) and run the checks. Turn on the economic series timer.
+1. The data lane builds the industry-code input (above).
+2. Build the trend reading outside the 442 closure (`code_identity.import_closure` first), as one research module that nothing imports until a spec names it, and run the checks. Turn on the economic series timer.
 3. Second-stage measures; the live reading once 650 is done.
-4. After the 442 read: delete the old code and its readers (`vocabulary_drift.py`, the freshness route, the APR keys), move `_compute_vix_pct_rank` beside `tag_calibrator`, hand the column list to todo 844, and update the pages that describe what runs today: `CLAUDE.md`'s pipeline line, glossary, ITR, layer map, system overview, canonical truth registry.
+4. With the first batch that moves code keys, after the 442 read: delete the old code and its readers (`regime_signals`, about 1,570 lines with its old service, which have no live user and two readers, `statistics/factor_math.py` and the hand-run cross-sectional service; `vocabulary_drift.py`, the freshness route, the APR keys), move `_compute_vix_pct_rank` beside `tag_calibrator`, hand the column list to todo 844, and update the pages that describe what runs today: `CLAUDE.md`'s pipeline line, glossary, ITR, layer map, system overview, canonical truth registry.
 
-The gate holds the intraday rebuild (todo 584) only through the column list. It does not hold 650 or 442. The dependent todos, idea notes and plans point here.
+The column list alone holds the feature rebuild and, through it, the intraday rebuild (todo 584). This layer holds neither, and does not hold 650 or 442. The dependent todos, idea notes and plans point here.
 
 ## Owner decisions
+
+Both decisions of the second revision were ruled yes on 2026-12-26 (STATE, "Owner rulings 2026-12-26, regime data").
+
+1. **The return of a vote (third revision):** total return where a dividend is on record, price-only where none is. The lead tells the owner as a default they can veto.
+
+The two earlier decisions, for the record:
 
 1. **May the old regime rows (5.2 million) and `macro_features` (5,977) be deleted,** after export to a file, a count and hash check, and a copy on the standby host? They cannot be rebuilt. Recommended: yes. Until then they stay, unread.
 2. **May the seven trend HMM columns and the `regime` label go in the next rebuild?** The trend reading is for groups, so this is not like for like: the per-stock label ends, and a stock's own trend stays in its ordinary momentum columns. Recommended: yes.
