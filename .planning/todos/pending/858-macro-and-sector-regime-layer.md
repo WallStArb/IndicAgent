@@ -10,7 +10,7 @@ claimable: false
 # A trend regime for every sector, industry and group, before the next feature rebuild
 
 [Design](../../../docs/plans/2026-12-26-macro-sector-regime-layer-design.md), revised 2026-12-26. First deliverable: for each
-sector, industry and other major group, three numbers a day (the weighted share of its members trending up, one member one vote;
+sector, industry and other major group, three numbers a day (the share of its coded members trending up, one vote each;
 the member count; the share's 21-session change), from the monthly universe with dead names and vendor industry codes (joined by ticker and listing dates;
 a name with no start date needs unbroken bars or one identity span, else it is uncoded). Funds stand in only where we hold no members.
 Volatility, correlation, dispersion and macro states come second. Computed on read, no table. The stored market labels
