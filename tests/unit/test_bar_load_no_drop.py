@@ -220,7 +220,7 @@ def test_a_1d_load_refreshes_the_vendors_bounds_instead_of_widening_them(persist
         answered_at=ANSWERED,
         kind="sip_rth",
     )
-    assert persisted.calls[0]["coverage"] is None  # no per-chunk delta for a 1d series
+    assert persisted.calls[0]["coverage"] is None  # a loader's 1d frame carries no delta
     assert refreshed == [(["SPY"], "alpaca")]
     assert conn.statements == ["SET LOCAL ROLE bar_derivation_writer"]
 
@@ -239,6 +239,32 @@ def test_a_raw_only_1d_load_leaves_the_ledger_alone(persisted, monkeypatch):
         coverage=False,
         kind="sip_rth",
     )
+
+
+def test_a_1d_page_extends_the_ledger_by_the_delta_and_runs_no_full_refresh(
+    persisted, monkeypatch
+) -> None:
+    """A vendor page only adds stamps, so its ledger move is the delta the 5m pages use, inside
+    the page's transaction. The recompute read every 1d raw row of the vendor for each page
+    (about 1.2 s a name, 30 min a night in the Alpaca nightly)."""
+    monkeypatch.setattr(bar_load, "refresh_1d_bounds", lambda *a, **k: pytest.fail("refreshed"))
+    load_frame(
+        object(),
+        "SPY",
+        _frame(["2026-10-09 00:00:00", "2026-10-12 00:00:00"]),
+        vendor="alpaca",
+        timeframe="1d",
+        caller="alpaca-nightly-1d-raw",
+        write=True,
+        answered_at=ANSWERED,
+        kind="sip_rth",
+        request_rows=[("request row",)],
+    )
+    (call,) = persisted.calls
+    assert call["coverage"] is not None
+    delta = call["coverage"]
+    assert (delta.symbol, delta.timeframe, delta.destination) == ("SPY", "1d", "raw")
+    assert delta.provider == "alpaca" and delta.fetched_at.tzinfo is not None
 
 
 def test_each_committed_frame_chunk_counts_its_rows_and_write_time(persisted, monkeypatch):

@@ -12,8 +12,9 @@ tests/unit/test_ohlcv_coverage_writer_boundary.py), from two places:
   that did not land;
 - record_fetch_outcome / reset_failures, from the fetcher's per-item outcome write and its
   --reset-failures flag, so operators never hand-write the table;
-- refresh_1d_bounds, from the fetcher after its 1d answers landed (a 1d answer carries no
-  coverage delta, so its bounds are recomputed from the vendor's raw rows);
+- refresh_1d_bounds, from a loader after its 1d frame landed (a loader may restate a history,
+  so the bounds are recomputed from the vendor's raw rows; a fetched page only adds stamps
+  and moves them by upsert_coverage's delta);
 - rebuild_from_stored_state, from `ops_coverage_rebuild` and the audit's coverage_cache check,
   which recomputes every row from the vendor's raw rows when another writer stored bars around
   the ledger.
@@ -296,9 +297,10 @@ def refresh_1d_bounds(cur: Any, symbols: Iterable[str], *, provider: str = "ibkr
     """Recompute the 1d bounds and row count of `symbols` from the provider's own raw rows of the
     kinds that cover a session (DAILY_NOT_COVERAGE_KINDS, the adjusted series, are left out).
 
-    A 1d answer arrives as a daily observation, not a chunk, so no persist_chunk_atomically
-    call moves a 1d series' bounds. The fetcher calls this after the symbols it fetched, so
-    the queue's 1d staleness reads what this vendor holds. Counted in distinct session
+    A fetched 1d page only adds stamps, so it moves its series' bounds by the delta
+    (upsert_coverage). A loader's frame may restate a history: load_frame calls this once per
+    symbol after the load, so the queue's 1d staleness reads what this vendor holds. Counted in
+    distinct session
     stamps (a vendor's listing-venue and adjusted kinds share a stamp). Recomputed, not
     widened: a vendor may restate a history. Fetch status and the failure counter are left to
     record_fetch_outcome. A symbol with no raw 1d row of the provider has its row zeroed (no

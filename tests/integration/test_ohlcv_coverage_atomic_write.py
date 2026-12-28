@@ -38,6 +38,7 @@ from services.ohlcv_raw_writer import RawRow
 from tests.integration.db import TEST_DB_NAME, TEST_DB_URL
 
 _N_BARS = 3
+_DAY = timedelta(days=1)
 
 pytestmark = pytest.mark.integration
 
@@ -75,26 +76,34 @@ def _counts(conn: psycopg.Connection, symbol: str) -> tuple[int, int, int]:
     )
 
 
-def _chunk(symbol: str) -> tuple[list[tuple], list[RawRow]]:
-    hour = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
-    timestamps = [hour + timedelta(minutes=15 * i) for i in range(_N_BARS)]
+def _chunk(
+    symbol: str,
+    timeframe: str = "15m",
+    stamps: list[datetime] | None = None,
+    *,
+    step: timedelta = timedelta(minutes=15),
+) -> tuple[list[tuple], list[RawRow]]:
+    """One answered ibkr page: by default 15m bars from the current hour."""
+    if stamps is None:
+        hour = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
+        stamps = [hour + step * i for i in range(_N_BARS)]
     now = datetime.now(UTC)
     request = (
         uuid.uuid4(),
         uuid.uuid4(),
         symbol,
-        "15m",
+        timeframe,
         "ibkr",
         "SMART",
         "TRADES",
         None,
-        timestamps[0],
-        timestamps[-1] + timedelta(minutes=15),
+        stamps[0],
+        stamps[-1] + step,
         None,
         "bars",
         None,
         None,
-        _N_BARS,
+        len(stamps),
         None,
         "test-189-01",
         now,
@@ -105,8 +114,8 @@ def _chunk(symbol: str) -> tuple[list[tuple], list[RawRow]]:
         None,  # partial_bars (migration 479)
     )
     bars = [
-        RawRow(ts, symbol, "15m", "ibkr", "generic", 10.0, 11.0, 9.0, 10.5, 100)
-        for ts in timestamps
+        RawRow(ts, symbol, timeframe, "ibkr", "generic", 10.0, 11.0, 9.0, 10.5, 100)
+        for ts in stamps
     ]
     return [request], bars
 
@@ -124,14 +133,21 @@ def live():
         conn.close()
 
 
-def _persist(conn: psycopg.Connection, symbol: str) -> tuple[int, int]:
-    requests, bars = _chunk(symbol)
+def _persist(
+    conn: psycopg.Connection,
+    symbol: str,
+    *,
+    timeframe: str = "15m",
+    stamps: list[datetime] | None = None,
+    step: timedelta = timedelta(minutes=15),
+) -> tuple[int, int]:
+    requests, bars = _chunk(symbol, timeframe, stamps, step=step)
     result = persist_chunk_atomically(
         conn,
         request_rows=requests,
         raw_rows=bars,
         coverage=CoverageDelta(
-            symbol=symbol, timeframe="15m", destination="raw", fetched_at=datetime.now(UTC)
+            symbol=symbol, timeframe=timeframe, destination="raw", fetched_at=datetime.now(UTC)
         ),
     )
     return result.n_requests, result.n_rows
@@ -225,6 +241,87 @@ def test_refresh_1d_bounds_with_no_symbols_issues_no_sql():
             raise AssertionError("no SQL expected")
 
     assert refresh_1d_bounds(_NoSql(), []) == 0
+
+
+def _days(n: int) -> list[datetime]:
+    """n session stamps, one a day, ending yesterday: the current chunk, uncompressed."""
+    today = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+    return [today - timedelta(days=d) for d in range(n, 0, -1)]
+
+
+def _ledger_1d(conn: psycopg.Connection, symbol: str) -> tuple | None:
+    return conn.execute(
+        "SELECT earliest_timestamp, latest_timestamp, row_count FROM ohlcv_coverage "
+        "WHERE symbol = %s AND timeframe = '1d' AND provider = 'ibkr'",
+        (symbol,),
+    ).fetchone()
+
+
+def _recompute_1d(conn: psycopg.Connection, symbol: str) -> None:
+    with conn.transaction():
+        conn.execute("SET LOCAL ROLE bar_derivation_writer")
+        refresh_1d_bounds(conn.cursor(), [symbol], provider="ibkr")
+
+
+def _store_1d_page(conn: psycopg.Connection, symbol: str, stamps: list[datetime]) -> None:
+    _persist(conn, symbol, timeframe="1d", stamps=stamps, step=_DAY)
+
+
+def test_a_1d_page_extends_the_ledger_to_what_a_recompute_would_hold(live):
+    """The insert path. A vendor page only adds stamps, so its delta leaves the 1d ledger exactly
+    where the recompute would: bounds extend by the new stamps, a stamp already held adds none."""
+    conn, symbol = live
+    d = _days(5)
+    with conn.transaction():
+        _insert_raw(conn, symbol, "1d", "ibkr", "generic", d[:2])
+    _recompute_1d(conn, symbol)
+    assert _ledger_1d(conn, symbol) == (d[0], d[1], 2)
+
+    _store_1d_page(conn, symbol, [d[1], d[3], d[4]])
+    assert _ledger_1d(conn, symbol) == (d[0], d[4], 4)
+    _store_1d_page(conn, symbol, [d[4]])  # nothing new: nothing moves
+    assert _ledger_1d(conn, symbol) == (d[0], d[4], 4)
+
+    _recompute_1d(conn, symbol)
+    assert _ledger_1d(conn, symbol) == (d[0], d[4], 4)
+
+
+def test_a_replaced_1d_span_is_set_right_only_by_the_recompute(live):
+    """The replace path (a reload that drops days and serves others): raw changed without a page,
+    the delta cannot see it, and the recompute resets the bounds and the count."""
+    conn, symbol = live
+    d = _days(5)
+    with conn.transaction():
+        _insert_raw(conn, symbol, "1d", "ibkr", "generic", d[:2])
+    _recompute_1d(conn, symbol)
+    with conn.transaction():
+        conn.execute(
+            'DELETE FROM ohlcv_raw WHERE symbol = %s AND timeframe = %s AND "timestamp" = %s',
+            (symbol, "1d", d[0]),
+        )
+        _insert_raw(conn, symbol, "1d", "ibkr", "generic", [d[3]])
+    assert _ledger_1d(conn, symbol) == (d[0], d[1], 2)  # stale until recomputed
+    _recompute_1d(conn, symbol)
+    assert _ledger_1d(conn, symbol) == (d[1], d[3], 2)
+
+
+@pytest.mark.parametrize(("dropped", "lo", "hi"), [(0, 1, 3), (-1, 0, 2)])
+def test_a_1d_row_deleted_at_either_end_is_set_right_only_by_the_recompute(live, dropped, lo, hi):
+    """The delete path (the 512 exclusion's tombstone, once it is built): a bound shrinks only
+    through the recompute."""
+    conn, symbol = live
+    d = _days(4)
+    with conn.transaction():
+        _insert_raw(conn, symbol, "1d", "ibkr", "generic", d)
+    _recompute_1d(conn, symbol)
+    with conn.transaction():
+        conn.execute(
+            'DELETE FROM ohlcv_raw WHERE symbol = %s AND timeframe = %s AND "timestamp" = %s',
+            (symbol, "1d", d[dropped]),
+        )
+    assert _ledger_1d(conn, symbol) == (d[0], d[3], 4)  # stale until recomputed
+    _recompute_1d(conn, symbol)
+    assert _ledger_1d(conn, symbol) == (d[lo], d[hi], 3)
 
 
 def test_rebuild_from_stored_state_recomputes_stale_rows_in_place(live):

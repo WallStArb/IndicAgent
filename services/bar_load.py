@@ -231,9 +231,10 @@ def load_frame(
     campaign artifact's recorded fetch time), required for a write: raw is last-wins by serve
     time, so replaying an old artifact after a newer serve logs the older values as superseded
     and leaves raw unchanged. `coverage` adds the same-transaction ohlcv_coverage upsert for the
-    series (labeled with the vendor); a raw-only capture passes False. A 1d series is not widened
-    chunk by chunk: its bounds are recomputed after the load (refresh_1d_bounds), because only the
-    kinds that cover a session count and a vendor may restate a history.
+    series (labeled with the vendor); a raw-only capture passes False. A vendor page can only add
+    stamps, so its 1d ledger moves by that delta too. A loader's frame may restate a history, so
+    its 1d bounds are recomputed once after the load (refresh_1d_bounds), because only the kinds
+    that cover a session count.
     Rerunning is idempotent: an unchanged row writes nothing. `lineage` is written into the load
     row's detail (a loader's record of the source file, ticker event and definitions).
     """
@@ -242,7 +243,6 @@ def load_frame(
     if answered_at is None:
         raise ValueError(f"load_frame {symbol}: a write needs the vendor's answer time")
     rows = frame_to_raw_rows(frame, symbol, vendor=vendor, timeframe=timeframe, kind=kind)
-    refresh_in_chunk = bool(request_rows) and coverage and timeframe == "1d"
     if request_rows:
         if len(rows) > chunk_rows:
             raise ValueError(
@@ -254,6 +254,18 @@ def load_frame(
             return LoadResult()
     result = LoadResult()
     resolved_kind = resolve_kind(vendor, kind)
+    recompute_1d = timeframe == "1d" and not request_rows
+    delta = (
+        CoverageDelta(
+            symbol,
+            timeframe,
+            COVERAGE_DESTINATION_RAW,
+            fetched_at=datetime.now(UTC),
+            provider=vendor,
+        )
+        if coverage and not recompute_1d
+        else None
+    )
     for start in range(0, len(rows), chunk_rows):
         chunk = rows[start : start + chunk_rows]
         started = time.monotonic()
@@ -264,18 +276,7 @@ def load_frame(
             caller=caller,
             answered_at=answered_at,
             params=params,
-            refresh_1d_provider=vendor if refresh_in_chunk else None,
-            coverage=(
-                CoverageDelta(
-                    symbol,
-                    timeframe,
-                    COVERAGE_DESTINATION_RAW,
-                    fetched_at=datetime.now(UTC),
-                    provider=vendor,
-                )
-                if coverage and timeframe != "1d"
-                else None
-            ),
+            coverage=delta,
             lineage=lineage,
         )
         # persist_chunk_atomically committed its own transaction: count only now
@@ -283,7 +284,7 @@ def load_frame(
         result = result.plus(persisted.ingress)
         if on_chunk:
             on_chunk(start + len(chunk), len(rows))
-    if coverage and timeframe == "1d" and rows and not refresh_in_chunk:
+    if coverage and rows and recompute_1d:
         with conn.transaction():
             with conn.cursor() as cur:
                 cur.execute("SET LOCAL ROLE bar_derivation_writer")
