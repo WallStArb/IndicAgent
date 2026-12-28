@@ -59,6 +59,10 @@ and late prints are in), and its window is 09:30-09:45 against 09:30-10:00 for t
 - Opening-auction slippage is not measured; the open quoted half-spread stands in for it.
 - No stress-regime quote day. Borrow cost, impact, capacity and `instruments.live_tradeable` are not built (phase 188).
 - Turnover cost per year is `2 x half-spread x T` (ledger 2026-12-19a, declaration 5); the book declares T.
+- A quartile the calibration file marks `band_assumed` is an assumed band and never a measurement: the cost model never
+  quotes it as measured, and where a measured quartile is needed it is taken from the per-name quote files on the names
+  the book trades, or reported as missing (lead ruling 2026-12-28). The measured stock and ADR name-weighted figures for
+  the open, the mid-session window and the close are in `docs/plans/2026-12-27-442-universe-and-fill-proposal.md`.
 
 ## Done when
 

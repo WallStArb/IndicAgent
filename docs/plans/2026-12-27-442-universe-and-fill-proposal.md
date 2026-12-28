@@ -88,7 +88,8 @@ The fill time is part of the target, so it is fixed before any result can inform
 | Next open (today) | nothing | overnight |
 | Next morning, 09:35 on | 5m bars for every name; thin below $5M | overnight plus minutes |
 | Same-day close, signal at about 15:45 | all 199 features rebuilt as of 15:45 from 5m bars (held from 2003-09 for the names checked) | none |
-| **Next session's close** | a close-based target; no new data | one full session |
+| **Middle of the next session**, open plus 30 minutes to close minus 30 minutes | the window price table (in build: for each name and day, the mean of the window's 5-minute closes); a name-day is missing under a declared share of its bars | one full session |
+| Next session's close | a close-based target; no new data | one full session |
 
 | Half-spread, bp, common stock and ADR names, name-weighted | Open 09:30 to 10:00 | Window 10:00 to 15:30 | Close 15:30 to 16:00 |
 |---|---|---|---|
@@ -106,6 +107,11 @@ before 2025-12-22, a mean over the same three quote days. The window column is t
 Ledger 2026-12-19a 30-minute windows on three 2026 quote days, no stress day; not auction impact. 53% of stocks and ADRs
 are under $25M a day, so ledger 26b applies: a per-name position limit in the registration, and the spread re-measured on
 more days including a stressed one before promotion. The 09:35 spread is not measured separately.
+
+**In force from 2026-12-28: the middle of the session.** Superseded 2026-12-28 by the owner's ruling in the lead
+window: no fills right at the open or right at the close; the daily blend fills over the middle of the session. The rule
+is written in the fill rule's ledger entry, in draft on 2026-12-28, which the lead files. The recommendation below stays
+for the record.
 
 **Recommended: fill at the next session's closing auction**, target `ln(close[T+1+h] / close[T+1])`, charged the
 close-window half-spread.
