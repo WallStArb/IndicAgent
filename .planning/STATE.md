@@ -33,6 +33,14 @@ Current position and standing rulings only. Phases: `ROADMAP.md`. Goals: `OBJECT
   value; lead: the condition is met, drop them at the next rebuild after the 442 read, `regime_coverage_auditor` moved
   to `regime_volatility` first.
 
+## Owner rulings 2026-12-30 (typed in the chief window 17:50 EST, relayed; exact: "yes to all 3")
+
+- `closures`, step as described: reorganise three pieces of code so later small edits stop forcing long test reruns
+  (about 48 h and 35 h); about half a day of work and review, reversible; the 442 run starts up to half a day later.
+- `ban`, step as described: a strategy assembled from past results on the 2003 to 2025 data gets no pass on those years
+  and is tested only on new data going forward; strategies built from published research or inputs, the daily blend
+  included, are tested as today; loosening it later needs the owner. Ledger entry owed (reviewed).
+
 ## Strategic plan (read first)
 
 - Design: `docs/plans/2026-09-26-unified-research-to-production-design.md` (ADOPTED, E18; section 16 is the
