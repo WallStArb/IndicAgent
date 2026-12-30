@@ -94,8 +94,7 @@ CERTIFIED_CODE = (
 CERTIFIED_CODE_MULTI = CERTIFIED_CODE + (
     ("src/intelligence/research/combiner_multi.py", None),
     ("src/intelligence/research/null_battery_combined_features.py", None),
-    ("src/intelligence/research/null_battery_persistent.py", None),
-    ("src/intelligence/research/null_battery_daily_residual.py", None),
+    ("src/intelligence/research/synthetic_daily.py", None),
     ("src/intelligence/research/null_panels.py", None),
     ("src/intelligence/research/static_sizes.py", None),
     ("src/intelligence/research/construction.py", "RankVolNeutral"),

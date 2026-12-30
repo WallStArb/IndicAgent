@@ -226,8 +226,7 @@ def test_every_module_the_cells_import_is_in_the_multi_fingerprint():
     for module in (
         "combiner_multi",
         "null_battery_combined_features",
-        "null_battery_persistent",
-        "null_battery_daily_residual",
+        "synthetic_daily",
         "null_panels",
         "static_sizes",
     ):
@@ -257,9 +256,7 @@ def test_the_multi_fingerprint_names_the_functions_the_gating_cells_call():
 def test_a_lazy_import_in_the_null_world_is_covered():
     # the daily null panel imports the runner's S1 path inside a function; the coverage test above
     # walks module-level imports only, so name this one: the whole-module null world's runner use
-    daily = (
-        cert.CODE_ROOT / "src/intelligence/research/null_battery_daily_residual.py"
-    ).read_text()
+    daily = (cert.CODE_ROOT / "src/intelligence/research/synthetic_daily.py").read_text()
     assert "from src.intelligence.research.runner import FACTOR_SPECS, compute_residuals" in daily
     assert ("src/intelligence/research/runner.py", "compute_residuals") in cert.CERTIFIED_CODE_MULTI
     assert ("src/intelligence/research/runner.py", "FACTOR_SPECS") in cert.CERTIFIED_CODE_MULTI

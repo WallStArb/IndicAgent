@@ -392,14 +392,35 @@ def test_the_key_covers_what_the_hashed_runner_functions_call():
     assert "member_input" in bp.RUNNER_STATISTIC_FUNCTIONS
 
 
+def test_the_combined_feature_battery_key_leaves_out_the_kernel_and_family_modules():
+    """Owner 2026-12-30 "closures": an edit to these must not void the 442 certificate."""
+    closure = code_identity.import_closure(
+        [
+            "src.intelligence.research.null_battery_combined_features",
+            "src.intelligence.research.families.combined_features",
+            *bp.EXTRA_ENTRIES,
+        ],
+        io_boundary=bp.OPAQUE,
+    )
+    left_out = {
+        "src.intelligence.features.kernels._primitives",
+        "src.intelligence.features.contract.registry",
+        "src.intelligence.research.kernel_source",
+        "src.intelligence.research.families.daily_residual",
+    }
+    assert not left_out & set(closure)
+
+
 def test_the_combined_feature_battery_key_is_the_certified_one():
-    """The key of the E17 certificate at cd838941f. An edit that moves it voids that battery (about
-    two days), so a data-read change belongs in the unhashed runner functions (`member_index`)."""
+    """The key the next E17 certificate is to carry (the 442 rebuild runs it; the one at cd838941f,
+    key fc1ee3dd, is void since the 2026-12-30 closure move). An edit that moves it costs that
+    battery again (about two days), so a data-read change belongs in the unhashed runner functions
+    (`member_index`)."""
     key = bp.battery_code_key(
         "src.intelligence.research.null_battery_combined_features",
         "src.intelligence.research.families.combined_features",
     )
-    assert key == "fc1ee3ddb8ed5fb73c2ca6e0518d5308435129bd2aca93059d0e6657f079e90f"
+    assert key == "d3788eca81854f45555e57fbf89e3e33d07efca38e1d55fadbfa7796c23b7fa2"
 
 
 def test_sources_at_refuses_a_module_outside_the_repository_and_does_not_nest(tmp_path):

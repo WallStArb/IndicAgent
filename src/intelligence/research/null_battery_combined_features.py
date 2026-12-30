@@ -36,15 +36,16 @@ from src.intelligence.research.construction import RankVolNeutral
 from src.intelligence.research.families.features import centred
 from src.intelligence.research.horizon import HorizonRule
 from src.intelligence.research.null_battery import MEASURED_STATIC_CELL_SD
-from src.intelligence.research.null_battery_daily_residual import GATE_MARKET_MEAN, DailyScenario
-from src.intelligence.research.null_battery_daily_residual import null_panel as daily_null_panel
-from src.intelligence.research.null_battery_persistent import (
+from src.intelligence.research.portfolio import trailing_vol
+from src.intelligence.research.synthetic_daily import (
     _WARMUP_SESSIONS,
+    GATE_MARKET_MEAN,
+    DailyScenario,
     _ar1,
     _session_bounds,
     _session_listed,
 )
-from src.intelligence.research.portfolio import trailing_vol
+from src.intelligence.research.synthetic_daily import null_panel as daily_null_panel
 from src.intelligence.research.timing_persistence import persistent_book_timing
 
 # Battery design constants (APR-exempt, pre-registered with the plan): changing one changes the

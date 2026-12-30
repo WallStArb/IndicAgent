@@ -30,15 +30,11 @@ from __future__ import annotations
 
 import dataclasses
 import functools
-import math
 from collections.abc import Sequence
-from datetime import date, timedelta
 from types import SimpleNamespace
 
 import numpy as np
-from scipy.signal import lfilter
 
-from src.intelligence.bars.sessions import nyse_sessions
 from src.intelligence.features.contract.registry import VOLUME_BASIS_CONSOLIDATED
 from src.intelligence.features.research_kernels.rolling import KERNELS, family_of, window_of
 from src.intelligence.research import clock, null_panels, static_sizes
@@ -57,17 +53,20 @@ from src.intelligence.research.null_battery import (
     MEASURED_SLOT_EFFECT_SD,
     MEASURED_STATIC_CELL_SD,
 )
-from src.intelligence.research.null_battery_daily_residual import DailyScenario
-from src.intelligence.research.null_battery_daily_residual import null_panel as daily_null_panel
 from src.intelligence.research.panel import Panel
 from src.intelligence.research.portfolio import rank_vol_neutral_weights, trailing_vol
 from src.intelligence.research.smoothing import smooth
 from src.intelligence.research.spec import TIMING_STATISTIC_PERSISTENT
+from src.intelligence.research.synthetic_daily import (
+    _WARMUP_SESSIONS,
+    DailyScenario,
+    _ar1,
+    _session_bounds,
+    _session_listed,
+)
+from src.intelligence.research.synthetic_daily import null_panel as daily_null_panel
 from src.intelligence.research.timing import timing_test
 
-# Battery design constants (APR-exempt, as null_battery's): changing one changes the gate and
-# needs a rerun.
-_WARMUP_SESSIONS = 252
 _COVERAGE_FLOOR = 20
 _VOL_WINDOW_SESSIONS = 20
 _HORIZON = 1
@@ -87,9 +86,6 @@ _BOOK_BARS = {"1d": 1, "1h": 7}
 _STORED_WINDOWS = SimpleNamespace(
     percentile_window_fast=50, percentile_window_slow=200, high_52w_window=252
 )
-_FIRST_SESSION = date(2000, 1, 3)
-_LAST_SESSION = date(2019, 12, 31)
-_FULL_SESSION = timedelta(hours=6, minutes=30)
 
 
 # --- admission ----------------------------------------------------------------------------
@@ -476,20 +472,6 @@ def static_gate(
 # --- grids --------------------------------------------------------------------------------
 
 
-@functools.lru_cache(maxsize=4)
-def _session_bounds(sessions: int) -> tuple[np.ndarray, np.ndarray]:
-    """(dates datetime64[D], opens datetime64[ns] naive UTC) of the first `sessions` full NYSE
-    sessions from 2000; early-close days are left out so every slot of a regular grid is a
-    traded slot (closes_at refuses a slot past the close)."""
-    bounds = nyse_sessions(_FIRST_SESSION, _LAST_SESSION)
-    days = [d for d in sorted(bounds) if bounds[d][1] - bounds[d][0] == _FULL_SESSION]
-    if len(days) < sessions:
-        raise ValueError(f"the calendar holds {len(days)} full sessions, {sessions} requested")
-    days = days[:sessions]
-    opens = [np.datetime64(bounds[d][0].replace(tzinfo=None), "ns") for d in days]
-    return np.array(days, dtype="datetime64[D]"), np.array(opens, dtype="datetime64[ns]")
-
-
 @functools.lru_cache(maxsize=8)
 def _grid(sessions: int, tf: str) -> tuple[np.ndarray, np.ndarray]:
     """(row timestamps, availability) of a regular `tf` grid over the calendar's sessions."""
@@ -555,20 +537,6 @@ def null_returns(sc: PersistentScenario, seed: int) -> tuple[np.ndarray, np.ndar
 
 
 # --- the predictor ------------------------------------------------------------------------
-
-
-def _ar1(rng: np.random.Generator, rows: int, names: int, rows_per_tau: float) -> np.ndarray:
-    """Stationary unit-variance AR(1) per name with time constant `rows_per_tau` rows."""
-    phi = math.exp(-1.0 / rows_per_tau)
-    scale = math.sqrt(1.0 - phi * phi)
-    z = rng.standard_normal((rows, names))
-    z[0] /= scale
-    return lfilter([scale], [1.0, -phi], z, axis=0)
-
-
-def _session_listed(resid: np.ndarray, book_bars: int) -> np.ndarray:
-    """bool [sessions, m]: a name is listed from the session whose first row has a return."""
-    return np.isfinite(resid[::book_bars])
 
 
 def _source_path(
