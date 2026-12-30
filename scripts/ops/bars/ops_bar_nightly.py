@@ -4,9 +4,9 @@ For every active instrument, pulls the recent tail straight from the vendor's
 HistoryProvider leaf and writes it through the load engine -- no scratch, no
 campaign: each page's request row lands with its bars, 5m is offered to ohlcv_raw
 (``load_series``; selection decides canonical), and 1d is raw capture only
-(``load_frame``, which recomputes the vendor's 1d ledger bounds from raw; the
-engine's writer fence refuses a 1d policy, so the nightly never authors a
-daily). The ledger fetch status follows the request rows
+(``load_frame``, which moves the vendor's 1d ledger bounds by each page's
+delta; the engine's writer fence refuses a 1d policy, so the nightly never
+authors a daily). The ledger fetch status follows the request rows
 (``_NightlySink.flush``).
 
 The vendor is a CLI choice dispatched through the ``history_leaf`` factory and
