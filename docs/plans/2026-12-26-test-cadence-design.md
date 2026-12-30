@@ -1,15 +1,18 @@
 # Test cadence: certified test shapes and a synthetic screen
 
-Status: proposed 2026-12-26, owned by [todo 859](../../.planning/todos/pending/859-test-cadence-certified-shapes.md). Reviewed once on
-2026-12-26; this version answers that review and has not been reviewed again. It changes no gate, hold or run.
+Status: proposed 2026-12-26, owned by [todo 859](../../.planning/todos/pending/859-test-cadence-certified-shapes.md). Reviewed
+once on 2026-12-26; revised 2026-12-30 after the retest screens and the 12-28 and 12-30 rulings, and not reviewed since.
+It changes no gate, hold or run.
 
 ## Answer
 
-The machine can run several counted tests a week; it ran four families from 11-22 to 11-25. Compute did not stop it. The 12-03 owner reset
-deleted those results, and later code edits made the stored family passes stale. The fix is one spec-driven battery per test shape, passes
-bound to the code they depend on, and a synthetic screen that rejects ideas before they cost a look. More tests will not by themselves find
-an edge. At today's bar one real idea at Sharpe 0.6 is selected about 5% of the time, and the retest list holds eight ideas, of which two
-fit a standard shape as they stand, two may, and four need a route of their own. After one or two weeks, ideas are the limit.
+Keep the free screen. Count combined books of published members, not single ideas. Build a new battery only when a named
+idea that needs it passes the screen (lead ruling 2026-12-30).
+
+The machine can run several counted tests a week; it ran four families from 11-22 to 11-25. Compute does not set the
+pace; ideas with power do. The retest screens of 12-27 show no row that clears both power and cost, so a run of
+single-idea tests would add looks and raise the bar without a likely selection. More tests alone also promote nothing:
+confirmation binds harder than selection ([method review](../research/method-review-2026-12-27.md)).
 
 ## Where the time goes
 
@@ -26,6 +29,10 @@ and 2026-12-25b kept the rerun by ruling; its block 1 equals the first record. F
 want of the rehearsal (about 3 h) built on 12-24.
 
 ## What is reused today, and what forces a rerun
+
+The owner ruled on 2026-12-30 that three pieces of code move out of the certificate keys, in two moves into
+`research/synthetic_daily.py`, before the 442 proof, so that later small edits stop forcing its reruns. The keys
+described here are those before the move.
 
 There are 13 `null_battery*` modules, about 3,400 lines. Two attest selection, five are core routes or the combined book, and six serve one
 idea each; two of those six are the daily residual battery with another spec.
@@ -56,22 +63,55 @@ An upper bound on StepM's bar (Bonferroni, 0.05 one-sided), gross, 15.5 tested y
 
 ## The free screen
 
-Synthetic power at the bar plus planned cost charges no look. Of 38 queue rows marked for retest, 27 are rated low, 2 no, and one is 442's
-own idea. The other eight, by shape (defined below):
+Synthetic power at the bar plus planned cost charges no look. It ran on 12-27 on ten queue rows
+([screens](../ideas/2026-12-25-price-time-ideas.md#retest-screens-2026-12-27)); the figures below are from there.
 
-- A: 52-week high; also volume-price and dominance, and sector-residual statistical arbitrage, if computed from the daily panel.
-- B: the cross-timeframe family (stored 1d features), if registered at horizon 5.
-- None: cross-timeframe divergence (intraday source), spread and pair reversion (time-series construction), overnight versus intraday
-  (intraday legs), cross-asset time-series momentum (narrow universe, not a daily rank).
+| Row | Power | What stops it |
+|---|---|---|
+| Stat arb, PCA residuals | 0.05 to 0.80; 0.05 to 0.42 on 2003-2007 | power on the recent period; cost, below |
+| Overnight versus intraday | 0.02 to 0.85 | fails the half-spread; needs a close-to-open target |
+| 52-week high; volume and order flow | below 0.01 | power; inputs already in the blend |
+| Seasonality; cross-asset momentum | at most 0.09 | power |
+| Spread reversion; two cross-timeframe rows; volume-price | not computed | no usable published size |
 
-Seasonality and volume and order flow, rated yes but not marked for retest, also fit A. Recorded prior Sharpes are 0.2 to 0.5, so none
-reaches even odds alone; at 0.4 a book needs 7 uncorrelated members, 18 at correlation 0.1.
+The screen stays the entry step for any new member or book.
+
+**Stat arb cost at the ruled fill (unverified).** The screen charged the open and the close. The 12-28 fill ruling sets
+the daily blend's target at the mean minute close from open plus 30 minutes to close minus 30 minutes. Name-weighted
+half-spreads for stocks and ADRs, median and p75: open 35.5 and 70.8 bp, window 11.0 and 21.2, close 6.7 and 13.2. These
+are not split by dollar volume, so each window cost below is the screen's open cost times window/open and, separately,
+its close cost times window/close, shown as the range of the two. Cost and net are % a year at 0.25 / 0.5 traded a day,
+against gross at half on 2003-2007 of 4.3 to 6.1 / 5.9 to 7.7.
+
+| Names, spread | Window cost | Net |
+|---|---|---|
+| Above $25M, median | 3.4 to 3.8 / 6.8 to 7.6 | +0.5 to +2.7 / -1.7 to +0.9 |
+| Above $25M, p75 | 6.2 to 6.9 / 12.3 to 13.8 | -2.6 to -0.1 / -7.9 to -4.6 |
+| Above $250M, median | 1.5 to 2.0 / 3.0 to 3.8 | +2.3 to +4.6 / +2.1 to +4.7 |
+| Above $250M, p75 | 2.6 to 3.4 / 5.1 to 6.6 | +0.9 to +3.5 / -0.7 to +2.6 |
+
+The open cost that failed above $25M does not apply at the window: at median spread and slow turnover the net is
+positive. The row still does not pass: power on 2003-2007 is 0.05 to 0.42 at 15.5 years and 0.09 to 0.63 at 20, the cost of one session's delay
+from the paper's fill is not measured, and the above $250M figures leave out the lost breadth.
 
 ## Approaches
 
 Recommended: certified shapes, a synthetic screen first, one pinned data snapshot per batch. Rejected: freezing data for weeks and
 certifying each book by hand, since the per-idea battery stays and the freeze collides with the 650 switch and the Massive end date; and a
 counted fast screen with full treatment for the best, since on the same history and statistic the screen is the test.
+
+## The unit of a counted test
+
+A combined book of members from published papers, signs and horizons copied by rule. A member is never chosen from a
+counted read: under the ban ruling of 2026-12-30 a book assembled from past results on 2003 to 2025 data is tested
+forward only. A screen "combine" verdict is allowed because it reads no return. Proposed book rules, from the method
+review and not yet ruled: equal weights; common stocks and ADRs only; a volatility floor; partial trading toward the
+target; weights neutral to the market and group loadings; built only if it passes the power and cost screens.
+
+Open for the ledger entry the ban ruling owes: whether registering a November family again, whose result was read,
+counts as assembling from results. Until it says, treat it as forward only.
+
+An equal-weight book of daily panel members is shape A; a fitted one is shape C.
 
 ## The shapes
 
@@ -81,7 +121,7 @@ counted fast screen with full treatment for the best, since on the same history 
 | B. Stored 1d feature | the same book on stored features, fast or slow | `e17_persistent` | built; todo 669 Parts A and B not run |
 | C. Fitted combination | many members through the multi-input ridge | `e17_persistent` | 442's composition only; corners could cost up to four runs of 47.7 h, so it waits for a second combined book |
 
-Two tests share a shape when these match exactly: statistic, bar clock, horizon and overlap, construction, combiner and settings, factor
+Two tests share a shape when these match exactly: statistic, target (the fill window included), bar clock, horizon and overlap, construction, combiner and settings, factor
 vintage, input kind and any stage after it. Certified bounds, measured on the spec's real inputs before any statistic is read, cover the
 rest: weight persistence, true memory, names per session, share of missing cells, static sizes. Plain E17 already fails its horizon-1
 stored-feature cell at a 60-session time constant, so A's persistence bound may exclude slow members, 52-week high possibly among them. B
@@ -90,20 +130,23 @@ admits stored features only. Such a member runs step 2's battery on its own spec
 Admission is by allow-list and fails closed. A certificate names the member functions and panel inputs it covers; any other function or
 input is refused. Each spec must declare its true window, input arrival lag, event or calendar timing, coverage gaps and universe; a missing
 declaration is refused, and one the measured inputs contradict is refused. Late inputs, sparse events, volume without a synthetic volume
-panel, narrow universes, close or auction targets and intraday legs are on no list. The static-size precondition stays.
+panel, narrow universes, close or auction targets and intraday legs are on no list. A shape certifies the target its cells used;
+the window target is on no list until cells represent it (question 6). The next certificate covers the construction that
+would trade: eligible names, names per side, costed trading rate and borrowable shorts (lead, 2026-12-26). The static-size precondition stays.
 
 Size must hold at every corner of the bounds. A failed corner is final: the shape is not certified, and no smaller bounds, other seeds or
 tuning are tried, the rule ledger 2026-12-17c item 5 and 2026-12-22a already set. A retry needs the owner's own new entry.
 
 ## Refactor steps
 
-Nothing 442 imports changes before its read. Part C hashes `static_sizes`, `null_battery_persistent`, `null_battery_persistent_h5` and
+Nothing 442 imports changes before its read, except the closure moves above on the owner's yes. Part C hashes `static_sizes`, `null_battery_persistent`, `null_battery_persistent_h5` and
 `null_battery_daily_residual` whole, and every later selection read needs that hash current, so no step edits them. Each step's test asserts
 that `stepm_closure.narrow_sha256()` is still `4a9c3d44b4af`; an edit that must touch them waits for the larger Part C below.
 
-1. Screen the eight rows (now; no heavy slot) inside the head quant's ten-candidate synthetic screen, at z 4.04 plus cost. Each queue row
-   then reads test, combine or drop, with its assumed Sharpe and source.
-2. One battery for shape A (new file and test now; one review). `null_battery_daily_shape.py` has `scenarios_for(spec)`, `simulate_for(spec,
+1. Done 2026-12-27: ten rows screened (table above). F4 and F8 carry no verdict. The precedent term's synthetic kill
+   test, which waited for this step, is due.
+2. Only when a named idea that needs it has passed the screen: one battery for shape A (new file and test, one review),
+   built on `synthetic_daily.py` after the closure moves land. `null_battery_daily_shape.py` has `scenarios_for(spec)`, `simulate_for(spec,
    scenario, seed)` and `static_gate_for(spec)`, taking each old battery's cells, sizes, weekday dates and volume panel as inputs. Test: on
    fixed seeds, the same t and p as `null_battery_high_anchor`, `null_battery_seasonality` and `null_battery_volume_shock`.
 3. After the read (one review): pass the spec through the driver, `battery_pass.battery_scenarios` and `runner.static_gate`, which calls
@@ -116,7 +159,7 @@ that `stepm_closure.narrow_sha256()` is still `4a9c3d44b4af`; an edit that must 
    unrelated family leaves the key alone; an edit to the member, S1, R1 or `timing_test` moves it.
 5. Delete those three batteries (579 lines), their tests (227 lines), the stale passes and the empty waiver table, once `NULL_BATTERY` and
    the determinism workload point at the new module. After the read.
-6. After the read, on a yes to question 3: 669 Parts A and B (heavy, not timed). A passing route goes in a new `shape_certificates.py`,
+6. After the read, on a yes to question 3 (recommended no for now): 669 Parts A and B (heavy, not timed). A passing route goes in a new `shape_certificates.py`,
    which the runner passes to `admit(request, certificates)`. That alone opens nothing for shape B: its gate counts stress
    cells from a list in a file Part C hashes, so its gate edit lands with the larger Part C.
 7. Bounds for shape A: write the bounds table and allow-list, bring question 2 to the owner, then run the corners (about 4 to 12 heavy
@@ -124,6 +167,9 @@ that `stepm_closure.narrow_sha256()` is still `4a9c3d44b4af`; an edit that must 
 8. Batch counted work: one S0 snapshot (`run_spec.py --snapshot`), one ledger entry, one StepM read. Let `rehearse_book.py` take a family.
 
 ## What it saves, what it costs, what we track
+
+Not scheduled or timed: steps 2 to 8 wait on a passing idea, the 442 read or an owner answer. The look and hour figures
+in this section were written for single ideas and are not recounted for combined books.
 
 A shape A idea stops needing a 150 to 260 line module, tests and review after step 5, and its own battery (about 1 h at 16 workers) after
 step 7. Five ideas a week need roughly 10 heavy hours of counted runs.
@@ -133,19 +179,27 @@ fits and the ledger does not allow even that. A larger Part C, say 24 places, ho
 4 workers (not timed), and if it fails, persistent members leave vintage 1 (2026-11-28a item 3).
 
 The main risk is a bound that admits a test the cells did not represent: a false selection with a certificate behind it. New registrations
-of the November families list their read results under `informed_by`. Weekly, under K1.3 and K1.4: ideas screened and counted, looks
+of the November families list their read results under `informed_by`, subject to the open ledger point above. The bar
+table uses 15.5 tested years, the daily blend's span; a single short-memory signal has about 20, where even odds need a
+Sharpe of 0.90, not 1.03. Weekly, under K1.3 and K1.4: ideas screened and counted, looks
 charged, the bar, and heavy hours by type, empty reruns shown.
 
 ## Owner questions
 
+None is needed before outside review. The chief holds them until the 442 read.
+
 1. After the 442 read, may a battery pass stay valid when code outside a named list changes (step 4)? A yes loosens a gate: today any edit
-   to the family files a battery imports voids the pass; after it, an edit the list wrongly leaves out would go unnoticed. Recommend yes.
+   to the family files a battery imports voids the pass; after it, an edit the list wrongly leaves out would go unnoticed. Recommend yes, asked
+   after the closure moves land, since they remove part of the cost first.
 2. Not asked yet. Once the bounds table exists: may an idea inside it run with no battery of its own? A yes loosens a gate: the idea is
    trusted because similar synthetic ones passed. One failed corner ends the shape, with no second try. Do not approve it yet.
 3. May 669 Parts A and B run, after the 442 read? A yes loosens a stop: it gives one failed cell (20 false alarms against a limit of 18) a
    second try in two blocks on new seeds, where one failed block is not final (the pair is judged pooled). The 0.00167 level is disclosed and
    `hostile_h5_tau200` never gates, both looser than the every-corner rule above. A pass opens the horizon-5 stored-feature route. If either part fails, slow-signal members leave vintage 1. 442's members are of that kind, so running it earlier
-   would put 442 at risk; the entry must also say what a later failure does to a 442 result already read. Recommend yes.
+   would put 442 at risk; the entry must also say what a later failure does to a 442 result already read. Recommend no for
+   now: no screened slow idea passes, so a yes buys nothing yet and risks 442's kind of member.
 4. May one more slow-signal family use the places 442 leaves in Part C? A yes loosens 2026-11-28a item 4 and 2026-12-17c item 8, which want
    a larger Part C first, and it saves one idea's wait. Recommend no: declare the larger one.
 5. Do the 4,170 intraday looks stay behind the daily books? A yes loosens nothing; it only sets the order. Recommend yes.
+6. Should new daily tests use the daily blend's mid-session target, unless the idea is about the open or the close? The
+   12-28 ruling names the 442 book only. A yes changes the target, loosens no gate and needs a ledger line. Recommend yes.

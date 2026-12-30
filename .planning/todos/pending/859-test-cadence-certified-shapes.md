@@ -10,14 +10,16 @@ claimable: false
 # Test cadence: certified test shapes and a synthetic screen
 
 [Design](../../../docs/plans/2026-12-26-test-cadence-design.md): one spec-driven battery per test shape instead of a module per
-idea, passes bound to the code they depend on, and a power and cost screen before any look is charged. Nothing 442
+idea, passes bound to the code they depend on, and a power and cost screen before any look is charged. The unit of a
+counted test is a combined book of published members (lead ruling 2026-12-30). Nothing 442
 imports changes before its read. Parts A and B of the persistent route stay in todo 669.
 
-- [ ] Review of the fixes to the first review, then owner questions 1, 3, 4 and 5 (question 2 waits for the bounds table).
-- [ ] Step 1: screen verdict in the queue row of each of the eight open retest rows.
-- [ ] After step 1: the precedent term's synthetic kill test, once, as pinned in its
+- [ ] Outside review of the 2026-12-30 revision (it covers the fixes to the first review), then owner questions 1, 3, 4,
+      5 and 6 (question 2 waits for the bounds table).
+- [x] Step 1: screen verdict in the queue row, ten rows, 2026-12-27.
+- [ ] Due now that step 1 is done: the precedent term's synthetic kill test, once, as pinned in its
       [design](../../../docs/research/intel-precedent-engine.md) (no look; heavy slot unless the lead names it light).
-- [ ] Step 2: `null_battery_daily_shape.py` and its test, equal on fixed seeds to the three modules it replaces.
+- [ ] Step 2, only when a named idea that needs it passes the screen: `null_battery_daily_shape.py` and its test, equal on fixed seeds to the three modules it replaces.
 - [ ] After the 442 read, step 3: spec passed through the driver and gates, the Part C hash unchanged.
 - [ ] After the read and a yes to question 1, step 4: family code hashed by definition.
 - [ ] After the read, step 5: the three per-idea batteries, their tests and the stale passes deleted.
@@ -26,7 +28,7 @@ imports changes before its read. Parts A and B of the persistent route stay in t
 - [ ] After the read, step 8: first batch from one snapshot, one ledger entry and one selection read.
 - [ ] The weekly line reported under K1.3 and K1.4.
 
-Done when a new daily price idea goes from its spec to a counted result with no new battery module.
+Done when a new daily price book goes from its spec to a counted result with no new battery module.
 
 Lead ruling 2026-12-26: the next certificate after 442's covers the construction that would trade (eligible names, names per
 side, costed trading rate, borrowable shorts from todo 860); the bounds table states it.
