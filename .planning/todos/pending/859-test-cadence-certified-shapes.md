@@ -30,3 +30,6 @@ Done when a new daily price idea goes from its spec to a counted result with no 
 
 Lead ruling 2026-12-26: the next certificate after 442's covers the construction that would trade (eligible names, names per
 side, costed trading rate, borrowable shorts from todo 860); the bounds table states it.
+
+- [ ] Edge lane (from closed todo 852): one session holds it and delivers one preregistration draft with every look
+      declared.

@@ -15,8 +15,7 @@ listed/traded during that period"; "we want complete data across all symbols" we
 we care about now; "we should make sure our massive data is up to date"; "we need 10q". Compute may run on a subset.
 
 This todo owns the capture rule, the gap table, the reference cadence and the monitor. The bar feed stays in
-[650](650-forward-feed-covers-a-quarter-of-the-stage-2-members.md) (splits included), the dated pulls in
-[836](836-dated-massive-pulls-before-the-plan-ends.md), the tapes in
+[650](650-forward-feed-covers-a-quarter-of-the-stage-2-members.md) (splits included), the dated pulls under "Dated pulls before the plan ends" below, the tapes in
 [830](830-tape-outputs-integrity-pass-before-the-archive-plan-ends.md), dividend repair in the
 [dividend plan](../../../docs/plans/2026-12-24-dividend-data-fix.md).
 
@@ -113,7 +112,7 @@ start in 2009, so earlier deaths have none.
 ### Disk
 
 683 GB free at 14:20. The tape pull needs 222 GB more at its measured rate, 317 GB on the 830 projection, so it ends
-with 366 to 461 GB free. The low end touches its own 370 GB floor. Pulls then stop at 300 GB (836), which leaves 66 to
+with 366 to 461 GB free. The low end touches its own 370 GB floor. Pulls then stop at 300 GB (dated pulls below), which leaves 66 to
 161 GB. Known repeats take about 10 GB and the new Massive families an estimated 10 to 40 GB. They fit on those
 estimates, and the budget cap below holds if they are wrong. The old narrow tape windows free 39 GB once 830 verifies
 the wide copy. ubuntu2's free space was not checked; check it first.
@@ -195,11 +194,11 @@ every new family (the final capture tool defaults to a 400 GB floor and a 250 GB
 4. Filing index, Forms 3 and 4, insider activity and holdings, 8-K disclosures, category lists, funding conditions.
 5. 13-F last, budget 40 GB. If the one-month size says it will not fit, take the newest years first and record the cut.
 6. Owner by 2027-01-06: the plan is Stocks Starter (above); still open is the financials add-on.
-7. 2027-01-06: the full reference capture, news and filings (836), and the whole-table statements again. Refresh related
+7. 2027-01-06: the full reference capture, news and filings (dated pulls below), and the whole-table statements again. Refresh related
    companies, the economy series and the small lists. Refresh the options contract list only if time remains.
-8. Weekly day and minute pulls with `--verify` (836), the last one close to the deadline.
+8. Weekly day and minute pulls with `--verify` (dated pulls below), the last one close to the deadline.
 9. `--verify` on every capture, the bar archive back to 2003 included, and the same check on the ubuntu2 copy after the
-   last pull. On 2026-12-24 the bars passed through 12-23 here and through 12-22 there (836).
+   last pull. On 2026-12-24 the bars passed through 12-23 here and through 12-22 there (dated pulls below).
 
 Then, with no vendor deadline (SEC work starts when the owner has given the contact email):
 
@@ -265,3 +264,30 @@ Owner 2026-12-25 about 10:59 EST, relayed by the chief, exact (as typed): "we sh
   `weighted_shares_outstanding` is today's value served for old dates (MSFT, XOM, GE the same 2008 to 2020), and
   `share_class_shares_outstanding` is absent or wrong in places before about 2017 (GE 2012: 595M). Check against the
   filed share counts in the statement capture before any use.
+
+## Dated pulls before the plan ends (merged from todo 836)
+
+Deadline: 2027-01-09. The Advanced plan ends then; the Stocks Starter feed expected after it serves fewer years of
+files. The lead assigned this to session indicagent-7ad43e, beside todo 830. Files only under `data/massive`, no
+database load. Run with nice 19, one stream at a time, not beside another tape stream or heavy job. The floor is 300 GB,
+not 700 (7ad43e, 2026-12-24): the tape pull leaves about 405 GB free, so 700 refuses every pull; these pulls are small
+(under 1 GB a week of bars, about 20 GB for a reference capture) and 300 GB stays above the book run's 200 GiB floor.
+
+Weekly day and minute aggregates: every NYSE session from 2003-09-10 through 2026-12-23 is on disk, verified on ubuntu1
+and, through 12-22, on ubuntu2 (2026-12-24).
+
+1. `PYTHONPATH=. nice -n 19 .venv/bin/python scripts/infrastructure/massive/massive_download.py --datasets day_aggs_v1,minute_aggs_v1 --date-from <last session + 1> --date-to <today> --inventory-only --refresh-inventory`
+2. The same without `--inventory-only` and with `--min-free-gb 300`.
+3. The same script with `--verify`.
+
+- [ ] Weekly pulls through the last session the plan serves, each verified, the last one close to the deadline.
+
+Second REST reference capture, 2027-01-06 (step 7 above is the same list: run it once). The first dated captures are
+20261219 and 20261224 (the latter verifies: 334,136 records, 0 defects); two dated captures give the restatement
+record. Never reuse a `--captured-at`.
+
+- [ ] `massive_reference_capture --captured-at 20270106 --concurrency 4 --min-free-gb 300`, then `--verify`.
+- [ ] `massive_final_capture --captured-at 20270106 --only news,filings --concurrency 2 --min-free-gb 300`, then `--verify`.
+- [ ] Ask once more for 2014-04 to 06 (filing index, Forms 3 and 4, 10-K sections), which answered empty or thin, to
+      tell a vendor hole from a capture fault (`docs/ideas/platform-new-data-layer.md`; Form 4 probe: see "Capture gaps
+      probed" above).

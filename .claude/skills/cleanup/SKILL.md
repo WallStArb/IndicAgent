@@ -24,7 +24,7 @@ authority; this is how to apply it.
 `git branch -a | wc -l`, the count of pending todos, and `wc -c` on the files every new session loads (`CLAUDE.md`,
 `MEMORY.md`, `.planning/STATE.md`).
 
-Read `logs/lead/handoff-current.md`, the STATE "Delete-after list", the open housekeeping todos (827, 850) and the latest
+Read `logs/lead/handoff-current.md`, the STATE "Delete-after list", the open housekeeping todo (827) and the latest
 `logs/lead/cleanup-inventory-*.md` and `cleanup-nominations-*.md` first; their holds and keep rulings win. Their
 nominations are the starting list, and each is checked again before deletion. Being listed there for deletion does not
 count as a citation; a keep ruling there, or any mention in another file, does.

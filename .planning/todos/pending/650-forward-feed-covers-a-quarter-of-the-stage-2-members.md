@@ -23,7 +23,7 @@ so it follows the landing window rule.
 
 State 2026-12-25: 6,013 members at 2026-10-30, 1,500 of them active, 2,755 in `tier_5m`. The 4,513 inactive members have
 no canonical 1d after 11-13. Massive 1d raw is complete from 11-16 to 12-23; Massive 5m raw stops at 12-03 and holds 1,461
-of the 2,755, while the 5m files are on disk through 12-23 (836). No unit is installed.
+of the 2,755, while the 5m files are on disk through 12-23 (843). No unit is installed.
 
 ## Before the switch (T3, T4)
 

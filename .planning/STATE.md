@@ -3,7 +3,7 @@ gsd_state_version: 1.0
 milestone: v3.5
 milestone_name: Unified Research Pipeline
 status: in_progress
-last_updated: "2026-12-26T02:50:00.000Z"
+last_updated: "2026-12-30T23:30:00.000Z"
 progress:
   total_phases: 9
   completed_phases: 1
@@ -40,6 +40,8 @@ Current position and standing rulings only. Phases: `ROADMAP.md`. Goals: `OBJECT
 - `ban`, step as described: a strategy assembled from past results on the 2003 to 2025 data gets no pass on those years
   and is tested only on new data going forward; strategies built from published research or inputs, the daily blend
   included, are tested as today; loosening it later needs the owner. Ledger entry owed (reviewed).
+- `materiality` (the CLAUDE.md goal line sentence): ruled yes in the same words; the lead asks for it typed in the lead
+  window before editing CLAUDE.md.
 
 ## Strategic plan (read first)
 
@@ -57,7 +59,9 @@ Goal (owner 2026-12-03): the counted answer at every timeframe as soon as possib
 
 Position:
 
-- Data: the Massive archive is loaded raw. Canonical is Massive to the pinned seam 2026-11-16 (`config/bars/massive_archive_end.json`), then Alpaca; no IBKR; 1m and 4h are not canonical. The step 7 rebuild, D5 timers and Part F are done.
+- Owed since the 12-28 to 12-30 power outage: the 12-22 tape day, the 5m and raw 1d coverage check for 12-28 to 12-30, canonical 1d derivation past 12-24,
+  and a rerun of the 1d member verdicts before any launch (they are good for 30 hours).
+- Data: the Massive archive is loaded raw. Canonical 1d is Massive, past the pinned archive end 2026-11-16 (`config/bars/massive_archive_end.json`) too since the 12-28 switch (CRH and FTAI on Alpaca rows), continuous through 12-24 as verified 12-30; canonical 5m after that date is still Alpaca; no IBKR; 1m and 4h are not canonical. The step 7 rebuild, D5 timers and Part F are done.
 - Universe: stage 2 membership is 1,042,561 rows over 12,857 symbols (`universe_membership`, verified 2026-12-12). Years 2003 to 2006 and 2009 stay under the 2,950 member floor and are disclosed, not chased.
 - Pin gate: `d2_landed` passes for all 12,857 members, with held verdicts pinned in `infra.corpus_rerun.d2_landed.held_verdicts` (migrations 670, 672 and 674 on main).
 - Counted looks: 1,896 on `vintage_1` (`research_run` and `research_run_series`, run `9e302e3b-de41-4866-ac15-4aec348bceed`, verified 2026-12-16 after the measure; 3,672 1d `feature_ic_scores` rows; declared by ledger 2026-12-15d). `alpha.research.budget_m` is 30; earlier counts were reset (ledgers 2026-12-03b and 2026-12-14c). Earlier families (daily residual, H-C seasonality, family 9, family 10) are ideas to reopen with provenance, not evidence. Ideas to test: `docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md`; their order: `todos/PRIORITIES.md`.
@@ -65,7 +69,7 @@ Position:
 - Security (owner 2026-12-23, typed in the lead window: "yes to all - i will keep github respository public"): the repo stays public; the hardening steps in the lead's gitignored audit are approved, as is the read-API exception to DAG invariant 5.
 - Small names (owner 2026-12-26 about 11:37 EST, typed in the chief window, relayed: "small names abodutely yes"): a book may trade names under $25M a day if its own cost and capacity clear (ledger 2026-12-26b).
 - Load all names (owner 2026-12-26, typed in the chief window, relayed: "load all names now, flag only gates compute but i have instructed this many times"; earlier 12-24: "we want complete data across all symbols we have from massive not just ones we care about now"): price loading is for every name in the Massive files; `is_active` and the membership flags gate compute only, never which names get bars.
-- Data feed (owner 2026-12-25 about 15:1x EST, relayed by the chief, exact: "we need to use both", "yes massive raw data shpuld be pulled daily as well files etc"; supersedes the 12-23 Massive-only ruling): the Alpaca nightly is re-enabled and the Massive daily raw load and files run too. Raw load only: no canonical write and no policy change is ordered. No quote downloads (840 parked). Canonical after 2026-11-16 stays Alpaca; Massive becomes canonical only at todo 650 part C, under the landing window rule in `PRIORITIES.md` (`docs/plans/2026-12-23-massive-forward-feed-plan.md`).
+- Data feed (owner 2026-12-25 about 15:1x EST, relayed by the chief, exact: "we need to use both", "yes massive raw data shpuld be pulled daily as well files etc"; supersedes the 12-23 Massive-only ruling): the Alpaca nightly is re-enabled and the Massive daily raw load and files run too. That ruling ordered the raw load only. No quote downloads (840 parked). The 12-28 switch moved canonical 1d to Massive; 5m stays on Alpaca after 2026-11-16 until its own policy change, under the landing window rule in `PRIORITIES.md` (`docs/plans/2026-12-23-massive-forward-feed-plan.md`).
 - Rulings in force: Massive is the yardstick (an incumbent-defect call needs a third witness); survivorship is measured and disclosed, never a gate; extended hours are raw only; low-value names get no more effort; materiality gates data defects (CLAUDE.md).
 - Thermal limits (owner 2026-12-23: "we need to relax this - its never been an issue before there was a single incident", "ok make sure this is aligned in all our docs"; `docs/operations/guarded-run-runbook.md`): guarded launch gate 75 C, hand-run vendor pulls pause above 80 C and resume at 75 C or less, `infra.stepm_battery.workers` 8; watchdog STOP 92, CONT 80, TERM 100; DIMMs are critical at 85 C, so nothing stops a job between 85 and 92 C.
 
@@ -107,14 +111,15 @@ Where 442 stands: todo 442 and `docs/plans/2026-12-05-path-to-first-frozen-book.
 `wip/184-batch-prebuilt` (holds 184-13), `wip/187-18-design-draft` (with the 723 re-pin), `wip/187-17-replan-1216`.
 
 Owner rulings on order and ideas: a daily book comes before intraday (2026-12-24, "yes"). 2026-12-25, edge session: the owner's idea ("am gaps and buying pressure based on fund or market mechaincs") may be explored and canon must not rule it out; no rule changed, no hold lifted; what a count of it needs is in `docs/ideas/2026-12-25-price-time-ideas.md`.
-847: 442 is hard to promote at the open unless its forecast changes very slowly (synthetic cost screen, todo 847); no change to Part C or the read; close execution is ruled only if 442 is selected.
+847: 442 is hard to promote at the open unless its forecast changes very slowly (synthetic cost screen, todo 847); no change to Part C or the read; the fill target is ruled (below), ahead of the read.
+Fill (owner 2026-12-28 about 07:00 EST, lead window: no fills right at the open or right at the close). The lead's ruling at 14:10 EST carries it out: the 442 book target is ln(w[T+1+h] / w[T+1]), w the mean minute close from open plus 30 minutes to close minus 30, one derived table from raw minute bars (missing below a declared share of minutes); IC targets stay open to open. Ledger entry owed before the 442 registration.
 Security window (port binds, SSH key-only, Grafana password, Cloudflare check): deferred until after the 442 read (owner 2026-12-24, todo 833).
 
 Before the 442 bind: a dry S0 build of the book's exact panel at the bind commit, and a rehearsal that passes at the final head before Part C (ledger 2026-12-24e; scope declaration and order in todo 442). The registration entry lists the ridge-floor refits by date (todo 442).
 
 Build-ahead lanes land in slot K or after it, never inside a run's hold (owner 2026-12-05): 442, 747, 748, 440 and 603. A proposal is a hypothesis, never evidence: pre-registration and a ledger declaration precede its first real-data read.
 
-Timers: heavy-slot probe every 5 min (`logs/heavy_slot.state`), Alpaca nightly, derivation 05:20 and 05:45Z, bar audit 06:00Z and 10, 14, 18, 22Z, regime coverage auditor 06:00Z, Yahoo dividends 06:30Z, split feed auditor 07:45Z, ubuntu2 mirror pull 04:30Z (no `--delete`), Massive reference capture 11:00Z and nightly 12:00Z (todo 854). The service auditor reports health only (todo 693).
+Timers: heavy-slot probe every 5 min (`logs/heavy_slot.state`), Alpaca nightly, derivation grid 05:45Z and daily 12:30Z, borrow capture 12:30Z, bar audit 06:00Z and 10, 14, 18, 22Z, regime coverage auditor 06:00Z, Yahoo dividends 06:30Z, split feed auditor 07:45Z, ubuntu2 mirror pull 04:30Z (no `--delete`), Massive reference capture 11:00Z and nightly 12:00Z (todo 857). The service auditor reports health only (todo 693).
 
 Working rules (binding, beyond CLAUDE.md): while a run holds the heavy slot every other heavy job waits for a gap; a worker pushes only `wip/*`; nothing unpushed stays on shared main; every landing gets an independent review. New session: read this, `todos/PRIORITIES.md`, `ROADMAP.md`, message the lead before starting a lane; never two backfills at once; kill by PID only.
 
@@ -155,7 +160,7 @@ Everything under `data/` and `logs/` is git-ignored. Never delete `logs/research
 ## Key decisions (load-bearing)
 
 - The HMM seed is APR `alpha.hmm.random_state` (initially 42): changing it invalidates every regime-derived output.
-- Executable returns only, open to open: `panel.forward_returns` is the one target definition; new code never
+- Executable returns only, open to open: `panel.forward_returns` is the one target definition (IC targets stay open to open; the 442 book target follows the Fill ruling above); new code never
   reads a target table.
 
 - `ON CONFLICT` on partial indexes in TimescaleDB: column list plus WHERE clause, not `ON CONSTRAINT`.

@@ -32,7 +32,7 @@ PCGpX's listing names PG&E Corporation, not Pacific Gas and Electric Company, an
 ## Scope
 
 A cleared row may hold a reviewed set of issuer IDs for one name. An ID outside the set still holds the name; a change
-inside the set changes nothing. After the 442 read, with the identity repair group (851, 848, 810, 854).
+inside the set changes nothing. After the 442 read, with the identity repair group (851, 848, 810, 857).
 
 ## Done when
 

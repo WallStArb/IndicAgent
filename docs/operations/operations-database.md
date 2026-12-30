@@ -128,7 +128,7 @@ Timers, in order of time (UTC); the `.timer` files own the times. Sources are ch
 4. `indicagent-massive-nightly.timer` (12:00 UTC, first run 2026-12-26) runs `scripts/ops/bars/ops_massive_nightly.py
    --apply`: the flat files the archive lacks, then their raw load. Under the policy in force a session after the
    2026-11-16 seam stays raw only. The timer is in `infra.corpus_rerun.blocking_timers` (migration 709):
-   `docs/operations/corpus-rerun-runbook.md`, step 2. Known unit failures: todo 854.
+   `docs/operations/corpus-rerun-runbook.md`, step 2. Known unit failures: todo 857.
 5. `indicagent-bar-derivation-daily.timer` (12:30 UTC, after the 12:00 UTC Massive nightly) runs
    `bar_derivation --stage daily --changed-only --apply`, deriving the loaded 1d into canonical. It takes about 3 h
    over every captured name.

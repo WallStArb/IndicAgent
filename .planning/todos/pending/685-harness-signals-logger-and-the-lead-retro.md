@@ -165,3 +165,30 @@ are notes. No CLAUDE.md text is proposed, so the size budget is untouched.
 A freshly cleared session already uses about 22 percent of its context: 58,339 tokens at the first model call, measured
 2026-12-23 (`logs/lead/context-size-1223.md`). Most of it is tool schemas and skill and agent listings, which are
 settings and the owner's to change. The lead ruled against the `CLAUDE.md` trim.
+
+## Edge seat leftovers (todo 852, closed 2026-12-30)
+
+The head quant skill (`.claude/skills/head-quant/`) and the Opus pass over the session skills landed 2026-12-25; the
+suite lock (A1, `tools/run_suite.sh`) exists. The remaining box, one preregistration draft, is in todo 859.
+
+Owner 2026-12-25, typed to the chief: "do we need a new cto agent to deal with the build and coding rather than edge
+finding? shoukd they work together? shouldcwe make new skills?"
+
+Owner 2026-12-25 about 10:50 EST, typed to the chief: "we have some skills maybe use opus to improve we should have
+things we can improve handoff senior-dev cto chief we might want a senior quant testing persona and skills to design
+and run our midels and [finding edge]" (bracketed words replace a retired term).
+
+Lead rulings 2026-12-25: no second CTO; one lead, the build lanes, one edge lane. The edge seat is a senior quant role
+that designs models and tests and runs synthetic and uncharged work (batteries, power checks, rehearsals) in the one
+heavy slot; a step that charges a look or reads a real result stays under the 12-22 hold and the ledger rules.
+
+- [ ] (A2) The landing suite must not depend on untracked files: `tests/unit/test_no_self_matching_pgrep.py` scans
+      `logs/lead`, so one commit passes in a clean worktree and fails on the main checkout. Scan `scripts` and `tools`
+      only; move the `logs/lead` scan to a host check run by `tools/run_suite.sh` as its own labelled line and by the
+      `handoff` skill's inventory step (H2). In the same commit, whatever arms a script from `logs/lead`
+      (`scripts/ops/gated_launch.sh`) refuses on a hit, else this loosens a guard. Same treatment for
+      `test_entry_points_run_as_module.py`, which reads `logs/lead/chain-*.sh`.
+- [ ] (A3) A relay entry counts only while its session lives: `is_relay` in `tools/harness_signals.py` matches a name
+      alone, so a later worker with an old relay's name is never counted idle. Add `--relay-register NAME` (writes name
+      and pid, refuses when no live session has it); only live entries count; the `/chief` prefix rule stays. Then (C2)
+      the chief skill registers with it instead of appending to `logs/harness/relays.txt`.

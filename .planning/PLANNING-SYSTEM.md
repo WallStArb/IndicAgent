@@ -32,6 +32,11 @@ one file; the others link to it and never restate it.
 | Looks charged and counted results | `docs/plans/methodology-change-ledger.md`, `research_run` |
 | Phase goals and plan boxes | `ROADMAP.md` |
 
+No static planning doc carries a live-progress snapshot (percent, count, ETA): say "in progress" or "complete as of
+DATE" and point at `STATE.md`. Being unblocked makes a phase eligible, not important: rank by reward and risk, not by
+the dependency graph. A plan that names a ROADMAP phase number is no registration; the ROADMAP entry lands in the same
+commit.
+
 `logs/lead/` is scratch and private notes. Evidence may be cited there; an order, a ruling or an idea is never held only
 there. `tests/unit/test_planning_one_home.py` holds what a test can see; its `HELD` numbers only go down.
 

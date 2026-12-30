@@ -5,6 +5,7 @@ priority: P3
 filed: 2026-12-19
 source: owner reply to the chief on migration 689 ("yes fix it as jim.simkns and renaissance weould demand"); the chief's list of the weaknesses; lead ruling pending
 claimable: false
+gate: "a lead ruling on which items are worth their cost; applying migration 692 is in the 442 checklist"
 ---
 
 # APR guard hardening: the weaknesses migration 689 states and does not close

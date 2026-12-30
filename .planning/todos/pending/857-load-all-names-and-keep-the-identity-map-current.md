@@ -55,17 +55,37 @@ Dry run of the existing point-in-time planner with the 12-02 and 12-24 `tickers_
 
 ## Risk
 
-Whether the reference lists and day files are served after the 2027-01-09 plan change is not verified (836 says the plan
+Whether the reference lists and day files are served after the 2027-01-09 plan change is not verified (843 says the plan
 ends; the owner's account shows a move to Starter). Without them the refresh needs another listing source.
 
 ## Done when
 
 No archived ticker-day after 11-09 is without a raw 1d row or a listed reason, checked nightly
 ([843](843-whole-market-capture-and-one-freshness-monitor.md)). Related: [848](848-names-with-no-ticker-span-are-outside-the-universe.md),
-[851](851-identity-holes-before-a-names-first-span.md), [854](854-massive-nightly-holds-and-excluded-names.md).
+[851](851-identity-holes-before-a-names-first-span.md).
 
 ## Caution on the increment's `continuation` rows (lead review 2026-12-26)
 
 The predecessor named in `span_accounting.csv` can be the wrong security type: ELRYW names the IPXG
 shares, EVRLW the MACI shares, NTH the KCA.U unit. Do not extend a span from that column before
 matching on security type, or listing every candidate under the issuer CIK.
+
+## Massive nightly holds (merged from todo 854)
+
+The nightly's first load held every name the identity check flags (63 on 2026-12-25, none active) as `identity_doubt`
+on 1d and 5m in `bar_hold`. Derivation and selection skip a held name until a manual release, and the month-end universe
+build refuses while a candidate is held. A flagged name with `tier_5m` rows makes the unit exit 1 (`excluded_names`).
+The twelve preferred classes held on a CIK change wait on [862](862-identity-cleared-row-holds-a-set-of-issuer-ids.md).
+
+- [x] Rule on `BEP~1533232`, `BIP` and `NG~00D25424` (cleared, `config/bars/identity_cleared.csv`; 8f81c0bf3,
+      91b5531de, 5c04664a3).
+- [ ] The nightly exits 0 on a night that loads new files. It exited 0 on 12-27 and 12-28, neither of which loaded a new file; 12-30 failed on DNS, then on
+      the 2026-12 5m gate (unselected count 2,026 off; likely the Alpaca nightly running beside it, not proven). Rerun it
+      alone; a repeat of the difference is a defect. Never start the two together.
+- [ ] Rule on and release the other holds before the next month-end build. 12-30 journal: new `BHAVR`, `ZOOZW`; held but
+      no longer flagged `CMSpB~201533`, `CMSpC~201533`, `EPpC` (release by hand after the ruling).
+- [ ] A name no longer flagged but still held is skipped by selection while the 5m gate still expects it
+      (`ops_massive_load.py`, expected count): release it or fix the count.
+- [ ] November 2026 5m has no recorded whole load (1d was loaded at the 12-28 switch).
+- [ ] First run: report any canonical row that changes value (SITM 2026-12-01 expected, a 3:1 rescale; say which side is
+      right).
