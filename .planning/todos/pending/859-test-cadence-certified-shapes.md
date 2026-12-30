@@ -22,7 +22,8 @@ imports changes before its read. Parts A and B of the persistent route stay in t
 - [ ] Step 2, only when a named idea that needs it passes the screen: `null_battery_daily_shape.py` and its test, equal on fixed seeds to the three modules it replaces.
 - [ ] After the 442 read, step 3: spec passed through the driver and gates, the Part C hash unchanged.
 - [ ] After the read and a yes to question 1, step 4: family code hashed by definition.
-- [ ] After the read, step 5: the three per-idea batteries, their tests and the stale passes deleted.
+- [ ] After the read, step 5: the three per-idea batteries, their tests and the stale passes deleted; the seasonality
+      module stays until the two captures that run it are replaced.
 - [ ] After the read and a yes to question 3, step 6: todo 669 Parts A and B.
 - [ ] After the read, step 7: bounds table and allow-list written, question 2 asked, corners run once.
 - [ ] After the read, step 8: first batch from one snapshot, one ledger entry and one selection read.
