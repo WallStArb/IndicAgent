@@ -92,7 +92,7 @@ migrations (780); spans and membership for the 13 spanless names (848); feature-
 `book_eligible` (837); then intraday (584). Any membership rebuild comes before an intraday pin, or the intraday run
 uses a universe about to be replaced.
 
-Beside all of it, light work only: the Massive captures due 2027-01-09 (830, 836, 843), sealed forward test code (745),
+Beside all of it, light work only: the Massive captures due 2027-01-09 (830, 843), sealed forward test code (745),
 and the 442 outcome branches (not selected; selected but too slow; strong) written before the read. The 830 hash pass is
 itself a heavy job and takes a gap in the slot.
 

@@ -34,7 +34,7 @@ one file; the others link to it and never restate it.
 
 No static planning doc carries a live-progress snapshot (percent, count, ETA): say "in progress" or "complete as of
 DATE" and point at `STATE.md`. Being unblocked makes a phase eligible, not important: rank by reward and risk, not by
-the dependency graph. A plan that names a ROADMAP phase number is no registration; the ROADMAP entry lands in the same
+the dependency graph alone. A plan that names a ROADMAP phase number is no registration; the ROADMAP entry lands in the same
 commit.
 
 `logs/lead/` is scratch and private notes. Evidence may be cited there; an order, a ruling or an idea is never held only

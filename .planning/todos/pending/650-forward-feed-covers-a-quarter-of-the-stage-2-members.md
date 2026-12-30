@@ -270,3 +270,6 @@ only; no canonical write and no policy change.
 4. No `--read-tape` until the owner's ruling arrives. No T5 `--apply`, policy row or flag `--apply`.
 5. `--attach-cik --apply` done: 118 rows; rows before it in `logs/lead/650-t5-dry-1225/attach_cik_preimage.csv`.
 
+
+Owner 2026-12-26, relayed: "this needs fixing now" (the switch ahead of the daily blend). Open until canonical 1d is at most one
+session behind (K2.2).

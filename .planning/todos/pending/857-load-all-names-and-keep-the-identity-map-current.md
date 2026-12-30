@@ -79,9 +79,9 @@ The twelve preferred classes held on a CIK change wait on [862](862-identity-cle
 
 - [x] Rule on `BEP~1533232`, `BIP` and `NG~00D25424` (cleared, `config/bars/identity_cleared.csv`; 8f81c0bf3,
       91b5531de, 5c04664a3).
-- [ ] The nightly exits 0 on a night that loads new files. It exited 0 on 12-27 and 12-28, neither of which loaded a new file; 12-30 failed on DNS, then on
-      the 2026-12 5m gate (unselected count 2,026 off; likely the Alpaca nightly running beside it, not proven). Rerun it
-      alone; a repeat of the difference is a defect. Never start the two together.
+- [ ] The nightly exits 0 on a night that loads new files. It exited 0 on 12-27 and 12-28, neither of which loaded a new file; on 12-30 it
+      failed on DNS, then on the 5m gate while run beside the Alpaca nightly; the solo rerun passed with the gate exact. Never start
+      the two together.
 - [ ] Rule on and release the other holds before the next month-end build. 12-30 journal: new `BHAVR`, `ZOOZW`; held but
       no longer flagged `CMSpB~201533`, `CMSpC~201533`, `EPpC` (release by hand after the ruling).
 - [ ] A name no longer flagged but still held is skipped by selection while the 5m gate still expects it
