@@ -29,10 +29,9 @@ _LIVE_DB_DSN = "postgresql://postgres:postgres@localhost:5432/indicagent"
 # Recorded facts (2026-11-28): AAPL holds canonical bars every session; AACO, an eligible
 # candidate, has no bar on 2026-11-10 to 13, when Massive day files answered the whole
 # market (their load's record is given here);
-# BIPC's complete Alpaca SIP asks answered no bar after 2026-11-20; CTVA holds Alpaca raw bars
-# under an open 1d hold, so canonical has none. These are facts about the data, not invariants:
-# when CTVA's hold is released or BIPC is asked again, update the names rather than the guard.
-_NAMES = ["AAPL", "AACO", "BIPC", "CTVA"]
+# CTVA holds raw bars under an open 1d hold, so canonical has none. These are facts about the data,
+# not invariants: when CTVA's hold is released, update the name rather than the guard.
+_NAMES = ["AAPL", "AACO", "CTVA"]
 
 
 # Every table the query reads, as a CTE of the same name: the query is judged on these rows alone and
@@ -194,6 +193,26 @@ async def test_a_split_hold_beside_an_unresolved_one_keeps_the_name_in_both_coun
     assert (gap.held, gap.excused_split, gap.excused_unresolved) == (True, True, True)
 
 
+@pytest.mark.parametrize(
+    ("route", "complete", "answered"),
+    [("SIP", "true", True), ("IEX", "true", False), ("SIP", "false", False)],
+    ids=["answered", "unselected_route", "incomplete"],
+)
+async def test_an_empty_ask_answers_only_when_complete_on_a_selected_route(
+    route, complete, answered
+):
+    # THIN's policy vendor is asked name by name and returned no bar on 12-02
+    gaps = await _judge(
+        bar_source_policy_current=_TABLES["bar_source_policy_current"].replace("massive", "alpaca"),
+        market_data_ohlcv=_TABLES["market_data_ohlcv"] + " WHERE s = 'THIN'",
+        ohlcv_ask_current="SELECT 'THIN' AS symbol, 'alpaca' AS source, "
+        f"'{route}' AS route, '1d' AS timeframe, '2026-12-02 00:00+00'::timestamptz AS ask_start, "
+        f"'2026-12-03 00:00+00'::timestamptz AS ask_end, {complete} AS complete, "
+        "false AS has_partial",
+    )
+    assert ("THIN" not in gaps) == answered
+
+
 async def _gaps(first: date, last: date) -> dict[str, tuple]:
     try:
         conn = await asyncpg.connect(_LIVE_DB_DSN, timeout=3)
@@ -243,10 +262,9 @@ async def test_a_massive_file_day_answers_a_name_without_a_bar():
     assert "AACO" not in gaps  # no bar, but the day file answered the whole market
 
 
-async def test_an_answered_empty_ask_passes_and_a_held_name_is_flagged():
+async def test_a_held_name_is_flagged():
     gaps = await _gaps(date(2026, 11, 23), date(2026, 11, 27))
     assert "AAPL" not in gaps
-    assert "BIPC" not in gaps  # complete SIP asks covering each day answered no bar
     unasked, underived, held, *_ = gaps["CTVA"]
     assert (unasked, held) == (0, True) and underived > 0
     assert w.capture_gap_problem(date(2026, 11, 27), [("CTVA", *gaps["CTVA"])]) is None
