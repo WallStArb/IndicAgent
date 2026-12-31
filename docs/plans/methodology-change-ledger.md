@@ -4099,3 +4099,11 @@ its brief had barred (ledger 2026-12-26g, the family 1 verdict row, older featur
 session checking its findings printed the family 1 verdict row, with its t and Sharpe figures. All were already recorded
 in the repository's documents; no result was computed, and no value or anything derived from one is in the overview.
 Looks charged: none. A preregistration that reuses family 1's or N1's members lists this entry under `informed_by`.
+
+## 2026-12-31e: disclosure of reads during the overlapping-docs consolidation (no look charged; no rule changed)
+
+Opening `docs/research/data-edge-source-thesis.md` printed recorded result values to the editing session: scorecard rows
+on regime-conditional persistence, cointegrated pairs, jump and diffusion, the nonlinear combiner and the factor count of
+statistical factor residuals, and header lines on relative value and the combiner's leak share. It stopped there. All
+were already recorded in the repository; nothing was computed and no value is used in the edited docs. Looks charged:
+none. A preregistration in those families lists this entry under `informed_by`.
