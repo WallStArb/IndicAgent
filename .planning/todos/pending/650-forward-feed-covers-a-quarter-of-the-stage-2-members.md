@@ -25,7 +25,10 @@ and `logs/lead/handoff-current.md` (host only). Finished items are cut from this
 
 - Migrations 698, 702 to 704, 706 to 709, 711 and 712 applied; `bar_derivation_writer` can read `ohlcv_feed_load_current`.
 - Splits recorded: 192 tape rows (AAOX among them), CBSH market and route rows, VIXM, SNDK and SITM redated.
-- 1d policy is Massive from 11-16, CRH and FTAI on Alpaca. Derivation over 13,222 symbols changed no bar before 11-16.
+- 1d policy is Massive from 11-16, CRH and FTAI on Alpaca. The derivation over 13,222 symbols
+  rescaled the whole history of 181 names, each by a constant, for the splits recorded that morning (146 have bars before
+  2025-12-24); no feed or rule change touched a bar before 11-16. A later split rescales history again, so stored bit-exact
+  replays of 1d results stop matching.
 - Member verdicts written; no name failed the stop class of ledger 2026-12-26a. They expire after 30 hours: rerun before use.
 - The [stage 2 amendment](../../../docs/plans/2026-12-25-stage2-massive-forward-policy-amendment-draft.md) is adopted.
   Capture, load, derivation and audit timers are on.
