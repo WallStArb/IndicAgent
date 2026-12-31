@@ -21,6 +21,28 @@ SQL = (
 )
 
 
+RECORD_SQL = (
+    "SELECT code_key, params, names, off_basis, completed_at FROM session_window_price_build "
+    "WHERE split_horizon = $1 AND build_start = $2 AND build_end = $3"
+)
+
+
+def build_refusal(record: Any, symbols: Sequence[str], code_key: str, params: dict) -> str | None:
+    """Why the build behind these rows cannot be read (None: it can)."""
+    if record is None:
+        return "no build record for these rows"
+    if record["completed_at"] is None:
+        return "the build is not finished"
+    if record["code_key"] != code_key:
+        return "the build used other code than this tree holds"
+    if record["params"] != params:
+        return "the build used other parameters than the registry holds"
+    missing = sorted(set(symbols) - set(record["names"]))
+    if missing:
+        return f"the build did not cover {len(missing)} of the panel's names, first {missing[0]}"
+    return None
+
+
 def window_array(
     rows: Sequence[Any],
     dates: np.ndarray,
@@ -30,6 +52,9 @@ def window_array(
     min_bar_share: float,
     start: date,
     end_exclusive: date,
+    record: Any,
+    code_key: str,
+    params: dict,
 ) -> tuple[np.ndarray, dict]:
     """(window price [n, m], manifest entry) from the table's rows over `dates` and `symbols`,
     checked against the panel's raw `close` (before any total-return scaling)."""
@@ -45,6 +70,9 @@ def window_array(
             f"session_window_price built over [{begun}, {built}) does not cover "
             f"[{start}, {end_exclusive})"
         )
+    refusal = build_refusal(record, symbols, code_key, params)
+    if refusal is not None:
+        raise ValueError(f"session_window_price refused: {refusal}")
     day = {d: i for i, d in enumerate(dates.astype("datetime64[D]").tolist())}
     col = {s: j for j, s in enumerate(symbols)}
     out = np.full(close.shape, np.nan)
@@ -72,5 +100,7 @@ def window_array(
         "min_bar_share": min_bar_share,
         "name_days_below_floor": below,
         "closes_without_window_price": int((np.isfinite(close) & np.isnan(out)).sum()),
+        "code_key": code_key,
+        "off_basis": sorted(set(record["off_basis"]) & set(symbols)),
         "names_without_rows": sorted(symbols[j] for j in range(len(symbols)) if j not in named),
     }

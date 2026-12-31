@@ -56,3 +56,27 @@ def test_a_year_over_either_ceiling_is_named():
     assert any("late" in r for r in over_ceiling(report, late=0.001, unpriced=1.0))
     assert any("without a window price" in r for r in over_ceiling(report, late=1.0, unpriced=0.0))
     assert over_ceiling(report, late=1.0, unpriced=None) == []
+
+
+def test_a_halt_in_a_column_that_splits_later_is_still_a_halt():
+    plain = _report()["by_year"]["2010"]
+    split = _report(symbols=("a", "b", "c", "b~1"))["by_year"]["2010"]
+    assert split["exits"]["halted_trades_again"] == plain["exits"]["halted_trades_again"] > 0
+    assert split["late_exit_share"] == plain["late_exit_share"]
+
+
+def test_a_column_with_no_close_that_day_is_not_counted_as_a_missed_entry():
+    window, close, member, volume = _inputs()
+    window[:, 3] = close[:, 3] = nan  # a later segment's column before it starts
+    report = availability(
+        window,
+        close,
+        member,
+        _DATES,
+        horizon=2,
+        exit_wait=2,
+        dollar_volume=volume,
+        symbols=("a", "b", "c", "d"),
+    )
+    base = _report()["by_year"]["2010"]["no_entry_share"]
+    assert report["by_year"]["2010"]["no_entry_share"] <= base + 0.05

@@ -104,8 +104,9 @@ def availability(
         "on_time": branch == ON_TIME,
         "same_day_close": branch == SAME_DAY_CLOSE,
         "delayed_close": branch == DELAYED_CLOSE,
-        "split_segment_end": last & ends,
-        "halted_trades_again": last & ~ends & later,
+        # `later` looks inside the column only, so a split end never has one
+        "split_segment_end": last & ends & ~later,
+        "halted_trades_again": last & later,
         "stopped_trading": last & ~ends & ~later,
     }
     late = cases["delayed_close"] | cases["halted_trades_again"]
@@ -127,7 +128,7 @@ def availability(
         held = member & traded & here
         by_year[str(year)] = {
             "entered": int(of.sum()),
-            "no_entry_share": share(branch == NO_ENTRY, entered & here),
+            "no_entry_share": share(branch == NO_ENTRY, entered & traded & here),
             "no_exit": int(((branch == NO_EXIT) & of).sum()),
             "exits": {name: int((hit & of).sum()) for name, hit in cases.items()},
             "late_exit_share": share(late, of),

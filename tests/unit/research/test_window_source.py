@@ -26,7 +26,12 @@ def _row(symbol="a", day=_H1, avg=9.9, n=60, of=66, close=10.0, horizon="h1", **
     )
 
 
-def _read(rows, share=0.2, names=("a", "b")):
+_RECORD = dict(
+    code_key="k", params={"a": 1}, names=["a", "b"], off_basis=[], completed_at="2026-12-31"
+)
+
+
+def _read(rows, share=0.2, names=("a", "b"), record=_RECORD):
     return window_array(
         rows,
         _DATES,
@@ -35,6 +40,9 @@ def _read(rows, share=0.2, names=("a", "b")):
         min_bar_share=share,
         start=date(2007, 5, 1),
         end_exclusive=date(2025, 12, 1),
+        record=record,
+        code_key="k",
+        params={"a": 1},
     )
 
 
@@ -71,3 +79,22 @@ def test_a_build_that_does_not_cover_the_panel_refuses(change):
 def test_an_empty_table_refuses():
     with pytest.raises(ValueError, match="no session_window_price"):
         _read([])
+
+
+@pytest.mark.parametrize(
+    ("change", "words"),
+    [
+        (dict(completed_at=None), "not finished"),
+        (dict(code_key="old"), "other code"),
+        (dict(params={"a": 2}), "other parameters"),
+        (dict(names=["a"]), "did not cover"),
+    ],
+)
+def test_a_build_that_is_unfinished_stale_or_partial_refuses(change, words):
+    with pytest.raises(ValueError, match=words):
+        _read([_row()], record={**_RECORD, **change})
+
+
+def test_no_build_record_refuses():
+    with pytest.raises(ValueError, match="no build record"):
+        _read([_row()], record=None)
