@@ -339,12 +339,11 @@ def test_the_auditor_cannot_restart_a_unit():
 
 
 def test_all_live_services_in_dag_order():
-    """9 services added in 106-02 are present in _DAG_ORDER with expected priorities."""
+    """Services added in 106-02 are present in _DAG_ORDER with expected priorities."""
     from services.service_auditor import _DAG_ORDER
 
-    # Infrastructure sentinels: priority 0
+    # Infrastructure sentinel: priority 0
     assert _DAG_ORDER["indicagent-redpanda-ready"] == 0
-    assert _DAG_ORDER["indicagent-redpanda-watchdog"] == 0
     # Oneshot/analytics tier: priority 8
     assert _DAG_ORDER["indicagent-ic-measure"] == 8
     # API / dashboard: priority 10

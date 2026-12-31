@@ -7,7 +7,7 @@ ledger result entry (counted-answer runbook step 6).
     .venv/bin/python -m scripts.research.render_research_ledger            # render and commit
     .venv/bin/python -m scripts.research.render_research_ledger --stdout   # print, change nothing
 
-The nightly oneshot (indicagent-research-ledger-render) runs this. It writes the file atomically
+Run by hand after a counted event; there is no timer. It writes the file atomically
 when the text changed and commits that one path, retrying while .git/index.lock is held; it never
 pushes and touches no other path. A file with uncommitted edits is never overwritten.
 """
@@ -37,7 +37,7 @@ from src.core.service_utils import setup_service_logging  # noqa: E402
 
 JOB = "research_ledger_render"
 OUT = "docs/research/research-ledger.md"
-COMMIT_MESSAGE = "docs(research-ledger): nightly render"
+COMMIT_MESSAGE = "docs(research-ledger): render"
 RENDER_COMMAND = ".venv/bin/python -m scripts.research.render_research_ledger"
 RETRIES_KEY = "infra.research_ledger_render.git_lock_retries"
 _LOCK_WAIT_SECONDS = 2.0
@@ -117,7 +117,7 @@ def render(data: LedgerData) -> str:
         f"Rendered from DB state as of {data.as_of}. This file is a derived view, not the record: "
         "the research record is `docs/research/construction-verdict-ledger.md`, frozen 2026-10-28. "
         f"This file is generated: do not edit it. Render with `{RENDER_COMMAND}` on demand after a "
-        "counted event; the nightly render timer `indicagent-research-ledger-render` stays disabled.",
+        "counted event; no timer runs it.",
         "",
         _SELECTION_LINE,
         "",

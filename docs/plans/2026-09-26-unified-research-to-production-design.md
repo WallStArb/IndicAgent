@@ -491,7 +491,7 @@ exist; the markdown ledger was the only record for most ideas and all 18 legacy 
    ledger writer (recipe versions at spec registration, attempts); `feature_lifecycle`
    (feature-domain evaluations).
 6. **Generated ledger.** `docs/research/construction-verdict-ledger.md` becomes a generated
-   `research-ledger.md` with a do-not-edit header, rendered by the nightly job (unit CI has no
+   `research-ledger.md` with a do-not-edit header, rendered on demand after a counted event (unit CI has no
    database, and a pre-commit hook should not need one).
 7. **Registry roles.** APR holds defaults and history; a spec pins values at freeze and S0 refuses
    a stored input computed with a different value. CVR validates codes at load. ITR tags are

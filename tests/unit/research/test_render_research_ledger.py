@@ -178,13 +178,7 @@ def test_blob_hash_matches_git(tmp_path):
     assert r._blob_hash("hello\n") == out.stdout.strip()
 
 
-def test_unit_and_timer_files_and_apr_migration_exist():
+def test_apr_migration_holds_the_retries_key():
     root = Path(__file__).resolve().parents[3]
-    assert (
-        "Type=oneshot"
-        in (root / "production/systemd/indicagent-research-ledger-render.service").read_text()
-    )
-    timer = (root / "production/systemd/indicagent-research-ledger-render.timer").read_text()
-    assert "07:15:00 UTC" in timer and "Persistent=true" in timer
     sql = (root / "production/migrations/536_research_ledger_render_apr.sql").read_text()
     assert r.RETRIES_KEY in sql

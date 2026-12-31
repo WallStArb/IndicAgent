@@ -18,8 +18,8 @@ they are never replayed against a populated one (some delete or truncate data).
 4. Restore the database (disaster recovery doc).
 5. `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`; in `dashboard/`, `npm ci`.
 6. Copy the unit files to `/etc/systemd/system/` and run `sudo systemctl daemon-reload`. Enable units
-   by name only. A glob would also enable the disabled units (service auditor, economic series writer,
-   Redpanda watchdog, ledger render). The set enabled on ubuntu1 on 2026-12-26:
+   by name only. A glob would also enable the disabled units (service auditor, economic series writer).
+   The set enabled on ubuntu1 on 2026-12-26:
    - `indicagent-api`, `indicagent-dashboard`, `indicagent-compression-auditor`
    - `indicagent-redpanda-ready`, `indicagent-timescaledb-ready`, `indicagent-infrastructure.target`
      and `indicagent-wave1.target` to `indicagent-wave4.target`

@@ -9,7 +9,6 @@
 # (unified design 3.2) are kept in docs/foundation/layer-map.md, not here.
 units:
   - {unit: indicagent-redpanda-ready, layer: 0}
-  - {unit: indicagent-redpanda-watchdog, layer: 0}
   - {unit: indicagent-timescaledb-ready, layer: 0}
   - {unit: indicagent-host-thermal-cap, layer: 0}
   - {unit: indicagent-standby-probe, layer: 0}
@@ -28,7 +27,6 @@ units:
   - {unit: indicagent-bar-derivation, layer: 8}
   - {unit: indicagent-economic-series-writer, layer: 8}
   - {unit: indicagent-bar-reconciliation-audit, layer: 8}
-  - {unit: indicagent-research-ledger-render, layer: 8}
   - {unit: indicagent-compression-auditor, layer: 9, agent_id: compression_auditor}
   - {unit: indicagent-api, layer: 10}
   - {unit: indicagent-dashboard, layer: 10}
