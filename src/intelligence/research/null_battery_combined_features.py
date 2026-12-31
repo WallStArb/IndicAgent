@@ -62,7 +62,11 @@ HORIZON = 5
 # may wait 5 sessions. The cells' returns stay open to open (no measurable change in the null
 # rate, note logs/lead/window-target-null-1230.md, which did not simulate late exits); the purge,
 # embargo and E17 memory take the wait.
-TARGET_WINDOW = {"rule": "session_window", "min_bar_share": 0.2, "exit_wait_sessions": 5}
+TARGET_WINDOW: dict[str, Any] = {
+    "rule": "session_window",
+    "min_bar_share": 0.2,
+    "exit_wait_sessions": 5,
+}
 SPAN_HORIZON = HORIZON + TARGET_WINDOW["exit_wait_sessions"]
 MEMBERS = (
     199  # the plan's declared set: the default of a cell and the fallback of `active_member_set`

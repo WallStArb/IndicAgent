@@ -71,7 +71,7 @@ class WindowGrid:
         self._builds: set = set()
         self._named: set[int] = set()
         self._moved = 0
-        self._first_moved: tuple | None = None
+        self._first_moved: tuple = ()
 
     def add(self, rows: Sequence[Any]) -> None:
         for r in rows:

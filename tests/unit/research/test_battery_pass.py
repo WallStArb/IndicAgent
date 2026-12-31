@@ -420,7 +420,7 @@ def test_the_combined_feature_battery_key_is_the_certified_one():
         "src.intelligence.research.null_battery_combined_features",
         "src.intelligence.research.families.combined_features",
     )
-    assert key == "d3788eca81854f45555e57fbf89e3e33d07efca38e1d55fadbfa7796c23b7fa2"
+    assert key == "61db4f0f6af4ebe338652186d8001722adf4430c0301ce86e0c2b4833fde1b0b"
 
 
 def test_sources_at_refuses_a_module_outside_the_repository_and_does_not_nest(tmp_path):

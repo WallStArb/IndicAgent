@@ -1473,7 +1473,7 @@ async def _build_panel(
         empty = [s for s, b in fetched if b is None]
         grid = build_grid({s: b for s, b in fetched if b is not None}, tf, bar_fields, axis)
         window_price = None
-        if window_params is not None:
+        if window_min_bar_share is not None:
             size = await read_apr_value_async(pool, _CHUNK_KEY, None)
             if not size or size < 1:
                 raise ValueError(f"{_CHUNK_KEY} is not set")

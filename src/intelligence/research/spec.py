@@ -213,10 +213,6 @@ class PanelSpec(BaseModel):
             # session_legs re-rows the panel from open and close; a leg's high and low are not
             # defined from bar highs and lows without new code.
             raise ValueError(f"transform {self.transform!r} does not carry high or low")
-        return self
-
-    @model_validator(mode="after")
-    def _target_window_is_daily(self) -> PanelSpec:
         if self.target_window is not None and (
             self.tf != "1d" or self.bars_per_session != 1 or self.transform is not None
         ):
