@@ -58,7 +58,7 @@ import numpy as np
 from src.intelligence.bars.massive_dividends import SOURCE as MASSIVE
 from src.intelligence.research import store
 from src.intelligence.research.panel import (
-    OPTIONAL_BAR_FIELDS,
+    PRICE_SHAPED_FIELDS,
     SHORT_INTEREST_CHANGE,
     SHORT_INTEREST_LEVEL,
     Panel,
@@ -291,7 +291,7 @@ def total_return(panel: Panel, grid: DividendGrid, suspect_yield: float) -> Pane
     # Every price scales by the total-return factor, high and low included (plan 187-15);
     # volume does not.
     fields = {"open": True, "close": True, "volume": False}
-    fields.update(dict.fromkeys(present_arrays(panel, OPTIONAL_BAR_FIELDS), True))
+    fields.update(dict.fromkeys(present_arrays(panel, PRICE_SHAPED_FIELDS), True))
     adjusted = {f: adjust(getattr(panel, f), scale) for f, scale in fields.items()}
 
     # Output columns: (symbol, segment) pairs with a covered session, segments next to their

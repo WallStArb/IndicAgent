@@ -35,7 +35,7 @@ from collections.abc import Callable
 import numpy as np
 
 from src.intelligence.research.evaluate import EvaluatorMisuse
-from src.intelligence.research.panel import _PRICE_FIELDS, OPTIONAL_BAR_FIELDS, Panel, present
+from src.intelligence.research.panel import _PRICE_FIELDS, PRICE_SHAPED_FIELDS, Panel, present
 from src.intelligence.research.signals import SignalSource
 
 # Evidence framework section 6 (methodology-change-ledger E15): a test below this synthetic
@@ -114,7 +114,7 @@ def _working_copy(panel: Panel) -> tuple[Panel, dict[str, np.ndarray]]:
     """A panel over copies of the price fields, and those copies, for editing in place."""
     # High and low (plan 187-15) are bar prices too: a member reading them is probed through them.
     work = {name: getattr(panel, name).copy() for name in _PRICE_FIELDS} | {
-        name: array.copy() for name, array in present(panel, OPTIONAL_BAR_FIELDS).items()
+        name: array.copy() for name, array in present(panel, PRICE_SHAPED_FIELDS).items()
     }
     return dataclasses.replace(panel, **work), work
 

@@ -472,7 +472,10 @@ def _s1_input(panel: Panel) -> Panel:
     open_, close = membership.apply_seen_prices(
         panel.open, panel.close, seen, panel.bars_per_session
     )
-    return dataclasses.replace(panel, open=open_, close=close)
+    window = panel.window_price
+    if window is not None:
+        window = membership.apply_member_mask(window, seen, panel.bars_per_session)
+    return dataclasses.replace(panel, open=open_, close=close, window_price=window)
 
 
 def _member_fn(spec: FamilySpec, member, bars_per_session: int, panel: Panel | None = None):
@@ -1842,7 +1845,8 @@ def _panel_identity(panel: Panel) -> dict:
 def _check_prices(panel: Panel) -> None:
     """A price is finite and > 0, or NaN (no bar). Anything else is a data defect that the log
     returns would mask as missing (panel.bar_returns), so the run is refused."""
-    for name in ("open", "close"):
+    names = ("open", "close") + (() if panel.window_price is None else ("window_price",))
+    for name in names:
         prices = getattr(panel, name)
         bad = (prices <= 0) | np.isinf(prices)
         if bad.any():

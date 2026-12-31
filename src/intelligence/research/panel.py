@@ -22,6 +22,10 @@ _PRICE_FIELDS = ("open", "close", "volume")
 # Plan 187-15: arrays S0 captures only when a spec asks (PanelSpec.fields). Absent, a panel's
 # bytes and hash are exactly those of panels written before them.
 OPTIONAL_BAR_FIELDS = ("high", "low")  # [n, m], NaN where missing, like the price fields
+# todo 442: [n, m] mean 5-minute price away from the open and close (session_window_price), on a
+# 1d panel that declares it. Price-shaped, but not a bar column of the source query.
+WINDOW_PRICE = "window_price"
+PRICE_SHAPED_FIELDS = (*OPTIONAL_BAR_FIELDS, WINDOW_PRICE)
 SECTOR_PIT = "sector_pit"  # [n_sessions, m] int16: index into manifest["sector_codes"], -1 none
 CLOSES_AT = "closes_at"  # [n] datetime64[ns]: each row's availability time (plan 184-06)
 # todo 609 I1: bool [n_sessions, m], True where the name is a member of the point-in-time universe
@@ -38,7 +42,7 @@ SHORT_INTEREST_CHANGE = "short_interest_change"
 # (the position limit of ledger 2026-12-26b reads it).
 DOLLAR_VOLUME = "dollar_volume"
 OPTIONAL_ARRAY_FIELDS = (
-    *OPTIONAL_BAR_FIELDS,
+    *PRICE_SHAPED_FIELDS,
     SECTOR_PIT,
     CLOSES_AT,
     MEMBER,
@@ -79,6 +83,7 @@ class Panel:
     manifest: dict = dataclasses.field(default_factory=dict)
     high: np.ndarray | None = None  # [n, m] on request (plan 187-15)
     low: np.ndarray | None = None
+    window_price: np.ndarray | None = None  # see WINDOW_PRICE
     # Each name's SCH sector as of each session (point in time, plan 187-15), on request: an
     # index into manifest["sector_codes"], -1 for a session in which the name has no bar.
     sector_pit: np.ndarray | None = None
@@ -100,7 +105,7 @@ class Panel:
                 f"{n} rows is not a whole number of {self.bars_per_session}-bar sessions"
             )
         arrays = {name: getattr(self, name) for name in _PRICE_FIELDS}
-        for name, array in {**arrays, **present(self, OPTIONAL_BAR_FIELDS)}.items():
+        for name, array in {**arrays, **present(self, PRICE_SHAPED_FIELDS)}.items():
             if array.shape != (n, m):
                 raise ValueError(f"{name} has shape {array.shape}, expected {(n, m)}")
         if self.valid.shape != (n,):

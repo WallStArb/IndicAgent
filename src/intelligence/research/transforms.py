@@ -17,6 +17,7 @@ import numpy as np
 from src.intelligence.research import legs
 from src.intelligence.research.factors import FactorSpec, residual_returns
 from src.intelligence.research.panel import Panel, bar_returns, forward_returns
+from src.intelligence.research.window_target import window_returns
 
 
 def _identity_s1_bar(panel: Panel, factor_spec: FactorSpec) -> np.ndarray:
@@ -26,7 +27,15 @@ def _identity_s1_bar(panel: Panel, factor_spec: FactorSpec) -> np.ndarray:
 
 
 def _identity_s1_target(panel: Panel, horizon: int, factor_spec: FactorSpec) -> np.ndarray:
-    if panel.bars_per_session == 1:
+    if panel.window_price is not None:
+        # todo 442: the book's target is on the window price; the exit wait travels with it
+        raw, _ = window_returns(
+            panel.window_price,
+            panel.close,
+            horizon=horizon,
+            exit_wait=panel.manifest["target_window"]["exit_wait_sessions"],
+        )
+    elif panel.bars_per_session == 1:
         # Daily: every row is its own session, so the target crosses sessions by design:
         # open-to-open over `horizon` sessions, no session index and no close exit.
         raw = forward_returns(panel.open, horizon)
