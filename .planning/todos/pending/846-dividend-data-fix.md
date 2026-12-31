@@ -1,7 +1,7 @@
 ---
 objective: O1
 status: pending
-priority: P0
+priority: P1
 filed: 2026-12-24
 source: owner 2026-12-24, typed in the lead window ("We also need to fix/correct our dividend data if you are planning to use it as a feature"); docs/plans/2026-12-24-dividend-data-fix.md
 claimable: false
@@ -26,10 +26,7 @@ Landed 2026-12-25 (ledger 2026-12-25a).
 - [ ] Opus review, `tools/gate.py` and E17 key `fc1ee3ddb8ed` done; StepM pin to re-measure after 820.
 - [x] Ledger entry 2026-12-25a.
 
-- [ ] Open: load the mapped events before 442 (T7)? Option A still applies recorded dividends, so wrong-owner events and
-      dividends lost on rename reach its returns. It needs the owner's yes to the delete and a lead ruling, because the plan
-      says to stop when step 4 fails and step 4 has not been scored. Recommendation: do not hold 442 for it. The v2 dry run
-      recovers 3,545 of 466,133 events (0.8%).
+- [x] Load the mapped events before 442? Ruled by the owner 2026-12-25 and applied as the narrow load (T7 below).
 
 `d748d7092` (the coverage denominator) and its bind-rule patch only rescued `dividend_yield`'s coverage floor, so they are
 not needed once it is dropped.

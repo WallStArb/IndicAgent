@@ -63,10 +63,10 @@ where it and this file differ on order, this file wins.
 
 | Rank | Todo | What it gets us |
 |---|---|---|
-| 1 | [650](pending/650-forward-feed-covers-a-quarter-of-the-stage-2-members.md) | P0, owner's top priority. Daily bars with splits for every member, then flags that follow membership. |
-| 2 | [846](pending/846-dividend-data-fix.md) | P0. Option A for 442, then the stored-data repair. |
-| 3 | [442](pending/442-attempt1-single-family-and-pod-books-e17-memory-rule.md) | The daily blend, the first book candidate: rehearsal, Part C, final dry S0, bind, run. |
-| 4 | [745](pending/745-phase-188-minimum-slice-sealed-shadow-ahead-of-the-selection-set.md) | Build the sealed forward test so a selected book starts earning its span. |
+| 1 | [650](pending/650-forward-feed-covers-a-quarter-of-the-stage-2-members.md) | P0, owner's top priority until canonical 1d is at most one session behind. The 1d switch is done; 5m and the flags follow. |
+| 2 | [442](pending/442-attempt1-single-family-and-pod-books-e17-memory-rule.md) | The daily blend, the first book candidate: rehearsal, Part C, final dry S0, bind, run. |
+| 3 | [745](pending/745-phase-188-minimum-slice-sealed-shadow-ahead-of-the-selection-set.md) | Build the sealed forward test so a selected book starts earning its span. |
+| 4 | [846](pending/846-dividend-data-fix.md) | P1. Option A and the narrow load are done; the stored-data repair follows the 442 read. |
 | 5 | [847](pending/847-next-tradeable-daily-book.md) | The next tradeable daily book; power check first. |
 
 Families after these: the daily residual hold (todo 669) is decided before the low-risk family registers (ledger
@@ -136,6 +136,6 @@ Families after these: the daily residual hold (todo 669) is decided before the l
 | [733](pending/733-ohlcv-load-lineage-file-manifest.md) | Compact load lineage; disk only. |
 | [780](pending/780-retire-the-frozen-unread-apr-keys-and-tables.md) | Retire unread APR keys after the read; one missing key with a hardcoded fallback. |
 | [787](pending/787-gate-show-added-research-lines-run.md) | Gate should show that added research lines run. |
-| [792](pending/792-selection-time-record-for-canonical-bars.md) | Record each canonical selection, after 650 part C. |
+| [792](pending/792-selection-time-record-for-canonical-bars.md) | Record each canonical selection, after the 442 read. |
 
 **Not in this list:** `deferred/` (each file names its gate). `completed/` is history from before the removal rule.
