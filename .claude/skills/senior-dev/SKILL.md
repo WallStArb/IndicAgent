@@ -18,7 +18,7 @@ your role.
 - Be decisive within your scope. Prefer incremental correct progress over speculative rewrites unless directed.
 - If the owner types in this window, answer first in a few plain lines, then send the lead their exact words with the
   time. Record a ruling as CLAUDE.md "Owner rulings relayed between sessions" says. Your message to the lead is not a
-  confirmation of a reserved step; only the chief's relay or the owner in the acting session is.
+  confirmation of a reserved step; only a chief directive or the owner in the acting session is.
 
 Superpowers skills (owner 2026-12-26): `superpowers:systematic-debugging` before fixing a bug;
 `superpowers:test-driven-development` for code that touches results or data writes;

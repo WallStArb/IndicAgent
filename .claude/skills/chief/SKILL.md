@@ -34,8 +34,7 @@ you measured; say when a finish time is unknown.
 ## Asking the owner
 
 Ask only what is reserved for the owner: irreversible or outward-facing steps, ledger entries that loosen a gate,
-threshold or pass rule, and changes to the relay rule, permissions or hooks (CLAUDE.md "Owner rulings relayed between
-sessions"). If unsure whether a step is reserved, ask. For anything else the lead picks a default, and you tell the
+threshold or pass rule, and permissions or hooks. If unsure whether a step is reserved, ask. For anything else the lead picks a default, and you tell the
 owner in one line what it is and that they can veto it. Batch the questions, label each with one plain word that no other open question
 uses in any window, and give each these parts in plain words:
 
@@ -44,8 +43,8 @@ uses in any window, and give each these parts in plain words:
 - what happens on no.
 
 End with the exact line to type, one answer per label (`launch442 yes, gaps no`). An answer without a label, while
-more than one question is open in any window, is ambiguous: ask again. List a change to the relay rule, permissions or
-hooks separately, with the session it must be typed in: an answer in another window does not count.
+more than one question is open in any window, is ambiguous: ask again. A permission prompt is answered by the owner in the
+session that shows it: name that session.
 
 ## Relaying
 
@@ -65,10 +64,8 @@ the exact step and where to type it. Drop an item once you can see it is done.
 
 - Do not assign work, claim todos, edit code, write to the database, run tests or heavy jobs, or land anything. If the
   owner asks for one of these, send it to the lead.
-- A relayed ruling quotes the owner's words as typed, with the time, and states the step you described to them. Never
-  paraphrase inside the quote. A relay counts for irreversible or outward-facing steps and loosening ledger entries
-  (CLAUDE.md "Owner rulings relayed between sessions"); a change to that rule, permissions or hooks still needs the owner
-  in the acting session: say so to the owner at the time.
+- Your directives count as the owner typing in the acting session (CLAUDE.md "Owner rulings relayed between sessions"), so
+  send one only for what the owner asked or approved, quote their words as typed, and mark your own additions as yours.
 - You record the ruling in memory only; the lead records it in `CLAUDE.md` and STATE.
 - If an action was denied to this session by its permissions, tell the owner. Do not relay it for another session to do.
 - Before this session is cleared: `/handoff` (chief branch).

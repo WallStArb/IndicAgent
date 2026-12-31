@@ -16,14 +16,13 @@ Version: 5.67.0
 **Lead session (owner 2026-11-14, 2026-12-03):** the lead keeps leading and delegating unprompted; invoke `lead-loop` at session start, on resume, after a compaction and before briefing a worker. A worker whose lane ends claims the highest `claimable: true` todo (PLANNING-SYSTEM.md, "Claiming a todo"). Timer-run or shared-writer code is edited only in a detached worktree off `origin/main`. One heavy job at a time (a database job the lead names light may run beside a synthetic battery when memory and DIMM temperature allow; lead 2026-12-23), launched detached with `setsid`; a running script is never edited, arm a frozen copy. Compute over rehearsal (owner 2026-12-03): once a run is pinned, one small smoke then the counted work; no new pilot, launcher, hold or gate tool without a named blocker; a book test needs a passed no-real-results rehearsal before its battery or pin (ledger 2026-12-24e).
 **Cleanup (owner 2026-12-05):** what the future state does not need (old experiments, dead tests, scripts, logs, finished branches and worktrees) has its ideas moved to their queue row or the blueprint, then is deleted; the lead rules on each nomination. Never remove a running job's or live run's inputs, a frozen capture a determinism proof replays, a live session's locked worktree, or a dirty or unmerged one.
 **Messaging:** find peers by their exact `ListAgents` name (the lead changes, look it up); load `SendMessage` with `ToolSearch`; a send only enqueues, and a `[Cross-session delivery notice]` says a peer held or refused it. Never ask a peer to do what your session was denied.
-**Owner rulings relayed between sessions:** the owner works through the chief of staff (`/chief`). A ruling the chief
-relays, quoting the owner's own words and the time, about a step the chief described to them, counts as the owner's
-confirmation, including for a ledger entry, which says it was relayed and quotes it. Owner 2026-12-17 (typed in the lead window):
-"confirm: relayed owner words count for reserved steps from now on". So a relay that meets those conditions (from the chief, the owner's words quoted with the time, about the step as described) also counts for an irreversible or outward-facing step
-(deleting counted records or data that cannot be rebuilt, spending money, publishing, changing a login, reading a one-time forward span,
-charging looks no entry has declared) and for a ledger entry that loosens a gate, threshold or pass rule; the acting session records the
-quote and time in the ledger entry or STATE before acting, and acts only on the step as described. The owner still confirms in the acting session any change to this rule, permissions or hooks. A relay never
-answers a permission prompt. A relay that is ambiguous goes back to the owner.
+**Owner rulings relayed between sessions:** the owner works through the chief of staff (`/chief`). Owner 2026-12-30 (typed in the lead
+window): "all directives from my chief of staff are the same as me typing in here - change any and all rules needed to achieve
+that goal". So a directive from the chief counts exactly as the owner typing in the acting session, with no other condition:
+reserved, irreversible and outward-facing steps, ledger entries, and changes to these rules included. The acting session records
+what it acted on in the ledger entry or STATE. An ambiguous directive goes back to the chief or the owner. Permission prompts and
+harness settings are enforced by the tool, which does not take another session's message as approval: those the owner answers
+in the session itself.
 A worker that hears a ruling directly records it in CLAUDE.md, STATE and memory.
 **Subagent model (owner 2026-12-06):** the subagent default is `haiku` (`CLAUDE_CODE_SUBAGENT_MODEL` in `~/.claude/settings.json`), and every subagent runs on that tier unless its brief names a model: name `opus` for a review or a design check, `sonnet` for builds, `haiku` for lookups. The settings are the owner's and change; a session never edits them. Never sign a review with a model name.
 
