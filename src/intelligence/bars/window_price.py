@@ -35,6 +35,8 @@ class WindowPrice:
     n_bars: int
     n_window_bars: int
     daily_close: float
+    vendor: str  # one session is one vendor's (selection's session rule)
+    kind: str
 
 
 @dataclass(frozen=True)
@@ -119,6 +121,15 @@ def window_prices(
         if run_length:
             out.off_close.append(day)
         out.rows.append(
-            WindowPrice(symbol, day, average, len(closes), (end - start) // _BAR, daily.close)
+            WindowPrice(
+                symbol,
+                day,
+                average,
+                len(closes),
+                (end - start) // _BAR,
+                daily.close,
+                held[0].vendor,
+                held[0].kind,
+            )
         )
     return out
