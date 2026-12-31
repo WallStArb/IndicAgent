@@ -12,8 +12,8 @@ file).
 
 ## Phases
 
-Plan files of phases 186 and 187 that ran and that nothing open cites are in git, `git show 2482870a4:<path>`; each keeps its
-SUMMARY in the phase directory.
+Finished plans, summaries and evidence that nothing cites are in git only: `git show 2482870a4:<path>` for the plans of
+phases 186 and 187 cut earlier, `git show d4c1f5753:<path>` for what the 2026-12-31 records cleanup cut.
 
 Complete: 183 research layer (11 plans), 185 daily data foundation (53), 189 IBKR fetch consolidation (vendor since
 deleted), 190 provider history plane (7), 191 unified raw bar table (25). Phase 192 (Massive flat files and identity,

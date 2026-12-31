@@ -58,8 +58,10 @@ there. `tests/unit/test_planning_one_home.py` holds what a test can see; its `HE
 - A plan (`docs/plans/YYYY-MM-DD-<topic>-plan.md`) is live while an open todo, PRIORITIES, ROADMAP or STATE links to it.
 - The landing that finishes, replaces or abandons it also retires it: ideas to their rows, binding rules to
   `docs/foundation/` or a rule file, then stub or delete under `.claude/rules/doc-disposition.md`.
-- An executed phase plan is deleted once its SUMMARY exists and nothing open cites it. SUMMARY, evidence and battery
-  files stay. A completed phase directory drops its `-planned` suffix in the same session.
+- An executed phase plan is deleted once its SUMMARY exists and nothing open cites it. Once the phase's open items have
+  a home (a todo or a queue row), its research, pattern, summary and evidence files go too (owner 2026-12-31). What stays:
+  battery files, counted-look results and their disclosures, and any file that code, a migration, a ledger, a
+  preregistration, a summary card or a live doc cites. A completed phase directory drops its `-planned` suffix in the same session.
 
 ### Preregistration drafts
 
