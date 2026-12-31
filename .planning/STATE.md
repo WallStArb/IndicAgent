@@ -46,6 +46,9 @@ Current position and standing rulings only. Phases: `ROADMAP.md`. Goals: `OBJECT
 - Unmerged branches (typed in the chief window 2026-12-30 18:52 EST, relayed; exact words: "cleanup allbthe unmerged get
   this right"), step as described: the lead decides every unmerged branch, needed work is tested and merged, ideas get a
   short note, the rest is deleted here and on GitHub; 442 needs and today's work stay. Landing list: todo 863.
+- `backup` (typed in the chief window, received by 2026-12-31 07:09 EST, relayed; exact words: "yes dekete backup"), question
+  as the lead put it: delete the 12-20 full database backup (90 GB, moved to the primary host on 12-31) once a fresh
+  backup has been taken and verified on the standby. It covers that one folder only. Not yet done.
 - `partc` (typed in the chief window, received by 2026-12-30 20:11:53 EST, relayed, exact: "partc yes"): the lead may
   lift the rule that nothing changes the 442 book's 12-26 Part C before the read, so the closures move lands (ledger
   2026-12-30a). Those Part C records are void; no look; the hold on charged attempts stays.
