@@ -3,6 +3,7 @@
 import numpy as np
 import pytest
 
+from src.intelligence.research import window_target
 from src.intelligence.research.window_target import (
     DELAYED_CLOSE,
     LAST_CLOSE,
@@ -83,3 +84,25 @@ def test_rows_whose_span_runs_past_the_panel_have_no_return():
 def test_an_entry_with_neither_price_nor_close_later_is_no_return_never_zero():
     ret, branch = _run([1.0, 10.0, nan, nan, nan, nan, 1.0, 1.0], [nan] * _N)
     assert np.isnan(ret[0])
+
+
+def test_exit_cases_are_the_ones_availability_counts():
+    window = np.full((12, 2), 10.0)
+    close = np.full((12, 2), 10.0)
+    window[4:, 0] = close[4:, 0] = np.nan  # stops trading
+    window[3:9, 1] = close[3:9, 1] = np.nan  # halted past the wait, then back
+    cases = window_target.exit_cases(window, close, ("A", "B"), horizon=2, exit_wait=2)
+    report = window_target.availability(
+        window,
+        close,
+        np.ones((12, 2), dtype=bool),
+        np.datetime64("2024-01-02") + np.arange(12),
+        horizon=2,
+        exit_wait=2,
+        dollar_volume=None,
+        symbols=("A", "B"),
+    )
+    exits = report["by_year"]["2024"]["exits"]
+    assert cases["stopped_trading"].sum() == exits["stopped_trading"] > 0
+    assert cases["halted_trades_again"].sum() == exits["halted_trades_again"] > 0
+    assert cases["stopped_trading"][:, 1].sum() == 0

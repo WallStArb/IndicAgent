@@ -1891,6 +1891,23 @@ def _window_availability(spec: FamilySpec, panel: Panel) -> Panel:
     return dataclasses.replace(panel, manifest={**panel.manifest, "window_availability": report})
 
 
+def _promotion_inputs(spec: FamilySpec, panel: Panel) -> dict:
+    """What the impact estimate and the exit-shock lines read, for a window-target book only."""
+    window = spec.panel.target_window
+    if window is None or panel.window_price is None:
+        return {}
+    return {
+        "close": panel.close,
+        "exit_cases": window_target.exit_cases(
+            panel.window_price,
+            panel.close,
+            panel.symbols,
+            horizon=spec.horizon,
+            exit_wait=window.exit_wait_sessions,
+        ),
+    }
+
+
 def _prepare_panel(
     spec: FamilySpec,
     source: Panel,
@@ -3423,6 +3440,7 @@ async def run_book(
                 np.isfinite(booked.timing.series),
                 snapshot.session_dates(panel),
                 horizon_sessions=fam0.horizon,
+                **_promotion_inputs(fam0, panel),
             )
         if contribution_block is not None:
             record["contribution"] = contribution_block

@@ -253,3 +253,97 @@ def test_a_member_month_without_a_dollar_volume_is_refused_from_the_ledger_rows(
     assert "1 member months" in runner._dollar_volume_refusal(inputs)
     inputs.dollar_volume_by_as_of = None
     assert "2 member months" in runner._dollar_volume_refusal(inputs)
+
+
+def _priced_block(weights, *, close=None, cases=None, dollar=None, horizon=5):
+    n, m = weights.shape
+    if close is None:  # 1% up, 1% down: a daily sd of about 0.01 on every name
+        close = 100.0 * np.tile(np.where(np.arange(n) % 2, 1.01, 1.0)[:, None], (1, m))
+    return position_cap.net_capped_block(
+        weights,
+        np.ones(n, dtype=bool),
+        np.zeros((n, m)),
+        np.zeros((n, m)),
+        np.full((n, m), 1e9) if dollar is None else dollar,
+        np.ones(n, dtype=bool),
+        np.datetime64("2024-01-02") + np.arange(n),
+        horizon_sessions=horizon,
+        config=CONFIG,
+        calibration=CALIBRATION,
+        close=close,
+        exit_cases=cases,
+    )
+
+
+def _sigma(close, t):
+    returns = np.diff(np.log(close), axis=0)[max(0, t - 60) : t]
+    return returns.std(axis=0, ddof=1)
+
+
+def test_impact_is_charged_on_the_change_of_position_at_each_rebalance():
+    weights = np.zeros((40, 2))
+    weights[25:] = [0.1, -0.1]  # held to the end: one opening per tranche slot, then nothing
+    got = _priced_block(weights)
+    close = 100.0 * np.tile(np.where(np.arange(40) % 2, 1.01, 1.0)[:, None], (1, 2))
+    series = np.array(got["impact"]["series"]["1.0"])
+    one = sum(0.1 * s * np.sqrt(0.1 * 1e6 / 5 / 1e9) for s in _sigma(close, 25))
+    np.testing.assert_allclose(series[25], one)  # opens a 0.1 position in a tranche of 200,000
+    np.testing.assert_allclose(series[30:35], 0.0)  # w[t] == w[t - 5]: no trade
+    assert (series[35:] > 0).all()  # the last five tranches exit past the panel, still charged
+    half = np.array(got["impact"]["series"]["0.5"])
+    np.testing.assert_allclose(half, series / 2)
+    assert got["impact"]["judged_coefficient"] == 1.0
+
+
+def test_a_trade_without_a_volatility_or_a_volume_takes_the_worst_of_its_session():
+    weights = np.zeros((40, 2))
+    weights[25] = [0.1, -0.1]
+    close = 100.0 * np.tile(np.where(np.arange(40) % 2, 1.01, 1.0)[:, None], (1, 2))
+    close[:, 1] = 100.0 * np.where(np.arange(40) % 2, 1.03, 1.0)
+    gap = close.copy()
+    gap[:, 0] = np.nan  # no volatility of its own: the session's largest stands in
+    got = _priced_block(weights, close=gap)
+    worst = _sigma(close, 25)[1]
+    expected = 2 * 0.1 * worst * np.sqrt(0.1 * 1e6 / 5 / 1e9)  # the entry, on two names
+    np.testing.assert_allclose(got["impact"]["series"]["1.0"][25], expected)
+    assert got["impact"]["stand_in_share"]["volatility"] > 0
+    dollar = np.full((40, 2), 1e9)
+    dollar[30, 0] = np.nan  # gone by the exit rebalance of row 25's tranche
+    dollar[30, 1] = 2e8
+    got = _priced_block(weights, close=close, dollar=dollar)
+    exits = sum(0.1 * s * np.sqrt(0.1 * 1e6 / 5 / 2e8) for s in _sigma(close, 30))
+    np.testing.assert_allclose(got["impact"]["series"]["1.0"][30], exits)
+
+
+def test_the_sensitivity_lines_shock_only_the_named_exits():
+    weights = np.zeros((40, 4))
+    weights[25] = [0.1, -0.1, 0.1, -0.1]
+    cases = {
+        name: np.zeros((40, 4), dtype=bool) for name in ("stopped_trading", "halted_trades_again")
+    }
+    cases["stopped_trading"][25, :2] = True
+    cases["halted_trades_again"][25, 2:] = True
+    got = _priced_block(weights, cases=cases)["sensitivity"]
+    assert got["exit_shock"] == 0.30
+
+    def gross(line, side):
+        return got["lines"][line][side]["mean_gross_per_session"]["gross_residual"] * 40
+
+    np.testing.assert_allclose(gross("stopped", "long"), 0.1 * -0.3)
+    np.testing.assert_allclose(gross("stopped", "short"), -0.1 * -0.3)  # a short gains
+    np.testing.assert_allclose(gross("stopped", "book"), 0.0, atol=1e-12)
+    np.testing.assert_allclose(gross("stopped_halted", "long"), 0.2 * -0.3)
+    np.testing.assert_allclose(gross("against_own_side", "long"), 0.2 * -0.3)
+    np.testing.assert_allclose(gross("against_own_side", "short"), -0.2 * 0.3)
+    np.testing.assert_allclose(gross("against_own_side", "book"), -0.4 * 0.3)
+    net = got["lines"]["against_own_side"]["book"]["mean_net_per_session"]["0.5"]
+    assert (
+        net["gross_residual"]
+        < got["lines"]["against_own_side"]["book"]["mean_gross_per_session"]["gross_residual"]
+    )
+    assert got["lines"]["against_own_side"]["positions_shocked"] == 4
+
+
+def test_a_book_without_a_window_price_has_no_impact_or_sensitivity_block():
+    got = _block(np.array([[0.1, -0.1]]), np.zeros((1, 2)), np.full((1, 2), 1e9))
+    assert "impact" not in got and "sensitivity" not in got

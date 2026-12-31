@@ -72,6 +72,49 @@ def window_returns(
     return ret, branch
 
 
+def exit_cases(
+    window: np.ndarray,
+    close: np.ndarray,
+    symbols: tuple[str, ...],
+    *,
+    horizon: int,
+    exit_wait: int,
+) -> dict[str, np.ndarray]:
+    """[n, m] flags of how the entry of each signal row got out, one per exit case."""
+    branch = window_returns(window, close, horizon=horizon, exit_wait=exit_wait)[1]
+    return _cases(branch, close, symbols, horizon=horizon, exit_wait=exit_wait)
+
+
+def _cases(
+    branch: np.ndarray,
+    close: np.ndarray,
+    symbols: tuple[str, ...],
+    *,
+    horizon: int,
+    exit_wait: int,
+) -> dict[str, np.ndarray]:
+    """A last-close exit is split by why: the column is a total-return segment that ends, the
+    name trades again after the span (halted), or it never does (stopped)."""
+    span = target_span(horizon, exit_wait)
+    rows = max(len(close) - span, 0)
+    # any close strictly after the span of row t
+    later = np.zeros(close.shape, dtype=bool)
+    seen = np.maximum.accumulate(np.isfinite(close)[::-1], axis=0)[::-1]
+    later[:rows] = seen[span : rows + span]
+    names = set(symbols)
+    ends = np.array([f"{base}{SEGMENT}{k + 1}" in names for base, k in map(_segment, symbols)])
+    last = branch == LAST_CLOSE
+    return {
+        "on_time": branch == ON_TIME,
+        "same_day_close": branch == SAME_DAY_CLOSE,
+        "delayed_close": branch == DELAYED_CLOSE,
+        # `later` looks inside the column only, so a split end never has one
+        "split_segment_end": last & ends & ~later,
+        "halted_trades_again": last & later,
+        "stopped_trading": last & ~ends & ~later,
+    }
+
+
 def availability(
     window: np.ndarray,
     close: np.ndarray,
@@ -84,30 +127,13 @@ def availability(
     symbols: tuple[str, ...],
 ) -> dict:
     """What the exit rule does to the members' entries, by year: availability only, no return.
-
-    A last-close exit is split by why: the column is a total-return segment that ends, the name
-    trades again after the span (halted), or it never does (stopped). `late_exit_share` is the
-    entries that are really out later than due: waited for, or halted past the wait."""
+    `late_exit_share` is the entries that are really out later than due: waited for, or halted
+    past the wait."""
     branch = window_returns(window, close, horizon=horizon, exit_wait=exit_wait)[1]
     n = len(dates)
     rows = max(n - target_span(horizon, exit_wait), 0)
     traded = np.isfinite(close)
-    # any close strictly after the span of row t
-    later = np.zeros(close.shape, dtype=bool)
-    seen = np.maximum.accumulate(traded[::-1], axis=0)[::-1]
-    later[:rows] = seen[target_span(horizon, exit_wait) : rows + target_span(horizon, exit_wait)]
-    names = set(symbols)
-    ends = np.array([f"{base}{SEGMENT}{k + 1}" in names for base, k in map(_segment, symbols)])
-    last = branch == LAST_CLOSE
-    cases = {
-        "on_time": branch == ON_TIME,
-        "same_day_close": branch == SAME_DAY_CLOSE,
-        "delayed_close": branch == DELAYED_CLOSE,
-        # `later` looks inside the column only, so a split end never has one
-        "split_segment_end": last & ends & ~later,
-        "halted_trades_again": last & later,
-        "stopped_trading": last & ~ends & ~later,
-    }
+    cases = _cases(branch, close, symbols, horizon=horizon, exit_wait=exit_wait)
     late = cases["delayed_close"] | cases["halted_trades_again"]
     # the entry is the session after the signal row
     entered = np.zeros(close.shape, dtype=bool)

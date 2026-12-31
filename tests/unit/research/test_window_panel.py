@@ -117,3 +117,14 @@ def test_the_panel_is_refused_over_a_ceiling_and_records_what_it_found():
     w[10 : 10 + _WAIT, 0] = close[10 : 10 + _WAIT, 0] = np.nan
     with pytest.raises(runner.RunRefused, match="late exit share"):
         runner._window_availability(spec, dataclasses.replace(panel, window_price=w, close=close))
+
+
+def test_only_a_window_book_hands_the_impact_and_shocks_their_inputs():
+    target = SimpleNamespace(exit_wait_sessions=_WAIT)
+    spec = SimpleNamespace(horizon=_H, panel=SimpleNamespace(target_window=target))
+    panel = _panel()
+    got = runner._promotion_inputs(spec, panel)
+    assert got["close"] is panel.close
+    assert got["exit_cases"]["stopped_trading"].shape == (_N, _M)
+    plain = SimpleNamespace(horizon=_H, panel=SimpleNamespace(target_window=None))
+    assert runner._promotion_inputs(plain, panel) == {}
