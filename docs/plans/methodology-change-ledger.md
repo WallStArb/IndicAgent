@@ -3816,7 +3816,7 @@ rulings 2026-12-30"). The step as described to the owner for `closures`: "reorga
 edits stop forcing long test reruns (about 48 h and 35 h); about half a day of work and review, reversible; the 442 run
 starts up to half a day later." That yes did not mention Part C, its records, or 26e's sentence "Nothing that moves
 `4a9c3d44b4af` lands before that read". The owner then ruled on it: typed in the chief window, received by 2026-12-30
-20:11:53 EST, relayed, exact: "partc yes". It answered: may the lead lift the standing rule that nothing may change the
+20:11:53 EST, relayed, exact: "partc yes". As the lead's relay message of the same evening states it, it answered: may the lead lift the standing rule that nothing may change the
 blend's 12-26 certificate before the read, so closures can land; told: certificate rerun planned anyway, no pass rule
 easier, no look counted, treat as one-way; the 442 hold on charged attempts stays.
 

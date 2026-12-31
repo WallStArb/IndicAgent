@@ -72,7 +72,7 @@ head on main can be the fix head.
 ## Scope (checkable)
 
 - [x] Certificate plan, tasks 1 to 5: multi-input ridge with in-fold lambda and the missing-member rule, refit calendar,
-      battery module, second fitted-book certificate, declared run and binding (E17 passed).
+      battery module, second fitted-book certificate, declared run and binding (E17 passed; void since ledger 2026-12-30a, it reruns).
 - [x] Plan 2, the run: family module and power plant, route widening, streamed S2 to S7, generated 199-member spec (book
       smoke passed). The registration and the real run are the boxes below.
 - [ ] Plan 3, a methodology change: exact memory beside statistical reach in the registry (74 of the 199 members declare
