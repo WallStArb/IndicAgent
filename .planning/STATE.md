@@ -66,7 +66,7 @@ Goal (owner 2026-12-03): the counted answer at every timeframe as soon as possib
 
 Position:
 
-- Owed since the 12-28 to 12-30 power outage: the 12-22 tape day, the 5m 2026-11 Massive load by hand, canonical 1d derivation past 12-24,
+- Owed since the 12-28 to 12-30 power outage: canonical 1d derivation past 12-24,
   and a rerun of the 1d member verdicts before any launch (they are good for 30 hours).
 - Data: the Massive archive is loaded raw. Canonical 1d is Massive, past the pinned archive end 2026-11-16 (`config/bars/massive_archive_end.json`) too since the 12-28 switch (CRH and FTAI on Alpaca rows), continuous through 12-24 as verified 12-30; canonical 5m after that date is still Alpaca; no IBKR; 1m and 4h are not canonical. The step 7 rebuild, D5 timers and Part F are done.
 - Universe: stage 2 membership is 1,042,561 rows over 12,857 symbols (`universe_membership`, verified 2026-12-12). Years 2003 to 2006 and 2009 stay under the 2,950 member floor and are disclosed, not chased.
