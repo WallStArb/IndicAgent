@@ -3808,3 +3808,47 @@ Looks charged: none.
 A `split_doubt` hold may excuse only raw bars on days a recorded load holds, from the hold's first affected day, counted and warned by name, up to `threshold.universe_membership.max_excused_split_doubt`. Migration 712 sets that limit to 0: a month with any such name refuses, as it did before the hold existed, so nothing is loosened. Raising the limit is a loosening and needs its own entry with the owner's confirmation before the first month it applies to; 18 capture-set names were held after the reviewed split rows on 2026-12-27. A missing splits capture records no hold. The held names are disclosed in the switch's result record (ledger 2026-12-26a). No month after L is built yet.
 
 Looks charged: none.
+
+## 2026-12-30a: the closures move voids the two 12-26 Part C records; Part C is re-declared at the 442 rebuild head, before any selection read (amends 17c item 10, 26e and 25d; no pass rule changes; no look)
+
+Owner, typed in the chief window 2026-12-30 17:50 EST, relayed by the chief, exact: "yes to all 3" (STATE, "Owner
+rulings 2026-12-30"). The step as described to the owner for `closures`: "reorganise three pieces of code so later small
+edits stop forcing long test reruns (about 48 h and 35 h); about half a day of work and review, reversible; the 442 run
+starts up to half a day later." That yes did not mention Part C, its records, or 26e's sentence "Nothing that moves
+`4a9c3d44b4af` lands before that read". The amendment below is the lead's ruling, not the owner's.
+
+Amends 17c item 10 as restated by 21b (an edit that moves the persistent hash waits, from the first block's start, until
+the attested read is done), for the 12-26 declaration only. 21b lifted that wait on an owner ruling; this lifts it on
+the lead's. Why the lead holds that none is needed: the wait keeps a read from running on code other than the attested
+code, and `select_books` refuses every read until a new record passes at the new hash, so what is given up is the 12-26
+run, which the 442 rebuild was to repeat anyway.
+
+Change in code. The shared synthetic panel and calendar helpers move, text unchanged, from
+`null_battery_daily_residual` and `null_battery_persistent` into `research/synthetic_daily.py`. Fixed-seed outputs of the
+daily, persistent and combined batteries are byte-identical before and after, and `tools/gate.py` passed. Part C hashes
+both old files whole, so `stepm_closure.narrow_sha256()` moves from
+`4a9c3d44b4afd7473890475ca86be69cb9bdfff24ba43cf53adbff1278123a6b` to
+`1bea3fb20c0709b8af3256e8f6cf4411ab2a3c2081ea592f68535a6858f8d765`.
+
+Voided. The two records of 26e (seed bases 25,000,000 and 26,000,000, dated 2026-12-26) are no longer current: they stay
+on disk as records, and `select_books` refuses them for code at this hash. The E17 certificate of the combined-feature
+battery (key `fc1ee3ddb8ed`, at `cd838941f`) is also void at the new code, whose key is `d3788eca8185`; 24e's "the
+completed 442 E17 battery certificate stands" no longer holds, and the launch check, which still names that commit,
+refuses the run. This entry approves no launch commit; that needs its own entry. It also declares no E17 rerun: under
+22a the moved key lapses that declaration, so E17 needs a new entry, a passed rehearsal (24e) and a pass before Part C
+starts (24b). The 12-26 rehearsal at `578452d18` does not cover the new code, and 25d's read-head hash is replaced by
+the one below.
+
+Re-declared. 26e's sentence is amended to let this change land. Part C runs again from the 442 rebuild's certificate
+head, a clean published main commit, after a passed rehearsal at that head (24e), with 17c as amended by 24b and 25d unchanged:
+`null_battery_persistent_h5_stepm`, the same 20 cells, 4,000 sessions, 1,000 simulations a cell, 500 reps, fwer 0.05,
+studentize `persistent_overlap_kappa`, block mean 126, seed bases 25,000,000 then 26,000,000, the same smoke, pass rule
+(both blocks) and stop rule. `stepm_sha256` is pinned here at
+`1bea3fb20c0709b8af3256e8f6cf4411ab2a3c2081ea592f68535a6858f8d765`, re-measured at the run commit before block 1; a
+different value stops the run, and running another needs a new entry first. Each new record is compared with the 12-26 record of its seed base and any difference beyond `stepm_sha256` and
+`seconds` is disclosed with its cause; the same seeds make it a reproduction, not a second sample. The selection read
+cites the new record at seed base 25,000,000. Until both blocks pass there is no current Part C record and no selection
+read. From block 1's start, nothing that moves the hash lands until the read is done. The hold on charged attempts
+stays.
+
+Looks charged: none.
