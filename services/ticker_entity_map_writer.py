@@ -57,6 +57,11 @@ from DAY on are counted, not moved: they need a source-policy row, then
 hand load (an earlier check file would hold the name again) and load the closed months again (the
 name was left out while flagged; the nightly does not reload them).
 
+``--end-spans ENDS_CSV --end-spans-sha256 HEX`` ends every span of a plan written by
+``ops_span_end_plan`` (todo 857: delisted names) in one transaction: one refusal writes nothing. A
+name with a stored bar of any vendor from its end on refuses, since that is a reassigned ticker and
+needs ``--end-span`` and its policy row. Rehearsal unless ``--apply``.
+
 ``--attach-cik NAMES_FILE`` adds the ``cik_ticker`` identifier of each listed name that has none,
 from its newest Massive overview answer served before the archive end, so the identity check has
 something to compare for a name whose listing gives a CIK alone (todo 650). A name with no such
@@ -2109,6 +2114,60 @@ async def end_span_in_transaction(
     }
 
 
+def read_span_ends(path: Path, sha256: str) -> list[tuple[str, str, date, str]]:
+    """The (symbol, ticker, valid_to, reason) rows of a pinned ends.csv."""
+    body = path.read_bytes()
+    if (found := hashlib.sha256(body).hexdigest()) != sha256:
+        raise InstallRefused(f"{path} hashes to {found}, --end-spans-sha256 says {sha256}")
+    rows = [
+        (r["symbol"], r["ticker"], date.fromisoformat(r["valid_to"]), r["reason"])
+        for r in csv.DictReader(io.StringIO(body.decode()))
+    ]
+    if not rows:
+        raise InstallRefused(f"{path} lists no spans")
+    return rows
+
+
+async def end_spans_in_transaction(
+    conn: asyncpg.Connection, rows: Sequence[tuple[str, str, date, str]]
+) -> dict[str, Any]:
+    """The body of ``--end-spans``, inside the caller's transaction."""
+    stored: dict[str, Any] = {}
+    for symbol, ticker, valid_to, reason in rows:
+        report = await end_span_in_transaction(conn, symbol, ticker, valid_to, reason)
+        if bars := report["raw_from_valid_to"] or report["canonical_from_valid_to"]:
+            stored[symbol] = bars
+    if stored:
+        raise InstallRefused(f"bars are stored after the end of {len(stored)} name(s): {stored}")
+    return {"ended": len(rows), "by_reason": dict(Counter(reason for *_, reason in rows))}
+
+
+class TickerEntityMapSpanEnds(BaseBatch):
+    """The --end-spans run: one transaction, rehearsal unless --apply."""
+
+    job_name = _JOB
+    compute_version = "1.0.0"
+
+    def __init__(self, db_dsn: str, args: argparse.Namespace):
+        super().__init__(db_dsn)
+        self._args = args
+
+    async def execute(self, pool: asyncpg.Pool) -> None:
+        args = self._args
+        rows = read_span_ends(args.end_spans, args.end_spans_sha256)
+        async with pool.acquire() as conn:
+            try:
+                async with conn.transaction():
+                    report = await end_spans_in_transaction(conn, rows)
+                    if not args.apply:
+                        raise _Rehearsal
+                outcome = "written"
+            except _Rehearsal:
+                outcome = "rolled_back"
+        self.logger.info("ticker_entity_map.span_ends_done", outcome=outcome, **report)
+        print(json.dumps({"outcome": outcome, "apply": args.apply, **report}, indent=2))
+
+
 class TickerEntityMapSpanEnd(BaseBatch):
     """The --end-span run (module docstring): one transaction, rehearsal unless --apply."""
 
@@ -2980,6 +3039,8 @@ def main() -> None:
         help="install a pit-anchor scratch map (needs --install-digest, --install-spans-sha256)",
     )
     parser.add_argument("--end-span", metavar="SYMBOL", help="end one open span of the name")
+    parser.add_argument("--end-spans", type=Path, metavar="ENDS_CSV", help="end a planned list")
+    parser.add_argument("--end-spans-sha256", help="--end-spans: the sha256 the plan printed")
     parser.add_argument("--ticker", help="--end-span: the span's ticker")
     parser.add_argument(
         "--valid-to", help="--end-span: first day not the name's (YYYY-MM-DD), or 'open' to reopen"
@@ -3001,6 +3062,11 @@ def main() -> None:
             parser.error("--end-span needs --ticker, --valid-to and --reason, and is its own run")
     elif any(span_args):
         parser.error("--ticker, --valid-to and --reason belong to --end-span")
+    if args.end_spans or args.end_spans_sha256:
+        if args.end_span or args.attach_cik or any(getattr(args, n) for n in others):
+            parser.error("--end-spans is a run of its own")
+        if not (args.end_spans and args.end_spans_sha256):
+            parser.error("--end-spans and --end-spans-sha256 go together")
     if args.attach_cik:
         if args.end_span or any(getattr(args, n) for n in others):
             parser.error("--attach-cik is a run of its own")
@@ -3052,6 +3118,8 @@ def main() -> None:
     db_dsn = settings.database_url.replace("postgresql+asyncpg://", "postgresql://")
     if args.end_span:
         asyncio.run(TickerEntityMapSpanEnd(db_dsn, args).run())
+    elif args.end_spans:
+        asyncio.run(TickerEntityMapSpanEnds(db_dsn, args).run())
     elif args.attach_cik:
         asyncio.run(TickerEntityMapCikAttach(db_dsn, args).run())
     elif scratch:

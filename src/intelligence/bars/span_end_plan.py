@@ -1,0 +1,129 @@
+"""Which open ticker spans have ended (todo 857). Pure: listings and last trades in, a plan out.
+
+Nothing ended a span after the archive end, so a delisted name stayed open, every load recorded it
+as unresolved, and the month-end universe build refused once enough had piled up (142 names in
+November 2026). A span ends only when three things agree: the ticker left the active listing, the
+delisted listing holds the same security with a date just after the last trade, and the ticker has
+not traded for some sessions. Everything else, a rename included, is listed for a person.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import date, timedelta
+from typing import Any
+
+Ids = Mapping[str, set[str]]
+Listed = Mapping[str, Any]
+
+
+@dataclass(frozen=True)
+class OpenSpanRecord:
+    symbol: str
+    ticker: str
+    valid_from: date
+
+
+@dataclass(frozen=True)
+class SpanEndRecord:
+    """`valid_to` is the first day the ticker is no longer the name's."""
+
+    symbol: str
+    ticker: str
+    valid_to: date
+    reason: str
+
+
+@dataclass(frozen=True)
+class SpanEndResult:
+    ends: tuple[SpanEndRecord, ...]
+    review: Mapping[str, str]  # {symbol: why no end is proposed}
+
+
+def _same_security(ids: Ids, listed: Listed) -> bool | None:
+    """The most specific identifier both sides hold decides; None when they share no kind."""
+    for scheme in ("share_class_figi", "composite_figi"):
+        if ids.get(scheme) and listed.get(scheme):
+            return listed[scheme] in ids[scheme]
+    ciks = {value.split(":")[0].lstrip("0") for value in ids.get("cik_ticker", ())}
+    if ciks and listed.get("cik"):
+        return str(listed["cik"]).lstrip("0") in ciks
+    return None
+
+
+def plan_span_ends(
+    spans: Sequence[OpenSpanRecord],
+    ids: Mapping[str, Ids],
+    listing: Mapping[str, Listed],
+    delisted: Mapping[str, Sequence[Listed]],
+    last_listed: Mapping[str, Listed],
+    last_traded: Mapping[str, date],
+    sessions: Sequence[date],
+    *,
+    floor: date,
+    wait_sessions: int,
+    max_lag_days: int,
+    raw_after: Callable[[str, date], bool],
+) -> SpanEndResult:
+    """`listing` is the newest active capture by ticker, `delisted` every delisted record by ticker,
+    `last_listed` its record in the newest active capture that still held it, which names the security
+    when the delisted record carries no identifier, `last_traded` the last session each ticker is in the day files, which cover `sessions`
+    (ascending). An end must be after `floor`, the last day of the closed candidate list."""
+    now_under: dict[tuple[str, str], set[str]] = {}
+    for ticker, row in listing.items():
+        for scheme in ("share_class_figi", "composite_figi"):
+            if row.get(scheme):
+                now_under.setdefault((scheme, row[scheme]), set()).add(ticker)
+    ends: list[SpanEndRecord] = []
+    review: dict[str, str] = {}
+    for span in spans:
+        if span.ticker in listing:
+            continue
+        own = ids.get(span.symbol, {})
+        renamed = sorted(
+            set().union(
+                *(
+                    now_under.get((scheme, value), set())
+                    for scheme in ("share_class_figi", "composite_figi")
+                    for value in own.get(scheme, ())
+                )
+            )
+        )
+        last = last_traded.get(span.ticker)
+        if renamed:
+            review[span.symbol] = f"renamed to {', '.join(renamed)}"
+            continue
+        if last is None:
+            review[span.symbol] = "no trade in the day files read"
+            continue
+        if last > sessions[-1 - wait_sessions]:
+            review[span.symbol] = f"last traded {last}: waits for {wait_sessions} silent sessions"
+            continue
+        near = [
+            (day, row)
+            for row in delisted.get(span.ticker, ())
+            if row.get("delisted_utc")
+            and last
+            <= (day := date.fromisoformat(row["delisted_utc"][:10]))
+            <= last + timedelta(days=max_lag_days)
+        ]
+        if not near:
+            review[span.symbol] = f"no delisted record near the last trade, {last}"
+            continue
+        day, row = max(near, key=lambda pair: pair[0])
+        same = _same_security(own, row)
+        if same is None and span.ticker in last_listed:
+            same = _same_security(own, last_listed[span.ticker])
+        valid_to = max(day, last + timedelta(days=1))
+        if same is None:
+            review[span.symbol] = "no identifier to compare with the listings"
+        elif not same:
+            review[span.symbol] = "the delisted record is another security"
+        elif valid_to <= floor:
+            review[span.symbol] = f"would end {valid_to}, inside the closed list at {floor}"
+        elif raw_after(span.symbol, valid_to):
+            review[span.symbol] = f"raw bars are stored from {valid_to} on"
+        else:
+            ends.append(SpanEndRecord(span.symbol, span.ticker, valid_to, "delisted"))
+    return SpanEndResult(tuple(ends), review)

@@ -1,0 +1,88 @@
+"""Which open ticker spans have ended, from the listings and day files (todo 857)."""
+
+from datetime import date, timedelta
+
+import pytest
+
+from src.intelligence.bars.span_end_plan import OpenSpanRecord, SpanEndRecord, plan_span_ends
+
+FLOOR = date(2026, 11, 9)
+SESSIONS = [FLOOR + timedelta(days=i) for i in range(40)]
+LAST = SESSIONS[10]
+IDS = {"composite_figi": {"BBG1"}, "cik_ticker": {"0000000007:ZZZ"}}
+GONE = {"ticker": "ZZZ", "composite_figi": "BBG1", "cik": "0000000007"}
+
+
+def _delisted(day, **changes):
+    return {**GONE, "delisted_utc": f"{day}T00:00:00Z", **changes}
+
+
+def _plan(delisted=None, listing=None, last=LAST, ids=IDS, raw_after=(), listed=None):
+    delisted = [_delisted(LAST + timedelta(days=1))] if delisted is None else delisted
+    return plan_span_ends(
+        [OpenSpanRecord("ZZZ~1", "ZZZ", date(2020, 1, 2))],
+        {"ZZZ~1": ids},
+        listing or {},
+        {"ZZZ": delisted},
+        {"ZZZ": listed} if listed else {},
+        {"ZZZ": last} if last else {},
+        SESSIONS,
+        floor=FLOOR,
+        wait_sessions=5,
+        max_lag_days=10,
+        raw_after=lambda symbol, day: symbol in raw_after,
+    )
+
+
+def test_a_delisted_name_ends_on_its_delisting_day():
+    plan = _plan()
+    assert plan.ends == (SpanEndRecord("ZZZ~1", "ZZZ", LAST + timedelta(days=1), "delisted"),)
+    assert plan.review == {}
+
+
+def test_the_last_traded_day_stays_inside_the_span():
+    (end,) = _plan([_delisted(LAST)]).ends
+    assert end.valid_to == LAST + timedelta(days=1)
+
+
+def test_a_listed_name_is_left_alone():
+    plan = _plan(listing={"ZZZ": GONE})
+    assert plan.ends == () and plan.review == {}
+
+
+@pytest.mark.parametrize(
+    ("changes", "word"),
+    [
+        ({"listing": {"NEW": {**GONE, "ticker": "NEW"}}}, "renamed to NEW"),
+        ({"delisted": []}, "no delisted record"),
+        ({"last": None}, "no trade"),
+        ({"last": SESSIONS[-3]}, "waits"),
+        ({"delisted": [_delisted(LAST + timedelta(days=11))]}, "no delisted record"),
+        ({"delisted": [_delisted(LAST - timedelta(days=1))]}, "no delisted record"),
+        ({"delisted": [_delisted(LAST, composite_figi="BBG2")]}, "another security"),
+        ({"delisted": [_delisted(LAST, composite_figi=None, cik=None)]}, "no identifier"),
+        ({"raw_after": ("ZZZ~1",)}, "raw bars"),
+        ({"last": FLOOR - timedelta(days=5), "delisted": [_delisted(FLOOR)]}, "closed list"),
+    ],
+)
+def test_anything_less_than_agreement_goes_to_review(changes, word):
+    plan = _plan(**changes)
+    assert plan.ends == () and word in plan.review["ZZZ~1"]
+
+
+def test_the_last_active_listing_names_a_security_the_delisted_record_does_not():
+    bare = [_delisted(LAST, composite_figi=None, cik=None)]
+    assert _plan(bare, listed=GONE).ends
+    assert (
+        "another security" in _plan(bare, listed={**GONE, "composite_figi": "BBG2"}).review["ZZZ~1"]
+    )
+
+
+def test_a_cik_is_compared_when_there_is_no_figi():
+    assert _plan(ids={"cik_ticker": {"0000000007:ZZZ"}}).ends
+    assert "another security" in _plan(ids={"cik_ticker": {"0000000008:ZZZ"}}).review["ZZZ~1"]
+
+
+def test_an_older_delisting_of_a_reused_ticker_does_not_hide_the_newest():
+    old = _delisted(date(2008, 1, 2), composite_figi="BBG9")
+    assert _plan([old, _delisted(LAST + timedelta(days=1))]).ends

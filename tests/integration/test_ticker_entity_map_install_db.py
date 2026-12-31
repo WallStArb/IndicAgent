@@ -37,6 +37,7 @@ from services.ticker_entity_map_writer import (
     WitnessRegion,
     content_sha256,
     end_span_in_transaction,
+    end_spans_in_transaction,
     install_pit_plan,
     live_old_spans,
     plan_documentary_map,
@@ -569,6 +570,32 @@ async def test_end_span_closes_the_open_span_and_reopens_it(db, quiet):
     await _end_span("ZZZ", "ZZZ", None, "the ruling was wrong")
     (row,) = await _fetch(_ZZZ_SQL)
     assert row["valid_to"] is None and row["evidence"] == {"seed": 1}
+
+
+async def _end_spans(rows):
+    conn = await connect_with_codecs(DSN)
+    try:
+        async with conn.transaction():
+            return await end_spans_in_transaction(conn, rows)
+    finally:
+        await conn.close()
+
+
+async def test_end_spans_ends_every_name_or_none(db, quiet):
+    _exec(_END_SPAN_TABLES)
+    before = await _live_hash()
+    good = ("ZZZ", "ZZZ", D("2026-12-01"), "delisted")
+    with pytest.raises(InstallRefused, match="0 spans to end"):
+        await _end_spans([good, ("NOPE", "NOPE", D("2026-12-01"), "delisted")])
+    assert await _live_hash() == before
+    _exec("INSERT INTO ohlcv_raw VALUES ('alpaca', 'ZZZ', '1d', '2026-12-02')")
+    with pytest.raises(InstallRefused, match="bars are stored"):
+        await _end_spans([good])
+    assert await _live_hash() == before
+    _exec("DELETE FROM ohlcv_raw")
+    assert (await _end_spans([good]))["ended"] == 1
+    (row,) = await _fetch(_ZZZ_SQL)
+    assert row["valid_to"] == D("2026-12-01")
 
 
 async def test_rollback_refuses_while_a_span_is_ended_and_succeeds_after_the_reopen(run, quiet):
