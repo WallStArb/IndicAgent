@@ -3929,6 +3929,9 @@ too (migrations 692 and 694 not applied; none from 714, which is applied); 690 a
 capture and are waived (list: `logs/lead/442-gate-by-hand-1231/coverage-waive.txt`), covered by unit tests only until the
 442 rehearsal, which is still required before the battery and the pin (ledger 2026-12-24e).
 
+Added the same day: with the 99 rescaled names in the panel put back on the old scale, `f7dbd0a00` reproduces the record's panel
+digest and all 128 stored cells of block 0 (`logs/lead/arm1-head-1231/main.out`). Blocks 1 to 14 were not recomputed.
+
 ## 2026-12-31a: record of the determinism proof that replaced the voided frozen verdicts (closes todo 746; owner confirmation of 2026-12-19 recorded late; no rule changes; no look)
 
 Why. The owner voided the old frozen verdicts on 2026-12-05 and `repro_frozen` had nothing left to replay. The replacement
