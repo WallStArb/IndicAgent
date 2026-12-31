@@ -50,7 +50,7 @@ same rehearsal and rollback proof. It is run by hand: the nightly does not call 
 first day the ticker is no longer that name's: the ruling on a confirmed reassigned ticker (todo
 650), which no witness region can express. ``--valid-to open`` reopens a span this command ended.
 The row is retired and copied with the new end, its evidence kept and ``span_close`` added.
-DAY is after the archive end and not after today; ``--rollback`` of an install refuses while one
+DAY is after the closed list's date and not after today; ``--rollback`` of an install refuses while one
 of its spans is ended. Rehearsal unless ``--apply``. Raw rows of every vendor and canonical bars
 from DAY on are counted, not moved: they need a source-policy row, then
 ``ops_split_detect --release-hold`` of both holds. Afterwards rerun the identity check before a
@@ -105,6 +105,7 @@ from src.intelligence.bars.ticker_entity_map import (
     Proposal,
     propose_ticker_entity_map,
 )
+from src.intelligence.universe_membership import LAST_LIST_DATE
 from src.observability.otel import OTelInitError, init_otel_providers
 
 _JOB = "ticker-entity-map-writer"
@@ -2050,19 +2051,26 @@ SELECT timeframe, count(*)::int AS bars
 async def end_span_in_transaction(
     conn: asyncpg.Connection, symbol: str, ticker: str, valid_to: date | None, reason: str
 ) -> dict[str, Any]:
-    """The body of ``--end-span``, inside the caller's transaction: retire the one span it names and
-    insert its copy ending at ``valid_to`` (None reopens a span an earlier run ended)."""
-    if valid_to is not None:
-        archive_end, today = resolve_archive_end(), datetime.now(UTC).date()
-        # An end inside the archive moves the pinned closed-list candidates, so every later
-        # month-end would refuse: that is a dated map amendment, not a reassigned ticker.
-        if not archive_end < valid_to <= today:
-            raise InstallRefused(
-                f"--valid-to {valid_to} must be after the archive end {archive_end} and not "
-                f"after today {today}"
-            )
+    """The body of ``--end-span``, inside the caller's transaction."""
     await conn.execute(_LOCK_SQL)
     await require_massive_quiet(conn)
+    return await _end_span(conn, symbol, ticker, valid_to, reason)
+
+
+async def _end_span(
+    conn: asyncpg.Connection, symbol: str, ticker: str, valid_to: date | None, reason: str
+) -> dict[str, Any]:
+    """Under the caller's lock: retire the one span named and insert its copy ending at
+    ``valid_to`` (None reopens a span an earlier run ended)."""
+    if valid_to is not None:
+        today = datetime.now(UTC).date()
+        # An end on or before the closed list's date moves its pinned candidates, so every later
+        # month-end would refuse: that is a dated map amendment, not a reassigned ticker.
+        if not LAST_LIST_DATE < valid_to <= today:
+            raise InstallRefused(
+                f"--valid-to {valid_to} must be after the closed list {LAST_LIST_DATE} and not "
+                f"after today {today}"
+            )
     rows = await conn.fetch(_SPAN_ROWS_SQL, symbol, ticker)
     if valid_to is None:
         found = [r for r in rows if r["valid_to"] is not None and "span_close" in r["evidence"]]
@@ -2131,15 +2139,20 @@ def read_span_ends(path: Path, sha256: str) -> list[tuple[str, str, date, str]]:
 async def end_spans_in_transaction(
     conn: asyncpg.Connection, rows: Sequence[tuple[str, str, date, str]]
 ) -> dict[str, Any]:
-    """The body of ``--end-spans``, inside the caller's transaction."""
+    """The body of ``--end-spans``, inside the caller's transaction: one lock, one quiet check."""
+    await conn.execute(_LOCK_SQL)
+    await require_massive_quiet(conn)
     stored: dict[str, Any] = {}
     for symbol, ticker, valid_to, reason in rows:
-        report = await end_span_in_transaction(conn, symbol, ticker, valid_to, reason)
+        report = await _end_span(conn, symbol, ticker, valid_to, reason)
         if bars := report["raw_from_valid_to"] or report["canonical_from_valid_to"]:
             stored[symbol] = bars
     if stored:
         raise InstallRefused(f"bars are stored after the end of {len(stored)} name(s): {stored}")
-    return {"ended": len(rows), "by_reason": dict(Counter(reason for *_, reason in rows))}
+    return {
+        "ended": len(rows),
+        "by_reason": dict(Counter(reason.split(":")[0] for *_, reason in rows)),
+    }
 
 
 class TickerEntityMapSpanEnds(BaseBatch):

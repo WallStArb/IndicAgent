@@ -611,7 +611,7 @@ async def test_rollback_refuses_while_a_span_is_ended_and_succeeds_after_the_reo
 @pytest.mark.parametrize(
     ("symbol", "valid_to", "message"),
     [
-        ("ZZZ", D("2020-01-02"), "after the archive end"),
+        ("ZZZ", D("2026-11-09"), "after the closed list"),
         ("ZZZ", D("2099-01-01"), "not after today"),
         ("RGA", D("2026-12-01"), "0 spans to end"),
         ("ZZZ", None, "0 spans to reopen"),

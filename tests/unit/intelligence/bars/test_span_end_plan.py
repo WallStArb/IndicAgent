@@ -17,7 +17,7 @@ def _delisted(day, **changes):
     return {**GONE, "delisted_utc": f"{day}T00:00:00Z", **changes}
 
 
-def _plan(delisted=None, listing=None, last=LAST, ids=IDS, raw_after=(), listed=None):
+def _plan(delisted=None, listing=None, last=LAST, ids=IDS, raw_after=(), listed=None, first=None):
     delisted = [_delisted(LAST + timedelta(days=1))] if delisted is None else delisted
     return plan_span_ends(
         [OpenSpanRecord("ZZZ~1", "ZZZ", date(2020, 1, 2))],
@@ -25,6 +25,7 @@ def _plan(delisted=None, listing=None, last=LAST, ids=IDS, raw_after=(), listed=
         listing or {},
         {"ZZZ": delisted},
         {"ZZZ": listed} if listed else {},
+        first or {},
         {"ZZZ": last} if last else {},
         SESSIONS,
         floor=FLOOR,
@@ -76,6 +77,33 @@ def test_the_last_active_listing_names_a_security_the_delisted_record_does_not()
     assert (
         "another security" in _plan(bare, listed={**GONE, "composite_figi": "BBG2"}).review["ZZZ~1"]
     )
+
+
+@pytest.mark.parametrize(
+    ("changes", "first", "reason"),
+    [
+        ({}, 1, "successor:NEW"),
+        ({}, 9, "delisted"),
+        ({}, 0, "delisted"),
+        ({"type": "WARRANT"}, 1, "delisted"),
+        ({"cik": "0000000008"}, 1, "delisted"),
+    ],
+)
+def test_a_new_ticker_of_the_issuer_that_starts_as_this_one_ends_is_named(changes, first, reason):
+    new = {"ticker": "NEW", "composite_figi": "BBG5", "cik": "7", "type": "CS", **changes}
+    (end,) = _plan(
+        [_delisted(LAST + timedelta(days=1), type="CS")],
+        listing={"NEW": new},
+        first={"NEW": LAST + timedelta(days=first)},
+    ).ends
+    assert end.reason == reason and end.valid_to == LAST + timedelta(days=1)
+
+
+def test_a_trusts_next_fund_is_no_successor():
+    new = {"ticker": "NEW", "cik": "7", "type": "ETF"}
+    day = LAST + timedelta(days=1)
+    (end,) = _plan([_delisted(day, type="ETF")], listing={"NEW": new}, first={"NEW": day}).ends
+    assert end.reason == "delisted"
 
 
 def test_a_cik_is_compared_when_there_is_no_figi():

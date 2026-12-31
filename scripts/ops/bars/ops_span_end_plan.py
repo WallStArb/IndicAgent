@@ -24,8 +24,13 @@ import psycopg
 from scripts.infrastructure.massive import massive_reference_capture as rc
 from scripts.ops.bars import ops_massive_identity_check as identity
 from src.config.settings import get_settings
-from src.intelligence.bars.archive_end import resolve_archive_end
-from src.intelligence.bars.span_end_plan import OpenSpanRecord, SpanEndResult, plan_span_ends
+from src.intelligence.bars.span_end_plan import (
+    DELISTED,
+    OpenSpanRecord,
+    SpanEndResult,
+    plan_span_ends,
+)
+from src.intelligence.universe_membership import LAST_LIST_DATE
 
 # The delisted date is the day after the last trade, or a few sessions later after a halt.
 MAX_LAG_DAYS = 10
@@ -62,11 +67,12 @@ def read_last_listed(reference_root: Path, wanted: set[str]) -> dict[str, dict]:
 
 
 def build_plan(data_root: Path) -> SpanEndResult:
-    floor = resolve_archive_end()
+    floor = LAST_LIST_DATE
     listing = identity.read_listing(data_root / "reference")
     delisted = read_delisted(data_root / "reference")
     days = identity.read_day_closes(data_root / "files", floor - timedelta(days=30))
     last_traded = {ticker: day for day in sorted(days) for ticker in days[day]}
+    first_traded = {ticker: day for day in sorted(days, reverse=True) for ticker in days[day]}
     with psycopg.connect(get_settings().database_url) as conn:
         conn.read_only = True
         spans = [OpenSpanRecord(*row) for row in conn.execute(_SPANS_SQL)]
@@ -87,6 +93,7 @@ def build_plan(data_root: Path) -> SpanEndResult:
         read_last_listed(
             data_root / "reference", {s.ticker for s in spans if s.ticker not in listing}
         ),
+        first_traded,
         last_traded,
         sorted(days),
         floor=floor,
@@ -118,6 +125,11 @@ def main() -> int:
     plan = build_plan(args.data_root)
     digest = write_plan(plan, args.out)
     print(f"{len(plan.ends)} spans to end, sha256 {digest}")
+    for end in plan.ends:
+        if end.reason != DELISTED:
+            print(
+                f"      {end.symbol} ends {end.valid_to}, {end.reason}: check for a missing continuation"
+            )
     kinds = Counter(re.sub(r"\d{4}-\d\d-\d\d|to .*", "*", why) for why in plan.review.values())
     for why, n in kinds.most_common():
         print(f"{n:5d} for review: {why}")

@@ -45,6 +45,19 @@ Dry run of the existing point-in-time planner with the 12-02 and 12-24 `tickers_
 5. Unkeyed names: choose between a `security_identifier` scheme for ticker-only identity, flagged so compute skips it,
    and an OpenFIGI fetch with a unique name match.
 
+## Ends of delisted names (prepared 2026-12-31, nothing applied)
+
+Nothing ended a span after the archive end, so a delisted name stays open and unresolved: 377 names in December's load record, and
+142 of November's candidates excused against a limit of 60. `ops_span_end_plan` proposes an end when the active list, the delisted
+list, the identifiers and the day files agree; `ticker_entity_map_writer --end-spans` applies it. The 12-31 plan ends 211 spans and
+leaves 24 excused in November. November stays refused for other causes: 14 identity doubts, 27 split doubts (limit 0) and 20 names
+with no identity.
+
+- [ ] In the quiet window: load the listings, apply the ends and the increment, load November and December again, derive.
+- [ ] A batch for renames (20 names on 12-31): end the span and add one under the new ticker on the same symbol.
+- [ ] Rule on the 14 identity doubts and the split doubts.
+- [ ] Call the plan, the ends and the increment from the nightly, so none of this is by hand again.
+
 ## Guards
 
 - Research membership after 11-09 is a closed list with a pinned candidate digest. New spans start after 11-09, so the
@@ -80,7 +93,7 @@ The twelve preferred classes held on a CIK change wait on [851](851-identity-hol
 
 - [x] Rule on `BEP~1533232`, `BIP` and `NG~00D25424` (cleared, `config/bars/identity_cleared.csv`; 8f81c0bf3,
       91b5531de, 5c04664a3).
-- [ ] The nightly exits 0 on a night that loads new files. It exited 0 on 12-27 and 12-28, neither of which loaded a new file; on 12-30 it
+- [x] The nightly exits 0 on a night that loads new files: 12-31 07:09 EST, the 12-30 file loaded, 1d and 5m recorded. Before that it exited 0 on 12-27 and 12-28, neither of which loaded a new file; on 12-30 it
       failed on DNS, then on the 5m gate while run beside the Alpaca nightly; the solo rerun passed with the gate exact. Never start
       the two together.
 - [ ] Rule on and release the other holds before the next month-end build. 12-30 journal: new `BHAVR`, `ZOOZW`; held but

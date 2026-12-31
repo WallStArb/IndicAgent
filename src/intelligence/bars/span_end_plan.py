@@ -14,6 +14,12 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Any
 
+DELISTED = "delisted"
+# Days after the end in which an issuer's new ticker still counts as the name's successor.
+_SUCCESSOR_DAYS = 7
+# One trust's CIK covers many unrelated funds, so it names no successor.
+_FUND_TYPES = frozenset({"ETF", "ETN", "ETV", "ETS"})
+
 Ids = Mapping[str, set[str]]
 Listed = Mapping[str, Any]
 
@@ -52,12 +58,42 @@ def _same_security(ids: Ids, listed: Listed) -> bool | None:
     return None
 
 
+def _successor(
+    ids: Ids,
+    record: Listed,
+    listing: Mapping[str, Listed],
+    first_traded: Mapping[str, date],
+    last: date,
+    valid_to: date,
+) -> str | None:
+    """The issuer's ticker of the same type that starts trading as this one ends: a rename or merger
+    whose new FIGI hides it. The end is right either way; the continuation is missing."""
+    if record.get("type") in _FUND_TYPES:
+        return None
+    ciks = {value.split(":")[0].lstrip("0") for value in ids.get("cik_ticker", ())}
+    if record.get("cik"):
+        ciks.add(str(record["cik"]).lstrip("0"))
+    until = valid_to + timedelta(days=_SUCCESSOR_DAYS)
+    for ticker in sorted(first_traded):
+        row = listing.get(ticker)
+        if (
+            row is not None
+            and last < first_traded[ticker] <= until
+            and row.get("cik")
+            and str(row["cik"]).lstrip("0") in ciks
+            and row.get("type") == record.get("type")
+        ):
+            return ticker
+    return None
+
+
 def plan_span_ends(
     spans: Sequence[OpenSpanRecord],
     ids: Mapping[str, Ids],
     listing: Mapping[str, Listed],
     delisted: Mapping[str, Sequence[Listed]],
     last_listed: Mapping[str, Listed],
+    first_traded: Mapping[str, date],
     last_traded: Mapping[str, date],
     sessions: Sequence[date],
     *,
@@ -68,7 +104,7 @@ def plan_span_ends(
 ) -> SpanEndResult:
     """`listing` is the newest active capture by ticker, `delisted` every delisted record by ticker,
     `last_listed` its record in the newest active capture that still held it, which names the security
-    when the delisted record carries no identifier, `last_traded` the last session each ticker is in the day files, which cover `sessions`
+    when the delisted record carries no identifier, `first_traded` and `last_traded` the first and last session each ticker is in the day files, which cover `sessions`
     (ascending). An end must be after `floor`, the last day of the closed candidate list."""
     now_under: dict[tuple[str, str], set[str]] = {}
     for ticker, row in listing.items():
@@ -125,5 +161,8 @@ def plan_span_ends(
         elif raw_after(span.symbol, valid_to):
             review[span.symbol] = f"raw bars are stored from {valid_to} on"
         else:
-            ends.append(SpanEndRecord(span.symbol, span.ticker, valid_to, "delisted"))
+            record = {**row, **last_listed.get(span.ticker, {})}
+            successor = _successor(own, record, listing, first_traded, last, valid_to)
+            reason = f"successor:{successor}" if successor else DELISTED
+            ends.append(SpanEndRecord(span.symbol, span.ticker, valid_to, reason))
     return SpanEndResult(tuple(ends), review)
