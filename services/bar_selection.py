@@ -66,6 +66,7 @@ from src.intelligence.bars.selection import (
     Candidate,
     CutoverRow,
     PolicyRow,
+    SelectionOutcome,
     SessionChoice,
     cutovers_known_at,
     rank_vendors,
@@ -249,6 +250,57 @@ def unvouched_sessions(
     return feed_load.unvouched_days(used, symbol, loads) | (primary - answered)
 
 
+def read_selection(
+    cur: Any,
+    symbol: str,
+    timeframe: str,
+    start: datetime,
+    end: datetime,
+    policy_rows: Sequence[PolicyRow] | None,
+    kind_order: Mapping[str, int],
+    horizon: datetime,
+    pending_loads: Mapping[tuple[int, int], feed_load.FeedLoad] | None = None,
+) -> tuple[SelectionOutcome, set[date]]:
+    """One series' raw rows of [start, end) put through policy, cutovers and the session rule,
+    and the sessions no recorded load vouches for. Reads only. The caller applies the identity
+    hold and drops the held sessions."""
+    series_policy = policy_rows
+    if series_policy is None:
+        cur.execute(_POLICY_SQL, (timeframe, symbol))
+        series_policy = [PolicyRow(*row) for row in cur.fetchall()]
+    cur.execute(_READ_RAW_SQL, (symbol, timeframe, start, end))
+    candidates = [Candidate(*row) for row in cur.fetchall()]
+    cutovers = read_cutovers(cur, symbol, timeframe, horizon)
+    outcome = select_slots(candidates, series_policy, kind_order, cutovers)
+    held_days = unvouched_sessions(
+        cur,
+        symbol,
+        timeframe,
+        candidates,
+        (session_date(w.timestamp) for w in outcome.winners if w.vendor == VENDOR_MASSIVE),
+        series_policy,
+        pending_loads,
+    )
+    return outcome, held_days
+
+
+def canonical_winners(
+    cur: Any, symbol: str, timeframe: str, winners: list[Candidate], horizon: datetime
+) -> list[Candidate]:
+    """The winners on the split-adjusted basis the splits recorded by `horizon` give."""
+    split_rows = read_split_rows(cur, symbol) if winners else []
+    routed, ex_dated = read_split_inputs(cur, split_rows, horizon, timeframe)
+    if not (needs_canonicalization(winners) or routed or ex_dated):
+        return winners
+    splits = splits_known_at(split_rows, horizon)
+    return canonicalize_winners(winners, {symbol: splits}, {symbol: routed}, {symbol: ex_dated})
+
+
+def is_identity_doubted(cur: Any, symbol: str) -> bool:
+    cur.execute(_DOUBTED_SQL, (symbol, REASON_IDENTITY_DOUBT))
+    return bool(cur.fetchone()[0])
+
+
 def _canonical_row(c: Candidate) -> tuple:
     return (
         c.timestamp,
@@ -321,29 +373,19 @@ def select_and_write(
     with conn.cursor() as cur:
         for symbol in sorted(set(symbols)):
             cur.execute(_LOCK_SQL, (selection_lock_key(symbol, timeframe),))
-            if not ruling:
-                cur.execute(_DOUBTED_SQL, (symbol, REASON_IDENTITY_DOUBT))
-                if cur.fetchone()[0]:
-                    n_held += 1
-                    logger.warning(
-                        "bar_selection.identity_held", symbol=symbol, timeframe=timeframe
-                    )
-                    continue
-            series_policy = policy_rows
-            if series_policy is None:
-                cur.execute(_POLICY_SQL, (timeframe, symbol))
-                series_policy = [PolicyRow(*row) for row in cur.fetchall()]
-            cur.execute(_READ_RAW_SQL, (symbol, timeframe, start, end))
-            candidates = [Candidate(*row) for row in cur.fetchall()]
-            cutovers = read_cutovers(cur, symbol, timeframe, horizon)
-            outcome = select_slots(candidates, series_policy, kind_order, cutovers)
-            held_days = unvouched_sessions(
+            if not ruling and is_identity_doubted(cur, symbol):
+                n_held += 1
+                logger.warning("bar_selection.identity_held", symbol=symbol, timeframe=timeframe)
+                continue
+            outcome, held_days = read_selection(
                 cur,
                 symbol,
                 timeframe,
-                candidates,
-                (session_date(w.timestamp) for w in outcome.winners if w.vendor == VENDOR_MASSIVE),
-                series_policy,
+                start,
+                end,
+                policy_rows,
+                kind_order,
+                horizon,
                 pending_loads,
             )
             if held_days:
@@ -410,13 +452,7 @@ def select_and_write(
                 for w in outcome.winners
                 if w.timestamp not in exclude and session_date(w.timestamp) not in held_days
             ]
-            split_rows = read_split_rows(cur, symbol) if winners else []
-            routed, ex_dated = read_split_inputs(cur, split_rows, horizon, timeframe)
-            if needs_canonicalization(winners) or routed or ex_dated:
-                splits = splits_known_at(split_rows, horizon)
-                winners = canonicalize_winners(
-                    winners, {symbol: splits}, {symbol: routed}, {symbol: ex_dated}
-                )
+            winners = canonical_winners(cur, symbol, timeframe, winners, horizon)
             if not winners:
                 continue
             new_rows: list[tuple] = []
