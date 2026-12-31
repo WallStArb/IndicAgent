@@ -24,3 +24,7 @@ Gate: the owner's hold is lifted and the 442 read is done. Every cell is a count
 
 - Lead rulings owed on the 09:31 and 09:35 entries: the missing-entry-price rule (`timing.timing_series` scores it 0 while the weight stays, todo 838) and the coverage threshold.
 - The 09:31 cells read the 1m cache: migration 694 is on main and not applied, the load not run (todo 831).
+
+Owner idea, 2026-12-31 (typed in the chief window, relayed; exact words: "in theory automated trades from others might be
+ckystered around common times like 10 noon 330"): with this study, measure volume and quoted spread by minute around
+round clock times (10:00, 12:00, 15:30). Costs and volume only, no returns read, no look. After the 442 read.
