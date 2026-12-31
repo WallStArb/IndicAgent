@@ -649,6 +649,33 @@ def test_a_count_other_than_the_ledgers_refuses_the_read(tmp_path, monkeypatch):
         )
 
 
+def test_a_look_with_no_stored_series_is_counted_and_takes_its_share_of_the_error_rate(
+    tmp_path, monkeypatch
+):
+    """A look the ledger charged outside the runner has no row: the declared total still has to
+    match, and StepM selects at the level left after that look's equal share."""
+    rows = _vintage()
+    plain = _read(tmp_path, monkeypatch, rows)
+    assert plain["fwer"] == 0.05 and plain["unstored_looks"] == 0
+    report = _read(tmp_path, monkeypatch, rows, declared_n_looks=25, unstored_looks=1)
+    assert report["result"] is True and report["unstored_looks"] == 1
+    assert report["fwer"] == pytest.approx(0.05 * 24 / 25) and report["fwer"] < 0.05
+    _assert_refused(
+        _read(tmp_path, monkeypatch, rows, declared_n_looks=24, unstored_looks=1),
+        "24 counted attempts and 1 unstored looks, the ledger declares 24",
+    )
+    # an adjusted p between the two levels is selected without the unstored looks, not with them
+    p = {s["run_id"]: s["adjusted_p"] for s in plain["selection_set"]}["run00"]
+    many = int(24 * 0.05 / p) + 1
+    strict = _read(tmp_path, monkeypatch, rows, declared_n_looks=24 + many, unstored_looks=many)
+    assert strict["result"] is True and strict["fwer"] < p and strict["selection_set"] == []
+
+
+def test_a_negative_unstored_count_is_refused():
+    with pytest.raises(SystemExit):
+        select_books._parser().parse_args(["--unstored-looks", "-1"])
+
+
 def test_a_counted_read_without_the_declared_values_is_no_result(tmp_path, monkeypatch):
     for missing, reason in (
         ("declared_n_looks", "no declared look count (--declared-n-looks, from the ledger)"),

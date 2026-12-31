@@ -8,7 +8,8 @@ statistic).
 
 A selection set is a result only when every gate holds; otherwise the command refuses, and
 --diagnostic prints the set marked `"result": false` with the reasons (exit 3). The gates:
-- the universe is the one the ledger declares: the charged attempts number exactly
+- the universe is the one the ledger declares: the charged attempts, plus the looks the ledger
+  charged outside the runner (`--unstored-looks`, no row and no series), number exactly
   `--declared-n-looks`, and every attempt's stored series ends on exactly the session
   `--last-sessions` names for its holding horizon (every horizon present is named, and every
   named horizon is present). Both values come from the ledger; a read without them is no result.
@@ -21,6 +22,9 @@ A selection set is a result only when every gate holds; otherwise the command re
   selection anti-conservative;
 - no charged run sits on another vintage: E18 re-evaluates prior attempts on an extended vintage
   and the count does not reset, which is not built, so a second vintage refuses;
+- a look without a series cannot enter the bootstrap, so it takes its equal share of the error
+  rate instead: with u of N looks unstored, StepM selects at fwer x (N - u) / N. By Bonferroni
+  the family-wise error over all N stays at or below fwer, whatever the dependence;
 - `--battery` names a complete StepM null-battery record (plan 05) with no failing gating cell,
   run on this StepM module (content hash) at the APR's fwer and block mean and at the real panel
   length (4,000 sessions, owner decision 2026-10-27), and no longer than the attempts' own union
@@ -42,7 +46,7 @@ alpha.selection.stepm.{fwer, block_mean_sessions, reps, seed}.
 
     .venv/bin/python scripts/research/select_books.py --battery <record.json>
         --declared-n-looks <N> --last-sessions 1=YYYY-MM-DD,5=...,21=...,63=... [--vintage <id>]
-        [--last-session-attempt <spec_hash>=YYYY-MM-DD] [--diagnostic]
+        [--last-session-attempt <spec_hash>=YYYY-MM-DD] [--unstored-looks <u>] [--diagnostic]
 """
 
 from __future__ import annotations
@@ -306,16 +310,20 @@ def selection_refusals(
 
 
 def declaration_refusals(
-    declared_n_looks: int | None, last_sessions: dict[int, dt.date] | None, counted: int
+    declared_n_looks: int | None,
+    last_sessions: dict[int, dt.date] | None,
+    counted: int,
+    unstored: int = 0,
 ) -> list[str]:
     """Why the charged attempts are not the universe the ledger declares, as far as can be told
     before any series is read. `counted` is every charged row, exempt killed rows included: what
-    the ledger's n_looks counts."""
+    the ledger's n_looks counts, less the `unstored` looks it charged outside the runner."""
     out = []
     if declared_n_looks is None:
         out.append("no declared look count (--declared-n-looks, from the ledger)")
-    elif counted != declared_n_looks:
-        out.append(f"{counted} counted attempts, the ledger declares {declared_n_looks}")
+    elif counted + unstored != declared_n_looks:
+        beside = f" and {unstored} unstored looks" if unstored else ""
+        out.append(f"{counted} counted attempts{beside}, the ledger declares {declared_n_looks}")
     if not last_sessions:
         out.append("no declared last sessions (--last-sessions, from the ledger)")
     return out
@@ -573,6 +581,7 @@ async def build_report(
     last_sessions: dict[int, dt.date] | None = None,
     studentize: str = "draw",
     last_session_attempt: tuple[str, dt.date] | None = None,
+    unstored_looks: int = 0,
 ) -> dict:
     """The selection report. Under a failed gate and not `diagnostic` it is the refusal alone
     ({"result": False, "refusals": [...]}); StepM is not computed for a selection that is not a
@@ -583,7 +592,7 @@ async def build_report(
     missing, exempt = split_missing_series(rows)
     record = json.loads(Path(battery).read_text()) if battery else None
     persistent = any(is_persistent(r) for r in with_series)
-    refusals = declaration_refusals(declared_n_looks, last_sessions, len(rows))
+    refusals = declaration_refusals(declared_n_looks, last_sessions, len(rows), unstored_looks)
     refusals += selection_refusals(
         missing,
         others,
@@ -621,7 +630,9 @@ async def build_report(
         block_mean=float(apr["alpha.selection.stepm.block_mean_sessions"]),
         max_horizon_sessions=max(horizons),
         reps=int(apr["alpha.selection.stepm.reps"]),
-        fwer=float(apr["alpha.selection.stepm.fwer"]),
+        # the unstored looks' equal share of the error rate is not StepM's to spend
+        fwer=float(apr["alpha.selection.stepm.fwer"])
+        * (1 - unstored_looks / (len(rows) + unstored_looks)),
         seed=int(apr["alpha.selection.stepm.seed"]),
     )
     out = run_stepm(
@@ -649,6 +660,7 @@ async def build_report(
         "refusals": refusals,
         "vintage": vintage,
         "declared_n_looks": declared_n_looks,
+        "unstored_looks": unstored_looks,
         "studentize": studentize,
         "last_sessions": {h: str(d) for h, d in sorted((last_sessions or {}).items())},
         "last_session_attempt": (
@@ -732,11 +744,19 @@ async def main(args: argparse.Namespace) -> int:
         last_sessions=args.last_sessions,
         studentize=args.studentize,
         last_session_attempt=args.last_session_attempt,
+        unstored_looks=args.unstored_looks,
     )
     if not report["result"] and not args.diagnostic:
         raise SystemExit("selection is not a result: " + "; ".join(report["refusals"]))
     print(json.dumps(report, indent=2))
     return 0 if report["result"] else 3
+
+
+def _count(text: str) -> int:
+    value = int(text)
+    if value < 0:
+        raise argparse.ArgumentTypeError(f"{value} is negative")
+    return value
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -755,6 +775,12 @@ def _parser() -> argparse.ArgumentParser:
         type=int,
         default=None,
         help="the ledger's total counted attempts; required for a counted read",
+    )
+    parser.add_argument(
+        "--unstored-looks",
+        type=_count,
+        default=0,
+        help="looks the ledger charged that have no stored series; part of --declared-n-looks",
     )
     parser.add_argument(
         "--last-sessions",
