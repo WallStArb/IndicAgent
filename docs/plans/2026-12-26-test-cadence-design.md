@@ -1,8 +1,8 @@
 # Test cadence: certified test shapes and a synthetic screen
 
 Status: proposed 2026-12-26, owned by [todo 859](../../.planning/todos/pending/859-test-cadence-certified-shapes.md). Reviewed
-once on 2026-12-26; revised 2026-12-30 after the retest screens and the 12-28 and 12-30 rulings, and not reviewed since.
-It changes no gate, hold or run.
+once on 2026-12-26; revised 2026-12-30 after the retest screens and the 12-28 and 12-30 rulings, and that revision
+reviewed by Codex and AGY the same day (last section). It changes no gate, hold or run.
 
 ## Answer
 
@@ -47,7 +47,8 @@ idea each; two of those six are the daily residual battery with another spec.
 
 The 12-26 Part C records are bound to the persistent StepM hash `4a9c3d44b4af`. The closure moves change it to
 `1bea3fb2`, so both records are void and the baseline for later work is the Part C the 442 rebuild runs (lead,
-2026-12-30).
+2026-12-30). Ledger 2026-12-26e bars any move of `4a9c3d44b4af` before the read it covers, so an amending ledger entry
+lands with the closure moves.
 
 ## The bar
 
@@ -63,12 +64,13 @@ The count behind the first row is 1,896 `research_run` rows, the off-table look 
 
 - A look is one attempt: the book test, each member evidence run and each subset refit a person sees (unified design
   7.1). The unit below runs the book only, so it charges one look for each panel it is run on.
-- The 26f look has no `research_run` row, and `select_books` refuses a read whose `--declared-n-looks` differs from its
-  row count, so declaring the off-table look there stops the read. Proposed, for the ledger entry that declares the next
-  read, the 442 read first: declare the N rows to the tool, name the off-table look beside them, and count an attempt as
-  selected only if its reported `adjusted_p` is at most 0.05 x N / (N + 1), about 0.04997. The other 0.05 / (N + 1) is
-  the share 26f was judged at (z about 4.04), so the family-wise rate stays at most 0.05 over all N + 1 looks whatever
-  their correlation. It tightens the read slightly and changes no code, APR value or StepM battery record.
+- The 26f look has no `research_run` row, and `select_books` refuses a read whose `--declared-n-looks` differs from
+  its row count, so declaring the off-table look there stops the read. The lead accepted this rule on 2026-12-30; it
+  binds only once written in the 442 registration entry, before the read: declare the N rows to the tool, name the
+  off-table look beside them, and count an attempt as selected only if its reported `adjusted_p` is at most 0.05 x N /
+  (N + 1), about 0.04997. The other 0.05 / (N + 1) is the share 26f was judged at (z about 4.04), so the family-wise
+  rate stays at most 0.05 over all N + 1 looks whatever their correlation. It tightens the read slightly and changes
+  no code, APR value or StepM battery record.
 - A book just selected at Sharpe 1.03 needs about 23 years of forward data to confirm at the half haircut; three years needs about 2.9.
 - E17 batteries check size at 0.05, 0.01 and 0.00167. Part C simulates 27 series, a tail near 0.002 per attempt. The bar at 1,898 is near
   0.00003, and nothing cited here attests StepM's size that far out.
@@ -227,7 +229,7 @@ None is needed before outside review. The chief holds them until the 442 read.
 ## Review 2026-12-30
 
 Codex and AGY reviewed the revision; each finding was checked against its source. Fixed: Part C status, the look count
-and bar table, how a combined book is charged, a proposed rule for the 26f look (added after the review), the persistent hash after the closure moves, the
+and bar table, how a combined book is charged, a rule for the 26f look (added after the review, ruled by the lead), the persistent hash after the closure moves, the
 captures that hold step 5, rehearsal before pin, the ban's scope, the window-cost wording, static-gate equivalence and
 the persistence bound in steps 2 and 3, what a new target needs in question 6, and the single-idea cadence figures
 (deleted). Not changed: the unmatched names in step 4 (the same known gaps ledger 2026-12-25b accepted, and question 1
