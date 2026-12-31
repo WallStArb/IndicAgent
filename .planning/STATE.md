@@ -22,8 +22,8 @@ Current position and standing rulings only. Phases: `ROADMAP.md`. Goals: `OBJECT
 
 - Words as typed: "1 yes 2 is there little value to understanding a singke securitues trebd? if the compute and storage
   costvdontvearn its place wevcan remove=dekete it  - it needs to earn its value".
-- 1 done 2026-12-26: `market_regimes` and `macro_features` are empty. They cannot be recomputed: the only copy is
-  `~/backups/oldregimes-20261226/` and its copy on the standby, so neither is ever cleaned up.
+- 1 done 2026-12-26: `market_regimes` and `macro_features` are empty. The old values are only in
+  `~/backups/oldregimes-20261226/` and on the standby (never cleaned up); recomputing would not match them (865).
 - 2, on dropping the old per-stock trend regime values at the next rebuild: the lead reads it as conditional (remove only
   if they do not earn their compute and storage). Measured (todo 858): the trend HMM columns and `regime` label take about
   0.72 GB and about 5.3 core-hours a rebuild (estimate), nothing reads them for a decision and no sound result shows

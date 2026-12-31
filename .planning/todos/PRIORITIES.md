@@ -124,6 +124,7 @@ Families after these: the daily residual hold (todo 669) is decided before the l
 | [856](pending/856-1d-verdicts-stop-at-the-capture-set.md) | 1d verdicts judge the capture set only; derived names outside it carry none. |
 | [844](pending/844-post-442-feature-layer-batch.md) | Feature-layer batch after the read. |
 | [858](pending/858-macro-and-sector-regime-layer.md) | A trend regime for every sector, industry and group, from its members; gates the next feature rebuild (owner 2026-12-26). |
+| [865](pending/865-ucr-recipe-for-every-feature-signal-and-regime.md) | UCR recipe for every feature, signal and regime; after the 442 read, with 858 and before the next feature rebuild. |
 
 ## P3
 
