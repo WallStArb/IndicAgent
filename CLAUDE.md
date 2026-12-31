@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Version: 5.68.1
+Version: 5.68.2
 <!-- Bump on every substantive edit. Size budget: docs/foundation/harness-improvement-sop.md. -->
 
 **North star:** Renaissance Technologies / Jim Simons rigor: extreme simplicity, absolute data integrity, silent wrong answers are worse than loud crashes. A passion/learning project, not a production system: build as for a system meant to last, without hedging operational risk that does not apply.
@@ -73,7 +73,7 @@ Open the rule file before designing in its area: `apr.md` (parameters), `registr
 
 ## Research invariants
 
-**Data:** raw market data is permanent, except a name excluded under a written data-quality rule (`.planning/todos/pending/512-*`, owner 2026-10-08): its bars and everything derived are deleted, leaving only its instrument metadata and a tombstone (is_active false, reason code, date, plan id, deleted row counts). Derived data is cache (dropped only after its summary card); conclusions are records.
+**Data:** raw market data is permanent, except a name excluded under a written data-quality rule (`.claude/rules/market-data.md`, "Data-exclusion rule",, owner 2026-10-08): its bars and everything derived are deleted, leaving only its instrument metadata and a tombstone (is_active false, reason code, date, plan id, deleted row counts). Derived data is cache (dropped only after its summary card); conclusions are records.
 **Evidence:** every backtest goes through the research runner and is counted; `alpha.validation.oos_start` is write-once; costs never enter a test statistic, but promotion needs positive net expectation.
 **Data gates are by materiality, not completeness (owner 2026-11-20):** gate only what can move a counted test; disclose what is left, never as confirmed. Read `.claude/rules/research.md` (the full rule: what gates, what is disclosed, time-boxing, the witness rule) before any gate, pin or hold decision.
 
