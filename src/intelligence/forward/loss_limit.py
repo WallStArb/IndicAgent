@@ -57,9 +57,12 @@ def loss_limit_check(
 
     `opens` are by database symbol on one price scale: the caller applies splits by the rule of
     188-02. An open that is missing, zero, negative or not finite is no open. A held name without
-    one carries its last value and is counted; a name due to enter without one is not bought."""
+    one carries its last value, is counted, and is sold at its next open; a name due to enter without
+    one is not bought."""
     if not loss_limit > 0:  # NaN fails this too
         raise ValueError("the loss limit must be positive")
+    if not -1.0 <= delisting_return <= 0.0:
+        raise ValueError("the delisting return must be in [-1, 0]")
     sessions = sorted(nyse_sessions(forward_start, through))
     n_late = sum(rows[day].late for day in sessions if day in rows)
     entering = {
@@ -106,7 +109,10 @@ def loss_limit_check(
         n_carried += sum(day not in real[symbol] for symbol in held.keys() & needed)
         if needed and not any(day in real[symbol] for symbol in needed):
             evaluated = False
+        unsold = {symbol: held[symbol] for symbol in held.keys() & needed}
         held = held_weights(day, forward_start, last_scored_session, rows, marks, not_entered)
+        # No open, no trade: what was held stays held, so an exit waits for the next real open.
+        held |= {symbol: w for symbol, w in unsold.items() if day not in real[symbol]}
         previous = day
     breached = already_breached or worst >= loss_limit
     return LossLimitResult(

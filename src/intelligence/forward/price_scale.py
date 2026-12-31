@@ -11,6 +11,9 @@ which scale a stored bar is on. The fetch time and the served prices do:
   kind. A ratio of the factor means the old scale, a ratio of 1 the new one, anything else refuses.
   A tail that is not proven may itself be unadjusted, so it settles nothing.
 
+A wrong split record can still place a fetch wrongly, so fetches that end up disagreeing on a shared
+session are all refused. What stays open: a fetch that shares no session with any other.
+
 A refusal is one fetch of one name, never the run. Two splits within one tail of each other can refuse
 fetches a cleverer rule would place; that is rare and is counted, not guessed.
 """
@@ -43,78 +46,120 @@ class RecordedSplitRecord:
     effective_date: date
     factor: float
     recorded_at: datetime
+    replaces: frozenset[str] = frozenset()  # the ids this record supersedes
 
     def __post_init__(self) -> None:
         if not (math.isfinite(self.factor) and self.factor > 0):
             raise ValueError(f"split {self.action_id}: unusable factor")
 
 
-def on_one_scale(
+def scale_divisors(
     fetches: Sequence[FetchRecord],
     splits: Sequence[RecordedSplitRecord],
     cutoff: datetime,
     tolerance: float,
 ) -> list[dict[date, float] | None]:
-    """Each fetch's closes on the scale of `cutoff`, or None where the scale cannot be shown.
+    """Per fetch, what to divide each session's prices by to reach the scale of `cutoff`, or None
+    where the scale cannot be shown.
 
     All `fetches` are of one name. `splits` are its market splits in force at the cutoff; one not
-    recorded or not executed by then is not applied. `tolerance` is the relative error allowed on
-    a ratio."""
+    recorded or not executed by then is not applied. `tolerance` is the relative error allowed
+    between two prices of one session."""
     if any(fetch.fetched_at > cutoff for fetch in fetches):
         raise ValueError("a fetch is later than the cutoff")
-    scaled: list[dict[date, float] | None] = [dict(fetch.closes) for fetch in fetches]
+    divisors: list[dict[date, float] | None] = [dict.fromkeys(f.closes, 1.0) for f in fetches]
     for split in sorted(splits, key=lambda s: (s.effective_date, s.action_id)):
-        old_close, new_open, new_close = _boundary(split.effective_date)
+        boundary = _boundary(split.effective_date)
+        if boundary is None:
+            return [None] * len(fetches)
+        old_close, new_open, new_close = boundary
         if split.recorded_at > cutoff or new_open > cutoff:
             continue
         # Splits before this one are already applied, so only this one can separate two fetches.
+        scaled = [_scaled(f, d) for f, d in zip(fetches, divisors, strict=True)]
         before = [c for f, c in zip(fetches, scaled, strict=True) if c and f.fetched_at < old_close]
         # Any later tail counts against a fetch; only a proven one places a fetch.
+        proven_from = max(new_close, split.recorded_at)
         tails = [
-            closes
-            for fetch, closes in zip(fetches, scaled, strict=True)
-            if closes and fetch.fetched_at >= max(new_close, split.recorded_at)
+            c for f, c in zip(fetches, scaled, strict=True) if c and f.fetched_at >= proven_from
         ]
-        proven = [
-            tail
+        compared = [
+            (tail, _on_old_scale(old, tail, split, tolerance))
             for tail in tails
-            if any(_on_old_scale(old, tail, split, tolerance) is True for old in before)
+            for old in before
+            if _ratio(old, tail, split.effective_date) is not None
         ]
-        result = list(scaled)
+        proven = [tail for tail, old in compared if old is True]
+        disproved = bool(compared) and not proven
         for i, (fetch, closes) in enumerate(zip(fetches, scaled, strict=True)):
-            if not closes or split.action_id in fetch.reflects:
+            if not closes or min(closes) > split.effective_date:
                 continue
-            if min(closes) > split.effective_date:
+            if fetch.reflects & (split.replaces | {split.action_id}):
                 continue
+            readings = {_on_old_scale(closes, tail, split, tolerance) for tail in proven}
             if fetch.fetched_at < old_close:
-                shared = [t for t in tails if _ratio(closes, t, split.effective_date) is not None]
-                old = (
-                    True
-                    if not shared
-                    or any(_on_old_scale(closes, tail, split, tolerance) is True for tail in shared)
-                    else None
-                )
+                shares_a_tail = any(_ratio(closes, t, split.effective_date) for t in tails)
+                old = True in readings if shares_a_tail else not disproved
+                placed: bool | None = True if old else None
             else:
-                readings = {_on_old_scale(closes, tail, split, tolerance) for tail in proven}
                 readings.discard(None)
-                old = readings.pop() if len(readings) == 1 else None
-            if old is None:
-                result[i] = None
-            elif old:
-                result[i] = {
-                    day: price / split.factor if day <= split.effective_date else price
-                    for day, price in closes.items()
+                placed = readings.pop() if len(readings) == 1 else None
+            current = divisors[i]
+            if placed is None or current is None:
+                divisors[i] = None
+            elif placed:
+                divisors[i] = {
+                    day: d * split.factor if day <= split.effective_date else d
+                    for day, d in current.items()
                 }
-        scaled = result
-    return scaled
+    return _agreeing(fetches, divisors, tolerance)
 
 
-def _boundary(effective_date: date) -> tuple[datetime, datetime, datetime]:
-    """The close of the last old-scale session, and the open and close of the first new one."""
-    year = effective_date.year
-    sessions = nyse_sessions(date(year - 1, 12, 1), date(year + 1, 1, 31))
+def _agreeing(
+    fetches: Sequence[FetchRecord],
+    divisors: Sequence[dict[date, float] | None],
+    tolerance: float,
+) -> list[dict[date, float] | None]:
+    """The last check, which trusts no split record: fetches that end with different prices for one
+    finished session are all refused, since nothing says which is right. It catches a wrong
+    effective date or factor, a vendor that adjusts early and a split nobody recorded, wherever two
+    fetches overlap. A large price correction refuses too."""
+    by_day: dict[date, list[tuple[int, float]]] = {}
+    for i, (fetch, own) in enumerate(zip(fetches, divisors, strict=True)):
+        for day, price in (_scaled(fetch, own) or {}).items():
+            by_day.setdefault(day, []).append((i, price))
+    refused: set[int] = set()
+    for day, prices in by_day.items():
+        if len(prices) < 2:
+            continue
+        close = _session_bounds(day)[day][1]
+        final = [(i, p) for i, p in prices if fetches[i].fetched_at >= close and _usable(p)]
+        values = [p for _, p in final]
+        if values and not math.isclose(min(values), max(values), rel_tol=tolerance):
+            refused.update(i for i, _ in final)
+    return [None if i in refused else own for i, own in enumerate(divisors)]
+
+
+def _scaled(fetch: FetchRecord, divisors: dict[date, float] | None) -> dict[date, float] | None:
+    if divisors is None:
+        return None
+    return {day: price / divisors[day] for day, price in fetch.closes.items()}
+
+
+def _usable(price: float) -> bool:
+    return math.isfinite(price) and price > 0
+
+
+def _session_bounds(day: date) -> dict[date, tuple[datetime, datetime]]:
+    return nyse_sessions(date(day.year - 1, 12, 1), date(day.year + 1, 1, 31))
+
+
+def _boundary(effective_date: date) -> tuple[datetime, datetime, datetime] | None:
+    """The close of the last old-scale session, and the open and close of the first new one. None
+    when the recorded date is no session, so the record cannot be right."""
+    sessions = _session_bounds(effective_date)
     if effective_date not in sessions:
-        raise ValueError(f"split effective date {effective_date} is not a session")
+        return None
     following = min(day for day in sessions if day > effective_date)
     return sessions[effective_date][1], *sessions[following]
 
@@ -125,7 +170,7 @@ def _ratio(
     """`closes` over `other` on their last shared session up to `through` with two usable prices."""
     for day in sorted(closes.keys() & other.keys(), reverse=True):
         a, b = closes[day], other[day]
-        if day <= through and math.isfinite(a) and math.isfinite(b) and a > 0 and b > 0:
+        if day <= through and _usable(a) and _usable(b):
             return a / b
     return None
 

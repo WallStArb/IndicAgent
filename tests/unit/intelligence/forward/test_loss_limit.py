@@ -8,6 +8,7 @@ import pytest
 from src.intelligence.bars.sessions import nyse_sessions
 from src.intelligence.forward.loss_limit import DelistingRecord, loss_limit_check
 from src.intelligence.forward.positions import SignalRowRecord
+from src.intelligence.forward.price_scale import FetchRecord, RecordedSplitRecord, scale_divisors
 
 START = date(2027, 1, 19)
 DAYS = list(nyse_sessions(START, date(2027, 2, 12)))
@@ -162,3 +163,49 @@ def test_the_result_holds_no_profit():
         "n_not_entered",
         "n_late",
     }
+
+
+def test_an_exit_without_an_open_waits_for_the_next_one():
+    rows = _one_signal({"A": 0.5, "C": 0.5})  # bought on d1, due out on d6
+    steady = [100] * 9
+    fall = _opens(A=[100] * 6 + [None, 1, 1], C=steady)
+    got = _check(rows, fall, through=DAYS[8])
+    assert (got.breached, got.n_carried) == (True, 1)
+    sold = _opens(A=[100] * 7 + [1, 1], C=steady)  # sold on d6, so the fall is not ours
+    assert not _check(rows, sold, through=DAYS[8]).breached
+
+
+def test_an_exit_without_an_open_books_the_delisting():
+    rows = _one_signal({"A": 0.5, "C": 0.5})
+    opens = _opens(A=[100] * 6, C=[100] * 9)
+    gone = {"A": DelistingRecord(last_session=DAYS[6])}
+    got = _check(rows, opens, through=DAYS[8], delistings=gone, delisting_return=-1.0)
+    assert got.breached
+
+
+@pytest.mark.parametrize("bad", [float("nan"), 0.1, -1.5])
+def test_a_meaningless_delisting_return_refuses(bad):
+    with pytest.raises(ValueError):
+        _check(_one_signal({"A": 1.0}), _opens(A=[100] * 5), delisting_return=bad)
+
+
+def test_a_split_recorded_late_inside_a_held_tranche_gives_no_false_loss():
+    sessions = nyse_sessions(DAYS[0], DAYS[-1])
+    night = [sessions[day][1] + timedelta(hours=3) for day in DAYS]
+    served = {k: [200.0 if i <= 3 and k <= 3 else 100.0 for i in range(k + 1)] for k in range(14)}
+    fetches = [
+        FetchRecord(night[k], {DAYS[i]: served[k][i] for i in range(max(0, k - first), k + 1)})
+        for k in range(14)
+        for first in ([0, 12] if k == 13 else [0])
+    ]
+    split = RecordedSplitRecord("a", DAYS[3], 2.0, night[12])  # nine sessions after it happened
+    divisors = scale_divisors(fetches, [split], night[13], tolerance=0.01)
+    assert None not in divisors
+    opens = {}
+    for fetch, own in zip(fetches, divisors, strict=True):
+        opens |= {day: price / own[day] for day, price in fetch.closes.items()}
+    rows = _one_signal({"A": 1.0})
+    got = _check(rows, {"A": opens}, limit=0.001, through=DAYS[13])
+    assert (got.evaluated, got.breached) == (True, False)
+    raw = {day: fetch.closes[day] for fetch in fetches[:14] for day in fetch.closes}
+    assert _check(rows, {"A": raw}, limit=0.001, through=DAYS[13]).breached

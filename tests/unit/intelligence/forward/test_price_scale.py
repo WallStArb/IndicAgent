@@ -6,7 +6,7 @@ from datetime import date, timedelta
 import pytest
 
 from src.intelligence.bars.sessions import nyse_sessions
-from src.intelligence.forward.price_scale import FetchRecord, RecordedSplitRecord, on_one_scale
+from src.intelligence.forward.price_scale import FetchRecord, RecordedSplitRecord, scale_divisors
 
 SESSIONS = nyse_sessions(date(2027, 1, 4), date(2027, 3, 31))
 DAYS = list(SESSIONS)
@@ -34,7 +34,12 @@ def _split(recorded=EFF + 1, factor=2.0, eff=EFF, action="a"):
 
 
 def _scale(fetches, splits=None, cutoff=40):
-    return on_one_scale(fetches, splits or [_split()], _night(cutoff), tolerance=0.01)
+    splits = [_split()] if splits is None else splits
+    divisors = scale_divisors(fetches, splits, _night(cutoff), tolerance=0.01)
+    return [
+        None if own is None else {day: fetch.closes[day] / own[day] for day in fetch.closes}
+        for fetch, own in zip(fetches, divisors, strict=True)
+    ]
 
 
 def _is_true(got):
@@ -150,3 +155,43 @@ def test_a_fetch_after_the_cutoff_refuses():
 def test_an_unusable_factor_refuses(factor):
     with pytest.raises(ValueError, match="factor"):
         _split(factor=factor)
+
+
+@pytest.mark.parametrize("recorded_eff", [EFF - 1, EFF + 1])
+def test_an_effective_date_one_session_off_never_mis_scales(recorded_eff):
+    nights = [_fetch(i, first=i - 3) for i in range(EFF - 4, EFF + 6)]
+    got = _scale(nights, [_split(eff=recorded_eff, recorded=EFF + 2)])
+    assert all(closes is None or _is_true(closes) for closes in got)
+    if recorded_eff < EFF:  # one late places these fetches right: none was served unadjusted then
+        assert None in got
+
+
+def test_a_wrong_factor_refuses_the_base_too():
+    base, nights = _fetch(5, first=0), [_fetch(i, first=i - 3) for i in range(EFF - 4, EFF + 6)]
+    assert _scale([base, *nights], [_split(factor=3.0)])[0] is None
+
+
+def test_a_split_nobody_recorded_refuses_where_fetches_overlap():
+    got = _scale([_fetch(EFF, first=15), _fetch(EFF + 2, first=15)], [])
+    assert got == [None, None]
+
+
+def test_a_vendor_that_adjusts_early_refuses_where_fetches_overlap():
+    early = _fetch(EFF - 1, first=15, adjusted=True)
+    assert _scale([early, _fetch(EFF - 2, first=15)])[0] is None
+
+
+def test_a_bar_of_an_unfinished_session_does_not_refuse():
+    done = _fetch(10, adjusted=True)
+    partial = FetchRecord(SESSIONS[DAYS[10]][0] + timedelta(hours=1), {DAYS[10]: 1.0})
+    assert _is_true(_scale([done, partial], [])[0])
+
+
+def test_a_corrected_split_is_still_known_to_the_base_that_reflects_it():
+    corrected = RecordedSplitRecord("c", DAYS[EFF], 2.0, _night(EFF + 5), frozenset({"a"}))
+    assert _is_true(_scale([_fetch(30, first=0, reflects={"a"})], [corrected])[0])
+
+
+def test_an_effective_date_that_is_no_session_refuses_the_name_not_the_run():
+    split = RecordedSplitRecord("a", date(2027, 1, 30), 2.0, _night(EFF + 1))
+    assert _scale([_fetch(10), _fetch(30)], [split]) == [None, None]
