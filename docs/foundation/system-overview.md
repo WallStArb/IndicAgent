@@ -6,7 +6,8 @@
 One page that places every part of the system and names the one file that owns each fact. It holds no
 values, counts or run ids: those are kept in the owner file named in the last section. The adopted design is
 `docs/plans/2026-09-26-unified-research-to-production-design.md`; this page is the map, the design is the
-argument.
+argument. For a reader who has not seen the code, start with
+[how the system works](how-the-system-works.md).
 
 ## Pipeline
 

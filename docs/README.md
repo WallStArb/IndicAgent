@@ -32,6 +32,7 @@ WHY+WHAT: principles, naming rules, AI working rules. These change rarely.
 
 | File | Description |
 |------|-------------|
+| `how-the-system-works.md` | The architecture, the process and their reasons, for an outside reader; includes known limits |
 | `north-star-truths.md` | The twenty-two truths in plain language, and where each is enforced |
 | `principles.md` | Renaissance principles applied to market intelligence |
 | `ic-measurement-methodology.md` | IC measurement rules as built (`src/intelligence/measure/`) |

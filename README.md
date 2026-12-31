@@ -157,6 +157,7 @@ Docs in `docs/foundation/` carry a verification contract: a document marked `Sta
 
 | Document | Covers |
 |---|---|
+| [How the system works](docs/foundation/how-the-system-works.md) | The architecture, the process and their reasons, for a reader who has not seen the code |
 | [North star truths](docs/foundation/north-star-truths.md) | The twenty-two truths and where each is enforced |
 | [Principles](docs/foundation/principles.md) | The detailed principles, design frame and decision heuristics |
 | [Look counting](docs/foundation/look-counting.md) | What a look is and how the count is declared and checked |
