@@ -206,9 +206,14 @@ def _utc_date(ts: datetime) -> date:
 
 # The lineage note's selection field when selection was deferred (bulk path, vendor unranked).
 SELECTION_DEFERRED = "deferred_unranked"
+SELECTION_RAW_ONLY = "deferred_raw_only"  # the caller asked for raw alone
 
 
-def _lineage_note(lineage: Mapping[str, Any] | None, horizon: datetime | None) -> str | None:
+def _lineage_note(
+    lineage: Mapping[str, Any] | None,
+    horizon: datetime | None,
+    deferred: str = SELECTION_DEFERRED,
+) -> str | None:
     """The load-detail note a loader's lineage becomes: sorted JSON with the selection horizon
     added (a lineage that already names a horizon is overwritten: the contract's is the one the
     canonical rows were rescaled by). A deferred selection (`horizon` None) records
@@ -217,7 +222,7 @@ def _lineage_note(lineage: Mapping[str, Any] | None, horizon: datetime | None) -
     if lineage is None:
         return None
     added = (
-        {"horizon": None, "selection": SELECTION_DEFERRED}
+        {"horizon": None, "selection": deferred}
         if horizon is None
         else {"horizon": horizon.isoformat()}
     )
@@ -812,6 +817,7 @@ def apply_raw_contract_batch(
     params: RawContractParams,
     lineage_by_symbol: Mapping[str, Mapping[str, Any]] | None = None,
     request_ids: list[uuid.UUID] | None = None,
+    select: bool = True,
 ) -> IngressResult:
     """`apply_raw_contract` for one `RawBatch`, set-based, in the caller's transaction under the
     bar-writer role: one ohlcv_load row per series-chunk with the same counts, outcome and detail,
@@ -823,6 +829,9 @@ def apply_raw_contract_batch(
     the unselected count, which ops_selection_gate --compare measures instead (design section
     6). `n_selection_deferred` then counts the series-chunks and the lineage note records
     `"horizon": null, "selection": "deferred_unranked"`.
+
+    `select` False writes raw alone for a ranked vendor too (the note says
+    `"selection": "deferred_raw_only"`): canonical then lacks these rows until a reselect.
 
     `lineage_by_symbol` names each symbol's lineage (every symbol of the batch when given);
     `request_ids` one request id per series-chunk (fresh ids by default). `new_timestamps` is
@@ -843,7 +852,9 @@ def apply_raw_contract_batch(
             # --reselect that ranks this vendor either committed first (seen here, so the batch
             # is selected) or waits for this commit and then selects these rows itself
             lock_selections(cur, batch_symbols(batch), batch.timeframe)
-        deferred = direct and not vendor_is_ranked(cur, batch.timeframe, batch.vendor)
+        unranked = direct and not vendor_is_ranked(cur, batch.timeframe, batch.vendor)
+        deferred = direct and (unranked or not select)
+        why = SELECTION_DEFERRED if unranked else SELECTION_RAW_ONLY
         horizon = None if deferred else datetime.now(UTC)
         notes: dict[str, str | None] = {}
         symbol_files: dict[str, list[tuple[str, str, str, str]] | None] = {}
@@ -852,7 +863,7 @@ def apply_raw_contract_batch(
             if symbol not in notes:
                 lineage = None if lineage_by_symbol is None else lineage_by_symbol[symbol]
                 rest, symbol_files[symbol] = split_file_lineage(lineage)
-                notes[symbol] = _lineage_note(rest, horizon)
+                notes[symbol] = _lineage_note(rest, horizon, why)
         ids = file_ids(cur, [f for fs in symbol_files.values() if fs for f in fs])
         load_rows: list[tuple] = []
         for key, (start, stop) in enumerate(zip(bounds[:-1], bounds[1:], strict=True)):

@@ -308,8 +308,9 @@ class _FakeCursor:
     """symbol, ticker_event and instruments answers for run(): one active name with a span, one
     inactive name with neither a span nor a gap row (or, when `span_for_dead`, with a span)."""
 
-    def __init__(self, span_for_dead: bool = False, doubted: tuple = ()):
+    def __init__(self, span_for_dead: bool = False, doubted: tuple = (), members=("AAPL",)):
         self.span_for_dead = span_for_dead
+        self.members = members
         self.doubted = doubted
         self.sql = ""
 
@@ -321,8 +322,10 @@ class _FakeCursor:
             return [(symbol,) for symbol in self.doubted]
         if "stage2_pit" in self.sql:  # read_all_symbols
             return [("AAPL",), ("DEAD",)]
-        if "universe_membership" in self.sql:
+        if "universe_membership WHERE tier_5m" in self.sql:
             return [("AAPL",)]  # the 5m tier: AAPL only
+        if "universe_membership WHERE symbol" in self.sql:
+            return [(symbol,) for symbol in self.members]
         if "ticker_event" in self.sql:
             rows = [("e1", "AAPL", "AAPL", date(2003, 9, 10), None)]
             if self.span_for_dead:
@@ -593,6 +596,38 @@ def test_a_5m_symbols_file_refuses_a_name_outside_the_tier(monkeypatch, tmp_path
     argv = ["--timeframe", "5m", "--years", "2010", "--apply", "--symbols-file", str(names)]
     assert _run_loader(monkeypatch, tmp_path, argv, _FakeCursor(span_for_dead=True)) == 2
     assert "1 listed symbols have no tier_5m row: ['DEAD']" in capsys.readouterr().out
+
+
+def test_a_raw_only_load_takes_a_member_outside_the_tier(monkeypatch, tmp_path, capsys):
+    names = tmp_path / "names.txt"
+    names.write_text("DEAD\n")
+    argv = ["--timeframe", "5m", "--years", "2010", "--apply", "--raw-only"]
+    argv += ["--symbols-file", str(names)]
+    cursor = _FakeCursor(span_for_dead=True, members=("AAPL", "DEAD"))
+    with pytest.raises(_Reached):  # past the gate, to the first file
+        _run_loader(monkeypatch, tmp_path, argv, cursor)
+
+
+def test_a_raw_only_load_refuses_a_name_in_no_universe_month(monkeypatch, tmp_path, capsys):
+    names = tmp_path / "names.txt"
+    names.write_text("DEAD\n")
+    argv = ["--timeframe", "5m", "--years", "2010", "--apply", "--raw-only"]
+    argv += ["--symbols-file", str(names)]
+    assert _run_loader(monkeypatch, tmp_path, argv, _FakeCursor(span_for_dead=True)) == 2
+    assert "1 listed symbols have no universe_membership row" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        ["--timeframe", "1d", "--symbols-file", "names.txt"],
+        ["--timeframe", "5m"],
+        ["--timeframe", "5m", "--symbols-file", "names.txt", "--identity-file", "check.json"],
+    ],
+)
+def test_raw_only_is_5m_with_a_symbols_file_and_records_no_month(extra):
+    with pytest.raises(SystemExit):
+        loader.main(["--years", "2010", "--raw-only", *extra])
 
 
 def test_a_symbols_file_restricts_the_spans(monkeypatch, tmp_path, capsys):

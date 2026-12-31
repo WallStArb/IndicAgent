@@ -540,6 +540,24 @@ def test_an_unranked_vendor_defers_selection_and_claims_no_horizon(monkeypatch):
     assert len(written) == 1 and len(written[0]["load_ids"]) == 2
 
 
+def test_a_raw_only_load_of_a_ranked_vendor_selects_nothing_and_says_so(monkeypatch):
+    written, selected = _patch_writer(monkeypatch, [CLS_NEW] * 3)
+    conn = FakeConn(ranked=True)
+    result = contract.apply_raw_contract_batch(
+        conn,
+        _two_series(),
+        caller="test",
+        params=_ContractParams(),
+        lineage_by_symbol={"AAA": {}, "BBB": {}},
+        select=False,
+    )
+    assert selected == [] and len(written) == 1
+    assert result.n_selection_deferred == 2
+    (loads,) = conn.cur.sql("INSERT INTO ohlcv_load")
+    note = json.loads(loads[2][0][12].removeprefix("lineage: "))
+    assert note == {"horizon": None, "selection": "deferred_raw_only"}
+
+
 def test_a_ranked_vendor_selects_each_symbols_span_and_records_the_horizon(monkeypatch):
     _, selected = _patch_writer(monkeypatch, [CLS_NEW] * 3)
     conn = FakeConn(ranked=True)

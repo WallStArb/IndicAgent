@@ -45,6 +45,10 @@ Every instrument with a Massive span is mapped otherwise, so a 5m ``--apply`` re
 and every listed symbol must hold a ``tier_5m`` row in ``universe_membership`` (5m is the
 liquidity tier, its own gate; design note 2026-12-03, the tier load of the names with no 5m).
 
+``--raw-only`` (5m) writes ``ohlcv_raw`` and selects nothing, for names whose raw is read through
+the selection rules but whose canonical 5m is not wanted yet (the session window price, todo 442;
+owner 2026-12-26, load all names). Any ``universe_membership`` name may be listed.
+
 ``--identity-file PATH`` (today's ``identity_check.json``) makes the load count: on exit 0 one
 ``ohlcv_feed_load`` row records the month's day files and the names whose identity was unresolved.
 A load that could not be recorded truthfully is refused before it starts (`_feed_load_plan`): it must
@@ -300,6 +304,15 @@ def outside_tier(cur: Any, symbols: Sequence[str]) -> list[str]:
     )
     tier = {row[0] for row in cur.fetchall()}
     return [s for s in symbols if s not in tier]
+
+
+def non_members(cur: Any, symbols: Sequence[str]) -> list[str]:
+    """The listed symbols in no universe month (the gate of a --raw-only 5m load)."""
+    cur.execute(
+        "SELECT DISTINCT symbol FROM universe_membership WHERE symbol = ANY(%s)", (list(symbols),)
+    )
+    member = {row[0] for row in cur.fetchall()}
+    return [s for s in symbols if s not in member]
 
 
 def checked_symbols(all_tickers: bool, active: Sequence[str], every: Sequence[str]) -> list[str]:
@@ -681,6 +694,7 @@ def run(args: argparse.Namespace) -> int:
 
 def _load_years(args: argparse.Namespace) -> int:
     symbols_file = getattr(args, "symbols_file", None)
+    raw_only = getattr(args, "raw_only", False)  # the nightly's Namespace has no such flag
     if args.timeframe == "5m" and args.apply and symbols_file is None:
         # every instrument with a Massive span is mapped: a bare 5m write loads 5m for all of them
         # (the nightly leaf calls run() too, so the refusal lives here, not in the parser)
@@ -700,9 +714,12 @@ def _load_years(args: argparse.Namespace) -> int:
             active = read_active_symbols(cur)
             every = read_all_symbols(cur) if args.all_tickers else []
             doubted = read_doubted(cur)
-            outside = outside_tier(cur, listed) if listed and args.timeframe == "5m" else []
+            gate, row = (
+                (non_members, "universe_membership") if raw_only else (outside_tier, "tier_5m")
+            )
+            outside = gate(cur, listed) if listed and args.timeframe == "5m" else []
         if outside:
-            print(f"FAIL: {len(outside)} listed symbols have no tier_5m row: {outside[:20]}")
+            print(f"FAIL: {len(outside)} listed symbols have no {row} row: {outside[:20]}")
             return 2
         if listed is not None:
             keep = set(listed)
@@ -783,7 +800,7 @@ def _load_years(args: argparse.Namespace) -> int:
                 reports[year][-1].misstamped_rows = len(excluded)
                 if args.apply:
                     if batch.month != (day.year, day.month):
-                        batch, loaded = _flush(conn, ingress, batch, loaded)
+                        batch, loaded = _flush(conn, ingress, batch, loaded, select=not raw_only)
                         batch.month = (day.year, day.month)
                     with conn.cursor() as cur:
                         batch.add(day, path, bars, mapping, volume_epoch_id(cur, day))
@@ -811,7 +828,7 @@ def _load_years(args: argparse.Namespace) -> int:
                 status = 4
                 break
             if args.apply:
-                batch, loaded = _flush(conn, ingress, batch, loaded)
+                batch, loaded = _flush(conn, ingress, batch, loaded, select=not raw_only)
                 word = load_status(
                     apply=True,
                     unselected=loaded.n_unselected,
@@ -1008,7 +1025,7 @@ class MonthBatch:
             for symbol, files in self.files.items()
         }
 
-    def flush(self, conn, ingress, params) -> LoadResult:
+    def flush(self, conn, ingress, params, *, select: bool = True) -> LoadResult:
         """Raw-only capture (Massive is not a fetcher source: no request rows, no coverage)."""
         return load_batch(
             conn,
@@ -1016,16 +1033,19 @@ class MonthBatch:
             caller=f"massive-{ingress.timeframe}-load",
             params=params,
             lineage_by_symbol=self.lineage(),
+            select=select,
         )
 
 
-def _flush(conn, ingress, batch: MonthBatch, loaded: LoadResult) -> tuple[MonthBatch, LoadResult]:
+def _flush(
+    conn, ingress, batch: MonthBatch, loaded: LoadResult, *, select: bool = True
+) -> tuple[MonthBatch, LoadResult]:
     """Write the collected month; returns an empty batch and the running total."""
     if not any(len(part[0]) for part in batch.parts):  # no mapped bar this month
         return MonthBatch(), loaded
     with conn.cursor() as cur:
         params = read_raw_params(cur)
-    return MonthBatch(), _sum(loaded, batch.flush(conn, ingress, params))
+    return MonthBatch(), _sum(loaded, batch.flush(conn, ingress, params, select=select))
 
 
 def _sum(total: LoadResult, result: LoadResult) -> LoadResult:
@@ -1190,7 +1210,14 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="today's identity_check.json: record the month as loaded when this load exits 0",
     )
+    parser.add_argument(
+        "--raw-only",
+        action="store_true",
+        help="5m: write ohlcv_raw and leave canonical alone; any universe member may be listed",
+    )
     args = parser.parse_args(argv)
+    if args.raw_only and (args.timeframe != "5m" or not args.symbols_file or args.identity_file):
+        parser.error("--raw-only is 5m with --symbols-file, and records no month (--identity-file)")
     if args.years != sorted(args.years, reverse=True):
         parser.error("--years must be newest first")
     if args.all_tickers and args.timeframe != "1d":

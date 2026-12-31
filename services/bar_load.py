@@ -463,12 +463,14 @@ def load_batch(
     request_ids: list | None = None,
     max_rows: int | None = None,
     on_group: Callable[[int, int], None] | None = None,
+    select: bool = True,
 ) -> LoadResult:
     """Write a `RawBatch` to ohlcv_raw through the bulk contract, one transaction per packed group
     of whole series-chunks of at most `max_rows` rows (default the APR
     infra.ohlcv_observation.copy_batch_rows), under `persist_chunk_atomically`'s rules: an idle
     connection, the bar-writer role set locally, everything of a group committed together. Raw
-    only: no request rows, no coverage. Rerunning is the resume: committed groups classify as
+    only: no request rows, no coverage. `select` False leaves canonical untouched. Rerunning is
+    the resume: committed groups classify as
     unchanged. `on_group(rows_done, rows_total)` reports progress after each commit."""
     groups = pack_series_chunks(np.diff(batch.key_bounds()), max_rows or params.write.batch_rows)
     result = LoadResult()
@@ -488,6 +490,7 @@ def load_batch(
                 params=params,
                 lineage_by_symbol=lineage_by_symbol,
                 request_ids=None if request_ids is None else list(request_ids[first:stop]),
+                select=select,
             )
         _record_raw_write(group.vendor, group.kind, ingress, time.monotonic() - started)
         result = result.plus(ingress)
