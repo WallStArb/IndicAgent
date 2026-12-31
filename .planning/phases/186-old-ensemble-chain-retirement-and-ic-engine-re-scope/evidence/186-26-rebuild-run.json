@@ -1,0 +1,6 @@
+{
+  "status": "stub, cut 2026-12-31",
+  "outcome": "Precondition check of the 186-26 rebuild, 2026-10-29T21:46Z: PRECONDITIONS_FAILED, 4 of 9 gates failed. The rebuild rows written later were discarded by migration 569 (owner 2026-11-04).",
+  "cited_by": "production/migrations/569_discard_186_26_rebuild_rows.sql",
+  "full_text": "git show d4c1f5753:.planning/phases/186-old-ensemble-chain-retirement-and-ic-engine-re-scope/evidence/186-26-rebuild-run.json"
+}
