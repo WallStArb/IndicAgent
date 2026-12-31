@@ -28,6 +28,7 @@ from typing import Any
 
 import asyncpg
 import psycopg
+from psycopg.types.json import Jsonb
 
 from services.bar_selection import (
     canonical_winners,
@@ -36,20 +37,40 @@ from services.bar_selection import (
     session_window,
 )
 from services.ohlcv_ingress_contract import read_raw_params
-from src.config.apr_read import read_apr, read_apr_value
+from src.config.apr_read import read_apr_value
 from src.config.settings import get_settings
 from src.core.agent.base_batch import BaseBatch
 from src.intelligence.bars.selection import session_date
-from src.intelligence.bars.window_price import BasisMismatch, DailyBar, window_prices
+from src.intelligence.bars.window_price import (
+    PARAM_KEYS,
+    BasisMismatch,
+    DailyBar,
+    build_code_key,
+    window_prices,
+)
 
 _TIMEFRAME = "5m"
 _LOCK_KEY = 6540442  # advisory lock: one build at a time (the table's one writer)
-_APR_PREFIX = "infra.bars.window_price."
-_SPLIT_SIZED_KEY = "infra.bars.split_gap.min_ratio"
 
 _SYMBOLS_SQL = "SELECT symbol FROM instruments ORDER BY symbol"
 _BUILT_SQL = (
     "SELECT DISTINCT symbol FROM session_window_price "
+    "WHERE split_horizon = %s AND build_start = %s AND build_end = %s"
+)
+_RECORD_SQL = (
+    "SELECT code_key, params FROM session_window_price_build "
+    "WHERE split_horizon = %s AND build_start = %s AND build_end = %s"
+)
+# A full build, new or resumed, is open until it has been through every name.
+_OPEN_SQL = (
+    "INSERT INTO session_window_price_build "
+    "(split_horizon, build_start, build_end, code_key, params, names) "
+    "VALUES (%s, %s, %s, %s, %s, %s) "
+    "ON CONFLICT (split_horizon, build_start, build_end) "
+    "DO UPDATE SET names = EXCLUDED.names, completed_at = NULL"
+)
+_CLOSE_SQL = (
+    "UPDATE session_window_price_build SET completed_at = now(), off_basis = %s "
     "WHERE split_horizon = %s AND build_start = %s AND build_end = %s"
 )
 _DAILY_SQL = (
@@ -109,15 +130,21 @@ def to_build(symbols: Sequence[str], built: set[str], *, named: bool) -> list[st
 
 
 def read_params(cur: Any) -> WindowParams:
-    values = read_apr(cur, patterns=[_APR_PREFIX + "%"])
-    return WindowParams(
-        open_offset_minutes=values[_APR_PREFIX + "open_offset_minutes"],
-        close_offset_minutes=values[_APR_PREFIX + "close_offset_minutes"],
-        tolerance_bp=values[_APR_PREFIX + "range_tolerance_bp"],
-        close_tolerance_bp=values[_APR_PREFIX + "close_tolerance_bp"],
-        close_run_sessions=values[_APR_PREFIX + "close_run_sessions"],
-        split_sized_ratio=read_apr_value(cur, _SPLIT_SIZED_KEY),
-    )
+    values = {name: read_apr_value(cur, key) for name, key in PARAM_KEYS.items()}
+    return WindowParams(**values)
+
+
+def record_refusal(record: Any, code_key: str, params: Mapping, *, named: bool) -> str | None:
+    """Why this run may not add rows under the horizon's build record (None: it may). Rows of one
+    horizon come from one code and one set of parameters; a named rebuild repairs a full build."""
+    if record is None:
+        return "no full build on record to repair with --symbols" if named else None
+    built_key, built_params = record
+    if built_key != code_key:
+        return "the build on record used other code: start a new --horizon"
+    if built_params != params:
+        return "the build on record used other parameters: start a new --horizon"
+    return None
 
 
 def read_daily_bars(cur: Any, symbol: str, start: date, end: date) -> dict[date, DailyBar]:
@@ -247,7 +274,15 @@ class SessionWindowPriceWriter(BaseBatch):
             if symbols is None:
                 cur.execute(_SYMBOLS_SQL)
                 symbols = [row[0] for row in cur.fetchall()]
-            cur.execute(_BUILT_SQL, (self._horizon, self._start, self._end))
+            span = (self._horizon, self._start, self._end)
+            code_key, stored = build_code_key(), asdict(params)
+            cur.execute(_RECORD_SQL, span)
+            refusal = record_refusal(cur.fetchone(), code_key, stored, named=named)
+            if self._apply and refusal is not None:  # a dry run writes nothing
+                raise RuntimeError(refusal)
+            if self._apply and not named:
+                cur.execute(_OPEN_SQL, (*span, code_key, Jsonb(stored), symbols))
+            cur.execute(_BUILT_SQL, span)
             built = {row[0] for row in cur.fetchall()}
             self.logger.info(
                 "session_window_price.start",
@@ -273,6 +308,9 @@ class SessionWindowPriceWriter(BaseBatch):
                 if self._report_path:
                     with self._report_path.open("a") as out:
                         out.write(report.to_json() + "\n")
+            # every name has been through: the record closes, off-basis names listed
+            if self._apply and not named:
+                cur.execute(_CLOSE_SQL, (failed, *span))
         if failed:
             raise RuntimeError(f"{len(failed)} names off one split basis, none written: {failed}")
 

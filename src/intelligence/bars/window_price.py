@@ -13,14 +13,44 @@ reads the row.
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
+from pathlib import Path
 
 from src.intelligence.bars.selection import Candidate, session_date
 from src.intelligence.bars.sessions import nyse_sessions
 
 _BAR = timedelta(minutes=5)
+
+
+# The files that define a stored price: a build record carries their hash, and S0 refuses a build
+# made by other code.
+CODE_FILES = (
+    "src/intelligence/bars/window_price.py",
+    "src/intelligence/bars/selection.py",
+    "services/bar_selection.py",
+    "services/session_window_price_writer.py",
+)
+# The registry keys of a build's parameters, by WindowParams field.
+PARAM_KEYS = {
+    "open_offset_minutes": "infra.bars.window_price.open_offset_minutes",
+    "close_offset_minutes": "infra.bars.window_price.close_offset_minutes",
+    "tolerance_bp": "infra.bars.window_price.range_tolerance_bp",
+    "close_tolerance_bp": "infra.bars.window_price.close_tolerance_bp",
+    "close_run_sessions": "infra.bars.window_price.close_run_sessions",
+    "split_sized_ratio": "infra.bars.split_gap.min_ratio",
+}
+
+
+def build_code_key(root: Path | None = None) -> str:
+    """sha256 over CODE_FILES under `root` (this repository by default)."""
+    base = Path(__file__).resolve().parents[3] if root is None else root
+    digest = hashlib.sha256()
+    for path in CODE_FILES:
+        digest.update(path.encode() + b"\0" + (base / path).read_bytes() + b"\0")
+    return digest.hexdigest()
 
 
 class BasisMismatch(ValueError):
