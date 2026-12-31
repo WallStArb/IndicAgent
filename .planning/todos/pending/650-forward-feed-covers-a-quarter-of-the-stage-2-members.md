@@ -137,8 +137,6 @@ check (`_STALE_SPLITS_SQL`) and derivation's `action_since` test can miss a row 
 
 ## 5m policy and the selection gate
 
-- [ ] The selection gate skips held sessions without counting them, so a frozen
-      name compares clean. Add a held count to its report (built, review owed: `wip/166a8e-650-heldcount-1226`, todo 863).
 - [ ] 5m policy, non-tier names: a Massive-primary session with no Massive row is held even with an Alpaca
       fallback, so the 186 active names outside `tier_5m` get no new canonical 5m unless each has an
       Alpaca-primary row or joins the Massive load.
