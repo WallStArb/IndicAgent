@@ -4,7 +4,7 @@
 "Validate the practical impact first ... if the shift is negligible, the bias is small in
 practice and this can be deprioritized; if IC materially changes, this must land before any
 regime-stratified result is trusted." (`todo 034 (closed, in git history)`,
-folded into `.planning/todos/deferred/026-hmm-regime-audit-optimization.md`.)
+folded into `.planning/todos/pending/858-macro-and-sector-regime-layer.md`.)
 
 **Script:** scripts/analysis/hmm_regime_parameter_lookahead_pilot_spy_1h.py (deleted; in git history)
 

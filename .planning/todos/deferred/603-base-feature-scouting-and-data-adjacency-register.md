@@ -58,6 +58,4 @@ The scouting ladder is the other half of the standing hypothesis-generating mach
 
 ## Merged from todo 606 (triage 2026-12-13)
 
-- [ ] (606) A stored-column landing registers its `concept_registry` candidate row in the same change (`ConceptRegistryService` or the migration 585 template).
-- [ ] (606) CI reconciliation: every stored numeric `feature_vectors` column has a concept row; every active row has a column or a kernel-only annotation.
-- [ ] (606) Fix the stale "reasons are unpersisted" help text in `scripts/ops/alpha/ops_concept_registry_override.py`.
+The three concept-row boxes moved to [865](../pending/865-ucr-recipe-for-every-feature-signal-and-regime.md) (2026-12-31).

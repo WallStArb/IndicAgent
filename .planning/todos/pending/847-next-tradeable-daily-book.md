@@ -9,66 +9,172 @@ claimable: false
 
 # The next tradeable daily book
 
-## Why
+Absorbs 747, 731, 441.
 
-A daily book comes before intraday (owner 2026-12-24). The opus plan recommends a second fitted daily book of unlike
-members, one look together, starting from 10-K text change, dividend month and residual momentum. Its estimate is about
-10% power for three members at half their published effects and about seven members for 50%, so the power check comes
-before any build.
+## What it gets us
 
-## Power screen (2026-12-25)
+The second counted book: one combined daily book of published members, tried after the daily blend
+([442](442-attempt1-single-family-and-pod-books-e17-memory-rule.md)) and before any intraday work (owner 2026-12-24). Price and
+time strategies come first (owner 2026-12-25). Working note: `logs/lead/next-test-1231.md` (draft, not a registration).
 
-10-K text change is out: the 2026-12-24 counts put it under the 70% coverage bar and the lead ruled the declared
-2004-2025 span stands. That leaves dividend month and residual momentum. At 1,898 looks (z 4.04) and 15.5 years:
+Candidate 1 is a book of members on stock-specific (S1 residual) returns, equal weights, horizon 5, signs from papers:
 
-| Member Sharpe (assumed) | Power, 2 members, uncorrelated | Members for 0.5 at correlation 0 / 0.05 / 0.1 / 0.2 |
+| Member | Sign | State |
 |---|---|---|
-| 0.3 | 0.01 | 12 / 27 / never / never |
-| 0.4 | 0.03 | 7 / 10 / 18 / never |
-| 0.6 | 0.24 | 3 / 4 / 4 / 6 |
+| Residual reversion (score of the cumulative S1 residual) | -1 | to build |
+| Residual momentum, 12 months less the last | +1 | in `families/daily_residual.py`, under the 547 hold |
+| Daytime-reversal frequency, 21 sessions | +1 | to build; drops out if the stored open fails qualification |
 
-Ideal weights, so these are upper bounds. Correlation and per-member strength decide the result more than member count.
-Unshrunk weights fitted on 252 sessions lose nearly all the power at Sharpe 0.3 and 0.4, so a book of few members needs
-weights shrunk toward its declared signs. New candidate found: insider open-market purchases (Form 4, captured
-2026-12-25), not yet screened or in any list.
+If the other members fail qualification, the fallback is reversion alone. **It does not clear the power screen yet**: 0.36 to
+0.42 at the middle of its range against the 0.5 bar (analytic, 1,899 looks, z 4.04, an upper bound). This names what to try to
+kill next; it does not clear a build. Candidate 2 is night and day persistence: it fails the registered half-spread and waits
+on an official-open source.
+
+## Order and gates
+
+1. The overlap screen on 442's dry S0 reads inputs only, no return, and is no look. It may run before the 442 read.
+2. The 442 read and its segment replay.
+3. The event stage of [846](846-dividend-data-fix.md) goes before this book's counted run (lead ruling): S0 builds returns from
+   `dividend_events`, and an unmarked spin-off reads as a loss, which a reversal member would treat as a signal.
+4. The counted run may come before the identity rebuild (851), with the missing names disclosed (lead ruling).
+5. The owner's hold of 2026-12-22 on charged attempts stands.
+
+If the screen or a repeated power check fails, the finding is that no held price or time idea clears the bar. The levers
+are then a longer daily history or stronger members.
+
+## Prerequisites before registration
+
+- [ ] The 547 hold (kept in [859](859-test-cadence-certified-shapes.md)): "Owner hold, S1 drift: the daily residual momentum
+      members and `reversal_5_skip1` are not certified (S1 leaks a per-name drift); no real run of that family before an S1 from
+      the rebuilt table and a fresh pre-registration with a new seed base." Reversion reads the same residual. The rebuilt
+      table is the 1d rebuild swap of phase 186 (todo 441's status of 2026-10-31), not the data rebuild planned after the read;
+      the lead confirms that, and which S1 vintage counts, before the hold is called met. The ruling is recorded in the ledger before the hold is called met.
+- [ ] The refusal without the five gating cells is built (section "From 731").
+- [ ] The declared "assembled from results" field that the runner refuses on the tested years, owed before the first book
+      registration after 442 (ledger 2026-12-30b). Not in the code today.
+- [ ] The owner's answers, asked after the 442 read: may a November family be tested again as a new counted look with a changed
+      member set (30b point 2 is not ruled); should new daily tests use the mid-session target. Until ruled, the book goes to
+      the owner before it is registered.
+- [ ] Null cells for this shape, slow members and the chosen target included. The window target has none, and ledger 2026-12-31c
+      covers a later book only if its registration declares the rule.
 
 ## Steps
 
-- [x] Power screen at the real bar (near z 4). Analytic, 2026-12-25 (`scripts/research/book_power_screen.py`): the list
-      as written fails. No believable list yet reaches 0.5, so the step's rule applies: look for more unlike members
-      (deferred [603](../deferred/603-base-feature-scouting-and-data-adjacency-register.md)); the bar stays. A list that
-      passes the screen is then checked with the real statistic (`src/intelligence/research/power.py`).
-- [x] Price-only screen (owner: price and time first), 2026-12-25: five published members give power at most 0.04
-      and negative net at the open ([draft](../../../docs/plans/archive/2026-12-25-price-only-book-prereg-draft.md), not to be filed).
-- [ ] No-look counts. Done 2026-12-24 for the 10-K join, dividend-month prediction and momentum coverage
-      (`logs/lead/next-signals-counts-1224.md`; dividend figures are provisional until
-      [846](846-dividend-data-fix.md), and the 10-K join uses today's company numbers). Open: rank overlap with the
-      199 members.
-- [ ] The tradeable universe. [837](837-5m-tier-floors-to-10m-and-5m-with-a-25m-book-floor.md) is the current route to a
-      $25M book floor. It may not be the cheapest: ledger 2026-12-19a says `book_eligible` reproduces today's `tier_5m`
-      rule, and `spec.py` refuses a tier universe on a daily panel, so a spec change may do it without the rebuild. A
-      daily $25M book needs that change either way.
-      Proposed 2026-12-26: a [per-strategy predicate](../../../docs/plans/2026-12-26-per-strategy-universe-design.md) gives it
-      with no rebuild.
+- [ ] Overlap screen: rank overlap of the reversion score with 442's 199 members on the dry S0 (built and reviewed, commit
+      on main as 066938d99; what is left is the run on 442's dry S0). Short-term reversal is already in 442; if its members
+      explain most of the reversion score's ranks, the candidate is dead.
+- [ ] A book of few members uses weights shrunk toward its declared signs: unshrunk weights fitted on a short window lose most of
+      the power (synthetic, `scripts/research/book_power_screen.py`).
+- [ ] Fix the member list and signs before the 442 read if the power check allows; if later, disclose that the read was
+      seen. A list that passes the analytic screen (`scripts/research/book_power_screen.py`) is checked with the real
+      statistic (`src/intelligence/research/power.py`). No passing list: look for more unlike members
+      ([603](../deferred/603-base-feature-scouting-and-data-adjacency-register.md)); the bar stays.
+- [ ] The tradeable universe: state it with the `eligibility` predicate in `spec.py` (types, dollar-volume floors, minimum
+      close), which is built and needs no rebuild ([837](837-5m-tier-floors-to-10m-and-5m-with-a-25m-book-floor.md) owns its
+      use by every spec). Names under $25M a day are allowed if the book's own cost and capacity clear (ledger 2026-12-26b).
 - [ ] Costed construction and net expectation on simple returns ([437](437-first-cut-cost-model-commission-and-spread.md)).
       The open half-spread is the wrong model for auction fills; what a replacement needs is in the
-      [price and time ideas](../../../docs/ideas/2026-12-25-price-time-ideas.md).
-      A slower version of 442 (no-trade band or partial trading) is written before the 442 read or not at all as a blind
-      choice.
-- [x] Tradeable 442 variant fixed before the 442 read, 2026-12-25, and parked
-      ([draft](../../../docs/plans/archive/2026-12-25-442-slower-book-prereg-draft.md)): five overlapping cohorts, `book_eligible` names,
-      close execution.
-- [ ] Fix the member list and signs before the 442 read if the power check allows; if later, disclose that the read was
-      seen.
-- [ ] Input qualification before the member set is resolved: inputs only, never a return; S0's coverage count on the
-      names `total_return` keeps, constant and duplicate columns, every drop logged and the list frozen
-      (`docs/plans/2026-12-24-rehearse-before-certify-design.md`, part 5).
-- [ ] Then build, size-check each member on a null, certify, rehearse, register, run once.
+      [price and time ideas](../../../docs/ideas/2026-12-25-price-time-ideas.md). The candidate fails at the open and is near
+      break-even in the mid-session window at the median spread, before impact and borrow.
+- [ ] A slower version of 442 (no-trade band or partial trading) is written before the 442 read or not at all as a blind
+      choice. One is parked ([draft](../../../docs/plans/archive/2026-12-25-442-slower-book-prereg-draft.md)).
+- [ ] Input qualification before the member set is resolved: inputs only, never a return; S0's coverage count on the names
+      `total_return` keeps, constant and duplicate columns, every drop logged and the list frozen
+      (`docs/plans/2026-12-24-rehearse-before-certify-design.md`, part 5). The stored open misses the official print on 38% of
+      name-sessions of the 2026 scan, which the daytime-reversal member reads.
+- [ ] Then build, size-check each member on a null, certify, rehearse, register, run once. `informed_by` lists the filed daily
+      residual registration, the 1d sweep and the September and November reads of this family.
+- [ ] Not checked yet: the published figures against the papers, the correlation between members, E17's effect on slow
+      members, borrow and impact.
 
 The plan was written by a language model, so the book counts as model-shaped: its forward span starts after that model's
 training cutoff (ledger 2026-12-23b).
 
+Other members held: 10-K text change is out (under the 70% coverage bar; the lead ruled the declared 2004 to 2025 span stands).
+Dividend month waits on 846, since its counts are provisional (`logs/lead/next-signals-counts-1224.md`; the 10-K join there uses
+today's company numbers). Insider open-market purchases (Form 4, captured 2026-12-25) are not screened.
+
 ## Owner decisions that change the plan
 
 Whether shorting is allowed; capital size; whether new 10-K text may be collected from the SEC beyond what
-[845](845-10q-text-from-the-sec.md) covers.
+[845](../deferred/845-10q-text-from-the-sec.md) covers.
+
+## Done when
+
+One book is registered, run once and read, or a written finding says that no held idea passes power and cost.
+
+Old text: `git show fe1ec86f3:.planning/todos/pending/847-next-tradeable-daily-book.md`.
+
+## From 731: refuse the daily residual family without its gating cells
+
+`select_books` must refuse the daily residual family without its five gating cells, `daily_s1_hostile` included. That refusal is
+unbuilt; build it before this family is queued. The block-126 StepM battery covers the family's four arms only in
+`daily_gaussian`; the five cells are `daily_static_means`, `daily_late_listings`, `daily_hostile`, `daily_hostile_no_static` and
+`daily_s1_hostile` (the last holds todo 547's S1-drift pattern). The family's selection waits for this run. Frozen family: ledger
+2026-12-03h, specs `daily_residual_h5` and `daily_residual_h5_price_only`.
+
+- [ ] A StepM cell set (or driver option) that runs these five cells of `null_battery_daily_residual` beside the plain cells at block 126, attested at 4,000 sessions (ledger 2026-12-03f), with a pre-declared seed base and pass rule recorded in the ledger before launch. This change is under `src/intelligence/research`, so `repro_frozen` must be bit-identical (or a recorded methodology entry), the change gets an independent review, and the suite exit code is checked.
+- [ ] `select_books` (or the attestation record) refuses this family's attempts until the record covers the cells.
+- [ ] One run in the heavy slot. The estimate (prereg 11.6, one simulation per cell, busy host) is about 31 core-hours, or about 8 h at 4 workers; `daily_s1_hostile` alone is about 3.6 h.
+
+Slotted after the 1d battery (todo 698). The edit is frozen while any run or battery that imports the StepM driver is live. Do
+not build it before the 698 battery has finished (STATE names a passing 1d battery, ledger 2026-12-15c). `repro_frozen` is now `tools/gate.py`. Part C
+hashes `null_battery_daily_residual` whole, so nothing here lands before the 442 read.
+
+Old text: `git show fe1ec86f3:.planning/todos/deferred/731-stepm-battery-daily-residual-gating-cells.md`.
+
+## From 441: the price-only daily families
+
+Prereg `docs/plans/2026-10-27-daily-residual-momentum-reversal-prereg.md` (draft): five members at horizon 5, spec
+`research/specs/daily_residual_h5.yaml`. Earlier battery and static-size results were on a stale S1 vintage and are not evidence.
+
+- [ ] If the residual family is registered in its own right and not only through the combined book, in order after a fresh S1
+      vintage: a fresh pre-registration with a new seed base declared before the run, the battery cells rerun, B3 power,
+      registration, then the counted run. The unit of a counted test is now a combined book (lead ruling 2026-12-30).
+- [ ] h = 21 waits on the horizon-lag amendment. Todo 441 says that work moved to 669, but 669's text did not hold it, so it
+      is tracked here.
+- [ ] Industry momentum needs point-in-time industry labels: check classification coverage of the membership
+      (`ClassificationService`, scheme `indicagent_v1`) first. If dead names are unclassified, the member runs on the classified
+      names only and says so, or waits for a classification load ([858](858-macro-and-sector-regime-layer.md)).
+- [ ] Sector-ETF-leads-constituent lead-lag at 5m or 15m (ledger family 3), sectors from SCH, restricted to constituents with
+      intraday bars. After the daily book. Ledger family 11's daily sector lead-lag is a different construction and would be its
+      own registration.
+- [ ] Every spec states its universe as of t, carries phase 185 D0's labels and a delisting-return sensitivity, and declares its
+      costed construction for promotion (E18).
+- [ ] A daily spec declares `panel.total_return: {suspect_yield: <x>}` and states the value in the pre-registration (the
+      reference checks used 0.10). Price-only returns carry every ex-dividend drop as a loss (`src/intelligence/research/dividends.py`).
+- [ ] (423) The pre-registration discloses the 2026-09-13 screen hint, as recorded in section 6 of the prereg above; screened
+      names are not evidence. Keep the one-session-skip variant.
+
+Old text: `git show fe1ec86f3:.planning/todos/deferred/441-price-only-daily-families-931-names-prereg.md`.
+
+## From 747: every book test reports by segment
+
+Owner decision 2026-12-05: every family and book test reports its result by liquidity, size and idiosyncratic-volatility segment,
+and the search steers toward the segments where effects are strongest. The labels, the table, the evidence schema and the runner
+wiring (`runner._segments_block`) are on main. Design and plan: `docs/plans/2026-12-06-segment-disclosure-design.md` and
+`2026-12-06-segment-disclosure-plan.md`. The ledger entry with the bucket definitions stays in 442; the IC by volatility state is
+in 858. All of this waits for the 442 read, and edits take `tools/gate.py`.
+
+Rules: the pooled statistic stays the test statistic, so no segment becomes a look unless one is registered as a member. A
+segment chosen for promotion is declared before the read that chose it, or it is a counted member.
+
+- [ ] Every later family and book record carries the segment table: per segment, the member count, the mean IC or book return
+      and its t, beside the pooled figure.
+- [ ] Market size as the third axis. It is left out for want of point-in-time shares; reuse the parked StratificationDimension
+      design (phase 145, `docs/research/stratification-dimension-unification.md`) where it fits, not a second mechanism.
+- [ ] Review findings 3, 8 and 9 (2026-12-09): time the table at 1d scope; report the unclassified share on intraday panels (full
+      60-session finite window; position-flag lag).
+- [ ] Smoke: one read-only re-score of a finished attempt.
+- [ ] The volatility-state axis. The label check is done: the state is the probability rule `hmm_vol_prob_turbulent > 0.5`, and
+      `regime_volatility` disagrees with it on 5,357 of 298,150 rows, so the plan says so. Left: wire the column through the S0
+      feature path as a conditioner, never a sweep member (ledger 2026-11-25c). No runner path passes states today. Check
+      against 858 first, which replaces the regime layer.
+- [ ] (784) That read is a separate S0 read for a conditioner that only labels a disclosure table. It keeps
+      `refuse_regime_columns` unweakened, and the column can never reach a member, the combiner or a test statistic. Done when the
+      segment block of a scored attempt carries the state axis through that read only; a test shows that a member declaring the
+      column is still refused and that the tested series is unchanged with the axis on; independent review.
+- [ ] The feature-by-state view (declared first) and the draft of a regime family test
+      (`logs/lead/747-task7-todo-drafts-0f.md`).
+
+Old text: `git show fe1ec86f3:.planning/todos/pending/747-segment-disclosure-liquidity-size-idiosyncratic-volatility.md`.

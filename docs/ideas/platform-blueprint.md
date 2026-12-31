@@ -325,14 +325,14 @@ Agent memory (owner 2026-12-23 asked about it). Two kinds, kept apart:
 
 ## 10. Priority order
 
-The proposed phase outline. Research keeps the heavy slot throughout, and nothing here lifts the owner's hold on look-charging runs.
+The outline proposed on 2026-12-23, kept for what each step unlocks. It sets no order: `.planning/todos/PRIORITIES.md` does. Research keeps the heavy slot throughout, and nothing here lifts the owner's hold on look-charging runs.
 
 | # | Step | Unlocks | Cost | Starts when |
 |---|---|---|---|---|
 | 1 | Narrow the persistent StepM hash (todo 820), then certificate ranges by ledger entry | tests that start without a new battery | small build, one battery rerun | with a batch that already forces the rerun |
 | 2 | Feasibility check (4.2) | no slot spent on hopeless tests | small; reads no returns | now |
 | 3 | Book card and freeze record schema (todo 825) | the forward clock and every later contract | paper, then one table and writer | now, on paper |
-| 4 | As-known forward inputs (todos 650, 792) | a valid forward record | medium | todo 792 waits for its named branch |
+| 4 | As-known forward inputs (todo 650) | a valid forward record | medium | after the 442 read |
 | 5 | Sealed forward run, minimum slice (todo 745) | parity proof, loss-limit monitoring under seal | medium | now (owner 2026-12-23) |
 | 6 | Cost model first cut (todo 437) | promotion | medium | now; reads no strategy return |
 | 7 | Second and third weakly correlated books, then the pod | confirmation within three years | heavy slot | hold lifted |

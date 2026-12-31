@@ -1,6 +1,7 @@
 ---
 objective: O2
-status: pending
+status: deferred
+gate: "price and time strategies make alpha (owner 2026-12-25)"
 priority: P2
 filed: 2026-12-24
 source: owner 2026-12-24, relayed by the chief of staff ("we need 10q"), SEC approval typed via the chief about 14:40
@@ -10,7 +11,7 @@ claimable: false
 # 10-Q text from the SEC
 
 Massive serves no 10-Q text; its filing index lists the filings with SEC links. Design and source order:
-[843](843-whole-market-capture-and-one-freshness-monitor.md), "10-Q and the SEC". Owner, on SEC pulls: "yes xan we
+[843](../pending/843-whole-market-capture-and-one-freshness-monitor.md), "10-Q and the SEC". Owner, on SEC pulls: "yes xan we
 understand how much data and format tobaave it and whst is expected soace need - iscit all xml?"
 
 Owner gave the contact email 2026-12-24 (relayed by the chief); it is `SEC_CONTACT_EMAIL` in `.env`, sent only in the request

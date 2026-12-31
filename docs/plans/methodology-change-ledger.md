@@ -4116,3 +4116,25 @@ outcome line of closed todo 372 (H-A and H-B) and the v3.4 summary in `.planning
 of the cross-asset sleeve walk-forward. All were already recorded in the repository; nothing was computed and no value is
 used in the cleaned documents. No result of the daily blend and no held-out data was read. Looks charged: none. A
 preregistration in those families lists this entry under `informed_by`.
+
+## 2026-12-31g: disclosure of reads during the todo refactor (no look charged; no rule changed)
+
+Merging the todos meant reading them whole, and the old text of some prints recorded result values. The drafting and editing
+sessions and their agents saw, by name:
+
+- Trend HMM: state separation, null comparison, label-return agreement, momentum ranking, member ICs and p-values, the phase 171
+  margin, the SPY and TLT label ICs and the look-ahead pilot's agreement (todos 858, 750, 583, 026 and the regime layer design).
+- Rates and macro: label correlations (481), yield and spread levels and TLT drawdown shares (480), the midterm window means (483),
+  and the cointegration pass count and "0 of 270" line in the regime layer design.
+- Books and families: the 2026-09-13 screen ICs (441), the TSMOM sleeve, the leveraged-pair check of 2026-12-26g, the 1d selection
+  counts, the daily residual battery and static-size results, family 1 slot shares, per-unit edge and auction-gap figures (457, 801),
+  short interest (736), and the regime-shift guard's fail shares (414).
+- Hypothesis queue and idea notes: verdict figures printed in the rows on bars since high, cross-timeframe momentum, percentile-rank
+  regimes, regime-conditioned selection, information discreteness, tag-weight gradient and the v2.x setups; the notes on the
+  52-week high, earnings season and sections 6, 8 and 9; the family 9 preregistration status line.
+- Synthetic or cost figures only: the test-cadence, next-test and fill-time notes, the option A dividend bound and tilt, ledger
+  2026-12-19a spreads and ledger 2026-12-21a battery rates.
+
+All were already recorded in the repository or the lead's notes; nothing was computed, no result file or `research_run` row was
+opened, and the rewritten todos point to the records instead of repeating the values. No result of the daily blend and no
+held-out data was read. Looks charged: none. A preregistration in those families lists this entry under `informed_by`.

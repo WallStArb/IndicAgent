@@ -6,71 +6,64 @@
 
 Every idea family for testing, with status and looks: [hypothesis queue](../../docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md).
 
-**Landing window rule:** code and tests proceed on branches now. Anything that changes the 442 panel or canonical data lands either before the dividend rebuild starts or after the 442 read, never in between. It applies to 457, 650, 864, 733, 745 and 614.
-Reading since option A (lead, 2026-12-24): no dividend rebuild runs before the 442 read, so the window closes at 442's final dry S0.
+**Landing window rule:** code and tests proceed on branches now. Canonical data, and anything the 442 panel reads, changes only
+"after the replay": after the 442 read and its segment replay (about two days later). It applies to 650's writes, 846, 851, 837,
+864, 844, 614, 733's backfill (in 827), 745 and the 457 branch.
 
 ## The next three weeks
 
 The one dated plan (owner 2026-12-26). Each line passes or fails; the lead updates it at the weekly triage and drops a
 week when it ends. Ranks below say what each todo gets us.
 
-Order (lead 2026-12-26): the price fix, then the daily blend, then the test-process redesign, then the universe rule and
-retests; the regime layer before the next feature rebuild.
-
-| By | Deliverable | Done when | Who, or what blocks it | Needs the owner |
+| By | Deliverable | Done when | Blocked by | Needs the owner |
 |---|---|---|---|---|
-| 12-31 | Test-process plan | few certified test shapes and the path to several counted tests a week, reviewed; its owner decisions sent | 859 and [the design](../../docs/plans/2026-12-26-test-cadence-design.md); questions held until the blend is read | yes or no per decision |
-| 01-06 | 442 rebuilt on stocks and ready to run | [the proposal](../../docs/plans/2026-12-27-442-universe-and-fill-proposal.md) built and reviewed, determinism proof, certificate and Part C rerun, power record redone, book target on the session window price (lead rulings 12-28 to about 15:30: mean 5-minute close from open plus 30 minutes to close minus 30), registration filled, rehearsal passes | 166a8e builds; compute about 69 h plus unmeasured steps | hold lift and registration |
-| 01-15 | 442 counted and read | ledger result entry (K1.2 = 1) | follows the hold lift | hold lift |
-| 01-08 | Every listed name loads | the identity increment is installed and the nightly keeps it current (857) | 166a8e | no |
-| 01-08 | Massive captured | every 843 family verified on both hosts or given a written reason; 830 hashes exit 0; 01-06 captures pulled (843) | 059cd5; five tape days (12-23, 12-24, 12-28 to 12-30) are owed, and pulls wait for 300 GB free | no |
-| 01-15 | After 442 | a selected book has its sealed forward test running (745); if not selected, the next counted test is named | blocked by the 442 read | the daily before intraday order, if no daily book passes power |
-| 01-15 | Idea speed and tests per week | K1.3 baseline recorded; counted results and screen verdicts reported at the weekly triage (K1.4) | lead | target sign-off |
-| 01-15 | Universe per strategy | the spec eligibility predicate is built for every strategy (837); 442's is built with its rebuild | 166a8e, after 442 is pinned | design decisions 2 and 3 |
-| 01-15 | Intraday gate | the 1h and 5m data gate has a dated pass or a named blocker (K2.1) | blocked by 857 | no |
-
-Passed 2026-12-27: 442 Part C (both blocks), the switch dry run and rehearsal, the `/simplify` push check, the ten
-retest screens (none clears power and cost), one home per idea. Off the critical path and open since the switch: 849,
-787, 841, 397, 437.
-
-## Phases after the blend's read
-
-Bigger todos and ideas become GSD phases (owner 2026-12-26, relayed: "we will need to turn some of thevbigger
-todo/ideas$plans into formsl gsd plans/phases"). Order (lead), weighted to what the whole project reuses (owner:
-"we shpuld likely focus on things that have more ultilty to to entire project"); none is planned or launched yet.
-
-1. Sealed forward test (745, phase 188), first if the blend is selected.
-2. Certified test shapes (859).
-3. Macro and sector regime layer (858); it gates the next feature rebuild.
-4. One data rebuild: dividends (846), per-strategy universe and tier floors (837, design
-   `docs/plans/2026-12-26-per-strategy-universe-design.md`), the listing gaps (848) and the dated company-to-ticker table
-   (810), which SEC data, news, the universe and rename handling all need.
-
-Precedent search (similar past cases; owner 2026-12-26: raise it) gets no phase of its own
-([design](../../docs/research/intel-precedent-engine.md)). Its synthetic kill test follows the eight-row screen in 859, and its
-no-look monitor and lookup join 858's second stage, gating nothing. The forecast fails power and cost on our estimates, so it
-displaces nothing and waits for the 442 read and a second combined book.
-
-Widest reuse: 810, the freshness and gap monitor (843), 859. Not phases: the price switch (650), loading every name
-(857), the daily blend (442) and the audit leftovers (614, fixed when the file is touched). GSD is
-`@opengsd/gsd-core` 1.26.0 since 2026-12-27 (owner); no further change before the blend's read.
+| 01-08 | 442 ready to run | determinism proof, E17 and Part C at the final head, power record, registration filled, rehearsal passed | compute, one heavy job at a time | hold lift by about 01-11 |
+| 01-08 | Every listed name loads | the identity increment is installed; the nightly exits 0 on a night that loads new files (857) | none | no |
+| before 01-09 | Massive captured | every 843 family verified on both hosts or given a written reason; 01-06 captures pulled; 830 hashes exit 0 | 300 GB free; a gap in the heavy slot for the hash | no |
+| 01-15 | 442 counted and read | ledger result entry (K1.2 = 1) | hold lift | hold lift |
+| 01-15 | After 442 | selected: its sealed forward test runs (745). Not selected: the next counted test is named (847) | the 442 read | no |
+| 01-15 | Idea speed | K1.3 baseline recorded; screen verdicts reported weekly (859) | lead | target sign-off |
+| 01-15 | Universe per strategy | the predicate is built and on main; its `tier_5m` equality proof is recorded (837) | lead | no |
+| 01-15 | Intraday gate | the 1h and 5m data gate has a dated pass or a named blocker (584, K2.1) | 857 | no |
 
 ## Critical path
 
-A daily book comes before intraday (owner 2026-12-24). One heavy job at a time. The steps of the first
-book, with gates and estimates: [path to the first frozen book](../../docs/plans/2026-12-05-path-to-first-frozen-book.md);
-where it and this file differ on order, this file wins.
+A daily book comes before intraday (owner 2026-12-24). One heavy job at a time. This table sets the order; the steps of the first
+book are in [path to the first frozen book](../../docs/plans/2026-12-05-path-to-first-frozen-book.md).
 
 | Rank | Todo | What it gets us |
 |---|---|---|
-| 1 | [650](pending/650-forward-feed-covers-a-quarter-of-the-stage-2-members.md) | P0, owner's top priority until canonical 1d is at most one session behind. The 1d switch is done; 5m and split upkeep follow. |
-| 2 | [442](pending/442-attempt1-single-family-and-pod-books-e17-memory-rule.md) | The daily blend, the first book candidate: rehearsal, Part C, final dry S0, bind, run. |
-| 3 | [745](pending/745-phase-188-minimum-slice-sealed-shadow-ahead-of-the-selection-set.md) | Build the sealed forward test so a selected book starts earning its span. |
-| 4 | [846](pending/846-dividend-data-fix.md) | P1. Option A and the narrow load are done; the stored-data repair follows the 442 read. |
-| 5 | [847](pending/847-next-tradeable-daily-book.md) | The next tradeable daily book; power check first. |
+| 1 | [442](pending/442-attempt1-single-family-and-pod-books-e17-memory-rule.md) | P0. The daily blend, the first counted book. |
+| 2 | [830](pending/830-tape-outputs-integrity-pass-before-the-archive-plan-ends.md) | P0, before 01-09. Tape outputs complete and hashed; no second copy (owner 2026-12-28). |
+| 3 | [843](pending/843-whole-market-capture-and-one-freshness-monitor.md) | P0, before 01-09. Everything Massive serves, then one freshness monitor. |
+| 4 | [857](pending/857-load-all-names-and-keep-the-identity-map-current.md) | P0, by 01-08. Every listed name loads and stays current (owner). |
+| 5 | [745](pending/745-phase-188-minimum-slice-sealed-shadow-ahead-of-the-selection-set.md) | P1. The sealed forward test, so a selected book starts earning its span. Moves to rank 1 if 442 is selected. |
+| 6 | [846](pending/846-dividend-data-fix.md) | P1, event stage. Dividends, spin-offs and stale flags repaired after the replay, before 847's counted run (lead 2026-12-31), so the next book's returns are right. |
+| 7 | [847](pending/847-next-tradeable-daily-book.md) | P1. The next daily book. Its overlap screen on 442's dry S0 reads no return and may run before the read. It may run before the identity rebuild, with the missing names disclosed (lead 2026-12-31). |
+| 8 | [832](pending/832-holding-period-and-entry-exit-timing-study-register-and-run.md) | P1. When to trade: spread and volume by minute first (no look), then the blend's fill time if it is selected, then holding period. |
+| 9 | [858](pending/858-macro-and-sector-regime-layer.md) and [865](pending/865-ucr-recipe-for-every-feature-signal-and-regime.md) | P1. A regime reading for every sector and industry, and a recipe for every feature, signal and regime. One piece of work, before the rebuild. |
+| 10 | [846](pending/846-dividend-data-fix.md) rebuild stage, with [851](pending/851-identity-holes-before-a-names-first-span.md), [837](pending/837-5m-tier-floors-to-10m-and-5m-with-a-25m-book-floor.md), [864](pending/864-compute-flags-follow-current-membership.md) and [844](pending/844-post-442-feature-layer-batch.md) | P1. One data rebuild, run once, after which dividends, identity, universe and features agree. |
+| 11 | [584](pending/584-corpus-rerun-fix-manifest.md) | P2. The intraday answer, after a daily book. |
 
-Families after these: the daily residual hold (todo 669) is decided before the low-risk family registers (ledger
-2026-11-28a); the lead ranks the rest, daily before intraday.
+The rebuild order: 846's events; 847's counted run if its screen passes; code (614, 844, 858, 865); identity (851), membership
+and floors (837), flags (864); one feature rebuild and one regime build. If 847's screen fails, the rebuild moves up.
+
+## Beside the path
+
+| Tier | Todo | Why |
+|---|---|---|
+| P1 | [650](pending/650-forward-feed-covers-a-quarter-of-the-stage-2-members.md) | Split upkeep and the 5m switch. Canonical 1d is switched and complete through 12-30, so it no longer leads. |
+| P1 | [437](pending/437-first-cut-cost-model-commission-and-spread.md) | Promotion needs net expectation: fee rates, shrinkage and a caller are open. |
+| P1 | [614](pending/614-refactor-audit-2026-11-14.md) | The one batch of key-moving code edits, after the replay. |
+| P2 | [859](pending/859-test-cadence-certified-shapes.md) | Certified test shapes. Build one only when a named idea passes the screen. |
+| P2 | [799](pending/799-book-launch-check-compares-the-power-records-bar-inputs.md) | Launch check, gate and power-study tooling, before the next power study. |
+| P2 | [841](pending/841-otel-metrics-init-never-fails-loud.md) | A dead collector is loud. Branch reviewed; lands when no writer run is live. |
+| P3 | [827](pending/827-project-housekeeping.md) | Housekeeping, and the table of held branches. |
+| P3 | [685](pending/685-harness-signals-logger-and-the-lead-retro.md) | Two harness tool fixes, then close; closing needs the owner's `OBJECTIVES.md` edit. |
+| P3 | [512](pending/512-exclude-or-replace-names-whose-data-defect-is-not-worth-fixing.md) | Exclusion rule; closes when the owner agrees to move the rule out of the todo. |
+
+An idea that passes the screen becomes 847's next book, not a new todo. The [hypothesis queue](../../docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md)
+lists every idea and ranks none. GSD is `@opengsd/gsd-core` 1.26.0 (owner 2026-12-27); no change before the 442 read.
 
 ## Later milestones
 
@@ -79,63 +72,5 @@ Families after these: the daily residual hold (todo 669) is decided before the l
 | Intraday counted answer | 1h, 15m and 5m sweeps read | the intraday data gate (todo 584) | todo 584, [sequence](../../docs/plans/2026-12-04-post-alltf-ic-sequence.md) |
 | Families after the answer | books from the selection set, then preregistered families | the intraday answer, or the owner's daily-first order | [hypothesis queue](../../docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md) |
 | Capital | a book confirms once on its forward span with positive net expectation | the sealed forward test (todo 745) and elapsed time | phase 188, capital part |
-
-## Deadline track: the Massive plan ends 2027-01-09
-
-| Todo | What must happen |
-|---|---|
-| [830](pending/830-tape-outputs-integrity-pass-before-the-archive-plan-ends.md) | P0. Prove the tape outputs complete and hashed; no second copy (owner 2026-12-28). |
-| [843](pending/843-whole-market-capture-and-one-freshness-monitor.md) | P0. Capture everything Massive serves, weekly bar pulls and the 2027-01-06 reference captures included; one freshness monitor. |
-| [861](pending/861-massive-republished-daily-history.md) | P1. The vendor rewrote its daily history 2003 to 2026-02; count what changed after the 442 read, then rule. |
-
-## P1
-
-| Todo | Why |
-|---|---|
-| [437](pending/437-first-cut-cost-model-commission-and-spread.md) | Promotion needs net expectation: fee rates, shrinkage and a caller are open. |
-| [857](pending/857-load-all-names-and-keep-the-identity-map-current.md) | Owner: load every name; about 300 tickers since 11-09 have no raw bar and the Massive plan ends 01-09. |
-| [864](pending/864-compute-flags-follow-current-membership.md) | Owner: about 3,000 active names, following membership. Split from 650; the November and December builds wait for the 442 read. |
-| [839](pending/839-sharpe-ignores-hold-overlap-and-power-bar-is-not-the-selection-bar.md) | Stored Sharpe ignores the hold overlap; plan no test date from it. |
-| [863](pending/863-land-the-unmerged-branches.md) | Needed work and reviewed drafts still sit only on branches; land it before they are deleted. |
-| [842](pending/842-stale-arbitration-quarantine-flags-drop-good-massive-bars.md) | Stale flags drop good daily bars; re-judge before the window closes if it fits. |
-| [859](pending/859-test-cadence-certified-shapes.md) | Owner: several counted tests a week. Screen ideas free, certify each test shape once, stop per-idea batteries. |
-| [848](pending/848-names-with-no-ticker-span-are-outside-the-universe.md) | 13 names, CRH and WBD among them, are in no universe month; disclose for 442, fix after the read. |
-
-## P2
-
-| Todo | Why |
-|---|---|
-| [845](pending/845-10q-text-from-the-sec.md) | 10-Q text from the SEC; after price and time strategies make alpha (owner 2026-12-25). No plan deadline. |
-| [457](pending/457-family1-slot-subsets-through-the-runner.md) | Count the family 1 slot subsets; built, needs a re-check and the owner's pass rule. |
-| [516](pending/516-spin-off-action-type-as-a-research-layer-distribution.md) | Spin-offs read as losses; timing is decided when the count arrives. |
-| [536](pending/536-forward-span-read-guard-for-ad-hoc-queries.md) | Owner installs the forward-span read hook. |
-| [584](pending/584-corpus-rerun-fix-manifest.md) | Intraday rerun preconditions, after the daily book. |
-| [614](pending/614-refactor-audit-2026-11-14.md) | Audit leftovers; hash `measure.chunked` before any further `ic_measure` run. |
-| [669](pending/669-shared-horizon-5-1d-feature-route-in-the-runner.md) | Persistent route Parts A and B, refused cells and the 547 hold. |
-| [747](pending/747-segment-disclosure-liquidity-size-idiosyncratic-volatility.md) | Segment disclosure; bucket definitions enter the ledger before the 442 run. |
-| [799](pending/799-book-launch-check-compares-the-power-records-bar-inputs.md) | Launch check gaps, the rehearsal gate included. |
-| [826](pending/826-platform-prior-ideas-into-one-design-input.md) | Consolidate architecture and idea docs into one source. |
-| [827](pending/827-project-housekeeping.md) | Housekeeping: dead code, worktrees, logs, database space. |
-| [837](pending/837-5m-tier-floors-to-10m-and-5m-with-a-25m-book-floor.md) | New tier floors and a universe chosen per strategy, after the read; small names ruled yes (ledger 2026-12-26b), two owner decisions open. |
-| [841](pending/841-otel-metrics-init-never-fails-loud.md) | A dead collector leaves services silent. |
-| [849](pending/849-empty-history-spans-past-the-first-stored-bar.md) | Empty spans hide holes after a name's first bar and move POWI's proven start. |
-| [851](pending/851-identity-holes-before-a-names-first-span.md) | Canonical 1d lacks sessions before a name's first identity span; disclose for 442, fix after the read. |
-| [862](pending/862-identity-cleared-row-holds-a-set-of-issuer-ids.md) | A cleared identity row holds one CIK; twelve preferred classes stay held until it can hold a reviewed set; after the 442 read. |
-| [856](pending/856-1d-verdicts-stop-at-the-capture-set.md) | 1d verdicts judge the capture set only; derived names outside it carry none. |
-| [844](pending/844-post-442-feature-layer-batch.md) | Feature-layer batch after the read. |
-| [858](pending/858-macro-and-sector-regime-layer.md) | A trend regime for every sector, industry and group, from its members; gates the next feature rebuild (owner 2026-12-26). |
-| [865](pending/865-ucr-recipe-for-every-feature-signal-and-regime.md) | UCR recipe for every feature, signal and regime; after the 442 read, with 858 and before the next feature rebuild. |
-
-## P3
-
-| Todo | Why |
-|---|---|
-| [397](pending/397-universe-dimension-views-and-instruments-boundary-test.md) | CI boundary test on raw `instruments` reads. |
-| [512](pending/512-exclude-or-replace-names-whose-data-defect-is-not-worth-fixing.md) | Exclusion rule; closing needs the owner's `CLAUDE.md` edit. |
-| [685](pending/685-harness-signals-logger-and-the-lead-retro.md) | Harness signals; two edge-seat tool items open (A2, A3); closing also needs the owner's `OBJECTIVES.md` edit. |
-| [733](pending/733-ohlcv-load-lineage-file-manifest.md) | Compact load lineage; disk only. |
-| [780](pending/780-retire-the-frozen-unread-apr-keys-and-tables.md) | Retire unread APR keys after the read; one missing key with a hardcoded fallback. |
-| [787](pending/787-gate-show-added-research-lines-run.md) | Gate should show that added research lines run. |
-| [792](pending/792-selection-time-record-for-canonical-bars.md) | Record each canonical selection, after the 442 read. |
 
 **Not in this list:** `deferred/` (each file names its gate). `completed/` is history from before the removal rule.

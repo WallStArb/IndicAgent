@@ -81,4 +81,4 @@ in-sample mean, and is used both to rank books and to test net expectation above
 Both boxes are small and outside the pinned closures: do them now.
 
 - [ ] Write the open and close p25/p75 rule (all-day band scaled by the median ratio) into the calibration JSON provenance.
-- [ ] `net_simple_returns` refuses a negative `cost_bp`.
+- [ ] `net_simple_returns` refuses a negative `cost_bp` (still accepted, code read 2026-12-31).

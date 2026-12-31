@@ -8,140 +8,133 @@ source: adopted unified design (todo 436), sections 4.1 and 4.5; Fable review it
 
 # The combined-feature ridge book: the first book candidate
 
-## What
+Absorbs none. Todo 747's ledger entry for the segment buckets stays here; the rest of 747 is in
+[847](847-next-tradeable-daily-book.md).
 
-One ridge book over the 199 admitted daily features (the 1d sweep's 203 recorded columns less the four canaries),
-walk-forward, in-fold signs, judged as one counted attempt on the 1d attempts only (owner 2026-12-22 waived the
-all-timeframe condition). Design and preregistration: `docs/plans/2026-12-06-combined-feature-book-prereg-draft.md`.
+## What it gets us
 
-The certificate (E17, at cd838941f) and the book smoke passed (2026-12-24). The split-segment and recipe fixes and the
-bind rule are on main. Part C passed both blocks on 2026-12-26 at 578452d18 (ledger 2026-12-26e), after the
-rehearsal of 25d. Since 2026-12-30 (ledger 2026-12-30a) those Part C records and the E17 certificate are void: both run
-again at the rebuild head, E17 under a new declaration.
+The daily blend is the first counted book: one ridge book over the 199 certified daily features (198 informative, since
+`dividend_yield` is blanked), walk-forward, in-fold signs, judged as one counted attempt on the 1d attempts only (owner
+2026-12-22 waived the all-timeframe condition). If it is selected, its sealed forward test starts
+([745](745-phase-188-minimum-slice-sealed-shadow-ahead-of-the-selection-set.md)). If not, the next book is 847.
 
-Dividends follow option A (owner 2026-12-24, [846](846-dividend-data-fix.md)): no feature rebuild comes first. The
-charged-attempt hold of 2026-12-22 stands: the owner's bar is the read script fixed and reviewed, the 442 path rehearsed
-uncharged, Part C passing, and a question to him first.
+- Preregistration: `docs/plans/2026-12-06-combined-feature-book-prereg-draft.md`.
+- Universe and weights: `docs/plans/2026-12-27-442-universe-and-fill-proposal.md`, page 1, built on main: common stock and ADR
+  by an `eligibility` predicate, weights on scored names only, a volatility floor.
+- Fill: ledger 2026-12-31c. Entry and exit at the mean 5-minute close from the open plus 30 minutes to the close minus 30.
+- Step sheet: `logs/lead/442-runbook-1231.md`, updated by `logs/lead/442-runbook-check-1231b.md`. Where they differ from an
+  older sheet, they are the newer.
 
-## Owner ruling 2026-12-25 10:49 EST: launch check approved
+## Holds and rulings in force
 
-Relayed by the chief, exact: "approve the launch check for 442". Step as the chief described it: "Let the 442 launch
-check accept the newer book code? The newer version adds your price-only dividend rule, the practice run and a narrower
-code fingerprint. The certified statistic is unchanged. This does loosen a launch gate. Yes: about 35 hours of
-synthetic testing on the new version, once a practice run passes. No look is charged and it can be reversed. It does not
-start the counted run or lift your hold. No: re-certify first (about 2 days), or the book can't run." The chief also
-told the owner the practice run that counts is the repeat. So, in order: the repeat rehearsal passes, true merge of rule
-commit `578452d18`, ledger entry 25d (filed) with this quote, then Part C. The hold
-on charged attempts stays.
+- The hold on charged attempts stands. Owner 2026-12-22, exact: "no attempts count against us until we dial this in". The
+  owner's bar, relayed by the chief: "yes, lift the hold only after the read script is fixed and reviewed, the 442 path is
+  rehearsed uncharged, and Part C passes, and after you ask me". The 2026-12-31 fill answer is not a hold lift.
+- Ledger 2026-12-30a: the E17 certificate at `cd838941f` and both 2026-12-26 Part C records are void. Both run again at the
+  battery head, E17 under a new declaration. There is no fallback to the old certificate.
+- One declared rerun is allowed when a run recorded no result, and it counts as an extra test (ledger 2026-12-25g). A data
+  refusal is not rerun.
+- Dividends follow option A (owner 2026-12-24, [846](846-dividend-data-fix.md)): the price return where no dividend is on
+  record, and no feature rebuild first.
+- 2026 stays unseen (owner 2026-12-22).
+- Until the run, apply no migration that writes or retires a guarded APR key beyond the files in the bind tree: its guard
+  audit would refuse, and the bind tree cannot be rebased. Migration 691 waits for the read and its replays (its header).
+- No split is applied from the price build until the segment replay's S0 is done, and no new membership month is built
+  before the read: S0 would refuse the new names.
 
-## Order
+## Steps to the run, in order
 
-Lanes and estimates: T1, T2 and T10 to T13 of [the sequence](../../../docs/plans/2026-12-05-path-to-first-frozen-book.md).
+State at 2026-12-31 13:20 EST: the writer, migration 714 and the 442 code are on main; the determinism proof for `f7dbd0a00`
+is ledger 2026-12-31b; the power study is running; the price table is empty. One heavy job at a time.
 
-1. Option A (846) and 820 (closed, ledger 2026-12-25b) merge (both merged).
-2. Rehearsal at that head (ledger 2026-12-24e; its full tier builds S0 at full width), then Part C, both blocks,
-   re-declared. Never launch Part C at `0470dc76e`.
-3. Final full dry S0 of the book's exact panel (snapshot and memory only), after any
-   [650](650-forward-feed-covers-a-quarter-of-the-stage-2-members.md) canonical write. No membership month is built
-   before the read: S0 would refuse the new names. The landing window closes here.
-4. Bind commit, registration entry, migration 692 and the live guard audit, the owner lifts the hold, one run, one
-   `select_books` read, then migration 691.
-
-## Bind under the launch rule (checked 2026-12-24)
-
-`book_launch_check._bind_base` accepts only certificate commit, fix head, one rule commit, bind commit, and every path
-changed between `cd838941f` and the fix head must be in `FIX_PATHS`. Main is over 1,000 files past `0470dc76e`, so no
-head on main can be the fix head.
-
-- [ ] A new fix head grown from `0470dc76e` with the option A files: the family spec and its generator; `dividends.py`,
-      `runner.py`, `spec.py`, `recipe.py`; their tests (`git diff --name-only` of the branch, planning files left out).
-- [ ] The whole of `rehearse_book.py` and its test go in too (absent at `0470dc76e`), with main's `select_books.py` and
-      its three tests (`test_select_books.py`, `test_select_books_book_series.py`, `test_select_books_guard.py`): the
-      rehearsal's read step passes `last_session_attempt`, which `0470dc76e` lacks. Rule on 820's files if it merges
-      first.
-- [ ] One published rule commit on it, touching only `book_launch_check.py` and its test: the new `APPROVED_FIX_HEAD` and
-      `FIX_PATHS` (21 paths before 820).
-- [ ] The rehearsal runs at or after the rule commit, whose file is in the rehearsal's key. Its record fits neither the
-      chain nor the bind commit today: commit it on main, or widen the rule.
-- [ ] The bind commit holds only the certificate, its record copy and one added pass record.
-- [ ] Ledger entry: the owner's option A quote and a separate owner yes to loosen the launch gate; new fix head and paths;
-      old and new family and book spec hashes; E17 key `fc1ee3ddb8ed` and certified fingerprint unchanged; the persistent
-      StepM hash re-measured on the final chain and Part C re-declared; 198 informative members against 199 certified
-      (the battery input hash does not see `blanked`); the option A tilt and the defects listed in 846.
-
-## Scope (checkable)
-
-- [x] Certificate plan, tasks 1 to 5: multi-input ridge with in-fold lambda and the missing-member rule, refit calendar,
-      battery module, second fitted-book certificate, declared run and binding (E17 passed; void since ledger 2026-12-30a, it reruns).
-- [x] Plan 2, the run: family module and power plant, route widening, streamed S2 to S7, generated 199-member spec (book
-      smoke passed). The registration and the real run are the boxes below.
-- [ ] Plan 3, a methodology change: exact memory beside statistical reach in the registry (74 of the 199 members declare
-      more than two years under the float-precision rule).
-- [ ] Rehearsal passed at the final head: `research/rehearsals/<book>_<key>.json` with `passed: true`. No launcher
-      enforces it until [799](799-book-launch-check-compares-the-power-records-bar-inputs.md); check by hand. The
-      record head and the command sheet are open (`logs/lead/442-bookrun-walk-1224.md`: the sheet cannot run as written).
-- [x] S2 split-segment refusal fixed and on main (ledger 2026-12-24a, owner yes relayed).
-- [ ] Part C passes, both blocks, at the rebuild head (ledger 2026-12-30a; the 2026-12-26e pass is void).
-- [ ] Before the first record that carries the segment table, which is this run: a ledger entry registering the three
-      bucket definitions (liquidity, market size where built, idiosyncratic volatility;
-      [747](747-segment-disclosure-liquidity-size-idiosyncratic-volatility.md)). The registration draft names the
-      disclosure without defining it.
-- [ ] The registration entry is confirmed by the owner, filed and on `origin/main`. It quotes the waiver, lists the ridge-floor refits by date,
-      and carries the measured shares and the simple-return wording below.
-- [ ] The registration draft (`logs/lead/442-registration-entry-DRAFT-1224.md`) takes the
-      [changes since option A](../../../docs/plans/2026-12-25-442-registration-disclosures.md); its re-measure items are
-      re-measured first.
-- [ ] The driver for the member-only segment table (ledger 2026-12-25f) is written and tested before the read; the run's
-      snapshot and worktree are kept until the table exists.
-- [ ] Before the run, the owner's rerun rule ("one declared rerun when a run recorded no result", counted as an extra
-      test) is in the ledger.
-- [ ] The owner has lifted the hold on charged attempts.
-- [ ] The registration entry and the result state the 0.5% to 1.9% a year option A tilt against dead names (846).
-- [ ] The registration entry and the result state that 13 names are in no universe month (848, lead ruling 2026-12-24):
-  1,212 name-months 2016 to 2026-10, 146 in 2025 (about 12 names a month of 5,576, 0.2%); the 1d run 9e302e3b omits the
-  same 13.
-- [ ] `tools/check_apr_guard.py --live` from the bind tree exits 0, right after migration 692 is applied and again just
-      before launch (`--check book-run` skips this audit).
+- [ ] The power study ends powered. The old record was removed (293439b10) because it covered another universe and power code.
+      If neither planted IC is powered there is no record, and the path stops with the lead.
+- [ ] The window price table (`session_window_price`) is built and `--verify` exits 0. The lead reads its coverage report
+      against the 2% limit.
+- [ ] The specs are regenerated with the stock-only predicate and committed with the power record; the battery head is
+      published after review.
+- [ ] Rehearsal passed at the final head (ledger 2026-12-24e; its full tier builds S0 at full width):
+      `research/rehearsals/<book>_<key>.json` with `passed: true`, committed. No launcher enforces it until
+      [799](799-book-launch-check-compares-the-power-records-bar-inputs.md); check by hand.
+- [ ] Ledger entry: the E17 declaration at the battery head, after the rehearsal passes.
+- [ ] Ledger entry: ledger 2026-12-26c (the full-width static-size check) amended to the new head and panel before any
+      static-size verdict is read; then the check, once, before E17, and again only if the price snapshot's hash moves.
+- [ ] E17 passes at the battery head, before Part C starts (24b).
+- [ ] Ledger entry: Part C's pinned hash moves to the battery head. 30a pins `1bea3fb2`, and the code at `f7dbd0a00`
+      measures `19783e6c3875`, so Part C cannot start on 30a alone. Re-measure at the run commit before block 1.
+- [ ] Part C passes, both blocks, at the battery head (ledger 2026-12-30a; the 2026-12-26e pass is void). From block 1's
+      start, nothing that moves the hash lands until the read is done. Each record is compared with the 12-26 record of its
+      seed base, and any difference beyond `stepm_sha256` and `seconds` is disclosed with its cause.
+- [ ] Final full dry S0 of the book's exact panel, after any
+      [650](650-forward-feed-covers-a-quarter-of-the-stage-2-members.md) canonical write: snapshot and memory only, inputs
+      only, no position or statistic. An S0 refusal at the counted run is charged, so this must pass first, both limits of
+      ledger 31c rule 7 included (late exits 0.5% and unpriced name-days 2%, by calendar year; neither is revised
+      afterwards). The landing window closes here.
+- [ ] The bind commit holds only the certificate, its record copy and one added pass record; its one parent is the
+      certificate's commit (`scripts/ops/book_launch_check.py`).
+- [ ] Ledger entry: the launch commit. 30a approves none.
+- [ ] The owner confirms the registration and lifts the hold.
+- [ ] Migration 692 on the owner's word. `tools/check_apr_guard.py --live` from the bind tree exits 0, right after migration
+      692 is applied and again just before launch (`--check book-run` skips this audit).
+- [ ] The 1d member verdicts are rerun over all names, exit 0, within 30 h before the counted run
+      (`scripts/ops/bars/ops_member_verdicts_1d.py --apply`, ledger 2026-12-26a).
 - [ ] `infra.research_runner.workers.book_run` is 1 and MemAvailable is at least 28 GiB (`--check book-run` skips the
       memory gate).
+- [ ] One counted run, one `select_books` read, one ledger result entry.
 
-Until the run, apply no migration that writes or retires a guarded APR key beyond the files in the bind tree: its guard
-audit would refuse, and the bind tree cannot be rebased. Migration 691 waits for the read and its replays (its header).
+## The registration entry
 
-## Before the read
+Drafts: `logs/lead/442-registration-DRAFT.md` (rule text) merged into `logs/lead/442-registration-entry-DRAFT-1224.md`.
 
-- [ ] Write down that promotion's net expectation is computed on simple returns of held positions, reported beside the
-      log figure (the book sums log residual returns, which flatters a tilt toward rising volatility; size unmeasured).
-- [ ] Put the measured shares in the registration entry, re-measured on the option A panel. Old-rule values
-      (at `d89af426a`, cells from 2009-11-27; live and split statistics not re-reviewed): no exit inside the hold 0.255%
-      of member cells, 0.071% of live cells; 5,550 of 12,857 names never dividend-covered (6.1M priced member cells
-      outside, 10.37M inside; 59% of names listed-ended before 2025-12-23 uncovered against 39% of others); 2,214 names
-      split, 28% of cells in split names. Disclosed, not a gate (ledger 2026-11-21d). Files:
+- [ ] The registration entry is confirmed by the owner, filed and on `origin/main`. It quotes the waiver, lists the
+      ridge-floor refits by date, and carries the measured shares and the simple-return wording below.
+- [ ] From [859](859-test-cadence-certified-shapes.md): the read rule for the look of ledger 2026-12-26f, which has no
+      `research_run` row. It is written in the registration draft (section 12) and must be in the filed entry before the read;
+      it does not bind before that. The read declares `--declared-n-looks 1898 --unstored-looks 1`, and an attempt is selected
+      only if its `adjusted_p` is at most 0.05 x 1,897 / 1,898. If the one rerun is used, the counts are 1,899 and 1, and
+      the limit is 0.05 x 1,898 / 1,899. The output must show the three values before the result is accepted.
+- [ ] Ledger entry on how a look with no stored series enters the read, filed before the registration (the code is on
+      main, 85a6c3736; the entry is a draft in `logs/lead/442-ledger-drafts-1231.md`).
+- [x] Segment buckets registered before the first record that carries them: ledger 2026-12-25f, corrected by 25h. Liquidity
+      and idiosyncratic volatility are defined; market size is not built (no point-in-time share counts) and no table carries it.
+      The registration cites both entries.
+- [ ] The draft takes the [changes since option A](../../../docs/plans/2026-12-25-442-registration-disclosures.md); its
+      re-measure items are re-measured on the final panel first, and its hashes are replaced by those of the regenerated specs.
+- [ ] Ridge floor: the refits that lose their cross-validation (`min_obs_fraction` in `combiner_multi`) are counted again on
+      the final panel and listed by date. Lead ruling 2026-12-24: launch as is and list them.
+- [ ] Write down that promotion's net expectation is computed on simple returns of held positions, reported beside the log
+      figure (the book sums log residual returns, which flatters a tilt toward rising volatility; size unmeasured).
+- [ ] The measured shares, re-measured on the final panel: priced member cells outside dividend coverage, price-only cells,
+      names split and their share of cells. Disclosed, not a gate (ledger 2026-11-21d). The old-rule counts are in
       `logs/lead/442-noexit-counts-1224.json` and `442-noexit-counts-names-1224.json`.
-- [ ] Count the member cells with no exit inside the hold, by cause (delisting, total-return segment break), and
-      disclose; no fit, no look. Today they score zero. Counted once under the old rule; re-count on the option A panel.
+- [ ] Count the member cells by exit case and by year (on time, same-day close, delayed close, segment end, halted, stopped
+      trading) from the dry S0, and disclose; no fit, no look. This replaces the count of cells with no exit, which scored zero
+      before ledger 31c gave them an exit price.
+- [ ] The registration entry and the result state the 0.5% to 1.9% a year option A tilt against dead names, and the
+      dividend defects listed in 846.
+- [ ] The registration entry and the result state that 13 names are in no universe month (todo 848, now in 851; lead ruling
+      2026-12-24): 1,212 name-months 2016 to 2026-10, 146 in 2025 (about 12 names a month of 5,576, 0.2%); the 1d run 9e302e3b
+      omits the same 13. Re-count on the stock-only universe.
+- [ ] It states that `security_type` is not point in time, that the certificate covers 199 members against 198 informative
+      ones, and that the E17 and Part C nulls build targets open to open (ledger 31c).
 
 ## After the read
 
-- [ ] A book on the open-to-open target must charge the open half-spread. `runner._execution_window_refusal` (fill entry, rule 9)
-      ties only `mid_session` to a window target, so an open-to-open book that declares `close` still passes. Older than that
-      check; the daily blend is not affected.
+- [ ] The segment replay runs at the bind commit and the member-only segment table is written (ledgers 2026-12-25f and 25h;
+      `scripts/research/replay_segment_table.py`). A kept snapshot does not
+      work for this (25h): no bar or dividend write comes between the read and the replay. Keep the bind
+      worktree until the member-only table is written.
+- [ ] Migration 691, then the freeze on canonical data and the stopped timers are released.
+- [ ] A book on the open-to-open target must charge the open half-spread. `runner._execution_window_refusal` (fill entry,
+      rule 9) ties only `mid_session` to a window target, so an open-to-open book that declares `close` still passes, and a book
+      with no position limit is not reached at all. Older than that check; the daily blend is not affected.
+- [ ] Before promotion: the spread re-measured on every full quote day held, at least 30 with at least 2 stress days
+      (ledgers 2026-12-26b condition 3 and 31c), and the net positive under each safeguard the registration states.
+- [ ] Plan 3, a methodology change: exact memory beside statistical reach in the registry (74 of the 199 members declare
+      more than two years under the float-precision rule).
 
-## Records moved from STATE (2026-12-25)
+## Done when
 
-History as written at the time. The Order section above supersedes the order and head named here.
+One counted run, one read and a ledger result entry exist.
 
-Ridge floor (2026-12-24): split columns raise the column count in the ridge's `min_obs_fraction` floor (`combiner_multi`). Measured on
-the real panel at `d89af426a`: 25 of 194 scored refits (late 2009 to 2011) lose their cross-validation and take lambda 100,
-7 more partly; none skipped. Ruled (lead, 2026-12-24): launch as
-is and list the refits by date in the registration entry. The paired power check first planned would take 5.5 to 11 days,
-and cross-validation picks 100 in about 70% of certified-draw refits anyway, so about 4% of refits would differ; no power
-number had been seen. The launch hold on this question is lifted (not the charged-attempt hold above). The run's own power check (gate 0.5) still applies.
-
-Before the 442 bind (lead 2026-12-23): a dry S0 build of the book's exact panel at the bind commit (snapshot only, no position or statistic; todo 442), because an S0 refusal at the counted run is charged.
-Scope declaration, filed before the launch (lead 2026-12-24, ordered by the owner's "push in most effective way", relayed about 05:46 EST): dry S0 build of the 442 book's panel at `d89af426a`, repeated at `0470dc76e` (same S0 code): `runner._load_panel` on `combined_features_book_h5`'s one family, then every member read through `runner.member_input` (the S2b input alignment, inputs only, no member signal or guard). It reads membership, 1d bars, the 199 stored feature columns, dividend facts and S0's configs, and applies S0's refusals. No S1, weight, statistic, ledger row or look; only hashes, shape, time, memory and the snapshot manifest are printed. A second build is compared by per-file hash. Order after E17: pass check, book smoke, admission exercised uncharged with the real certificate (moved ahead of Part C, since a runner fix after Part C starts voids it), dry S0, Part C. The security window is off this path.
-
-## Universe and fill time, proposed 2026-12-27 (draft, not ruled)
-
-The hold-lift ask waits on a lead ruling about ETF and near-cash weight in the traded book. Proposal:
-[2026-12-27-442-universe-and-fill-proposal](../../../docs/plans/2026-12-27-442-universe-and-fill-proposal.md).
+Old text: `git show fe1ec86f3:.planning/todos/pending/442-attempt1-single-family-and-pod-books-e17-memory-rule.md`.

@@ -150,7 +150,7 @@ The SEC is free and has no deadline, so it must not compete with the Massive pul
 2. The 10-Q documents, from the index links. Est. 60 to 150 GB compressed, so not before the tape space is settled.
    Size one quarter first.
 
-The owner approved the SEC source on 2026-12-24 ([845](845-10q-text-from-the-sec.md)). Still needed: a contact email for
+The owner approved the SEC source on 2026-12-24 ([845](../deferred/845-10q-text-from-the-sec.md)). Still needed: a contact email for
 the request header. Never use a personal address found in the repo or git config.
 
 ## What changes
@@ -244,10 +244,12 @@ Exception: 650's canonical writes, split rows, policy and timers may land before
   unexplained day fails; cover days before the first span, between spans, and tickers with no span (848); first confirm
   no existing check does this; reuse the count script's logic here or in the D7 audit, then delete the script; nightly
   checks the new day only, with the full pass on a slower cadence so the 650 audit stays inside its timer gap.
-- [ ] The monitor covers `market_regimes`: on 2026-12-25 its newest rows are 2026-08-10 to 08-14 on every timeframe
-  and group, with no error raised. Under [858](858-macro-and-sector-regime-layer.md) the table goes, so cover the
-  group members' daily bars, the reference funds and the economic series instead.
+- [ ] The monitor covers what the regime layer reads ([858](858-macro-and-sector-regime-layer.md)): the group members' daily
+  bars, the reference funds and the economic series. (`market_regimes` itself is empty by design since 2026-12-26.)
 - [ ] The nightly report shows the bar identity adding up with no remainder.
+- [x] The 5,648 daily files Massive republished on 2026-12-14 (2003-09-10 to 2026-02-20) are held on both hosts: verified
+  2026-12-31, sha256 equal to `data/massive/files_repost/manifest.jsonl` here and on ubuntu2, md5 equal to the vendor's etag of
+  12-31. Counting what changed is [846](846-dividend-data-fix.md)'s.
 
 ## Owner 2026-12-25: capture for all securities
 

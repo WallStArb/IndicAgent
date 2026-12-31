@@ -12,9 +12,9 @@
 | 5 | Ledger 2026-11-23b veto, todos 547 and 586 | moot since 2026-12-03 (ledger 2026-12-03b) | rulings |
 | 6 | Open owner questions in one list (addendum 2026-11-25, updated 2026-11-28) | 6.1 moot since 2026-12-03; 6.4 done | rulings |
 | 7 | Done 2026-11-28: the two auditor units run as bg (todo 479) | - | sudo steps |
-| 8 | Todo 383 upstream feedback and todo 509 `shadow_registry` | none | rulings |
-| 9 | Start the service auditor (todo 693, section 9 below) | none | sudo steps |
-| 10 | Install the forward-span read guard hook (todo 536) | before the first book's forward span is read | settings edit |
+| 8 | Todo 383 upstream feedback and todo 745 `shadow_registry` | none | rulings |
+| 9 | Start the service auditor (todo 841, section 9 below) | none | sudo steps |
+| 10 | Install the forward-span read guard hook (todo 745) | before the first book's forward span is read | settings edit |
 | 11 | Closed 2026-12-23: the owner dropped the Alpaca feed, so the batched-ask probe is not run | - | - |
 | 12 | Done 2026-12-05: O5 withdrawn by the owner (find edge first; capital is a future state behind the OMS, PMS and portfolio arm); O1's revised done-criterion stands as the 12-03 order | - | objectives |
 | 13 | Done 2026-12-05: the owner ruled a rewrite of the design, not an amendment (todo 749) | - | ruling |
@@ -22,7 +22,7 @@
 | 15 | Rule on the generated_family grammar's five design questions (todo 440; section 15 below) | before the grammar's registration entry is filed | rulings |
 | 16 | Rule on four design questions from todos 442 and 747 (section 16 below) | before the combined-feature book's certificate battery is queued (after the counted answer) | rulings |
 | 17 | Rule on the scouting ladder's five design questions (todo 603; section 17 below) | before the ladder's first measured pass is registered | rulings |
-| 18 | Rule on the multi-clock book certificates' five design questions (todo 748; section 18 below) | before the certificate blocks run in the heavy slot | rulings |
+| 18 | Rule on the multi-clock book certificates' five design questions (todo 584; section 18 below) | before the certificate blocks run in the heavy slot | rulings |
 | 19 | Rule on retiring the trend HMM and dropping twelve of the thirteen HMM columns (section 19 below) | before the next re-pin that moves the rebuild key | rulings |
 | 20 | Access control on the published hostnames (section 20 below) | after the 442 read (todo 833) | security |
 
@@ -56,7 +56,7 @@ Moot since 2026-12-03 (ledger 2026-12-03b deleted the counted looks these vetoes
 
 Closed: 6.1 and 6.3 are moot since 2026-12-03 (ledger 2026-12-03b), 6.4 was confirmed 2026-11-28; 6.5 is a lead ruling with the veto reserved (ledger 2026-11-25e).
 
-6.2 needs no ruling: todo 586 closes when todo 669's statistic fix passes the ten cells. `wip/586-persistence-statistic` was archived and deleted 2026-12-16; its statistic is on main (`hac_persistence.py`, `timing_persistence.py`).
+6.2 needs no ruling: todo 586 closes when todo 859's statistic fix passes the ten cells. `wip/586-persistence-statistic` was archived and deleted 2026-12-16; its statistic is on main (`hac_persistence.py`, `timing_persistence.py`).
 
 6.6 open: the 27 `compute_eligible_1d = false` names and the entity classes stay excluded from the E21 lift until the owner rules (ledger 2026-11-22); the lead names the set first (33,886 instruments carried the flag on 2026-11-28).
 
@@ -69,7 +69,7 @@ Done 2026-11-28: the regime coverage auditor unit runs as `bg`.
 - Todo 383 (GSD `state.planned-phase` no-op, gap-checker's bare CONTEXT.md, `phase.add` reusing a number): the upstream feedback is outward-facing and yours to send. Recommendation: close the todo without sending; it is tooling outside the research machine.
 - Todo 509: `shadow_registry` has 36 rows and no code reader. Recommendation: keep the table until the first book freeze (no cost, and the sealed shadow runner may want its shape), then drop it with a tombstone if still unread.
 
-## 9. Service auditor start and parity auditor removal (todo 693, 2026-11-28)
+## 9. Service auditor start and parity auditor removal (todo 841, 2026-11-28)
 
 Step 1 needs sudo; run it from the main checkout after `git pull`. On 2026-12-26 the unit is installed and disabled.
 
@@ -86,11 +86,11 @@ Verify: `systemctl is-active indicagent-service-auditor` prints `active`, and wi
 
 2. Done: the deleted feature parity auditor's unit and timer are no longer installed (checked 2026-12-26 with `systemctl list-unit-files`).
 
-## 10. Forward-span read guard hook (todo 536, 2026-11-29)
+## 10. Forward-span read guard hook (todo 745, 2026-11-29)
 
 No session edits its own hooks or settings, so this one is yours. It installs `tools/forward_span_guard.py` as a PreToolUse hook on Bash for every Claude Code session in this project: a tripwire against careless reads: a command naming a signal-side table is refused unless its reads are bounded below `alpha.validation.oos_start`, and a declared look (`-- forward_look: <reason>`) runs and leaves a row in `forward_span_look`. Run it after migration 635 is applied (the lead confirms).
 
-`.claude/settings.json` is tracked in git, and a session started in a worktree reads its own commit's copy, so an uncommitted edit leaves those sessions unguarded. Add this object to the `"PreToolUse"` array in `/home/bg/dev/indicagent/.claude/settings.json`, then commit and push that one file (`git commit -m "settings: forward-span read guard hook (todo 536)" -- .claude/settings.json && git push origin HEAD:main`). Absolute paths let a worktree session with no `.venv` use the main checkout's interpreter and tool:
+`.claude/settings.json` is tracked in git, and a session started in a worktree reads its own commit's copy, so an uncommitted edit leaves those sessions unguarded. Add this object to the `"PreToolUse"` array in `/home/bg/dev/indicagent/.claude/settings.json`, then commit and push that one file (`git commit -m "settings: forward-span read guard hook (todo 745)" -- .claude/settings.json && git push origin HEAD:main`). Absolute paths let a worktree session with no `.venv` use the main checkout's interpreter and tool:
 
 ```json
 {
@@ -133,7 +133,7 @@ Done 2026-12-05: the frozen-verdict rule is refined and applied; the independent
 The design and preregistration draft (`docs/plans/archive/2026-12-06-generated-family-grammar-prereg-draft.md`, reviewed by indicagent-68) fixes everything except five questions that are the owner's. Recommendations are the lane's; none is resolved by any session. Decide before the grammar's registration entry is filed (the re-pin window after the scope-all compute).
 
 1. Hard cap or count-and-price for emitted proposals. E18 and migration 516 removed the refusal past `alpha.research.budget_m` = 30: M is now the book-version power bar divisor and a disclosure count, and StepM prices every attempt. Should the machine's emitted families face the hard budget instead? Lead lane recommendation: current law; a cap on generated families while named families pass unpriced treats evidence asymmetrically.
-2. Intraday terminals in grammar v1. The design scopes v1 to daily OHLCV; intraday terminals would arrive as grammar v2 behind todo 748's book certificates. Recommendation: daily only in v1.
+2. Intraday terminals in grammar v1. The design scopes v1 to daily OHLCV; intraday terminals would arrive as grammar v2 behind todo 584's book certificates. Recommendation: daily only in v1.
 3. SCH sector aggregate terminals. SCH holds 1,551 symbols; sector coverage of the panel names and the point-in-time rule need a check before sector terminals register. Recommendation: exclude from v1 if coverage is under 95 percent.
 4. Corpus terminals. May the grammar use scope-all computed columns as terminals, or only raw primitives? Recommendation: raw primitives only; reuse couples the grammar's multiplicity to another run's output.
 5. Emission authority. Who names a generated candidate into a family pre-registration? Recommendation: the standing rule of design 6.1.6 (a selected member with lasting contribution earns the emission), the owner's veto per family as everywhere.
@@ -152,12 +152,12 @@ The combined-feature book's design draft (`docs/plans/2026-12-06-combined-featur
 The design and preregistration draft (`docs/plans/archive/2026-12-06-scouting-ladder-design-prereg-draft.md`) fixes the walk, the nine admission gates, the counting composition with the grammar's design, and the one-owner-per-step boundary. Five questions are the owner's; recommendations are the lane's. Decide before the first measured pass is registered (the re-pin window).
 
 1. Open again (2026-12-19): the plan is live to 2027-01-09, not lapsed about 2026-12-10 (owner correction; the tape listing returns sessions to 2026-12-17), and the sweep was not run (`docs/reference/data-adjacency-register.md`). Original question, the dated ticker overview sweep: shares outstanding and market cap as of past dates, about 362,010 requests and about 50 minutes at the measured 122 requests per second, against a plan then thought to lapse about 2026-12-10. Recommendation: run it before the plan ends on 2027-01-09; it is the only dated shares source in sight (the biotech charter's market-cap gap).
-2. The ladder's v1 clocks: daily only for symmetry with grammar v1, 60-minute and 15-minute walks behind todo 748's certificates. Recommendation: daily only in v1.
+2. The ladder's v1 clocks: daily only for symmetry with grammar v1, 60-minute and 15-minute walks behind todo 584's certificates. Recommendation: daily only in v1.
 3. The blind model proposer (allowed by the 2026-11-09 ruling): design now, open after the first mechanical pass proves the pipeline. Recommendation: open in v2.
-4. Extended-hours summary features: bars stay raw per the 2026-11-09 ruling; the summaries need a kernel over raw. Recommendation: behind todo 748, like the grammar's intraday terminals.
+4. Extended-hours summary features: bars stay raw per the 2026-11-09 ruling; the summaries need a kernel over raw. Recommendation: behind todo 584, like the grammar's intraday terminals.
 5. Composition ownership: the grammar enumerates products exhaustively, the ladder proposes motivated depth-1 pairs, and the shared canonical hash space makes the overlap harmless. Recommendation: keep the split.
 
-## 18. The multi-clock book certificates' five design questions (todo 748, 2026-12-06)
+## 18. The multi-clock book certificates' five design questions (todo 584, 2026-12-06)
 
 The design and preregistration draft (`docs/plans/archive/2026-12-06-multiclock-book-certificates-prereg-draft.md`, on main) fixes the three new route blocks (15m book, 5m book, the 5m-to-daily slow route) under the shared battery rule, the counting rule of one attempt per route, and the sizing with its basis named. Five questions are the owner's; recommendations are the lane's. Decide before the blocks run in the heavy slot (after the counted answer).
 
@@ -168,7 +168,7 @@ The design and preregistration draft (`docs/plans/archive/2026-12-06-multiclock-
 5. Seed-base binding: the certificate records and their seed bases bound in the same commit. Recommendation: confirm; it matches the battery's ledger-disclosure pattern.
 
 
-## 19. The two HMM models: retire the trend HMM and drop twelve columns (todos 747 and 583, 2026-12-06)
+## 19. The two HMM models: retire the trend HMM and drop twelve columns (todo 858, 2026-12-06)
 
 Update 2026-12-26: the [regime layer design](../plans/2026-12-26-macro-sector-regime-layer-design.md) supplies the replacement trend measure and re-asks item 1.
 
@@ -176,7 +176,7 @@ An independent opus design review of the per-symbol HMM as a state definition (r
 
 1. Retire the trend HMM (`regime`, `hmm_prob_trending_up`, `hmm_prob_trending_down`, `hmm_prob_ranging`, `hmm_regime_prob`, `hmm_entropy`, `hmm_duration`, `hmm_churn`) at the next re-pin. Evidence: its states separate on realized volatility (a within-name gap of 0.91 sd against 0.37 sd for a shifted null) and vol-of-vol (0.96 against 0.35), barely on same-day return (0.19 against 0.16); the up and down labels match the sign of the day's return on 51 percent of days; momentum ranks the states down, ranging, up in only 29 percent of name-years; the median run is 9 days and about 14.5 switches a year (2.5 for the volatility state); Phase 171 reached the same verdict (trend margin -0.02, volatility +0.62). Recommendation: retire; a direction state, if wanted, is built from a deterministic long-horizon trend measure (for example the sign of 120-day vol-scaled momentum) and passes the same null first.
 2. Drop as lifecycle candidates (through `ConceptRegistryService`, never an ad hoc delete): `hmm_vol_prob_calm`, `hmm_vol_regime_prob` and `hmm_vol_entropy` (exact functions of `hmm_vol_prob_turbulent` at K=2), and `hmm_vol_churn` (mean 0.009, nothing beyond duration). Keep `hmm_vol_prob_turbulent` (or the `regime_volatility` label) and `hmm_vol_duration`. Together with item 1 that is twelve of the thirteen HMM columns.
-3. The state is a conditioner, not a swept feature: ledger 2026-11-25c keeps regime-origin columns out of the sweep, and the volatility state enters segment reporting (todo 747, Task 6) through S0. Recommendation: confirm that no HMM column enters the sweep.
+3. The state is a conditioner, not a swept feature: ledger 2026-11-25c keeps regime-origin columns out of the sweep, and the volatility state enters segment reporting (todo 847, was 747 Task 6) through S0. Recommendation: confirm that no HMM column enters the sweep.
 4. Number of states: K=2 on every timeframe for the volatility HMM (K=3 refuses 34 to 57 percent of intraday segments against 0 to 1.5 percent at K=2; the likelihood keeps rising to K=6, which is fat tails and not regimes). (Here a `family` is not meant in the glossary sense: these are the two runs of the same per-symbol HMM, trend and volatility, which the code names `FAMILY_TREND` and `FAMILY_VOLATILITY`.) The component count is one APR key for every timeframe today. Recommendation: per-timeframe keys at the next re-pin.
 5. A simpler arm: a per-name causal expanding percentile of log 60-day realized volatility, held for a minimum number of bars, agrees with the volatility HMM on 76 percent of days and equalizes the per-name turbulent share (9 to 69 percent today). Recommendation: test the HMM against it on return-free criteria (median dwell at least twice the longest forward horizon, at least 20 percent occupancy per state per name, a stable state meaning across refits, the Phase 171 null-arm block reliability); if the HMM does not beat it, the simpler state wins.
 

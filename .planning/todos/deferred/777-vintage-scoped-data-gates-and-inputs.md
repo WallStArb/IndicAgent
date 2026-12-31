@@ -1,6 +1,6 @@
 ---
 objective: O1
-gate: "a counted test needs it"
+gate: "the first read of a forward span is planned (todo 745)"
 priority: P2
 filed: 2026-12-12
 source: speed plan draft 2026-12-12 (deleted 2026-12-31; figures below are copied from it and were not re-measured)
@@ -38,4 +38,4 @@ Yes: lead ruling with a ledger entry, owner veto, because it changes what a gate
 
 ## Signal and check date
 
-By 2026-12-31: zero pin failures on post-oos sessions across the next three runs, and the nightly runs during a run with hold continuity still passing.
+The 2026-12-31 date passed with nothing built; the gate replaces it. Signal: zero pin failures on post-oos sessions across the next three runs, and the nightly runs during a run with hold continuity still passing.

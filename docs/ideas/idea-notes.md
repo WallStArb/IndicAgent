@@ -3,7 +3,8 @@
 **Status:** idea notes, not a registration; no look is taken from this file. The reasoning behind the rows of the
 [hypothesis queue](2026-12-04-post-sweep-hypothesis-queue.md): an idea's status, blockers and looks are its row's, the
 order of work is [PRIORITIES](../../.planning/todos/PRIORITIES.md)'s, and neither is kept here. Moved from the queue
-document on 2026-12-26; written 2026-12-04 to 2026-12-05 except where a section is dated. "Queue family N" is a label
+document on 2026-12-26. Work left from merged todos is listed under each family. Written 2026-12-04 to 2026-12-05
+except where a section is dated. "Queue family N" is a label
 that todos, drafts and code cite, not a rank; the ledgers' family numbers name other families. Priors are published results or judgment, never evidence: counted testing
 restarted from zero on the rebuilt corpus (ledger 2026-12-03b).
 
@@ -77,7 +78,7 @@ Owner rulings 2026-12-05: EDGAR is closed as a source (todo 735; reversed 2026-1
 
 | Dataset | Availability rule | Passes | Basis |
 |---|---|---|---|
-| short interest | the end of FINRA's publication date (calendar captured from FINRA's own pages); a revision waits for its capture | yes | 0 value changes on 2,259,557 shared keys across four captures; table built (todo 736) |
+| short interest | the end of FINRA's publication date (calendar captured from FINRA's own pages); a revision waits for its capture | yes | 0 value changes on 2,259,557 shared keys across four captures; table built (work left in section 1) |
 | dividends | ex date; `declared_on` where served, else the session is unknown; unknown outside `dividend_event_coverage`, never zero | yes | stored (`dividend_events`) |
 | splits | execution date; rows beyond the capture date gate on capture time | yes, as adjustment and identity | stored (`corporate_action`); no announcement date, so never a signal |
 | ticker events | effective date of the change | yes, for identity spans only | stored (`ticker_event`); not a signal |
@@ -97,7 +98,7 @@ Features and families include daily and intraday bars by default. The scope-all 
 
 - Every feature is computed and tested on every stored timeframe: 5m, 15m, 60m and daily. A narrower scope is the exception and states why.
 - Every family found on an intraday clock is registered two ways when the data allows: on that clock, and at the daily horizon from the intraday source. Net expectation decides which one counts; gross intraday results are not a promotion case.
-- 15m and 5m books are certified so families can run on those clocks (todo 748).
+- 15m and 5m books are certified so families can run on those clocks (todo 584).
 - The shape-of-day features built from the 5m bars (realized skewness and semivariance, the overnight-versus-intraday split, the volume clock) join the same program as queue family 6.
 - 1m bars are not loaded now: they are not canonical, about five times the 5m rows, and no hypothesis needs them yet. Revisit when one does.
 
@@ -115,7 +116,7 @@ The machine generates hypotheses, tests them at scale, and proposes new ideas in
 The owner ruled on 2026-12-05 that the old families are refined and refreshed on the new data with
 all counters fresh. No result of theirs is evidence (ledger 2026-12-03b): each refresh is a new
 attempt on vintage_1 that names its provenance. Every test, these included, reports by liquidity, size and
-idiosyncratic-volatility segment (todo 747). H-B low risk registers after the first sweep (ledger 2026-11-28a) and opens
+idiosyncratic-volatility segment (todo 847). H-B low risk registers after the first sweep (ledger 2026-11-28a) and opens
 the horizon-5 route every input-member family uses.
 
 The ledger checks, the seen-data disclosures and the requirement statements each refresh must carry
@@ -166,7 +167,8 @@ Shared builds:
 - EDGAR was closed when this was written; the owner approved the SEC as a source on 2026-12-24, todo 845, so this needs re-judging. Family 2's B is the 8-K item parser and event table
   alone; family 4 has no honest data.
 - Every input-member family also waits on the runner's horizon-5 feature route and its battery
-  cells (todos 669, 586, 588). That cost is common to all of them and is not in B.
+  cells (todo 859; todo 586 is carried there, and 588 was merged into 442, 584 and 669). That cost is common to all of
+  them and is not in B.
 
 ### 1. Short interest
 
@@ -194,7 +196,8 @@ Shared builds:
   the universe holds about 4,100 to 5,300 names a year. The persistence correction only changes the
   standard error (median ratio 0.97 to 0.99), and the defect is in the numerator. Study:
   `logs/lead/family1-persist-1223/` (on the host, not in git), code at `e44d0e553`
-  (branch removed 2026-12-30, commit in ~/backups bundles). e44d0e553 also has a linear-time as-of kernel and days to cover from short
+  (branch removed 2026-12-30, commit held under `refs/keep`). e44d0e553 also has a linear-time as-of kernel and days
+  to cover from short
   interest over volume, not the floored served field.
   **Reopens with** a statistic whose demeaning term shares no returns with the weights, or that
   otherwise removes the numerator bias, and holds the certified bound at realistic width. A better
@@ -209,8 +212,7 @@ Shared builds:
 - **Mechanism:** short sellers are informed, and short-sale constraints slow the correction. Prior,
   not evidence: Hong, Li, Ni, Scheinkman and Yan (2016), days to cover; Asquith, Pathak and Ritter
   (2005); Boehmer, Huszar and Jordan (2010).
-- **Build:** in progress (Lane B: the point-in-time `short_interest` table, availability calendar
-  and writer); reader and kernels missing.
+- **Build:** table migration, writer, reader, kernels and panel fields are on main; the writer has not run (below).
 - **Slot:** about 1 h on the 1d panel.
 - **Kill:**
   - no-look checks: coverage of universe name-months from 2018 at least 70 percent; the finite share
@@ -220,6 +222,69 @@ Shared builds:
   - forward: needs the FINRA source built first.
 - **Strengths:** a new information source with the strongest published mechanism of the set, a
   monthly turnover that survives costs, and a free forward feed.
+
+Work left (from todo 736). Gate: the family is unparked by a daily-target test that passes its null size check;
+nothing here runs before the lead rules.
+
+1. Apply 660 and run the writer with `--apply`: runbook block B3c (`logs/lead/landing-runbook-batch-723.md`), after
+   chain-post-ic DONE and B3b (lead ruling 2026-12-04). Migration 660 is applied and the table is empty (read
+   2026-12-26); the writer has not run.
+2. Landing, a separate batch after the B2 batch and its pinned run. Measured 2026-12-05 on the family 1 head rebased
+   onto the B2 prestage head (be7b165fa): `rebuild_code_key` stays 7cd366e06267, but all three job keys move (proposer
+   c314a87c3ec4 to 8199ab2c8de2, regime_volatility 70d6027189f6 to 596245aabcd3, monitoring b47ea19f1b58 to
+   9c6a3aacd57c), and the suite fails on the recorded battery code keys (daily_residual, seasonality, and the
+   committed pass records test). So it waits until the intraday stage's compute is done, lands with a recorded
+   methodology-change entry, and re-records the daily_residual and seasonality battery passes
+   (`scripts/research/bind_battery_pass.py`); no chain or scope-all slot re-records them.
+3. Settle before family 1 is pre-registered (K3.6 review 2026-12-13):
+   (a) [wording settled 2026-12-22, no code change] `families/short_interest.py` measures the 45-day staleness bound
+   as the settlement date to the date of the decision time, the open of session d+1 (`session - current >
+   max_age_days`, days in calendar); the prereg draft said "at d", which reads one to three days later than the code.
+   The prereg draft line 26 now says "more than 45 calendar days before the open of session d+1", the code's rule,
+   which expires figures one to three days earlier than "at d" would (conservative).
+   (b) [filed as todo 824, 2026-12-22] `short_interest_source.py` orders by symbol, settlement, available_at,
+   capture_id but not ticker: two tickers mapped to one symbol would tie in Postgres order (0 overlapping spans on
+   2026-12-13).
+   (c) The first capture may already hold FINRA revisions (0 revisions across the 5 captures on disk says nothing
+   about before the first): the prereg says so.
+
+Item 2 is overtaken in part: the reader and panel fields are on main (`snapshot.py` reads `short_interest_source`).
+Items 1 and 3 stand. In item 3, (a) is settled and (b) is now carried by [todo
+457](../../.planning/todos/deferred/457-family1-slot-subsets-through-the-runner.md); (c) is open.
+
+Blockers before a run:
+
+- No H0 battery covers the family (horizon 21), so the runner refuses it (state 2026-12-23).
+  `null_battery_short_interest.py` is on main.
+- The `NULL_BATTERY` wiring and the reader change (S1 from `short_interest / avg_daily_volume`, not the floored served
+  field) are at e44d0e553 (held under `refs/keep`, not on main). It is not to be landed while the family is parked.
+  The writer apply for the table (B3c) is a separate item and is unchanged.
+- Readiness checklist: section 13 of the [family 1 draft](../plans/2026-12-04-family1-short-interest-prereg-draft.md).
+- Boundaries: No apply and no feature build until the lead rules. Outside every pinned closure.
+
+Built and traps:
+
+- On main (ab74af90b, 65104fc12): `scripts/infrastructure/finra/finra_schedule_capture.py` (FINRA schedule pages, live
+  and every monthly Internet Archive capture, raw, sha256 manifest); `src/intelligence/short_interest.py` (schedule
+  parser, calendar in force with the latest capture winning, availability at the end of the publication date, a
+  revision available no earlier than its capture); `services/short_interest_writer.py` (the one writer of both tables,
+  sha256 check, proof per file key before commit); `scripts/research/short_interest_restatement_probe.py`.
+- Migration 660 (`production/migrations/660_short_interest.sql`, renumbered from 654): `short_interest` and
+  `short_interest_publication`, insert-only, views `short_interest_current` (symbol resolved on read through the
+  Massive ticker spans, NULL kept) and `short_interest_publication_current` (with `confirmed`); APR keys
+  `feature.short_interest.unconfirmed_buffer_sessions` and three `infra.finra_capture.*`.
+- Availability is the end of FINRA's publication date from its captured calendar, never the settlement date: the files
+  carry no publication date.
+- The first capture dates all history at FINRA publication, so a restated figure would be look-ahead. Restatement
+  probe of 2026-12-22 (captures 39 days apart): 2,258,967 shared keys, no value changed; 7 tickers left and 211
+  arrived.
+- Checked before: load rehearsal on the real captures 2,286,916 rows, 0 revised, 37,000 files proven; 312 calendar
+  dates; all 214 Massive settlement dates covered, one date moved between captures (2021-12-15).
+- Source note: take FINRA directly (twice-monthly short interest, daily TRF short volume) so each row carries a
+  publication date; Massive keys short interest on settlement date only. Short volume is a later family on the same
+  capture.
+
+Old text: `git show fe1ec86f3:.planning/todos/deferred/736-short-interest-pit-table.md`.
 
 ### 2. Earnings events from 8-K item 2.02 (usable only on held Massive data, subject to a point-in-time rule)
 
@@ -236,7 +301,7 @@ Only the announcement-premium member passes the dating test (event dates from th
 - **Mechanism:** limited attention to earnings news. Prior, not evidence: Bernard and Thomas (1989);
   Frazzini and Lamont (2007), announcement premium. Martineau (2022) reports the drift largely gone
   in large caps after 2006, which is why p is 0.15.
-- **Build:** missing (8-K item 2.02 parser, event table, window kernel).
+- **Build:** the parser and window sessions are built; event table, writer, audit and kernel wiring are missing (below).
 - **Also from the published prior:** the premium is tied to the volume surge around announcements, and
   names with high past announcement volume earn the most (Frazzini and Lamont 2007). A predicted
   announcement date is built from prior announcement dates only; a projected date with no stored
@@ -249,6 +314,51 @@ Only the announcement-premium member passes the dating test (event dates from th
   - counted and promotion as family 1.
 - Forward source: a Stocks Starter feed is expected after 2027-01-09 (plan-end note, unverified) and the SEC is another
   (todo 845); which fields this family needs from them is to be re-judged.
+
+Work left (from todo 742). Gate: the key unfreeze after family 1. The spec hash cannot be computed before the three
+pieces exist.
+
+1. Item 2.02 parser over `filings_8k_text` `items_text` (event dates only, no values); precision and recall audited on
+   a hand-labelled sample of 200 filings before any look.
+2. `earnings_events` table: single writer, insert-only, availability the end of `filing_date`; the held text covers
+   2010 to 2012 and 2020 on only (vendor depth gap, re-queried 2026-12-05).
+3. The 3-session window kernel and the panel field it reads; then the spec and its hash.
+4. The 200-filing precision and recall audit needs a hand-labelling session (a labeller lane): draw by the protocol of
+   `docs/plans/archive/2026-12-19-earnings-events-table-and-audit-protocol-draft.md` section 6, label, then score the
+   parser. 200 labels, not 500, unless the synthetic power note of the prereg draft (section 11 item 3) says the
+   precision bound needs more. Parked until the family is un-deferred; no event date is joined to a return before it.
+5. The family stays parked until `scripts/research/earnings_premium_cluster_measure.py` has run; the gate is its
+   detectable mean at 80 percent power, at most 50 bp to register at announcement-date clusters (prereg draft open
+   list, item 0). Run slot (lead ruling 2026-12-22): the measurement is not run fresh. It is a long database read plus
+   several GB, a heavy job, and the heavy slot has no clean window before the 442 counted read (day timers from 05:20Z
+   and 05:45Z to about 09:30Z, the E17 battery from about 09:40Z, Part C after it). It runs in the first heavy slot
+   after Part C (about 2026-12-25 evening), or earlier if a reusable `daily_residual_h5` panel snapshot appears (the
+   script's `--snapshot`). Its runtime and memory have not been measured: nothing is known beyond the estimate above.
+
+Built since item 1 was written: the parser and `window_sessions` in `src/intelligence/earnings_event.py` (tests in
+`tests/unit/test_earnings_event.py`), `scripts/research/earnings_event_coverage_read.py`,
+`scripts/research/earnings_event_files_by_quarter.py` and `scripts/research/earnings_premium_cluster_measure.py`. The
+event table, its writer and the labelled audit are not built.
+
+Blockers and traps:
+
+- Held until the key unfreeze and the family 1 landing batch (section 1). No event date joined to a return before the
+  registration is filed.
+- The parser misses filings whose 2.02 heading the vendor dropped (stated in its docstring); the labelled audit
+  reports that class.
+- The earnings premium is underpowered at 36 quarterly clusters; its date-cluster measurement runs in the first heavy
+  slot after Part C.
+- Protocol: [table and audit protocol](../plans/archive/2026-12-19-earnings-events-table-and-audit-protocol-draft.md);
+  draft: [prereg](../plans/2026-12-18-earnings-announcement-premium-prereg-draft.md), 2 looks (1 member x 2 panels).
+- EDGAR was closed when the draft was written (todo 735), so its source is the held Massive 8-K text; the SEC is
+  approved since 2026-12-24 (todo 845).
+
+The 2026-12-24 signal review advises against H-B and the earnings premium (from todo 800).
+
+From todo 800, done when: each draft has its TO FILL items resolved, its n_looks ledger entry appended before any run,
+and either registered and run or retired with a counted-null or withdrawal note.
+
+Old text: `git show fe1ec86f3:.planning/todos/deferred/742-earnings-event-table-and-window-kernel.md`.
 
 ### 3. News attention
 
@@ -309,6 +419,15 @@ The only held source is the restated statements, ratios and float (table above),
 - **Kill:** no-look: the cross-tf rank correlation of the chosen concept (already measured as low for
   momentum, rho -0.004 1d versus 15m, which leaves room); counted and promotion as family 1.
 
+Work left (from todo 742, merged there from 743):
+
+1. (743) Divergence kernel over two tfs and its registry entry; name the two concepts before the sweep is read
+   (families 5).
+2. (743) Draft specs and hashes only after the entries exist; registry edits move code keys, so not before the key
+   freeze ends.
+
+Old text: `git show fe1ec86f3:.planning/todos/deferred/742-earnings-event-table-and-window-kernel.md`.
+
 ### 6. Realized skewness and semivariances from 5m
 
 - **Hypothesis:** names with negative realized skewness of intraday returns over the past week earn more
@@ -331,7 +450,7 @@ The only held source is the restated statements, ratios and float (table above),
 - **Data gate, all true before registration** (written 2026-11-15). Do not take conditions 1 to 7 as met;
   recheck each. Ledger 2026-12-19a moved the tier floors to $10M enter and $5M exit, had kept $25M and $12.5M
   as a promotion floor until ledger 2026-12-26b removed it, and makes the widened tier a new universe that is not yet
-  rebuilt (it waits for the 442 counted read). The 5m data gate is pending. Condition 8 is open (todo 583).
+  rebuilt (it waits for the 442 counted read). The 5m data gate is pending. Condition 8 is open (todo 858).
   1. The 5m tier rule in force is adopted (`docs/plans/2026-11-15-stage2-5m-tier-and-intraday-universe.md`
      as changed by ledger 2026-12-19a), with its writer rule id.
   2. `universe_membership` is built with `tier_5m` (migration 597) and the member and tier counts by year
@@ -371,6 +490,15 @@ The only held source is the restated statements, ratios and float (table above),
 - **Ledger:** the registration takes the next free methodology-change entry id, written before any
   real-data result, with 4 series.
 - **Kill:** not in the StepM rejection set, or net expectation at or below zero after the measured spreads.
+
+Work left (from todo 742, merged there from 743):
+
+1. (743) RSkew and normalized semivariance difference kernels over 5m returns, 5-session window, with registry entries
+   (family 6).
+2. (743) Draft specs and hashes only after the entries exist; registry edits move code keys, so not before the key
+   freeze ends.
+
+Old text: `git show fe1ec86f3:.planning/todos/deferred/742-earnings-event-table-and-window-kernel.md`.
 
 ### 7. `generated_family` grammar (todo 440)
 
@@ -414,8 +542,8 @@ The states and their order are in the [regime layer design](../plans/2026-12-26-
 
 1. The post-sweep sequence (plan 2026-12-04) reads the counted answer first. Nothing here is chosen
    from that interim read.
-2. Shared runner work: todo 669 (the h5 1d feature route), 586 (the failing battery cells) and 588
-   (admission holes).
+2. Shared runner work: todo 859 (the h5 1d feature route, the failing battery cells of 586 and the 588 admission holes;
+   the 588 item on `184-12` is in todo 584).
 3. Per family:
    - a preregistration with members, signs, horizon and panels;
    - the no-look checks above;
@@ -453,10 +581,10 @@ reports (abstract level unless stated); "our inference" is unverified.
   4.9 bp figures (ledger family 1 row) are for the intraday names and understate the wider universe. Each
   preregistration states the spread of its own execution window and its turnover before a costed
   construction.
-- A `regime_volatility` disclosure is conditional on todo 583 (HMM outputs NULL on whole names in the 1d
+- A `regime_volatility` disclosure is conditional on todo 858 (HMM outputs NULL on whole names in the 1d
   rebuild); until it is fixed a family reports no regime split rather than one over a partial panel.
 - Look counts are members times declared horizons, declared before any run. A horizon of 21 sessions or
-  more for a book needs the horizon-tied lag (todo 547, now carried by todo 669) and its own certificate.
+  more for a book needs the horizon-tied lag (todo 547, now carried by todo 859) and its own certificate.
 - Already covered when the list was written, so not proposed: intraday periodicity (family 1), first to
   last half hour (1b), overnight versus intraday (2), lead-lag (3), short-term reversal (4), period-end
   marking and flows (5, 6), index reconstitution (7), options expiry (8), 52-week anchoring (9), volume
@@ -498,6 +626,21 @@ Related idea documents: `base-feature-scouting-and-the-research-ladder.md`,
   momentum. It modifies M1, so its series is highly correlated with M1's; StepM's joint bootstrap prices
   that.
 
+Work left (from todo 800). Unapplied draft: nothing counted, no spec on disk, no return read.
+
+1. Declared looks: 1 (prior doc; 2 was a drafter convention). Blocks: own battery after amendment A4 (2026-11-21c),
+   new kernel, determinism proof (todo 746).
+2. Done when: each draft has its TO FILL items resolved, its n_looks ledger entry appended before any run, and either
+   registered and run or retired with a counted-null or withdrawal note. Ranking and order are the lead's call at the
+   time; the drafts do not move any gate.
+
+Draft:
+[2026-12-18-information-discreteness-momentum-prereg-draft.md](../plans/archive/2026-12-18-information-discreteness-momentum-prereg-draft.md).
+
+The determinism proof is now `tools/gate.py`; todo 746 is closed (ledger 2026-12-31a).
+
+Old text: `git show fe1ec86f3:.planning/todos/deferred/800-idea-lane-prereg-drafts-register-and-run.md`.
+
 ### Low-risk members on the residual target (H-B)
 
 - **Statement:** names with high recent maximum daily return, high residual volatility or high market beta
@@ -529,6 +672,21 @@ Related idea documents: `base-feature-scouting-and-the-research-ladder.md`,
 - **Crowding (our inference):** likely, mostly on the long side; a residual book holds both sides.
 - **Current gates:** `docs/plans/archive/2026-12-18-low-risk-family-prereg-draft.md`.
 
+The 2026-12-24 signal review advises against H-B and the earnings premium (from todo 800).
+
+Work left (from todo 800). Unapplied draft: nothing counted, no spec on disk, no return read.
+
+1. Declared looks: 6 (3 members x 2 panels), charged as re-looks with `informed_by`. Blocks: ledger 2026-11-28a item
+   4: rerun Part C first; decide the 547 S1-drift hold (in
+   [847](../../.planning/todos/pending/847-next-tradeable-daily-book.md)) before H-B registers.
+2. Done when: each draft has its TO FILL items resolved, its n_looks ledger entry appended before any run, and either
+   registered and run or retired with a counted-null or withdrawal note. Ranking and order are the lead's call at the
+   time; the drafts do not move any gate.
+
+Draft: [2026-12-18-low-risk-family-prereg-draft.md](../plans/archive/2026-12-18-low-risk-family-prereg-draft.md).
+
+Old text: `git show fe1ec86f3:.planning/todos/deferred/800-idea-lane-prereg-drafts-register-and-run.md`.
+
 ### Same-calendar-month return seasonality (H-C)
 
 - **Statement:** a name's average return in the same calendar month over prior years predicts its return in
@@ -545,7 +703,8 @@ Related idea documents: `base-feature-scouting-and-the-research-ladder.md`,
   10-year lookback would leave about 11 years.
 - **Construction:** two members, the same-month mean over lags 1 to 5 and the other-months mean over the
   same lags (the paper's control, which tends to reverse), constant within the month, scored daily.
-- **Looks:** 2 series at h = 5; h = 21 after todo 547 (now in todo 669). No regime split beyond disclosure; the effect is a calendar mechanism.
+- **Looks:** 2 series at h = 5; h = 21 after todo 547 (now in todo 859). No regime split beyond disclosure; the effect
+  is a calendar mechanism.
 - **Cheapest first test:** a kernel on monthly aggregated returns from the 1d panel; no new data.
 - **Overlap:** January and quarter-end months overlap families 5 and 6; report the result with them
   excluded as a disclosure. It is not family 1, the intraday same-slot pattern. An earlier registration
@@ -553,6 +712,8 @@ Related idea documents: `base-feature-scouting-and-the-research-ladder.md`,
 - **Crowding (our inference):** moderate; published and replicated, monthly rebalance.
 
 ### High-volume return premium
+
+The family 10 input rescope and its 1d data gates are under [family 9](#52-week-high-anchoring-family-9).
 
 - **Statement:** a name whose volume over the last day or week is unusually high against its own recent
   history rises over the following month; unusually low volume precedes declines.
@@ -631,7 +792,7 @@ Related idea documents: `base-feature-scouting-and-the-research-ladder.md`,
   the paper, is that it may therefore condition cross-sectional members as a regime input.
 - **Published:** it beat many popular predictors in and out of sample, annual R-squared about 13% (Rapach,
   Ringgenberg and Zhou 2016).
-- **Data:** per-name short interest is captured and dated by FINRA publication (todo 736); the aggregate
+- **Data:** per-name short interest is captured and dated by FINRA publication (section 1); the aggregate
   also needs shares outstanding by date, not verified as held.
 - **Construction:** one S7 state variant after a base book exists. **Looks:** 1.
 
@@ -728,10 +889,44 @@ before those years feed a daily test.
   (guard in `tests/unit/research/test_dividends.py`). 1 member, 2 series at h 5. Overlap with reversal and
   discreteness is high. Void draft: `docs/plans/2026-11-15-family9-52week-high-prereg-draft.md`.
 
+Work left (from todo 653). Gate: reopen family 9 after the counted read. The earlier registration (ledger E26) ran and
+was voided by ledger 2026-12-03b, so a new run needs a new preregistration and looks.
+
+1. OPEN: the bound pass record (one block, 1,000 simulations per cell, seed base 9,000,000; ledger 2026-11-23d point
+   3). A record was bound on 2026-11-23 and retired at 48a65742d; none is in `research/battery_passes/` now.
+2. Gates before the run (ruled in ledger 2026-11-23d point 5): todo 610 witness for 2005 to 2007 closes (cleared by
+   disclosure 2026-11-23, lead ruling, d29cc993b), the split continuity and dividend basis gates of prereg section 6,
+   a ledger line from the lead that the run is registered.
+3. `repro_frozen` bit-identical, suite exit 0, `/simplify`, independent review, record rebinds shown in the landing
+   commit. No edit while a fingerprinted run that imports `runner` is live.
+
+Built (on main):
+
+- Kernel `high_distance` and member wrapper: `src/intelligence/research/families/high_anchor.py`, tests
+  `tests/unit/research/test_families_high_anchor.py`.
+- The close input, as `panel_source: close` with the orthogonalization stage
+  (`src/intelligence/research/member_sources.py`, 03ae3f770), outside `battery_pass.RUNNER_STATISTIC_FUNCTIONS`; the
+  same route serves family 10 share volume.
+- Specs `research/specs/family9_high_anchor_h5.yaml` and `..._h5_core.yaml` (hashes pinned in
+  `tests/unit/research/test_spec_hashes_pinned.py`; window 252, 240 finite, sign +1); battery
+  `src/intelligence/research/null_battery_high_anchor.py`.
+- Family 10 rescope (lead ruling, todo 653): one panel-source input serves families 9 and 10. Its 1d data gates
+  measured 2026-11-22 held: no NULL volume, one consolidated basis, vendors massive sip_flat_adj 42,024,440 and alpaca
+  sip_rth 333,114 rows; 173,699 rows (0.41 percent) with volume <= 0 are dropped by the tradeable view under the
+  40-of-50 rule.
+
+Trap: a member reads either S1 residual returns or a panel field; F1 reads the total-return close
+(`panel.total_return` declared). A change to a function in `RUNNER_STATISTIC_FUNCTIONS` rebinds every battery record
+in the same commit and must not land while a fingerprinted run that imports `runner` is live. Draft:
+[family 9 prereg](../plans/2026-11-15-family9-52week-high-prereg-draft.md) (void).
+
+Old text: `git show fe1ec86f3:.planning/todos/deferred/653-family-9-close-member-input-spec-battery-and-run.md`.
+
 ### Industry momentum and daily sector lead-lag (family 11 remainder, todo 441)
 
 - Residual momentum is the section 2 reopen of the TSMOM FAIL; the pairs-based forms are DEAD and closed.
-  Todo 441's sector lead-lag leg is the 5m or 15m family 3, while ledger family 11 names a daily one.
+  The sector lead-lag leg (from todo 441, now in todo 847) is the 5m or 15m family 3, while ledger family 11 names a
+  daily one.
 - Requirement: does industry membership carry information the S1 sector residual removes. Delete the
   lead-lag leg first if classification does not cover dead names (11 sectors add 1 to 2 series and no
   breadth).
@@ -842,7 +1037,7 @@ Idea 2026-12-10: short both legs and harvest the decay. Owner origin: the owner 
 short equal dollars of a long leveraged ETF and its inverse mirror, rebalanced daily at a fixed time.
 Added 2026-12-26: it ran as a basket of pairs (about 6 or 10 a side), every leg reset daily to equal dollars so the book
 carried no market exposure. Still open: the reset time, the pair list, and the result after borrow.
-Nothing is built. Data checks: todo 766; draft:
+Nothing is built. Data checks: the work left below; draft:
 `docs/plans/archive/2026-12-10-leveraged-etf-pair-decay-prereg-skeleton.md`.
 
 If better funds are sought for the pair idea (2026-12-26): the selection rule is fixed in advance, judged on years the
@@ -862,7 +1057,7 @@ all run to 2026-11 unless an end is given). Which to use is a rule fixed before 
   CARU/CARD and JETU/JETD 2023-06.
 - Ended pairs, needed so a test is not survivor-only: GASL/GASX 2011 to 2020; DZK/DPK 2011 to 2020; FINU/FINZ 2012 to
   2020; MIDU/MIDZ 2012 to 2020; WANT/PASS, NEED/LACK and TAWK/MUTE 2019 to 2020; UCOM/SCOM 2019 to 2020.
-- Pairs listed 2026-08 or 09 are too short to use. Inverse legs often run across successor records (todo 766).
+- Pairs listed 2026-08 or 09 are too short to use. Inverse legs often run across successor records (see Part 1 below).
 
 **Basket makeup** (owner 2026-12-26: "the portfolio makeup matters"). Part of the design, fixed before any further read:
 which pairs, how correlated they are, the sector mix, and the weights (equal dollar, by volatility or by borrow cost).
@@ -888,11 +1083,11 @@ into the preregistration before any real-data read.
 **Fit with the system.**
 
 - Pairs named: TQQQ/SQQQ, UPRO/SPXU and SPXS, SOXL/SOXS, FAS/FAZ, TNA/TZA, LABU/LABD, TMF/TMV, UVXY/SVXY,
-  and SDS. Membership gaps are diagnosed (todo 766 part 1): the early exits come from vendor FIGI changes,
+  and SDS. Membership gaps are diagnosed (Part 1 below): the early exits come from vendor FIGI changes,
   so a leg continues under `SYM~<key>` instruments with a one-month hole at each change, and the bare SDS
   and TZA symbols are unrelated 2003 to 2005 stocks.
 - The instrument tag registry has no leverage, inverse or pair-partner tag; the claim belongs there as
-  human-set rows, never a hardcoded list (todo 766 part 2).
+  human-set rows, never a hardcoded list (work left, item 1).
 - A fixed rebalance time needs the intraday clock; market-on-open entry does not apply, so entry and exit
   prices come from a declared bar time (5m or 15m) through the research kernel.
 - Costs gate promotion, not the search, but the strategy is cost dominated: the system holds no borrow cost
@@ -903,8 +1098,200 @@ into the preregistration before any real-data read.
 - The test must show the loss from a sustained one-way move when the shorts are not reset, reverse splits
   (frequent in these funds) and a fund liquidation.
 
-**Next:** todo 766, then the owner's rule written into the preregistration. It counts against the look
+**Next:** the work left below, then the owner's rule written into the preregistration. It counts against the look
 budget like any family.
+
+Work left (from todo 766). Gate: the leveraged ETF family is chosen as the next test. Part 1 (diagnosis) is done; part
+2 writes a migration and waits for the scope-all pin and a migration number.
+
+1. Add `leveraged` and `inverse` entries to `tag_vocabulary` and human-set `instrument_tags` rows with the leverage
+   factor and the partner instrument, from the fund's prospectus facts, for the pairs listed in the leveraged ETF
+   section of the idea notes. A fund continues under successor instruments named `SYM~<key>` after a vendor FIGI
+   change (part 1 finding), so each tag attaches to every instrument of the fund, not only the bare symbol.
+   Hand-written rows only through the tag registry path; no ticker lists in code.
+2. Done when: Part 2: the tag rows exist with a stated source per row, `is_materiality_eligible()` unaffected, an
+   independent review passed.
+3. Still open: apply, independent review, and a read-back that `is_materiality_eligible()` is unaffected. The draft's
+   contract test is in the same commit.
+4. Must fix before a run: a test that spans a key change needs the lineage joined and the month hole disclosed; a pair
+   leg is not one symbol.
+5. Must fix before a run: check one level per join for the scale break (Part 1, fact 2); whether the split rescale
+   rows already cover the joins was not checked.
+6. Follow-on (not part of the draft): the tags cover the 19 funds of the pair set only, not every leveraged or inverse
+   fund. About 348 other ProShares and Direxion tickers (SPXL, QLD, SH, QID and others) stay untagged. A later
+   migration tags them through the same vocabulary once a strategy needs them; any test that reads the tags as "all
+   leveraged funds" would be wrong until then, which both vocabulary descriptions say.
+
+#### Part 1 result: membership gaps (2026-12-09, read only)
+
+Cause, all twelve early exits: not the liquidity rule and not a missing fund. The vendor point-in-time map keys a fund
+by composite FIGI; when the FIGI changes (a reverse split, a rename from "Shares" to "ETF"), the pit-anchor map places
+the successor under a second instrument `SYM~<key>` and the bare symbol ends. The funds continue under the `~`
+instruments. Two further facts, measured:
+
+1. A one-month hole at every key change. The predecessor's last bar is a month-end session and the successor's first
+   raw bar is the next month-end (28 to 33 days later); `ohlcv_raw` holds nothing for either key in between (SQQQ: 12
+   raw 1d rows 2021-12-15 to 2021-12-31 under `SQQQ`, then 20 rows from 2022-01-31 under `SQQQ~00QBB5Z4`; January 2022
+   sessions are absent from both). Across all `~` instruments, 127 of 135 predecessor-successor joins within 70 days
+   show a 25 to 35 day gap and none is under 6 days, so this is general to key changes, not specific to these funds
+   (the count joins `~` symbols only; a bare predecessor is not in it).
+2. A scale break at the join. Predecessor last close against successor first close: SQQQ 5.94 to 934.50, SPXU 5.92 to
+   601.40, SPXS 3.91 to 398.10, SOXS 4.27 to 74880.00, UVXY 4.63 to 9040.00, FAZ 5.25 to 347.50, TZA 4.68 to 340.40,
+   SDS 7.06 to 195.30, LABD (2nd) 3.57 to 637.80, LABD (1st) 3.46 to 36.46, SVXY 14.17 to 29.55, TMV 5.33 to 12.66.
+   The successor series sit on a scale adjusted for later reverse splits while the predecessor does not; whether the
+   split rescale rows already cover these joins was not checked here (one level check per join, per the
+   verify-by-level rule, is the next step).
+
+SDS and TZA: the bare symbols are 2003 to 2005 common stocks (SUNGARD DATA SYSTEMS, TV AZTECA), symbol reuse. The ETFs
+are `SDS~1174610` (2006-07 to 2008-11), `SDS~0JVLBSN8` (2009-06 to 2021-12), `SDS~00PTJG39` (2022-01 on);
+`TZA~0B4RCM54` (2009-06 to 2021-02), `TZA~00JLF4M3` (2021-03 on). Their membership rows exist under those symbols.
+
+Table (instrument, membership first to last, last bar, cause). Membership dates are month-ends of the stage 2 builds;
+last bar from `market_data_ohlcv_tradeable` 1d.
+
+| leg | membership | last bar | cause |
+|---|---|---|---|
+| TQQQ, UPRO, FAS, TNA, TMF, SOXL, LABU | first month to 2026-10-30 | 2026-11-13 | none; still one key |
+| SQQQ | 2010-05-28 to 2021-12-31, then `SQQQ~00QBB5Z4` 2022-04-29 to 2026-10-30 | 2021-12-31 | FIGI change, month hole (Jan 2022) |
+| SPXU | 2009-09-30 to 2020-12-31, then `~00N2ZYJ6` 2021-04-30 on | 2020-12-31 | FIGI change, month hole |
+| SPXS | 2012-09-28 to 2020-12-31, then `~00JLK7V0` 2021-04-30 on | 2020-12-31 | FIGI change, month hole |
+| SOXS | 2010-07-30 to 2022-02-28, then `~00QFMLC3` 2022-06-30 on | 2022-02-28 | FIGI change, month hole |
+| TMV | 2009-09-30 to 2020-03-31, then `~00DW07R9` 2020-07-31 on | 2020-03-31 | FIGI change, month hole |
+| FAZ | 2009-09-30 to 2021-02-26, then `~00JLM3X5` 2021-06-30 on | 2021-02-26 | FIGI change, month hole |
+| LABD | 2015-08-31 to 2018-02-28; `~0JZCP1B1` 2018-06-29 to 2020-07-31; `~099SHGJ5` 2020-11-30 on | 2018-02-28; 2020-07-31 | two FIGI changes |
+| UVXY | 2012-05-31 to 2021-04-30, then `~024QY1Y6` 2021-08-31 on | 2021-04-30 | FIGI change, month hole |
+| SVXY | 2012-01-31 to 2018-08-31, then `~024TG624` 2018-12-31 on | 2018-08-31 | FIGI change, month hole |
+| SDS, TZA | bare symbol is a 2003 to 2005 stock | 2005-08-11, 2005-07-15 | symbol reuse; ETF under `SDS~...`, `TZA~...` |
+
+Each successor's membership starts one quarter-end after its first bar (the liquidity rule's 60-session window), so
+the membership gap after each key change is about three months on top of the missing month. That part is the rule
+working as designed.
+
+Consequence for part 2 and the strategy: a pair leg is not one symbol. The tag rows must attach to every `SYM~key`
+instrument of a fund, and any test that spans a key change needs the lineage joined and the month hole disclosed. The
+month hole is general (127 of 135 joins) and is a data-integrity question for the lead, outside this todo.
+
+#### Part 2: the tag draft
+
+The tag migration is a draft at 7022d7ecd (held under `refs/keep`); it is not on main, the table below keeps its
+filing work, and the number 669 it carried is a placeholder (take the next free migration number at landing and check
+for a clash). It needs an independent review first. As drafted it seeds tags `leveraged` (absolute multiple above 1)
+and `inverse` (negative multiple; SVXY at -0.5 carries `inverse` only, deliberately) and human `instrument_tags` rows
+for the 19 funds of the listed pairs (plus SSO), attached to every `SYM~key` instrument of a fund by
+`split_part(symbol, '~', 1)`; the bare SDS and TZA symbols are excluded. `valid_from` is per instrument: its own first
+1d bar in `market_data_ohlcv_tradeable`, or a verified launch date where earlier and the instrument is the first of
+its ticker (evidence `date_source`). Rolled-back dry run: 2 vocabulary rows, 52 tag rows (30 leveraged, 22 inverse);
+the live DB held 0 before and after.
+
+##### Draft table from 7022d7ecd
+
+`valid_from` is per instrument (the bare ticker first, `~key` successors after); L marks a verified launch date, else
+the
+first 1d bar read 2026-12-09. The draft marks every row verified; rows without a filing rest on a peer fact-check only.
+
+| Fund | Multiple | valid_from | Source as recorded |
+|---|---|---|---|
+| TQQQ | 3 | 2010-02-09 L | peer fact-check of ProShares, no URL |
+| SQQQ | -3 | 2010-02-09 L; ~00QBB5Z4 2022-01-31 | peer fact-check of ProShares, no URL |
+| UPRO | 3 | 2009-06-23 L | peer fact-check of ProShares, no URL |
+| SPXU | -3 | 2009-06-23 L; ~00N2ZYJ6 2021-01-29 | peer fact-check of ProShares, no URL |
+| SPXS | -3 | 2012-06-29; ~00JLK7V0 2021-01-29 | SEC 497K 2026-02-27, 000119312526078569 |
+| SDS | -2 | ~1174610 2006-07-11 L; ~0JVLBSN8 2009-06-30; ~00PTJG39 2022-01-31; not bare SDS | peer fact-check of ProShares, no URL |
+| SSO | 2 | 2006-06-19 L | peer fact-check of ProShares, no URL |
+| SOXL | 3 | 2010-03-31 | peer fact-check of Direxion, no URL |
+| SOXS | -3 | 2010-04-15; ~00QFMLC3 2022-03-31 | SEC 497K 2026, 000119312526078538 |
+| FAS | 3 | 2009-06-30 | SEC 497K 2026-02-27, 000119312526078524 |
+| FAZ | -3 | 2009-06-30; ~00JLM3X5 2021-03-31 | SEC 497K 2026-02-27, 000119312526078502 |
+| TNA | 3 | 2009-06-30 | SEC 497K 2026-02-27, 000119312526078554 |
+| TZA | -3 | ~0B4RCM54 2009-06-30; ~00JLF4M3 2021-03-31; not bare TZA | SEC 497K 2024, 000119312524050349 |
+| LABU | 3 | 2015-05-28 L | peer fact-check of Direxion, no URL |
+| LABD | -3 | 2015-05-29; ~0JZCP1B1 2018-03-29; ~099SHGJ5 2020-08-31 | SEC 497K 2026, 000119312526078614 |
+| TMF | 3 | 2009-06-30 | peer fact-check of Direxion, no URL |
+| TMV | -3 | 2009-06-30; ~00DW07R9 2020-04-30 | SEC 497K 2026, 000119312526078626 |
+| UVXY | 1.5 | 2011-10-03 L; ~024QY1Y6 2021-05-28 | SEC 8-K 000119312518059052 (2x to 2018-02-26, 1.5x from 02-27) |
+| SVXY | -0.5 | 2011-10-03 L; ~024TG624 2018-09-28 | SEC 8-K 000119312518059052 (-1x to 2018-02-26, -0.5x from 02-27) |
+
+Reverse splits found in filings (ratio, after the close of the date): SOXS 1:5 2017-04-28, 1:10 2019-06-27, 1:10
+2022-03-25, 1:10 2024-04-12, 1:20 2026-03-04, 1:10 2026-07-14; TZA 1:4 2013-04-01, 1:4 2015-09-09, 1:5 2019-06-27, 1:8
+2021-03-01, 1:10 2026-07-14; FAZ 1:4 2013-04-01, 1:4 2015-09-09, 1:5 2019-06-27, 1:8 2021-03-01; SPXS 1:5 2013-08-19,
+1:5 2017-04-28. FAS, TMV and LABD splits were not searched in full.
+
+Reverse splits, secondary sources only: SOXS 1-for-10 after the close 2024-04-12; SOXS and TZA 1-for-10 after the
+close 2026-07-14; SPXS, FAZ, LABD 1-for-10 on 2025-09-26 and TMF 1-for-20 about 2023-12-04.
+Update 2026-12-10 (0f, lead ruling after the opus review of the draft): every row of the draft now ships verified true
+(FAS, FAZ, TNA, SPXS, SOXS, LABD, TMV from the 2026 497K summary prospectuses, TZA from its 2024 497K; urls in the
+evidence source). The earlier per-fund verified flags (11 true, 8 false) are superseded by this line.
+
+Not rechecked 2026-12-19: every Part 1 count, date and price above (membership dates, 127 of 135 joins, scale breaks,
+split dates) was measured on 2026-12-09 and 2026-12-10 and has not been re-measured against main.
+
+Old text: `git show fe1ec86f3:.planning/todos/deferred/766-leveraged-etf-pairs-membership-gap-and-leverage-tag.md`.
+
+## Rolling beta x volatility state
+
+Work left (from todo 800). Unapplied draft: nothing counted, no spec on disk, no return read.
+
+1. Declared looks: 8 (2 betas x 2 volatility states x 2 panels). Blocks: `segments.py` defines the volatility state
+   axis but the runner does not pass it yet.
+2. Done when: each draft has its TO FILL items resolved, its n_looks ledger entry appended before any run, and either
+   registered and run or retired with a counted-null or withdrawal note. Ranking and order are the lead's call at the
+   time; the drafts do not move any gate.
+3. Wire the volatility state axis: `segments.py` has `STATE_AXIS` and the runner does not pass it (checked
+   2026-12-31). The wiring is with the segment table in
+   [todo 847](../../.planning/todos/pending/847-next-tradeable-daily-book.md).
+
+Draft:
+[2026-12-18-rolling-beta-regime-interaction-prereg-draft.md](../plans/archive/2026-12-18-rolling-beta-regime-interaction-prereg-draft.md).
+
+Old text: `git show fe1ec86f3:.planning/todos/deferred/800-idea-lane-prereg-drafts-register-and-run.md`.
+
+## Cross-timeframe family (ctf members)
+
+The preregistration draft is `docs/plans/archive/2026-12-19-ctf-family-prereg-draft.md`: one family of two members
+(`ctf_regime_align` is deleted in code), 1d full membership first, sign and horizon declared before any return is
+read, counted once and never per timeframe. The 5m-tier read is a separate later look with its own count. The memory
+declaration for the two columns' builder is a closure change; it rides the key-move batch of todos 457 and 442, so
+this cannot run before that batch.
+
+Work left (from todo 802). Gate: todos 457 and 442 have landed; it runs with the daily families.
+
+1. Lead confirms sign, horizon, family name and panel set (draft sections 2, 4, 10).
+2. Read-only check of whether the 2026-12-15d record ran and recorded the two columns; fill the look count.
+3. No-look probes (draft section 8).
+4. Memory declaration lands in the key-move batch; closure list checked for which pins move.
+5. Ledger entry declaring the looks, then one 1d run, then the forward span once.
+6. Fix the stale `ctf_regime_align` mentions in `docs/foundation/glossary.md` and the memory note.
+7. Not claimable until the heavy order frees and the todo 457 and 442 batch lands. No return of this family is read
+   before the ledger entry.
+
+Draft: [ctf family prereg](../plans/archive/2026-12-19-ctf-family-prereg-draft.md). Coverage note:
+`logs/lead/ctf-coverage-1219.md` (on the host).
+
+Old text: `git show fe1ec86f3:.planning/todos/deferred/802-ctf-family-register-and-run.md`.
+
+## Per-symbol percentile-rank regimes benchmark (todos 303, 304)
+
+Stored regime columns before the phase 186 rebuild carried a label-mask lookahead (labels decided by bars up to a year
+later). The kernel is fixed on main (e24427178) and the ledger rows and both summary cards are annotated (5f1af57f6).
+Both verdicts benchmarked against the old column, which biases them toward dead.
+
+Work left (from todo 466). Gate: first regime-conditioned family.
+
+1. After the 186-26 rebuild, rerun the 303/304 benchmark comparison on rebuilt columns or leave the verdicts with the
+   note. 2026-11-09: the 186-26 rebuild is superseded by the 186-30/31 corpus rerun at the new pin (rows discarded,
+   migration 569). The 303/304 benchmark rerun follows the corpus rerun.
+2. The 303 and 304 regime benchmark is counted: declare its runner spec before anything is read.
+3. Handoff to 186-18: the training-slice gate changes which segments are skipped, which bears on todos 289 (1d
+   `regime_volatility` coverage) and 341 (BIL, ETHA, IBIT all-NULL); re-measure there. Todos 289 and 341 were deleted
+   as closed (6a5c3c5c2).
+
+Traps: the research read refuses regime columns from non-rebuild batches (`feature_inputs.py`,
+`refuse_regime_columns`). The second part of the old fix (add `hmm_` to `NON_FEATURE_COLS`) is moot:
+`scripts/research/feature_matrix.py` is deleted. Cards:
+[303](../research/summary-cards/legacy-todo303-per-symbol-trend-regime.md),
+[304](../research/summary-cards/legacy-todo304-percentile-rank-regimes.md).
+
+Old text: `git show fe1ec86f3:.planning/todos/deferred/466-regime-columns-lookahead-dependents-303-304-benchmark.md`.
 
 ## Ideas from the 2026-12-24 and 2026-12-25 lane notes
 
@@ -923,7 +1310,8 @@ above a few percent by itself.
 - **Parked 2026-12-24 (lead ruling):** pairing a filing with the prior year's covers under 70% of name-years in three of
   four cells on the declared 2004 to 2025 span (ended names 66% business, 63% risk factors); the declared span stands.
   Risk-factor text is sparse before 2007.
-- **Also open:** the vendor's company number is today's, not dated (todo 810); no forward source is ruled in; text change
+- **Also open:** the vendor's company number is today's, not dated (todo 851); no forward source is ruled in; text
+  change
   may follow bad past returns and lasts a year, the pattern that broke days to cover, so it needs a null size check.
 - **Related:** the same word overlap can define a company's neighbours by business text, a different neighbour list for
   the dropped neighbour lead-lag idea. Try it only if a return-based form is ever selected.
@@ -961,11 +1349,12 @@ absorb the industry, customer and technology versions. We hold no analyst data, 
 one, not both.
 
 **Traps.** Text is dated by filing, and usable the next session. A pretrained language model may already know what
-happened, so use word counts, or a model trained before the test years. Company numbers must be dated first (todo 810).
+happened, so use word counts, or a model trained before the test years. Company numbers must be dated first (todo 851).
 
 **Power.** None passes alone; each is a possible member of a second book.
 
-**Next, no look:** after todo 810, count by year how many universe names have a 10-K business section filed in the last 15 months,
+**Next, no look:** after todo 851, count by year how many universe names have a 10-K business section filed in the
+last 15 months,
 overall and among names with no industry code. That one count decides both uses of idea 2.
 
 **Similarity of our own signals and days** (owner 2026-12-26: "allbthe ideasvare worthy ofvrevording in our pkan docs").

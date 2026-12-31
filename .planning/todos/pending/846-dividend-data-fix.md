@@ -7,95 +7,196 @@ source: owner 2026-12-24, typed in the lead window ("We also need to fix/correct
 claimable: false
 ---
 
-# Dividend data: option A for 442, then the repair
+# Corporate events in the data: dividends, spin-offs, stale flags, republished history, then one rebuild
 
-## Why
+Absorbs 516, 842, 861, 504.
 
-Dividends are known for every member-month of live names and 47% of names marked inactive; renamed companies lose
-dividends and some are given to the wrong company. The owner ruled out buying a source and chose option A for 442. The
-free mapping fix (steps 1 and 2) proceeds under any option; it is built and not loaded. The zero-coverage rule and the
-rebuild follow the 442 read. Defects, frozen thresholds and remaining steps:
-[the plan](../../../docs/plans/2026-12-24-dividend-data-fix.md).
+## What it gets us
 
-## Before 442 (T2 of [the sequence](../../../docs/plans/2026-12-05-path-to-first-frozen-book.md))
+The next daily book computes returns from the dividend and spin-off records when S0 runs, and reads bars through the
+quarantine view. A missed dividend or an unmarked spin-off reads as a loss, and a stale flag drops a good bar. This todo
+repairs those records, then rebuilds the stored features once.
 
-Landed 2026-12-25 (ledger 2026-12-25a).
+## Order and gates
 
-- [x] Keep a split at a dividend declared after its ex-date when it is above `suspect_yield`.
-- [x] Drop `dividend_yield` (all missing, not counted toward `min_members`; 198 informative of 199 certified).
+"After the replay" means after the 442 read and its segment replay (about two days later). Canonical data and anything
+the 442 panel reads change only then.
+
+1. Stage 1, events: dividends, spin-offs, quarantine flags, the republished-history count. No feature rebuild. It goes
+   before [847](847-next-tradeable-daily-book.md)'s counted run (lead ruling 2026-12-31).
+2. Stage 2, one feature rebuild: after the code of [614](614-refactor-audit-2026-11-14.md),
+   [844](844-post-442-feature-layer-batch.md), [858](858-macro-and-sector-regime-layer.md) and
+   [865](865-ucr-recipe-for-every-feature-signal-and-regime.md), and after
+   [851](851-identity-holes-before-a-names-first-span.md), [837](837-5m-tier-floors-to-10m-and-5m-with-a-25m-book-floor.md) and
+   [864](864-compute-flags-follow-current-membership.md). It runs once.
+
+Plan, frozen validation thresholds (V1 to V7) and rule v2: [the plan](../../../docs/plans/2026-12-24-dividend-data-fix.md).
+No threshold moves after a read.
+
+## Standing rulings
+
+- Owner 2026-12-24, relayed by the chief (about 17:05 EST), to "Should we buy dividend data from a company called
+  Sharadar?": "no". Pushback quoted before it: "dividend info isnt thatvcritcal", "by the time they are delisted they
+  likely wouldnt have been paying dividebds". No loosening of the 95% bar or any pass rule was approved.
+- Owner 2026-12-24 about 17:02 EST, relayed by the chief, exact: "id do A" (to "Go with A?"): where no dividend is on
+  record, 442 uses the price change alone and keeps the company, and the dividend yield feature is dropped; a missed
+  dividend looks like a small loss, unmeasured on delisted names; the 2026-12-22 hold still applies. Scope: 442 only;
+  not a hold lift, not a change to the 95% bar for anything else. A large dead-name bound goes back to the owner before
+  anything counted runs.
+- Owner 2026-12-24, relayed by the chief, exact: "wevwill nevervrealistically fill the data gap so thats not an option".
+  A stands; do not plan on filling the gap (no source, no SEC-filing fill).
+- Owner 2026-12-25 06:46 EST, relayed by the chief through the lead, exact: "yes and no", to (1) "Load the corrected
+  dividends before 442?" (yes, done as the narrow load) and (2) "Also delete 195 records that may belong to the wrong
+  company?" (no: they stay, and 442's record notes them). Ledger 2026-12-25c.
+
+## Open, for 442's record
+
 - [ ] Opus review, `tools/gate.py` and E17 key `fc1ee3ddb8ed` done; StepM pin to re-measure after 820.
-- [x] Ledger entry 2026-12-25a.
-
-- [x] Load the mapped events before 442? Ruled by the owner 2026-12-25 and applied as the narrow load (T7 below).
-
-`d748d7092` (the coverage denominator) and its bind-rule patch only rescued `dividend_yield`'s coverage floor, so they are
-not needed once it is dropped.
-
-## T7, 2026-12-25: full v2 load stopped, narrow load proposed
-
-Owner ruling relayed by the chief 2026-12-25 05:25 EST, exact: "1 yes", to "Replace the wrong dividend records with the
-corrected ones before 442? The wrong and halved rows are saved first, then deleted." (about 3 h, recovers about 0.8%,
-removes ones credited to the wrong company, undone from the saved copy, does not start the test). That step only; the
-hold is unchanged. Lead ruling: load by company (rule v2) with no zero-coverage claims, without step 4.
-
-Read-only diff before any write: the full v2 load would remove 9,919 stored events (8,744 of undecided owner, not proven
-wrong) and cut dividends applied to members from 134,759 to 130,470 sessions, so it was not run.
-
-Owner ruling 2026-12-25 06:46 EST, relayed by the chief through the lead, exact: "yes and no", answering (1) "Load the
-corrected dividends before 442?" (yes: 117 halved amounts and about 3,000 missing dividends, no other deletes, old
-amounts saved, does not start the test) and (2) "Also delete 195 records that may belong to the wrong company?" (no: they
-stay, and 442's record notes them). Ledger 2026-12-25c.
-
-- [x] Narrow load applied 2026-12-25 (476,052 events, second pass no change, export hashes verified).
-- [x] Opus re-review of the tool and result (2026-12-25): found the 130 below.
-- [x] 23 wrong inserts (`MCHB`, `GOLD~05ZVDK48`) withdrawn; undecided ones disclosed (ledger 2026-12-25c).
-- [x] 130 wrong-owner inserts on 14 names withdrawn 2026-12-25 15:34Z (ledger 2026-12-25c; cause
-  `massive_dividends_v2.py:262` takes a later holder of a ticker nobody held that day). Rehearse again before
-  the counted run.
 - [ ] Rule `BN~00C9KL89` 2007-07-30 (1.00 special with no price drop) and `CAMT` 2024-04-03 (likely counted twice).
 - [ ] Disclose pre-existing rows too: `TNL` 13, `GCI` 4, `TCF~814184` 8; 4,673 undecided-owner rows applied to members.
-- [ ] Fix the v2 rule (`massive_dividends_v2.py:262` and the claims above it) before plan step 5, or a later load re-inserts these rows.
-      Its test cases: the 153 withdrawn events (23 and 130) with the reason for each, in
-      [the list](../../../docs/research/dividend-withdrawn-events-2026-12-25.csv).
-- [ ] Stored feature `dividend_yield` stays on the old events until plan step 6.
+- [ ] Rehearse again before the counted run (after the 2026-12-25 withdrawal of 130 wrong-owner inserts).
+- [ ] Write beside the 442 result the yearly tilt range against dead names, and disclose in the ledger entry both the
+      measured gap and the assumed worst case. Recorded in `data/dividend_scoring_20261224/option_a_bound.json` (even half,
+      unreviewed; dead, silent and unmeasured cells are 17.5% of member cells) and in the old text below. The owner was to be
+      told before anything counted.
 
-## After the 442 read
+## Stage 1: dividends
 
+- [ ] Fix the v2 rule (`src/intelligence/bars/massive_dividends_v2.py`, the owner fallback at about line 262, which takes
+      a later holder of a ticker nobody held that day, and the claims above it) before plan step 5, or a later load
+      re-inserts these rows. Its test cases: the 153 withdrawn events (23 and 130) with the reason for each, in
+      [the list](../../../docs/research/dividend-withdrawn-events-2026-12-25.csv). Still unfixed on main (checked 12-31).
 - [ ] Steps 4 to 7 of the plan, thresholds unchanged. Before the held-out read: the frozen rule with its sources, and the
-      lead's written V4 ruling on the odd-half names already seen (the plan's addendum).
-- [ ] Before the rebuild, any proof that needs the old corpus; after it, a new Arm 1 source
-      (`tools/gate.py` holds the Arm 1 constants for run 9e302e3b; ledger 2026-12-31a).
+      lead's written V4 ruling on the odd-half names already seen (the plan's addendum). Step 4 (score V1 to V5 once on
+      the odd half and the fresh sample) stops the plan if it fails; a failed test is recorded, the affected cells stay
+      unknown and the survivor-conditioned label stays. If failed strata hold more than 5% of member cells, no counted run
+      uses the panel.
+- [ ] Step 4 scorers are not on main: `scripts/research/dividend_validation/`, kept at `refs/keep/c80e23ddd`.
+- [ ] Step 5: save the old rows, delete the wrong-owner and halved ones, load events, coverage and gaps (migration 696).
+      The delete needs an owner yes. It must delete: the writer keeps the first value stored for a name, date and source.
+      The 195 undecided records stay (owner ruling above).
 
-The writer refactor is deferred
-[504](../deferred/504-dividend-event-writer-source-registry-and-per-symbol-failure-policy.md), not this.
+## Stage 2: the one rebuild
 
-## Owner ruling 2026-12-24: no purchase
+- [ ] Stored feature `dividend_yield` stays on the old events until plan step 6.
+- [ ] Step 6: feature factory adds dividend facts to the unit digest; the kernel gets the panel's 10% rule; full 1d
+      rebuild. Kept at `refs/keep/2dedfafc0` (migration 697, not applied). It cannot be skipped: the rebuild's input digest
+      covers bars but not dividends, so a reload alone keeps the old feature with no error. Do not let the rebuild run
+      `ic_measure`, a counted read.
+- [ ] Step 7: V6, V7, dry S0, smoke, memory.
+- [ ] Before the rebuild, any proof that needs the old corpus (the Arm 1 replay should no longer match for
+      `dividend_yield` after step 6); after it, a new Arm 1 source (`tools/gate.py` holds the Arm 1 constants for run
+      9e302e3b; ledger 2026-12-31a).
 
-Relayed by the chief (about 17:05 EST), to "Should we buy dividend data from a company called Sharadar?": "no". Pushback
-quoted before it: "dividend info isnt thatvcritcal", "by the time they are delisted they likely wouldnt have been paying
-dividebds". No loosening of the 95% bar or any pass rule was approved.
-
-## Owner ruling 2026-12-24: option A for 442
-
-Owner ruling 2026-12-24 about 17:02 EST, relayed by the chief, exact: "id do A", answering "Go with A?" after this step
-was described: where no dividend is on record, 442 uses the price change alone and keeps the company, and the dividend
-yield feature is dropped; a missed dividend looks like a small loss, unmeasured on delisted names; the 2026-12-22 hold
-still applies. Scope: 442 only; not a hold lift, not a change to the 95% bar for anything else. A large dead-name bound
-goes back to the owner before anything counted runs. The ledger entry is filed with the implementation.
-
-## Option A error bound, 2026-12-24 (even half, unreviewed)
-
-`data/dividend_scoring_20261224/option_a_bound.json`. Missed yield in years with no listed dividend, company stocks, 2009 on:
-dead 64 bp per name-year (95% upper 96), live 10 (13). Dead, silent and unmeasured cells are 17.5% of member cells.
-Worst case by assumption, not measurement: about 190 bp a year tilt against dead names. Lead reading: the measured gap
-(about 0.5% a year) is modest; the worst case is not negligible. Disclose both in the ledger entry; told to the owner
-before anything counted.
-
-Owner 2026-12-24, relayed by the chief, exact: "wevwill nevervrealistically fill the data gap so thats not an option".
-A stands; do not plan on filling the gap (no source, no SEC-filing fill). The 0.5% to 1.9% a year tilt range against
-dead names is written beside the 442 result. No other pass rule changes.
+An edit to `bars/massive_dividends.py`, `bars/massive_symbol_map.py`, `research/dividends.py`, `research/snapshot.py` or
+`research/runner.py` moves the StepM pin; leave the first two alone until the read.
 
 ## Done when
 
 The option A entry is filed and 442 runs on it; then step 7 passes, or a failed test is recorded and the affected cells
-stay unknown with the survivor-conditioned label.
+stay unknown with the survivor-conditioned label. The spin-off, flag, republished-history and source items below are
+each closed or ruled.
+
+Old text: `git show fe1ec86f3:.planning/todos/pending/846-dividend-data-fix.md`.
+
+## From 516: spin-offs as a recorded distribution, not a split
+
+`corporate_action` admits only split, reverse_split and void, so a spin-off reads as a loss in every target, the 442 one
+included. CTVA is held since 185-51 (`bar_hold_current` `72cc2b5e-8af7-4ade-b3da-0a869dc53b41`, reason
+`unclassified_rescale`, factor 39/7): one Vylor share per CTVA share, distributed 2026-10-01; its wrong split row
+(`90c2dc47`) is voided and it has no canonical 1d bars or membership. The share count did not change, so the raw closes
+are the right series. HON (2026-06-29) is a real 1-for-2 reverse split (`f7cd5683`, do not void) on the same morning as
+an unadjusted HONA distribution, one per two HON shares; the stored series steps far more than the holder lost.
+Examples of other distributions: ATRO, ABT 2013, DELL 2021, HPQ 2015, POST 2022, XPO 2021.
+
+Lead ruling 2026-12-24: disclose in the 442 registration entry, no fix and no pin move before 442. Count in
+`logs/lead/516-spinoff-count-1224.md` (2004 to 2025): 94 events on 84 member names, a lower bound (filing route recall
+about 40%, rough true count about 350); sizes are in that file. Also found: 87 unadjusted Massive stock dividends
+(34 names). The HPQ bars gap goes to 851. Any feature fix lands before the dividend rebuild (stage 2 above).
+
+- [ ] `spin_off` action type on `corporate_action` (CHECK, append-only) with the distribution ratio, ex date and, when
+      known, the distributed value. The split rule never applies it as a split; dates before the ex date keep the
+      observations fetched before the vendor restated them. Volume is never rescaled.
+- [ ] Research layer: a return spanning the ex date takes the distribution as a total-return event
+      (`panel.total_return`); with no value recorded the return is unknown, never zero. Kernel edits run `tools/gate.py`.
+- [ ] Release CTVA (`ops_split_detect.py --release-hold`, daily dry run, apply, D7 checks).
+- [ ] Keep HON, and SCCO's hold, out of any forward or confirmation read that crosses them until recorded.
+- [ ] XLF 2016-09-19 (real estate shares, 4.44 a share, Massive only) reads as a large one-day loss in `total_return`;
+      found 2026-12-26 by the todo 858 design.
+- [ ] Lead ruling 2026-12-23: the distribution mask comes from the spin_off action type on `corporate_action`, not a second
+      `distribution_event` table; `sweep_dispositions.csv` is not a source (it mixes real moves, reversals and coverage
+      holes with distributions).
+
+Done when: the action type is applied and read by the research layer, or the count shows it is immaterial and that is
+recorded.
+
+Old text: `git show fe1ec86f3:.planning/todos/pending/516-spin-off-action-type-as-a-research-layer-distribution.md`.
+
+## From 842: stale quarantine flags drop good daily bars
+
+Re-judging the stale flags (first box) was a candidate for the window before 442's final dry S0, or for the rebuild after the
+read. Not a gate: hold neither for it. It changes canonical input, so it needs its own review
+and follows the landing window rule in `PRIORITIES.md`. The per-field rule and the guard come later; disclosed
+meanwhile. Recount 2026-12-24: 285 flags, 272 on Massive bars, 259 matching IBKR or Tradier.
+
+- [ ] 1d `vendor_disagreement` flags from the 2026-10-28 arbitration (`d191q-arbitration`): 259 of 284 sit on Massive bars
+      whose stored close matches IBKR or Tradier, so they judge a value no longer stored (close checked, open not).
+      Re-judge them against the stored bar.
+- [ ] Rule-wide: a flag naming only `low` or `high` (scrub-v2 wicks) drops the whole bar, open included. Decide whether
+      quarantine is per field.
+- [ ] Guard the class: a flag carries the values it judged, and it lapses or re-runs when the stored bar changes.
+
+Measured 2026-12-24 in the 442 panel from 2009-11-27: 341 distinct quarantined (symbol, date) cells, clustered on stress
+days (2020-03-12 80, 2010-05-06 72).
+
+Old text: `git show fe1ec86f3:.planning/todos/pending/842-stale-arbitration-quarantine-flags-drop-good-massive-bars.md`.
+
+## From 861: Massive republished its daily history
+
+Every `us_stocks_sip/day_aggs_v1` file from 2003-09-10 to 2026-02-20 (5648 files) was rewritten by the vendor on
+2026-12-14, and every one is larger than the copy we hold. Daily history and the books built on it come from the old
+copies. The nightly takes new days only and reports the drift (`data/massive/manifest/etag_drift_<date>.json`), exiting
+0. The download and copy check are done (2026-12-31): 5,648 files in `data/massive/files_repost`, sha256 equal to the
+manifest on both hosts, md5 equal to the vendor etag.
+
+- [ ] After the 12-28 switch and the 442 read: count added tickers, removed tickers, changed values and changed columns,
+      from `data/massive/files_repost` against the held copy (never over the held copy). Read-only.
+- [ ] Rule from the counts whether anything canonical changes. A change to bars a registered book or a counted run reads
+      waits until that read is done.
+- [ ] Say in the nightly's output when drift is new or unexplained, so it is not a permanent line nobody reads.
+
+Do not reload history before the ruling.
+
+Old text: `git show fe1ec86f3:.planning/todos/pending/861-massive-republished-daily-history.md`.
+
+## From 504: dividend sources are a registry, one bad symbol does not fail the run
+
+Owner request 2026-10-07, after the Yahoo writer failed on PSKY (a NaN close on a dividend day). Gate: the counted run is
+over or a new dividend source is added. P3, after stage 1. Already on main: the failure threshold
+(`threshold.dividend.max_failure_fraction`, 68f836774); Massive added as a third source without a registry; the IBKR
+source and its two-source reconciliation retired (7e1fa6a76).
+
+- [ ] A `DividendSource` protocol (name, `fetch(symbol) -> Derivation`, examined span) and a registry keyed by name; the
+      CLI `--sources` choices come from the registry. The vendor modules stay in `src/providers/` and know nothing of
+      reconciliation. Today `services/dividend_event_writer.py` hard-codes `_CLI_SOURCES` and per-source branches.
+- [ ] Reconciliation is pairwise over any registered sources (massive against yahoo today): one primary, the others
+      compared to it; outputs are `holes[source]` and `disagreements`, not vendor-named fields. Metric outcome labels carry
+      the source name as a label value.
+- [ ] Per-symbol failure policy, what is left of it: a failed (symbol, source) pair is recorded (log, a `failed` outcome
+      counter, coverage left unextended so dividends are unknown, never zero); the run fails only over the APR share or when
+      the same pair has failed N consecutive runs (alert, not unit failure). Needs a Grafana rule on the failed counter so a
+      persistent failure is still loud.
+- [ ] Owner decision: whether any failed name blocks promotion or total-return specs that touch it (the coverage gap
+      already excludes it from `panel.total_return`; confirm).
+- [ ] The research snapshot still reads `threshold.dividend_event.source_yield_rel_tolerance` and `.noise_margin`. Two APR
+      keys lost their last reader (`ex_date_match_days`, `stable_sessions`): retire them by migration, gated on the
+      scope-all stage's compute.
+- [ ] Judge the two SQL readers that still name the retired source `ibkr_adjusted_last_ratio` in literals
+      (`services/bar_reconciliation_audit.py:268`, `services/backfill_feature_factory.py:736-740`): correct while the
+      historical rows stand, never seeing new ones.
+
+Done when: a new source is added by one registry entry plus its provider function with no change to `reconcile`, the
+dataclass or the metrics; the PSKY case produces a counted, alerting, non-fatal failure; tests cover the registry,
+pairwise reconciliation with 3 sources, and the threshold.
+
+Old text: `git show fe1ec86f3:.planning/todos/deferred/504-dividend-event-writer-source-registry-and-per-symbol-failure-policy.md`.

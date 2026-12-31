@@ -9,73 +9,107 @@ claimable: false
 
 # Phase 188 minimum slice: plan and build the sealed shadow ahead of the selection set
 
-## Ruling
+Absorbs 509, 536. Takes the two date-planning boxes of 839.
 
-Owner 2026-12-23, relayed by the chief of staff (typed before 02:51Z): "yes 1-7, no 8" (decision 1): build the sealed forward test now, separate from the capital phase; this reverses the 2026-12-05
-deferral. Freeze record and input capture first, runner ready by the first selection. No order, no money.
+## What it gets us
 
-## What
+A forward span only accrues for frozen books (unified design section 16), and every book in the selection set runs forward in
+sealed shadow (section 7.3.6). Calendar time is the one resource no compute can compress, so the forward test must be ready on the
+day a book is selected. Owner 2026-12-23, relayed by the chief: "yes 1-7, no 8" (decision 1): build the sealed forward test now,
+separate from the capital phase. Freeze record and input capture first, runner ready by the first selection. No order, no money.
 
-A forward span only accrues for frozen books (unified design section 16) and every book in the
-selection set runs forward in sealed shadow (section 7.3.6). No `BookTracker` or
-`BookPositionWriter` exists and phase 188 has zero plans, so the forward span cannot start on the
-day the counted answer is read. Calendar time is the one resource no compute can compress.
+## The owner's own step: install the forward-span read guard
+
+**Only the owner can do this. No session edits its own hooks or settings.** It is needed before any forward-span read and
+before this todo's first freeze. `.claude/settings.json` has no such hook on 2026-12-31.
+
+- [ ] The owner installs the PreToolUse hook (`docs/operations/owner-action-sheet.md` section 10) and runs its two checks.
+- [ ] The hook is installed and the verify step passes.
+
+What it stops is under "From 536".
+
+## State and gates
+
+- Plans 188-01 to 188-07 and `188-CONTEXT.md` are on main (2e732184f), reviewed. No tracker or writer code exists (checked
+  2026-12-31: only a placeholder line in `src/api/routes/pipeline.py`).
+- Code and tests proceed on branches now; landing follows the window rule in `PRIORITIES.md`. `188-CONTEXT.md` still words this
+  as "nothing lands before the 442 read"; the window rule is the newer lead ruling. After the read, 188-07 and 188-02 land first.
+- Not claimable: the lead assigns the lane, in a detached worktree off `origin/main`. The modules are new and outside every pinned
+  closure except `snapshot.py`'s forward mode (188-05).
+- Every landing passes the Done-Coding SOP with an independent review. Positions are computed once per 21-session refit block in
+  the heavy slot (lead ruling 2026-12-23; inputs are captured nightly), and the slice reads no counted table before a book is
+  frozen.
+- A real span also needs: the read guard above; the forward feed
+  ([650](650-forward-feed-covers-a-quarter-of-the-stage-2-members.md), part C, and its nightly scrub of new 5m bars before the
+  first forward read, since the daily blend's window price reads 5m closes); dividend coverage
+  ([846](846-dividend-data-fix.md)).
+- The capital phase (orders, portfolio, execution, impact, borrow, the capacity curve, sizing, the challenger protocol) stays
+  deferred behind a confirmed book.
 
 ## Scope
 
-- [x] Plan phase 188 with `/gsd-plan-phase`, the minimum slice first: the frozen-book record,
-      `BookTracker`, `BookPositionWriter`, the sealed shadow, positions parity with research and the
-      loss-limit alarm. Impact, borrow, the capacity curve, sizing and the challenger protocol stay
-      later plans behind a confirmed book.
-- [ ] The frozen-book record: spec hash, code key, member list, the closed-list disclosure
-      (todo 644) and the power-dated test date, written once at the freeze.
-- [ ] `BookTracker` runs a frozen book forward on the code that tested it; `BookPositionWriter` is
-      its only writer and compute never persists its own rows.
-- [ ] Positions parity: replay the frozen book's last in-sample sessions through the forward path
-      and match the research positions.
-- [ ] `book_position` readable only for loss-limit monitoring until each book's test date.
+- [ ] The frozen-book record: spec hash, code key, member list, the closed-list disclosure (from todo 644, below) and the
+      power-dated test date, written once at the freeze.
+- [ ] `BookTracker` runs a frozen book forward on the code that tested it; `BookPositionWriter` is its only writer and compute
+      never persists its own rows.
+- [ ] Positions parity: replay the frozen book's last in-sample sessions through the forward path and match the research positions.
+- [ ] `book_position` readable only for loss-limit monitoring until each book's test date, with the loss-limit alarm.
 - [ ] A `production/dag_manifest.yaml` row and the `alert.lag.*` seed for the new service.
+- [ ] (644) The freeze record and every confirmation disclose the member count and the excluded newcomers per month-end after L
+      (owner-adopted). The newcomer counts need the asset-list witness; dropping it amends the adopted preregistration and needs a
+      lead ruling.
 
-## Gates
+## Test dates, from 839
 
-- Not claimable: the lead assigns the lane, in a detached worktree off `origin/main`. The modules
-  are new and outside every pinned closure except `snapshot.py`'s forward mode (188-05). Code and tests
-  proceed on branches now; landing follows the window rule in `PRIORITIES.md`. `188-CONTEXT.md` still
-  words this as "nothing lands before the 442 read"; the window rule is the newer lead ruling.
-- Every landing passes the Done-Coding SOP with an independent review. Positions are computed once per
-  21-session refit block in the heavy slot (lead ruling 2026-12-23; inputs are captured nightly), and
-  the slice reads no counted table before a book is frozen.
-- A real span also needs the forward feed (todo 650 phase 2) and, before it is read, the read guard
-  (todo 536).
+- [ ] Before any confirmation span or test date is planned (phase 188): plan years from `t * sqrt(252 / n_sessions)`, never from `annualized_sharpe` or `resolution_years_80pct_power` (`timing.py`, `timing_persistence.py`, `evidence.py`). The stored Sharpe can be up to about 2.2 times too high at a five-session hold, so years to confirm up to about 5 times too short; the API and dashboard show it.
+- [ ] In the same year estimate, use half the measured Sharpe as the evidence framework asks; today the years use the full
+      figure.
+
+The overlap-corrected Sharpe and the power bar against the selection bar are in [614](614-refactor-audit-2026-11-14.md).
+Old text: `git show fe1ec86f3:.planning/todos/pending/839-sharpe-ignores-hold-overlap-and-power-bar-is-not-the-selection-bar.md`.
+
+## The book card, from 825
+
+The fields not in 188-01 stay in the blueprint; check at the 188-01 landing.
+
+- [ ] For each field below, say where it lives (spec, recipe version, attempt rows or a new column), who writes it and when it is
+      fixed: entry timing and holding period; assumed cost and capacity; risk limits and retirement conditions; evidence (attempt
+      ids, pass records, forward test date); refit history, so the fitted weights in force on any day can be reproduced.
+- [ ] No second store. A readable card is generated from the database, as `research-ledger.md` is.
+- [ ] Sharing: say who reads a card and by which route (generated file, dashboard page, export); a recipe is the edge, so nothing
+      leaves private stores without the owner's word.
+- [ ] State what `book_position` carries per row (at least as-of time, symbol, target weight, book, recipe version).
+- [ ] Name the allocation question across books (sizing and netting) and what stays open until a book passes selection. A
+      `pod_book` sums member books' P&L as a test; it is not an allocator.
+- [ ] Check the terms against the glossary before naming anything ("book card" is a working name).
 
 ## Done when
 
-The first book of the selection set can be frozen on the day it is selected, its inputs are captured
-nightly from then, its shadow positions are written when each refit block completes, and parity holds on an in-sample replay.
+The first book of the selection set can be frozen on the day it is selected, its inputs are captured nightly from then, its
+shadow positions are written when each refit block completes, parity holds on an in-sample replay, and positions stay sealed.
 
-## State 2026-12-24
+Old text: `git show fe1ec86f3:.planning/todos/pending/745-phase-188-minimum-slice-sealed-shadow-ahead-of-the-selection-set.md`.
 
-Plans 188-01 to 188-07 and `188-CONTEXT.md` are on main (2e732184f), reviewed; no code exists. Order after the read:
-188-07 and 188-02 first. A real span also needs the read guard installed
-([536](536-forward-span-read-guard-for-ad-hoc-queries.md)), feed part C
-([650](650-forward-feed-covers-a-quarter-of-the-stage-2-members.md)) and dividend coverage
-([846](846-dividend-data-fix.md)). The capital phase (orders, portfolio, execution) stays deferred.
+## From 536: what the read guard stops
 
-## Merged from todo 644 (2026-12-23): Disclose the closed list's member count and excluded newcomers at every freeze and confirmation
+A direct SQL read of signal-side tables past `alpha.validation.oos_start` is an unlogged look that can void a one-spend
+claim. The guard is built: `tools/forward_span_guard.py` (refuses, or records a `-- forward_look: <reason>` read in
+`forward_span_look`), migration 635, APR table list, tests, ledger 2026-11-29a. It acts only on Claude Code Bash calls,
+so a script file or a human terminal passes; the pgaudit backstop is in deferred
+[654](../deferred/654-database-image-timescaledb-ha-with-pgvector-and-toolkit.md).
 
-Freeze record and every confirmation disclose the member count and the excluded newcomers per month-end after L (owner-adopted). The newcomer counts need the asset-list witness; dropping it amends the adopted preregistration and needs a lead ruling.
+Its open work is the owner's step above. Design, measurements and options:
+`git show 940b5d2fa:.planning/todos/pending/536-forward-span-read-guard-for-ad-hoc-queries.md`.
+Old text: `git show fe1ec86f3:.planning/todos/pending/536-forward-span-read-guard-for-ad-hoc-queries.md`.
 
-Full text: `git show 204020db2:.planning/todos/pending/644-closed-list-disclosure-at-book-freeze-and-confirmation.md`.
+## From 509: `shadow_registry`, ruled at the first freeze
 
-## Merged from todo 825 (2026-12-23): Book card: fields a frozen book carries into execution and portfolio
+The table holds 36 rows of I7 plugin enrollment settings and has no code reader. The lead keeps it until the first book freeze.
 
-scope boxes not in 188-01 (book_position fields, readers, allocation) stay in blueprint; check at 188-01 landing
+- [ ] Owner call at the first freeze: drop it or keep it (owner-action-sheet item 8). Until the call, it stays in `_KEEP_TABLES`
+      in `tests/unit/test_table_and_apr_key_readers.py`; dropping it is one migration plus removing that entry.
+- [ ] The same migration drops the line `ANALYZE setup_performance` from the stored procedure `weekly_db_maintenance`: that table
+      went in migration 521, and the procedure is unscheduled.
 
-- [ ] For each field below, say where it lives (spec, recipe version, attempt rows or a new column), who writes it and when it is fixed: entry timing and holding period; assumed cost and capacity; risk limits and retirement conditions; evidence (attempt ids, pass records, forward test date); refit history, so the fitted weights in force on any day can be reproduced.
-- [ ] No second store. A readable card is generated from the database, as `research-ledger.md` is.
-- [ ] Sharing: say who reads a card and by which route (generated file, dashboard page, export); a recipe is the edge, so nothing leaves private stores without the owner's word.
-- [ ] State what `book_position` carries per row (at least as-of time, symbol, target weight, book, recipe version).
-- [ ] Name the allocation question across books (sizing and netting) and what stays open until a book passes selection. A `pod_book` sums member books' P&L as a test; it is not an allocator.
-- [ ] Check the terms against the glossary before naming anything ("book card" is a working name).
-
-Full text: `git show 204020db2:.planning/todos/pending/825-book-card-hand-off-fields.md`.
+`roll_events` is the other `_KEEP_TABLES` entry that cites 509; it waits on the futures decision, not on this call.
+Old text: `git show fe1ec86f3:.planning/todos/deferred/509-v2x-remainder-after-185-45-fvp-coupling-dashboard-surface-ml-chain.md`.

@@ -5,11 +5,11 @@ milestone_name: Unified Research Pipeline
 status: in_progress
 last_updated: "2026-12-30T23:30:00.000Z"
 progress:
-  total_phases: 9
-  completed_phases: 1
+  total_phases: 13
+  completed_phases: 9
   total_plans: 72
   completed_plans: 56
-  percent: 11
+  percent: 69
 ---
 
 # Project State
@@ -36,7 +36,7 @@ Current position and standing rulings only. Phases: `ROADMAP.md`. Goals: `OBJECT
   tested forward; published-research strategies, the blend included, as today. Ledger entry owed (reviewed).
 - Chief directives count as the owner typing (12-30, CLAUDE.md). `materiality` and `closures`: done.
 - `partc` ("partc yes", 12-30): the closures move lands; the 12-26 Part C records are void (ledger 2026-12-30a).
-- Unmerged branches ("cleanup allbthe unmerged get this right", 12-30): the lead decides each; landing list todo 863.
+- Unmerged branches ("cleanup allbthe unmerged get this right", 12-30): the lead decides each; held branches are listed in todo 827.
 - `e17` and `midday` ("both yes if its what renaissance and jim simons would do", 12-31 09:21 EST): run the 2-day
   certification and drop the blend if it fails; fill at the 10:00 to 15:30 average, two promotion safeguards. Lead
   judgement: both meet the project standard. `midday` can change until registration. Not a hold lift.
@@ -106,7 +106,7 @@ also need to fix/correct our dividend data if you are planning to use it as a fe
 2026-12-26 (ledger 2026-12-26e); those records are void since 2026-12-30 (ledger 2026-12-30a) and Part C runs again.
 
 Where 442 stands: todo 442 and `docs/plans/2026-12-05-path-to-first-frozen-book.md`. Unlanded:
-`wip/184-batch-prebuilt` (holds 184-13).
+184-13's code (`refs/keep/a3562b395`, todo 858).
 
 Owner rulings on order and ideas: a daily book comes before intraday (2026-12-24, "yes"). 2026-12-25, edge session: the owner's idea ("am gaps and buying pressure based on fund or market mechaincs") may be explored and canon must not rule it out; no rule changed, no hold lifted; what a count of it needs is in `docs/ideas/2026-12-25-price-time-ideas.md`.
 847: 442 is hard to promote at the open unless its forecast changes very slowly (synthetic cost screen, todo 847); no change to Part C or the read; the fill target is ruled (below), ahead of the read.
@@ -115,9 +115,9 @@ Security window (port binds, SSH key-only, Grafana password, Cloudflare check): 
 
 Before the 442 bind: a dry S0 build of the book's exact panel at the bind commit, and a rehearsal that passes at the final head before Part C (ledger 2026-12-24e; scope declaration and order in todo 442). The registration entry lists the ridge-floor refits by date (todo 442).
 
-Build-ahead lanes land in slot K or after it, never inside a run's hold (owner 2026-12-05): 442, 747, 748, 440 and 603. A proposal is a hypothesis, never evidence: pre-registration and a ledger declaration precede its first real-data read.
+Build-ahead lanes land in slot K or after it, never inside a run's hold (owner 2026-12-05): 442, 847's segment labels, 584's certificates, 440 and 603. A proposal is a hypothesis, never evidence: pre-registration and a ledger declaration precede its first real-data read.
 
-Timers: heavy-slot probe every 5 min (`logs/heavy_slot.state`), Alpaca nightly, derivation grid 05:45Z and daily 12:30Z, borrow capture 12:30Z, bar audit 06:00Z and 10, 14, 18, 22Z, regime coverage auditor 06:00Z, Yahoo dividends 06:30Z, split feed auditor 07:45Z, ubuntu2 mirror pull 04:30Z (no `--delete`), Massive reference capture 11:00Z and nightly 12:00Z (todo 857). The service auditor reports health only (todo 693).
+Timers: heavy-slot probe every 5 min (`logs/heavy_slot.state`), Alpaca nightly, derivation grid 05:45Z and daily 12:30Z, borrow capture 12:30Z, bar audit 06:00Z and 10, 14, 18, 22Z, regime coverage auditor 06:00Z, Yahoo dividends 06:30Z, split feed auditor 07:45Z, ubuntu2 mirror pull 04:30Z (no `--delete`), Massive reference capture 11:00Z and nightly 12:00Z (todo 857). The service auditor reports health only (todo 841).
 
 Working rules (binding, beyond CLAUDE.md): while a run holds the heavy slot every other heavy job waits for a gap; a worker pushes only `wip/*`; nothing unpushed stays on shared main; every landing gets an independent review. New session: read this, `todos/PRIORITIES.md`, `ROADMAP.md`, message the lead before starting a lane; never two backfills at once; kill by PID only.
 
@@ -129,7 +129,7 @@ Rulings:
 
 - Todo 601 (holds the closed todo 558): the pre-rebuild feature candidate list is the owner's to change; silence keeps the lane owners' list.
 - The 27 `compute_eligible_1d = false` names and the entity classes stay excluded from the E21 lift until the owner rules (ledger 2026-11-22; 2026-11-28a did not cover them). The lead first names the set: 33,886 instruments carry the flag (2026-11-28), so the ledger's 27 is a narrower list (action sheet 6.6).
-- Todo 509 (`shadow_registry`: lead keeps it until the first book freeze).
+- `shadow_registry` (todo 745): lead keeps it until the first book freeze.
 - Veto windows open, no action unless vetoed: ledger 2026-11-23b (R-1, R-2) and 2026-11-25e (todo 675), plus every "owner veto reserved" entry.
 - The lead's charter rulings of 2026-12-05 (fundamentals stable-key dating is forward-only by default; a charter look stays inside the vintage_1 selection universe) get ledger entries after the owner confirms them in the lead's session.
 
@@ -140,7 +140,7 @@ Physical or credential steps:
 ## Open items that are not verdicts
 
 - Midterm spec (committed 2026-10-01): forward window to 2027-05-03, result recorded by todo 483.
-- Economic series (todo 480): backfilled FRED availability is assumed, not measured.
+- Economic series (todo 858): backfilled FRED availability is assumed, not measured.
 - HMM columns are available to preregistration and stay out of every family until one names them.
 - Not citable as pass or fail: the N1 nonlinear combiner (structurally inconclusive) and every E17 battery record and certificate before 2026-12-05 (voided by the owner).
 - Survivorship: every universe reads current state; phase 185 D0 bounds past verdicts.

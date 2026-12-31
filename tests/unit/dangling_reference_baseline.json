@@ -1,13 +1,4 @@
 [
- ".planning/todos/deferred/480-fred-credit-spread-reference-data-oas.md|docs/foundation/data-layer.md",
- ".planning/todos/deferred/480-fred-credit-spread-reference-data-oas.md|docs/research/data-sources-candidates.md",
- ".planning/todos/pending/826-platform-prior-ideas-into-one-design-input.md|docs/ideas/2026-11-15-item5-realized-semivariance-readiness-note.md",
- ".planning/todos/pending/826-platform-prior-ideas-into-one-design-input.md|docs/ideas/holding-horizon-and-entry-exit-timing-study.md",
- ".planning/todos/pending/826-platform-prior-ideas-into-one-design-input.md|docs/ideas/leveraged-etf-pair-decay.md",
- ".planning/todos/pending/826-platform-prior-ideas-into-one-design-input.md|docs/ideas/ranked-backlog-2026-11-15.md",
- ".planning/todos/pending/826-platform-prior-ideas-into-one-design-input.md|docs/ideas/signal-published-prior-shortlist.md",
- ".planning/todos/pending/826-platform-prior-ideas-into-one-design-input.md|docs/research/handoff-669-656-landing-2026-11-27.md",
- ".planning/todos/pending/826-platform-prior-ideas-into-one-design-input.md|docs/research/wick-band-2.0-2.5-second-witness.md",
  "CLAUDE.md|indicagent-signal-tracker",
  "docs/foundation/glossary.md|.planning/research/2026-07-02-v3-topdown-architecture.md",
  "docs/foundation/glossary.md|docs/signals/signal-trade-separation-ADR.md",

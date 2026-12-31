@@ -1,6 +1,6 @@
 ---
 status: pending
-priority: P1
+priority: P0
 objective: O2
 filed: 2026-12-26
 source: lead lane to 7ad43e; owner 2026-12-26 "load all names now, flag only gates compute" (STATE)
@@ -19,14 +19,14 @@ names out of raw.
 
 1d. On 12-23, 314 tickers have no raw row (240 with no span, 39 with only ended or retired spans, 35 with a live span).
 Over every file after 11-09, 298 tickers lack a live span on some session, 5,110 ticker-days. 10-01 to 11-09 (before
-the closed list's last list, 848 and 851 scope): 228 tickers, 2,726 ticker-days. 5m stays on `tier_5m`.
+the closed list's last list, 851 scope): 228 tickers, 2,726 ticker-days. 5m stays on `tier_5m`.
 
 Dry run of the existing point-in-time planner with the 12-02 and 12-24 `tickers_active` captures (nothing written):
 
 | Class (12-23 set) | Count | What it needs |
 |---|---|---|
 | New security, or a ticker reused | 238 | planner places them; every span starts late (2,230 ticker-days) |
-| FIGI already live on a name (rename, return), and the 848 names | 26 | end or add a span on the existing symbol, never a new security |
+| FIGI already live on a name (rename, return), and the names 851 lists as having no span | 26 | end or add a span on the existing symbol, never a new security |
 | No FIGI and no CIK (mostly preferreds) | 15 | a provisional identity (migration) or a fetched identifier |
 | Live span, left out by identity flag | 35 | load raw under the existing hold |
 
@@ -40,7 +40,7 @@ Dry run of the existing point-in-time planner with the 12-02 and 12-24 `tickers_
    Runs after the capture and before the identity check and load. The captures it cites are loaded into `reference_raw`.
 3. A span starts at the first traded day after the last capture without that holder (gap and price-jump rules of
    `ticker_entity_map_backfill.py`), never before 2026-11-10, under a new rule id (`pit-anchor-2026-11-15` is
-   preregistered). Earlier history of names that existed at 11-09 stays with 848 and 851.
+   preregistered). Earlier history of names that existed at 11-09 stays with 851.
 4. Load each new span from its start (December reloads itself while open; November by hand).
 5. Unkeyed names: choose between a `security_identifier` scheme for ticker-only identity, flagged so compute skips it,
    and an OpenFIGI fetch with a unique name match.
@@ -58,11 +58,12 @@ Dry run of the existing point-in-time planner with the 12-02 and 12-24 `tickers_
 Whether the reference lists and day files are served after the 2027-01-09 plan change is not verified (843 says the plan
 ends; the owner's account shows a move to Starter). Without them the refresh needs another listing source.
 
+- [ ] Name the listing source used if Massive stops serving reference lists after 2027-01-09.
+
 ## Done when
 
 No archived ticker-day after 11-09 is without a raw 1d row or a listed reason, checked nightly
-([843](843-whole-market-capture-and-one-freshness-monitor.md)). Related: [848](848-names-with-no-ticker-span-are-outside-the-universe.md),
-[851](851-identity-holes-before-a-names-first-span.md).
+([843](843-whole-market-capture-and-one-freshness-monitor.md)). Related: [851](851-identity-holes-before-a-names-first-span.md).
 
 ## Caution on the increment's `continuation` rows (lead review 2026-12-26)
 
@@ -75,7 +76,7 @@ matching on security type, or listing every candidate under the issuer CIK.
 The nightly's first load held every name the identity check flags (63 on 2026-12-25, none active) as `identity_doubt`
 on 1d and 5m in `bar_hold`. Derivation and selection skip a held name until a manual release, and the month-end universe
 build refuses while a candidate is held. A flagged name with `tier_5m` rows makes the unit exit 1 (`excluded_names`).
-The twelve preferred classes held on a CIK change wait on [862](862-identity-cleared-row-holds-a-set-of-issuer-ids.md).
+The twelve preferred classes held on a CIK change wait on [851](851-identity-holes-before-a-names-first-span.md).
 
 - [x] Rule on `BEP~1533232`, `BIP` and `NG~00D25424` (cleared, `config/bars/identity_cleared.csv`; 8f81c0bf3,
       91b5531de, 5c04664a3).

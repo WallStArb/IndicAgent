@@ -1,4 +1,5 @@
 ---
+objective: O2
 gate: "streaming restarts, or a book needs intraday forward data faster than the nightly batch"
 priority: P2
 filed: 2026-08-03
@@ -7,63 +8,57 @@ source: user question ("should we build this into a real live/batch daemon/proce
   answering, found the pattern is real and recurring but nothing systematic catches it
 ---
 
-# No general live-vs-batch feature-value parity check exists -- three incidents found it ad hoc, each leaves a manual "re-check when ingestion resumes" note
+# Live and batch values agree: one rule set and one parity check
 
-## What
+Absorbs 582.
 
-Three separate incidents this project has now hit the same underlying gap:
+## What it gets us
 
-- todo 221
-  (`vix_z`/`flight_quality`/`yield_slope_z` permanently zero in live serving) -- fixed, but its
-  own closing note says "**Not verified against live Kafka/IBKR** -- live ingestion is
-  intentionally stopped... re-confirm with a live or replayed tick once ingestion resumes, per
-  this todo's own note about resurfacing then."
-- todo 241 (`ctf_momentum` live serving
-  computed a different statistic than batch) -- fixed, explicitly cites 221 as precedent for the
-  same bug *class*, not just a coincidence.
-- todo 243 (closed) (batch's own HTF join has
-  real lookahead) -- found reviewing 241's fix, still open.
+A live path, when it returns, cannot publish a second truth: derived bars come from one rule set, and live feature
+values are compared with batch values by one check. The owner's own question.
 
-Each was discovered by someone asking a question or reviewing a specific fix, not by any
-systematic check. Each fix's own regression test (`test_ctf_momentum_live_batch_parity.py`,
-`test_feature_vector_pipeline_cross_asset.py`) only proves two CODE PATHS agree given synthetic
-fixture inputs -- none of them touch real production data, so none could have caught (or can
-confirm the fix of) an actual live-vs-batch divergence on real bars. Checked before filing this:
-`services/feature_parity_auditor.py` sounds like it should be this, but isn't -- it's dead v2.x
-code (not deployed, no systemd unit exists) checking `intelligence_features.pattern_detections`
-for three unrelated I5-pattern fields, an entirely different, archived table.
+## Order and gates
 
-## Why not build it now
+Streaming is dormant and no live feature producer exists (verified 2026-11-24), so there is nothing to compare. Live
+against batch parity is a requirement of any future live producer. The bar rules come first, before any feed
+reactivation.
 
-Live IBKR ingestion is intentionally stopped (`project_ingestion_intentionally_paused` memory) --
-there is currently zero live-computed `feature_vectors` data being produced, so a live-vs-batch
-comparison daemon would have nothing to compare against. Building this now would be exactly the
-"accelerate before the requirement is real" mistake CLAUDE.md's Musk-5-step process exists to
-prevent. This belongs in `deferred/`, not `pending/`.
+## Done when
 
-## Fix, when ingestion resumes
+Live and batch values are compared by one check.
 
-A single, general daemon (shaped like the existing `*_auditor.py` services) that, on a schedule:
-1. For a sample of recent (symbol, tf, bar_ts) rows, re-derives what batch/backfill would have
-   computed for the SAME bars (using the same code path `backfill_feature_factory.py` uses) and
-   compares against what live serving actually wrote to `feature_vectors`.
-2. Flags any column whose live-vs-batch delta exceeds a tolerance, per-column, via the same OTel
-   gauge pattern every other auditor in this codebase already uses.
-3. Replaces the current pattern of scattered, per-incident, manually-remembered "re-check this
-   one field when ingestion resumes" notes (221, 241, and whatever the next one turns out to be)
-   with one mechanism that would have caught todo 221's original bug, todo 241's original bug,
-   and any future recurrence of the same class, automatically.
+## The gap
 
-## Cross-refs
+Three incidents found the same class of bug by someone asking, not by a check: 221 (`vix_z`, `flight_quality`,
+`yield_slope_z` permanently zero live; fixed, never verified against live data), 241 (`ctf_momentum` live computed a
+different statistic than batch) and 243 (batch's own higher-timeframe join had lookahead). Each fix's test only proves
+two code paths agree on synthetic inputs. The old `services/feature_parity_auditor.py` checked deleted tables and is
+gone from the repo. This todo is also the parent of the live-streaming bucket deferred at triage (366, 177, 261, 264,
+265, 344 which is now in 614, 258, 263 which is now in 844); 177 is a named case of live and batch divergence.
 
-- todo 221,
-  todo 241 -- the two precedent incidents
-- `project_ingestion_intentionally_paused` (memory) -- why this is deferred, not pending
+- [ ] One general daemon, shaped like the other `*_auditor.py` services, that on a schedule samples recent
+      `(symbol, tf, bar_ts)` rows, re-derives what batch would have computed for the same bars (same code path as
+      `backfill_feature_factory.py`) and compares with what live serving wrote to `feature_vectors`.
+- [ ] Flag any column whose live against batch delta exceeds a per-column tolerance, via an OTel gauge.
+- [ ] It replaces the manual "re-check when ingestion resumes" notes (221, 241), so verify those two cases in it.
+- [ ] A revived live path runs `compute_kernels` over the buffered tail with the batch alignment builders (from closed
+      todo 473).
 
-## Triage 2026-09-26 (backlog review with the owner)
+Old text: `git show fe1ec86f3:.planning/todos/deferred/246-general-live-batch-feature-parity-auditor.md`.
 
-Now the parent of the live-streaming bucket deferred in triage (366, 177, 261, 264, 265, 344, 258, 263). 177 is a named case of live/batch divergence.
+## From 582: one higher-timeframe derivation rule set before a live feed
 
-## Status 2026-11-24 (todo consolidation pass)
+Owner question 2026-11-01: "why aren't batch and real-time sharing infrastructure, a bar is a bar". Storage is already
+one plane: both paths land in `ohlcv_raw` through `write_raw`/`persist_chunk_atomically` and the same selection,
+derivation and audit chain. The fork is derived bars: `src/core/bar_accumulator.py` does its own 1m to higher-timeframe
+aggregation with its own session-break logic (`TradingSession`), while the batch 15m and 1h grid comes from
+`bar_derivation --stage grid` over `src/intelligence/bars/session_grid.py`. The feed's return would silently diverge
+from the canonical grid (scrub, complete-bar and session rules would not apply). Its unit is inactive.
 
-Verified 2026-11-24: streaming is dormant and no live feature producer exists after 62e65d0eb and 5708abeb7; the gate is still accurate. Live-versus-batch parity is a requirement of any future live producer; reopen when streaming restarts or a book needs intraday forward data faster than the nightly batch. Owner's own question, kept.
+- [ ] Either `BarAccumulator`'s completion boundary calls the batch derivation rules (shared library, streaming only
+      triggers), or the real-time path is restricted to base bars and the grid stays batch-only. Decide by the recovery
+      unlock keys (todo 497, deferred) so the feed never publishes a second truth.
+- [ ] Done when one rule set constructs higher-timeframe bars for both paths, or the streaming path is documented
+      base-bars-only in the reactivation note (todo 579 enables the units), with a test proving the boundary.
+
+Old text: `git show fe1ec86f3:.planning/todos/deferred/582-one-htf-derivation-rule-set-before-the-feed-returns.md`.
