@@ -48,8 +48,8 @@
 #                infra.run_guarded.disk_floor_gib.book_run (migration 665): the run writes its member planes and slab there.
 #                Usage: ... book-run <bind_worktree> - <book_spec> <store_dir> [run_spec args...]
 #   segment-replay  scripts/research/replay_segment_table.py <args> --spec <book_spec> --work-dir <work_dir>   (ledger
-#                2026-12-25h: the one replay of the counted run for its member-only segment table, from a worktree one commit
-#                on the bind commit; no ledger row, no config). book-run's floors, and the script itself refuses any other
+#                2026-12-25h: the one replay of the counted run for its member-only segment table, from a worktree at
+#                the bind commit, or one commit on it that adds the replay's missing files; no ledger row, no config). book-run's floors, and the script itself refuses any other
 #                checkout. No bar, dividend or feature write from the counted run's S0 to the replay's.
 #                Usage: ... segment-replay <replay_worktree> - <book_spec> <work_dir> --run-id <research_run id>
 #   e17-battery, power-study, book-smoke, book-run and segment-replay export OPENBLAS_NUM_THREADS, OMP_NUM_THREADS and MKL_NUM_THREADS at 1 (plan 2

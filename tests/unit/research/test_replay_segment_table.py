@@ -92,9 +92,7 @@ def saved_panel(tmp_path_factory):
 
 @pytest.fixture
 def repo(tmp_path):
-    _git(tmp_path, "init", "-q")
-    _git(tmp_path, "config", "user.email", "t@example.com")
-    _git(tmp_path, "config", "user.name", "t")
+    _init(tmp_path)
     (tmp_path / "research/specs").mkdir(parents=True)
     (tmp_path / "src/intelligence").mkdir(parents=True)
     (tmp_path / SPEC_PATH).write_text(_daily_spec())
@@ -323,12 +321,16 @@ def test_check_record_refuses_a_row_it_cannot_compare():
             rp.check_record(bad, loaded)
 
 
+def _init(root):
+    _git(root, "init", "-q")
+    _git(root, "config", "user.email", "t@example.com")
+    _git(root, "config", "user.name", "t")
+
+
 @pytest.fixture
 def bound(tmp_path):
     """A checkout one commit above a bind commit, adding exactly the replay's files."""
-    _git(tmp_path, "init", "-q")
-    _git(tmp_path, "config", "user.email", "t@example.com")
-    _git(tmp_path, "config", "user.name", "t")
+    _init(tmp_path)
     (tmp_path / "src/intelligence").mkdir(parents=True)
     (tmp_path / "src/intelligence/x.py").write_text("X = 1\n")
     _git(tmp_path, "add", ".")
@@ -369,7 +371,59 @@ def test_check_checkout_refuses_anything_else(bound, damage):
     elif damage == "unpublished":
         (root / sorted(rp.ADDED)[0]).write_text("# changed\n")
         _git(root, "commit", "-q", "-a", "--amend", "--no-edit")
-    else:
+    else:  # HEAD is two commits above the bind
+        _git(root, "commit", "-q", "--allow-empty", "-m", "on top")
+    with pytest.raises(rp.NotStarted):
+        rp.check_checkout(root, bind)
+
+
+@pytest.fixture
+def holding(tmp_path):
+    """A checkout at a bind commit that already holds the replay's files as published."""
+    _init(tmp_path)
+    for path in ("src/intelligence/x.py", *rp.ADDED):
+        (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / path).write_text(f"# {path}\n")
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "commit", "-q", "-m", "bind")
+    _git(tmp_path, "update-ref", "refs/remotes/origin/main", "HEAD")
+    return tmp_path, _head(tmp_path)
+
+
+def test_check_checkout_accepts_a_bind_commit_that_holds_the_files(holding):
+    rp.check_checkout(*holding)
+
+
+@pytest.mark.parametrize("damage", ["script", "source", "commit_on_top", "republished", "one_held"])
+def test_check_checkout_refuses_a_holding_bind_commit_that_differs(holding, damage):
+    root, bind = holding
+    script = root / sorted(rp.ADDED)[0]
+    if damage == "script":
+        script.write_text("# changed\n")
+    elif damage == "source":
+        (root / "src/intelligence/x.py").write_text("X = 2\n")
+    elif damage == "commit_on_top":
+        _git(root, "commit", "-q", "--allow-empty", "-m", "on top")
+    elif damage == "republished":  # origin/main moved to another version after the bind
+        script.write_text("# newer\n")
+        _git(root, "commit", "-q", "-a", "-m", "newer")
+        _git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
+        _git(root, "checkout", "-q", "--detach", bind)
+    else:  # the bind lacks one file, and nothing adds it
+        _git(root, "rm", "-q", sorted(rp.ADDED)[0])
+        _git(root, "commit", "-q", "--amend", "--no-edit")
         bind = _head(root)
     with pytest.raises(rp.NotStarted):
         rp.check_checkout(root, bind)
+
+
+def test_check_checkout_accepts_a_commit_adding_only_the_missing_file(holding):
+    root, _ = holding
+    missing = sorted(rp.ADDED)[0]
+    _git(root, "rm", "-q", missing)
+    _git(root, "commit", "-q", "-m", "bind without one")
+    bind = _head(root)
+    (root / missing).write_text(f"# {missing}\n")
+    _git(root, "add", ".")
+    _git(root, "commit", "-q", "-m", "add it")
+    rp.check_checkout(root, bind)

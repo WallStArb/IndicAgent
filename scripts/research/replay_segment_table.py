@@ -9,9 +9,9 @@ The record also has to be comparable before the run starts: the segment settings
 the screen alpha in force must be the record's, or nothing is run. The outcome is one file under
 the main checkout's logs, so a second worktree cannot replay the run again.
 
-Where it runs: a worktree at the run's bind commit (the record's code_commit) with exactly one commit
-on top, which adds this file and `segment_member_only.py` as published on origin/main and changes
-nothing. Run it right after the read, as the only heavy job, with no bar, dividend or feature write
+Where it runs: a worktree at the run's bind commit (the record's code_commit), which holds this file
+and `segment_member_only.py` as published on origin/main. A bind commit without one or both of them
+gets exactly one commit on top that adds what is missing and changes nothing. Run it right after the read, as the only heavy job, with no bar, dividend or feature write
 from the counted run's S0 until the replay's S0 is done (stop the nightly writers), with
 the environment `ic_sweep_launch.sh book-run` exports:
 
@@ -114,8 +114,9 @@ class StandInLedger:
 
 
 def check_checkout(root: Path, bind_commit: str) -> None:
-    """Refuses unless HEAD is one commit on the record's code commit that only adds the replay's own
-    two files, each as published on origin/main, and the checked code is clean."""
+    """Refuses unless HEAD is the record's code commit, or one commit on it that only adds those of
+    the replay's own two files it lacks, with both as published on origin/main and the checked code
+    clean."""
 
     def git(*args: str) -> str:
         done = provenance._git(root, *args, check=False)
@@ -123,17 +124,25 @@ def check_checkout(root: Path, bind_commit: str) -> None:
             raise NotStarted(f"git {args[0]} failed: {done.stderr.strip()}")
         return done.stdout.strip()
 
-    if git("rev-list", "--parents", "-n", "1", "HEAD").split()[1:] != [bind_commit]:
+    held = set(git("ls-tree", "--name-only", "--full-tree", bind_commit, *sorted(ADDED)).split())
+    missing = sorted(ADDED - held)
+    head, *parents = git("rev-list", "--parents", "-n", "1", "HEAD").split()
+    if not missing:
+        if head != bind_commit:
+            raise NotStarted(
+                f"the run's code commit {bind_commit} holds the replay's files: run at that commit"
+            )
+    elif parents != [bind_commit]:
         raise NotStarted(f"HEAD is not one commit on the run's code commit {bind_commit}")
-    changes = git("diff", "--name-status", "--no-renames", bind_commit, "HEAD").splitlines()
-    expected = sorted(f"A\t{path}" for path in ADDED)
-    if sorted(changes) != expected:
-        raise NotStarted(f"the commit on the bind commit must add exactly {sorted(ADDED)}")
+    else:
+        changes = git("diff", "--name-status", "--no-renames", bind_commit, "HEAD").splitlines()
+        if sorted(changes) != [f"A\t{path}" for path in missing]:
+            raise NotStarted(f"the commit on the bind commit must add exactly {missing}")
     for path in sorted(ADDED):
         if git("rev-parse", f"HEAD:{path}") != git("rev-parse", f"origin/main:{path}"):
             raise NotStarted(f"{path} differs from origin/main")
     try:
-        provenance.require_clean(root)
+        provenance.require_clean(root, sorted(ADDED))
     except provenance.ProvenanceRefusal as error:
         raise NotStarted(str(error)) from error
 
