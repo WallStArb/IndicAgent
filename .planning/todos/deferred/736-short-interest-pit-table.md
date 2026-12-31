@@ -54,7 +54,7 @@ Readiness checklist: section 13 of the family 1 prereg draft. The open blocker n
 PARKED, not retired: days to cover fails the null size check (75 of 300 rejections at 0.05 against a
 bound of 29 at 100 names, 84 of 100 at 1,000 names; the persistence-corrected test is no better). Rates,
 mechanism and the reopening condition: `docs/ideas/idea-notes.md`, section 1. The `NULL_BATTERY`
-wiring on `wip/family1-wiring` is not to be landed while the family is parked. The writer apply for the
+wiring at e44d0e553 (branch removed 2026-12-30, commit in ~/backups bundles) is not to be landed while the family is parked. The writer apply for the
 table (B3c) is a separate item and is unchanged.
 
 ## Boundaries

@@ -42,6 +42,9 @@ Current position and standing rulings only. Phases: `ROADMAP.md`. Goals: `OBJECT
   included, are tested as today; loosening it later needs the owner. Ledger entry owed (reviewed).
 - `materiality` (the CLAUDE.md goal line sentence): ruled yes in the same words; the lead asks for it typed in the lead
   window before editing CLAUDE.md.
+- Unmerged branches (typed in the chief window 2026-12-30 18:52 EST, relayed; exact words: "cleanup allbthe unmerged get
+  this right"), step as described: the lead decides every unmerged branch, needed work is tested and merged, ideas get a
+  short note, the rest is deleted here and on GitHub; 442 needs and today's work stay. Landing list: todo 863.
 
 ## Strategic plan (read first)
 

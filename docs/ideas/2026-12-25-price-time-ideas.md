@@ -145,7 +145,7 @@ paper observed, from a sample of names with pre-market trades; ADV above $250M s
 registered charge is still the half-spread (ledger 2026-12-19a), under which the idea fails, so counting it needs that
 amendment (todo 855), which loosens a gate and is the owner's. Power on this subset is below.
 
-**Price check, written, never run, not on main.** `git show e1538367e` holds it (branch `wip/head-quant-open-check`):
+**Price check, written, never run, not on main.** `git show e1538367e` holds it (branch removed 2026-12-30, commit in ~/backups bundles):
 it measures the night return that a signal keyed only on stored-open error would earn, on the pre-boundary 2025 sessions
 of the window capture, with pass level 0.9 bp (one-sided 95% upper bound) and fail level 2.25 bp fixed before any run.
 It is a ceiling only if the error is unrelated to a name's true overnight drift and recent overnight returns, which it

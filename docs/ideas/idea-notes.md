@@ -194,7 +194,8 @@ Shared builds:
   the universe holds about 4,100 to 5,300 names a year. The persistence correction only changes the
   standard error (median ratio 0.97 to 0.99), and the defect is in the numerator. Study:
   `logs/lead/family1-persist-1223/` (on the host, not in git), code at `e44d0e553`
-  (`wip/family1-wiring`).
+  (branch removed 2026-12-30, commit in ~/backups bundles). e44d0e553 also has a linear-time as-of kernel and days to cover from short
+  interest over volume, not the floored served field.
   **Reopens with** a statistic whose demeaning term shares no returns with the weights, or that
   otherwise removes the numerator bias, and holds the certified bound at realistic width. A better
   standard error alone does not qualify, and a longer memory was ruled out. The change member alone

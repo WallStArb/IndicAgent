@@ -39,18 +39,24 @@ of the 2,755, while the 5m files are on disk through 12-23 (843). No unit is ins
       read by the nightly window and the guard, replacing the `max("timestamp")` window and the any-row rule (sweep
       2026-12-24; a month boundary can skip the remaining names for good).
 - [ ] 13 active names with no open span ruled: ACA ACVA BZH CCO CRH FTAI KVUE LXP MSGS PSKY QRVO ROKU WBD.
-- [ ] Split auditor on Massive and every mapped name: `wip/649-split-auditor-massive` ebeb747a1 (migration 698), full suite
-      rerun, review, CBSH's 5% stock dividend recorded. It lands after the splits capture is scheduled.
-  Ready 2026-12-25: `wip/166a8e-649-splits-1225` c91c2069c (findings fixed, suite and sonnet review passed). Not
-  landed (lead): the 02:45 timer runs it from the shared checkout and would exit 1 nightly, and it needs the daily splits
-  capture (path plan T3 gate). Land it with T5, once that capture is scheduled. 698 is not applied.
+- [ ] Split auditor on Massive and every mapped name: on main as 96453d39e, reworked by d8a8fbffe and 987e70983 (migration 698). Still
+      open as of 2026-12-25: CBSH's 5% stock dividend recorded and the daily splits capture running (the repo holds its
+      unit and timer, `indicagent-massive-reference-capture`; install state not checked).
+  The auditor is on main; c91c2069c is not to be landed, and its remaining fix is redone per the note below. As of
+  2026-12-25: the 02:45 timer runs the auditor from the shared checkout and would exit 1 nightly without the daily splits
+  capture (path plan T3 gate), and 698 is not applied.
+  Note 2026-12-30 (c91c2069c; branch removed 2026-12-30, commit in ~/backups bundles; its first two commits are on main as 96453d39e and
+  d8a8fbffe): the split gap script lists vendor splits from the archive end only, so the stored row of an earlier split
+  with the same factor within 10 days can be taken by a later one and hide it. Fetch from 10 days earlier, match, then
+  report only the window (c91c2069c has the test). The gap file also only counts splits on tickers no span covers; it
+  does not list them. Open by reading the code; not tested.
 - [ ] Split auditor review findings (2026-12-24, `ebeb747a1` does not land as is): one split row satisfies every later
       same-factor split of the name (consume each effective date and factor once); unmapped names are a count at exit 0
       (list those that are instrument symbols, fail on an active name with no span); names held by the `is_active` filter
       stay green (judge by membership and flags at the switch); landing needs the splits capture unit, the CBSH row and
       migration 698, or it is red at once.
-- [ ] `wip/650-capture-universe` rebased (one conflict, `test_live_db_write_boundary.py`): derivation and the 1d audit
-      read the capture set. Do not delete the branch before it lands.
+- [x] Derivation and the 1d audit read the capture set (on main, 5d25e8d97; c66d0cb54 then widened 1d derivation to
+      every name Massive serves).
 - [ ] The reconciliation audit fits its 4 h timer gap at the new size (it took 2 h 34 min on 2026-12-24 for 1,529 active
       names).
       The 2 h 34 min run was a full digest sweep (`intraday digest_fresh` 8,018 s), which the audit does only every
@@ -65,7 +71,7 @@ of the 2,755, while the 5m files are on disk through 12-23 (843). No unit is ins
       with no breakdown), then cut the largest.
 - [ ] A dated amendment to the stage 2 preregistration for the Massive policy
       ([draft](../../../docs/plans/2026-12-25-stage2-massive-forward-policy-amendment-draft.md), not adopted).
-- [ ] Flag owner, `wip/650-flags` (in progress). One writer derives the flags from the newest built month and refuses a
+- [ ] Flag owner, built (on main as 06725fc03). One writer derives the flags from the newest built month and refuses a
       stale one. Its review covers every reader that widens: the Yahoo dividend writer, the reconciliation, regime
       coverage and classification audits, the split auditor, the tag calibrator, and `_DAILY_UNSEEN_SQL` in
       `research/snapshot.py` (the frozen daily residual universe, so a change there is disclosed).
@@ -177,7 +183,7 @@ Before the units are installed:
 
 ## Before `--apply` of the flags
 
-Built on `wip/650-flags`, not applied: `services/instrument_flags_writer.py` (dry run by default, migration 699) replaces
+Built (on main as 06725fc03), not applied as of its writing: `services/instrument_flags_writer.py` (dry run by default, migration 699) replaces
 the promote script.
 
 - [ ] Part C: canonical bars stop at 11-13 for inactive members and at 12-22 for active ones, and the 5m bars of the new tier names at 11-30.
@@ -262,8 +268,8 @@ only; no canonical write and no policy change.
 ### Lane state 2026-12-25 19:00 EST (lead's order)
 
 1. F6, F2 and F3 landed 12-26 by the lead (migrations 707, 708 applied).
-2. capture-universe (`wip/650-capture-universe`, landing only after a live-policy dry run with 0 bar changes on
-   the added names), 649 (`wip/166a8e-649-splits-1225`, with migration 698, dry run shown first), T5 dry run, read by the
+2. capture-universe (on main, 5d25e8d97; the lead's condition was a live-policy dry run with 0 bar changes on
+   the added names), 649 (on main; see the 2026-12-30 note above; migration 698, dry run shown first), T5 dry run, read by the
    lead before Part C ends (about 02:00 EST 12-27).
 3. CBSH: a 1.05 split executing 2026-12-01 is unrecorded and canonical 1d steps at it. Record it through the witnessed
    line, dry run to the lead first.

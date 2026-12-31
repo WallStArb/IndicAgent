@@ -54,7 +54,9 @@ Not re-verified from todo 770: 461 gap_z re-measure, 471 transient, 631 held 678
 - [ ] (713) follow-up, after the freeze on the corpus_rerun closure: the since-the-pin-gate hold check inside
       `CorpusRerun.pin_checks` for the non-compute steps, so `--through ic_measure` run by hand is covered.
 - [ ] (758) The intraday target axis from the calendar with the `dropped_off_grid_bars` refusal
-      (`wip/709-calendar-axis`); B1d sweep until then.
+      B1d sweep until then. Take the axis from the calendar with an EXISTS probe at each end: the scan cost 31 to 36%
+      of a panel build, about 13 of 40 min at 5m (2026-12-03). Refuse any dropped off-grid bar, break modal-close ties to
+      the latest close, add a local day, not 24 h (review 515fc0153; c3c163c84 is the commit not on main; branch removed 2026-12-30, commit in ~/backups bundles).
 - [ ] (759) One IC pass per sweep (an IDEAS line would also do).
 
 (776) Pilot only when the code key or factory config changes. Its signal check date of 2026-12-26 cannot be met; restate

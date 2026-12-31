@@ -32,7 +32,7 @@ The timing clause above ("no canonical write before the 442 read unless") is rep
    unattended apply at the next 05:20Z.
 3. Policy: retire the two Alpaca default rows from 11-16 and insert Massive (append-only table). Before it lands, the
    stage 2 preregistration needs a dated amendment: its closed-list text names Alpaca after the seam.
-4. Derivation reads the capture set (the `capture_universe` module on `wip/650-capture-universe`) instead of active
+4. Derivation reads the capture set (the `capture_universe` module, on main as 5d25e8d97) instead of active
    names; dry run, then apply. About 2.5 h a night at 11,400 names (scaled from 19 minutes for about 1,500).
 5. 5m catch-up, grid, then install the units: derivation and dependent audits after the 12:00Z load.
 

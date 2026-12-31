@@ -58,8 +58,15 @@ The auction-to-auction hold (todo 801, prereg `docs/plans/archive/2026-12-19-auc
 
 Built, not landed. `wip/457-824-rebased-1223` (tip 9185d87c6) holds this todo and 824, with four review defects fixed; the
 re-review of ae26a0a4a found one more gap, which 9185d87c6 is written to close and which no review has seen.
-`wip/457-passrule-loosening` (5488d753d) is stacked on it and needs the owner's yes on the per-configuration pass rule,
+5488d753d is stacked on it (branch removed 2026-12-30, commit in ~/backups bundles) and is rebuilt only on the owner's yes to the per-configuration pass rule,
 ruled before any slot-subset battery runs.
+
+Pass-rule question (loosens a pass rule, no owner yes, no ledger entry): "judge each slot-subset configuration on its
+own 96 checks (16 gating cells x 2 members x 3 levels, bound quantile 1 - 0.01 / 96) instead of one joint bound at
+1 - 0.01 / 33 over 672 checks: yes or no?" Computed at 1,000 simulations, not measured: bounds go from 75 / 22 / 8 to
+77 / 24 / 8; a configuration oversized by 6 percent passes with probability 0.66 instead of 0.44 (5.5 percent: 0.94
+against 0.87); false failure of one sound configuration 0.0064 instead of 0.019, of any of seven 0.044 against 0.124.
+Scope is this battery only.
 
 Landing window: the rule in `PRIORITIES.md`; never between Part C and the read, and before the intraday measure (824 moves
 `ic_measure` keys). 820 now lands alone first, so this lands on top of it. Owed at landing: an independent re-check of
