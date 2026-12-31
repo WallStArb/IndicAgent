@@ -1064,3 +1064,55 @@ def test_the_lead_idle_run_prints_the_alerts_and_its_exit_code_stays_the_idle_wo
     monkeypatch.setattr(hs, "firing_alert_lines", lambda: ["ALERT critical X since t: y"])
     assert hs.main(["--lead-idle"]) == 0
     assert "ALERT critical X since t: y" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("text", "today", "expected"),
+    [
+        ("**Weekly triage due:** 2027-01-11.", date(2027, 1, 10), None),
+        ("**Weekly triage due:** 2027-01-11.", date(2027, 1, 11), "TRIAGE DUE since 2027-01-11"),
+        ("**Weekly triage due:** 2027-01-11.", date(2027, 1, 20), "TRIAGE DUE since 2027-01-11"),
+        ("**Weekly triage due:** 2027-01-11.", date(2026, 12, 28), None),  # 14 days ahead
+        # a date nobody can mean, or none, must not silence the line for good
+        ("**Weekly triage due:** 2072-01-11.", date(2027, 1, 11), "TRIAGE DUE date unreadable"),
+        ("**Weekly triage due:** 2027-02-31.", date(2027, 1, 11), "TRIAGE DUE date unreadable"),
+        ("**Weekly triage due:** soon", date(2027, 1, 11), "TRIAGE DUE date unreadable"),
+        ("", date(2027, 1, 11), "TRIAGE DUE date unreadable"),
+    ],
+)
+def test_the_triage_line_fires_on_its_date_and_never_goes_quiet(
+    tmp_path: Path, text: str, today: date, expected: str | None
+) -> None:
+    priorities = tmp_path / "PRIORITIES.md"
+    priorities.write_text(f"# Todo Priorities\n\n{text}\n")
+    lines = hs.triage_due_lines(priorities, today)
+    assert len(lines) == (expected is not None)
+    assert all(line.startswith(expected or "") for line in lines)
+
+
+def test_a_missing_priorities_file_is_named(tmp_path: Path) -> None:
+    (line,) = hs.triage_due_lines(tmp_path / "gone.md", date(2027, 1, 11))
+    assert line.startswith("TRIAGE DUE date unreadable")
+
+
+def test_the_tracked_priorities_file_carries_a_real_triage_date() -> None:
+    """Read on the date it names, so the test never turns red as time passes."""
+    (found,) = hs.TRIAGE_DUE.findall(
+        hs.PRIORITIES_FILE.read_text()
+    )  # one line, or one hides another
+    due = date.fromisoformat(found)
+    assert hs.triage_due_lines(hs.PRIORITIES_FILE, due)[0].startswith(f"TRIAGE DUE since {due}")
+
+
+def test_a_due_triage_is_printed_once_and_leaves_the_exit_code_alone(
+    monkeypatch, capsys, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(hs, "sessions", lambda *_a: ([], 0))
+    monkeypatch.setattr(hs, "worktrees", lambda _root: [])
+    monkeypatch.setattr(hs, "claimable_now", lambda *_a: (0, None))
+    monkeypatch.setattr(hs, "WAITERS_DIR", tmp_path)
+    priorities = tmp_path / "PRIORITIES.md"
+    priorities.write_text("**Weekly triage due:** 2026-01-05.\n")
+    monkeypatch.setattr(hs, "PRIORITIES_FILE", priorities)
+    assert hs.main(["--lead-idle"]) == 0
+    assert capsys.readouterr().out.count("TRIAGE DUE") == 1

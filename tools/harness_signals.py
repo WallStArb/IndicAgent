@@ -49,6 +49,7 @@ calling lead's own session, found by walking the tool's parent pids to a live se
 snapshot signals keep their rule, so the summary's trend stays comparable; the summary counts as
 relays the `/chief` names and the names in that file. It also prints the firing alerts, one line each but
 for QUIET_ALERTS (no Alertmanager receiver delivers one, 2026-12-31). They never change the exit code, and an Alertmanager that does not answer is a line of its own.
+From the date PRIORITIES.md names it prints one TRIAGE DUE line, which does not change the exit code either.
 
 The summary pairs activity (minutes per status; idle minutes per session by the signal's rule, a
 status past its idle threshold; idle minutes per covered hour over workers, a relay never counted)
@@ -163,6 +164,10 @@ HWMON_ROOT = Path("/sys/class/hwmon")
 # added later is seen without an edit here.
 ALERTMANAGER_URL = "http://localhost:9093"
 QUIET_ALERTS = {"CompressionCoverageGap": "todo 694", "DeadTupleRatioHigh": "a maintenance hint"}
+# the weekly todo triage (owner 2026-12-31): the due date is tracked in PRIORITIES.md, moved by each triage
+PRIORITIES_FILE = REPO_ROOT / ".planning" / "todos" / "PRIORITIES.md"
+TRIAGE_DUE = re.compile(r"^\*\*Weekly triage due:\*\* (\d{4}-\d{2}-\d{2})\b", re.MULTILINE)
+TRIAGE_MAX_AHEAD = timedelta(days=14)  # a date further out is a typo that would silence the line
 _DIMM_TEMP_LOG = MAIN_ROOT / "logs" / "family10_dimm_temp.log"
 _WATCHDOG_EVENT = re.compile(
     r"watchdog (STOP|CONT)(?:: DIMM sensors unreadable| at (\d+)C)|ABORT watchdog killed"
@@ -554,6 +559,22 @@ def firing_alert_lines(url: str | None = None) -> list[str]:
             return alert_lines(json.load(reply))
     except (OSError, HTTPException, ValueError, KeyError, TypeError, AttributeError) as error:
         return [f"ALERTS UNREADABLE: {url}: {error!r}"[:300]]
+
+
+def triage_due_lines(path: Path, today: date) -> list[str]:
+    """One line once the weekly todo triage is due; a date that cannot be read is said, never quiet."""
+    try:
+        found = TRIAGE_DUE.search(path.read_text(encoding="utf-8"))
+        due = date.fromisoformat(found[1]) if found else None
+    except (OSError, ValueError):
+        due = None
+    if due is None or due - today > TRIAGE_MAX_AHEAD:
+        return [f"TRIAGE DUE date unreadable or over {TRIAGE_MAX_AHEAD.days} days ahead in {path}"]
+    if today < due:
+        return []
+    return [
+        f"TRIAGE DUE since {due}: PLANNING-SYSTEM.md, Removal rule; then move the date in {path.name}"
+    ]
 
 
 def _last_record(path: Path) -> dict[str, Any] | None:
@@ -1111,7 +1132,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--lead-idle",
         action="store_true",
         help="the live check: one line an idle worker, exit 1 when there is one; then the live "
-        "lead_idle and starved signals and the firing alerts",
+        "lead_idle and starved signals, the firing alerts and a due weekly triage",
     )
     mode.add_argument("--summary", type=_days, metavar="DAYS", help="print the retro summary")
     mode.add_argument(
@@ -1175,7 +1196,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         }
         for name, state in states.items():
             print(f"{name}: {json.dumps(state)}" if state else f"{name}: no")
-        for line in firing_alert_lines():
+        for line in [*firing_alert_lines(), *triage_due_lines(PRIORITIES_FILE, now.date())]:
             print(line)
         return int(idle is not None)
     return snapshot_job(args.log, now, SESSIONS_DIR)

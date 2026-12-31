@@ -6,6 +6,8 @@
 
 Every idea family for testing, with status and looks: [hypothesis queue](../../docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md).
 
+**Weekly triage due:** 2027-01-11. Each triage moves this to the first Monday after both this date and the day it ran (`PLANNING-SYSTEM.md`, "Removal rule").
+
 **Landing window rule:** code and tests proceed on branches now. Canonical data, and anything the 442 panel reads, changes only
 "after the replay": after the 442 read and its segment replay (about two days later). It applies to 650's writes, 846, 851, 837,
 864, 844, 614, 733's backfill (in 827), 745 and the 457 branch.

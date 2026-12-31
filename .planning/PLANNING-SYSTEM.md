@@ -124,6 +124,11 @@ The backlog is refined as work goes, so it shrinks: 88 open on 2026-11-15, 130 o
   that is not a record: met, dead or finished ones are closed that day. P3 rows untouched for 30 days are
   deleted unless the triage states why they stay. Causal, lookahead, data-integrity and gate defects
   are never deleted for age.
+  - Trigger (owner 2026-12-31, a weekly cadence to review and act on open items): the lead's heartbeat
+    (`tools/harness_signals.py --lead-idle`) prints `TRIAGE DUE` from the date in `PRIORITIES.md`; the triage's commit moves it to the
+    first Monday after both that date and the day it ran (the line is on UTC, so it appears Sunday evening in New York).
+  - It also reads each `## From N` section inside a merged todo: done, stale or due, the same as a todo of its own.
+  - It ends with a short note to the chief: closed, added, re-ranked, stuck and why.
 - Retro signal: open count at most the previous week's, read with the deferred count so that moving
   a file is not read as progress. Target: under 90 open by 2026-12-20.
 
