@@ -276,8 +276,8 @@ def test_make_plant_reads_the_member_set_taus_and_refuses_without_a_signal_share
 
 
 def test_the_battery_closure_is_section_4_2_plus_the_family_module_and_the_plant():
-    """51 entries with families.features standing in (72 before the 2026-12-30 move of the shared
-    helpers into synthetic_daily); the real family module adds exactly itself and T11's plant, and no Group B file (power.py).
+    """52 entries with families.features standing in (51 before the window target joined
+    transforms, 72 before the 2026-12-30 move of the shared helpers into synthetic_daily); the real family module adds exactly itself and T11's plant, and no Group B file (power.py).
     """
     from src.core import code_identity
     from src.intelligence.research import battery_pass
@@ -289,7 +289,7 @@ def test_the_battery_closure_is_section_4_2_plus_the_family_module_and_the_plant
     stand_in = closure(features.__name__)
     real = closure(combined_features.__name__)
     print(sorted(real))
-    assert len(stand_in) == 51
+    assert len(stand_in) == 52
     assert real - stand_in == {combined_features.__name__, synthetic_members.__name__}
     assert stand_in <= real
     assert "src.intelligence.research.power" not in real

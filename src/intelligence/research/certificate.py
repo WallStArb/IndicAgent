@@ -115,6 +115,7 @@ CERTIFIED_CODE_MULTI = CERTIFIED_CODE + (
     ("src/intelligence/research/runner.py", "FACTOR_SPECS"),
     ("src/intelligence/research/factors.py", None),
     ("src/intelligence/research/transforms.py", None),
+    ("src/intelligence/research/window_target.py", None),  # the book's target (todo 442)
     ("src/intelligence/research/panel.py", "forward_returns"),
     ("src/intelligence/research/panel.py", "bar_returns"),
     ("src/intelligence/statistics/correlation.py", "pairwise_corr"),

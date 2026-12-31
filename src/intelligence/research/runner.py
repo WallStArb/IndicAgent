@@ -716,7 +716,7 @@ def _s1_guards(
             raise ValueError(f"transform {transform.name!r} needs its source sub-panel to probe")
         transform.probe(source_probe, sub_rows, g.seed)
     guards.causality_probe(bar_fn, sub, sub_rows, seed=g.seed)
-    guards.causality_probe(target_fn, sub, sub_rows, seed=g.seed, reach=fwd_span(h))
+    guards.causality_probe(target_fn, sub, sub_rows, seed=g.seed, reach=fwd_span(spec.span_horizon))
     s1_declared = (factor_spec.window_sessions + factor_spec.refit_sessions) * bps
     n_sub = len(sub.timestamps)
     s1_reach = guards.memory_check(
@@ -1066,8 +1066,8 @@ def _ridge_multi_settings(
     mem = book_memory(
         sessions,
         [memories[m.name].rows for m in spec.members],
-        spec.horizon,
-        _combiner(book, [], bps, spec.horizon),
+        spec.span_horizon,
+        _combiner(book, [], bps, spec.span_horizon),
         _horizon_rule(book),
         bps,
         book.construction.vol_window_sessions,
@@ -1896,6 +1896,16 @@ def _prepare_panel(
         if spec.panel.total_return.unknown_dividends == "price":
             grid = _price_where_unknown(grid)
         source = dividends.total_return(source, grid, spec.panel.total_return.suspect_yield)
+    if spec.panel.target_window is not None:
+        # never a silent fall back to the daily open (todo 442)
+        if source.window_price is None:
+            raise RunRefused("the spec declares target_window and the panel has no window_price")
+        source = dataclasses.replace(
+            source,
+            manifest={**source.manifest, "target_window": spec.panel.target_window.model_dump()},
+        )
+    elif source.window_price is not None:
+        raise RunRefused("the panel carries window_price and the spec declares no target_window")
     transform = transforms.resolve(spec.panel.transform)
     probe = None if transform.probe is None else _sub_panel(source, spec.guards.s1_probe_sessions)
     return transform.apply(source, source_hash), probe
@@ -2344,9 +2354,9 @@ async def run_family(
                 if exploring
                 else _shift_diagnostic(
                     alpha,
-                    memories[m.name].rows + fwd_span(spec.horizon),
+                    memories[m.name].rows + fwd_span(spec.span_horizon),
                     spec,
-                    spec.horizon,
+                    spec.span_horizon,
                     panel,
                     residuals,
                     vol,
@@ -2376,7 +2386,7 @@ async def run_family(
                         panel,
                         residuals,
                         spec,
-                        memories[m.name].rows + fwd_span(spec.horizon),
+                        memories[m.name].rows + fwd_span(spec.span_horizon),
                         ctx.term_structure_min_band_shifts,
                     )
                 ),
@@ -2873,7 +2883,7 @@ async def run_book(
                 m_pre,
                 k_pre,
                 bps_pre,
-                fam0.horizon,
+                fam0.span_horizon,
                 ctx,
                 s0_names=shape_basis["universe"],
                 s0_read=(shape_basis["chunk"], shape_basis["column_block"]),
@@ -2966,7 +2976,7 @@ async def run_book(
                     len(panel.symbols),
                     len(fam0.members),
                     bps,
-                    fam0.horizon,
+                    fam0.span_horizon,
                     ctx,
                     after_s0=True,
                     available=pre_available,
@@ -2981,7 +2991,7 @@ async def run_book(
                 len(panel.symbols),
                 len(fam0.members),
                 bps,
-                fam0.horizon,
+                fam0.span_horizon,
                 ctx,
                 after_s0=True,
             )
@@ -3062,13 +3072,13 @@ async def run_book(
 
         alpha_level, budget_m = ctx.budget.screen_alpha, ctx.budget.budget_m
         bar = alpha_level / budget_m
-        combiner = _combiner(book, member_keys, bps, fam0.horizon)
+        combiner = _combiner(book, member_keys, bps, fam0.span_horizon)
         if stored is not None:
             combiner = _stored_combiner(combiner, _store_block_rows(book, bps))
         mem = book_memory(
             slot_histories,
             memories,
-            fam0.horizon,
+            fam0.span_horizon,
             combiner,
             horizon_rule,
             bps,
@@ -3222,7 +3232,7 @@ async def run_book(
                 combiner=combiner,
                 booked=booked,
                 bps=bps,
-                horizon=fam0.horizon,
+                horizon=fam0.span_horizon,  # the refits' memory and purge only
                 cfg=cfg,
                 horizon_rule=horizon_rule,
                 row_session_dates=row_session_dates,
@@ -3255,7 +3265,7 @@ async def run_book(
             booked.combined,
             mem.rows,
             book,
-            fam0.horizon,
+            fam0.span_horizon,
             panel,
             residuals,
             vol,
@@ -3339,10 +3349,15 @@ async def run_book(
             and book.position_limit is not None
             and panel.dollar_volume is not None
         ):
-            executable = forward_returns(
-                panel.open,
-                fam0.horizon,
-                session=None if bps == 1 else np.repeat(np.arange(panel.n_sessions), bps),
+            # the promotion number fills where the target does (todo 442)
+            executable = (
+                forward_returns(
+                    panel.open,
+                    fam0.horizon,
+                    session=None if bps == 1 else np.repeat(np.arange(panel.n_sessions), bps),
+                )
+                if panel.window_price is None
+                else transforms.window_target_returns(panel, fam0.horizon)
             )
             if panel.member is not None:
                 executable = membership.apply_member_mask(executable, panel.member, bps)

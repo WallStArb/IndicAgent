@@ -72,9 +72,11 @@ def test_the_target_is_built_from_the_window_price_not_the_open():
 
 
 def test_the_causality_probe_needs_the_whole_span():
-    window = _panel().window_price.copy()
-    window[10 : 10 + _H + _WAIT + 1, 0] = np.nan  # exits near there wait the full span
-    panel = _panel(window)
+    panel = _panel()
+    window, close = panel.window_price.copy(), panel.close.copy()
+    window[10 : 10 + _WAIT, 0] = np.nan  # no trade on those sessions: exits due there wait
+    close[10 : 10 + _WAIT, 0] = np.nan
+    panel = dataclasses.replace(panel, window_price=window, close=close)
     rows = np.arange(5, 20)
 
     def fwd(p):
@@ -84,3 +86,15 @@ def test_the_causality_probe_needs_the_whole_span():
     guards.causality_probe(fwd, panel, rows, seed=0, reach=span)
     with pytest.raises(Exception):
         guards.causality_probe(fwd, panel, rows, seed=0, reach=span - 2)
+
+
+def test_the_loadings_lag_behind_the_exit_wait(monkeypatch):
+    seen = {}
+
+    def record(raw, **kwargs):
+        seen.update(kwargs)
+        return SimpleNamespace(residual=raw)
+
+    monkeypatch.setattr(transforms, "residual_returns", record)
+    _target(_panel())
+    assert seen["horizon"] == _H + _WAIT

@@ -26,15 +26,17 @@ def _identity_s1_bar(panel: Panel, factor_spec: FactorSpec) -> np.ndarray:
     ).residual
 
 
+def window_target_returns(panel: Panel, horizon: int) -> np.ndarray:
+    """Raw returns on the window price under the panel's declared exit wait (todo 442)."""
+    wait = panel.manifest["target_window"]["exit_wait_sessions"]
+    return window_returns(panel.window_price, panel.close, horizon=horizon, exit_wait=wait)[0]
+
+
 def _identity_s1_target(panel: Panel, horizon: int, factor_spec: FactorSpec) -> np.ndarray:
+    span_horizon = horizon  # what the loadings must lag behind (factors: fwd_span of it)
     if panel.window_price is not None:
-        # todo 442: the book's target is on the window price; the exit wait travels with it
-        raw, _ = window_returns(
-            panel.window_price,
-            panel.close,
-            horizon=horizon,
-            exit_wait=panel.manifest["target_window"]["exit_wait_sessions"],
-        )
+        raw = window_target_returns(panel, horizon)
+        span_horizon += panel.manifest["target_window"]["exit_wait_sessions"]
     elif panel.bars_per_session == 1:
         # Daily: every row is its own session, so the target crosses sessions by design:
         # open-to-open over `horizon` sessions, no session index and no close exit.
@@ -42,7 +44,7 @@ def _identity_s1_target(panel: Panel, horizon: int, factor_spec: FactorSpec) -> 
     else:
         raw = forward_returns(panel.open, horizon, panel.session, closes=panel.close)
     return residual_returns(
-        raw, bars_per_session=panel.bars_per_session, horizon=horizon, spec=factor_spec
+        raw, bars_per_session=panel.bars_per_session, horizon=span_horizon, spec=factor_spec
     ).residual
 
 

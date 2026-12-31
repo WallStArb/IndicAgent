@@ -4,10 +4,11 @@ import numpy as np
 import pytest
 
 from src.intelligence.research.window_target import (
-    DELAYED,
+    DELAYED_CLOSE,
     LAST_CLOSE,
     NO_ENTRY,
     ON_TIME,
+    SAME_DAY_CLOSE,
     TRUNCATED,
     target_span,
     window_returns,
@@ -40,12 +41,24 @@ def test_no_entry_price_means_no_return():
     assert np.isnan(ret[0]) and branch[0] == NO_ENTRY
 
 
-def test_a_missing_exit_takes_the_first_window_price_in_the_wait():
-    ret, branch = _run([1.0, 10.0, 1.0, nan, nan, 12.0, 1.0, 1.0])
-    assert ret[0] == pytest.approx(np.log(12.0 / 10.0)) and branch[0] == DELAYED
+# row 0 enters on row 1 and is due out on row 3; rows 4 and 5 are the wait
 
 
-def test_no_window_price_in_the_wait_takes_the_last_daily_close_after_entry():
+def test_a_missing_window_price_takes_that_sessions_close_and_does_not_wait():
+    window = [1.0, 10.0, 1.0, nan, 12.0, 1.0, 1.0, 1.0]
+    close = [1.0, 10.5, 1.0, 9.0, 12.5, 1.0, 1.0, 1.0]
+    ret, branch = _run(window, close)
+    assert ret[0] == pytest.approx(np.log(9.0 / 10.0)) and branch[0] == SAME_DAY_CLOSE
+
+
+def test_no_trade_that_session_takes_the_first_close_in_the_wait():
+    window = [1.0, 10.0, 1.0, nan, 77.0, 12.0, 1.0, 1.0]
+    close = [1.0, 10.5, 1.0, nan, nan, 11.0, 1.0, 1.0]  # row 4 has no daily bar
+    ret, branch = _run(window, close)
+    assert ret[0] == pytest.approx(np.log(11.0 / 10.0)) and branch[0] == DELAYED_CLOSE
+
+
+def test_no_close_in_the_wait_takes_the_last_one_after_entry():
     # the name stops after row 2: rows 3 to 5 have neither
     window = [1.0, 10.0, 10.0, nan, nan, nan, 99.0, 99.0]
     close = [1.0, 10.5, 8.0, nan, nan, nan, 99.0, 99.0]
@@ -53,7 +66,7 @@ def test_no_window_price_in_the_wait_takes_the_last_daily_close_after_entry():
     assert ret[0] == pytest.approx(np.log(8.0 / 10.0)) and branch[0] == LAST_CLOSE
 
 
-def test_the_last_close_never_reads_past_the_span():
+def test_the_entry_sessions_own_close_is_after_entry():
     window = [1.0, 10.0, nan, nan, nan, nan, 99.0, 99.0]
     close = [1.0, 7.0, nan, nan, nan, nan, 99.0, 99.0]
     ret, branch = _run(window, close)

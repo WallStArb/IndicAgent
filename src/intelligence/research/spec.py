@@ -76,6 +76,18 @@ class TotalReturnSpec(BaseModel):
     unknown_dividends: Literal["price"] | None = None
 
 
+class TargetWindow(BaseModel):
+    """The book's target on the session window price (todo 442; lead rulings 2026-12-30,
+    research/window_target.py). min_bar_share: a name-day with fewer of the window's 5m bars has
+    no price. exit_wait_sessions: how far a missing exit price waits; it adds to the target's
+    span (FamilySpec.span_horizon)."""
+
+    model_config = _STRICT
+    rule: Literal["session_window"]
+    min_bar_share: float = Field(gt=0, le=1)
+    exit_wait_sessions: int = Field(ge=0)
+
+
 class Eligibility(BaseModel):
     """Which members a spec trades, from the facts stored at each month-end (per-strategy
     universe design, approach A). All four values are preregistered; a floor below what the
@@ -129,6 +141,9 @@ class PanelSpec(BaseModel):
     # Narrows the daily membership universes before S0, so S1 and the members see the same
     # names. Optional, absent from every earlier spec, so their hashes are unchanged.
     eligibility: Eligibility | None = None
+    # todo 442: the target is built from session_window_price, not the daily open. Optional,
+    # absent from every earlier spec, so their hashes are unchanged.
+    target_window: TargetWindow | None = None
     # Plan 187-15: optional S0 arrays (high and low bars, each name's point-in-time SCH sector);
     # absent from every earlier spec, so their hashes are unchanged.
     # Plan 184-06: closes_at, each row's availability time (clock.closes_at), for aligned inputs.
@@ -191,6 +206,14 @@ class PanelSpec(BaseModel):
             # session_legs re-rows the panel from open and close; a leg's high and low are not
             # defined from bar highs and lows without new code.
             raise ValueError(f"transform {self.transform!r} does not carry high or low")
+        return self
+
+    @model_validator(mode="after")
+    def _target_window_is_daily(self) -> PanelSpec:
+        if self.target_window is not None and (
+            self.tf != "1d" or self.bars_per_session != 1 or self.transform is not None
+        ):
+            raise ValueError("target_window applies to an untransformed 1d panel")
         return self
 
     @property
@@ -468,6 +491,14 @@ class FamilySpec(BaseModel):
     scoring: ScoringSpec
     guards: GuardSpec
     costs: CostSpec
+
+    @property
+    def span_horizon(self) -> int:
+        """The horizon the memory, purge, embargo and probe arithmetic uses: the holding horizon
+        plus the target's exit wait, so fwd_span of it is the rows a target can read past t. The
+        hold, the targets' scaling and the overlap lag use `horizon`."""
+        window = self.panel.target_window
+        return self.horizon + (0 if window is None else window.exit_wait_sessions)
 
     @field_validator("members")
     @classmethod
@@ -764,6 +795,7 @@ _OPTIONAL_PANEL_FIELDS = (
     "fields",
     "universe_exclusion",
     "eligibility",
+    "target_window",
 )
 # The same for scoring and the combiner: specs run under E16 keep their hashes.
 _OPTIONAL_SCORING_FIELDS = ("timing_statistic",)
