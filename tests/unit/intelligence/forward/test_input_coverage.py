@@ -57,8 +57,8 @@ def test_a_datetime_row_refuses():
         _coverage(bar=[("A", datetime(2026, 12, 30, tzinfo=UTC))])
 
 
-@pytest.mark.parametrize("expected", [{"bar": set()}, {"bar": {"A", "X"}}, {"feature": MEMBERS}])
-def test_an_expected_set_that_is_empty_foreign_or_missing_refuses(expected):
+@pytest.mark.parametrize("expected", [{"bar": {"A", "X"}}, {"feature": MEMBERS}])
+def test_an_expected_set_that_is_foreign_or_missing_refuses(expected):
     with pytest.raises(ValueError):
         _coverage(expected=expected, bar=_on(SESSION, "ABCD"))
 
@@ -70,6 +70,11 @@ def test_no_inputs_refuses():
 
 def test_the_floor_itself_passes():
     assert coverage_problem(_coverage(bar=_on(SESSION, "ABC")), {"bar": 0.75}, {"bar": 1.0}) is None
+
+
+def test_an_empty_expected_set_is_thin_and_does_not_stop_the_capture():
+    got = _coverage(expected={"bar": set()}, bar=[])
+    assert "expected for only 0 members" in coverage_problem(got, {"bar": 0.9}, {"bar": 0.8})
 
 
 def test_a_collapsed_expected_set_refuses():

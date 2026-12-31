@@ -4,10 +4,10 @@ A missing or malformed fact refuses. A fact that only bars promotion (an unknown
 a test date too far out, no cost yet) never refuses: every selected book is shadowed and forward
 time cannot be recovered (design 7.3.6), so it is recorded and listed by `promotion_blocks`.
 
-The forward start, the loss horizon, z and the loss limit are derived here, never typed in, so they
-cannot disagree with the facts they come from. They are part of `model_dump()`: the writer stores
-them at the freeze and every reader uses the stored values, because deriving them again would move
-them with a later change of the exchange calendar.
+A freeze is a `FreezeRequestRecord` checked once and turned into the stored `FreezeRecord` by
+`freeze()`. The forward start, the loss horizon, z and the loss limit are derived in that one step,
+never typed in, and stored: readers load the `FreezeRecord` and use its values, so a later change
+of the exchange calendar moves none of them.
 
 Not checked here: that the freeze is not backdated (the writer refuses a freeze session before the
 latest session at the time of the insert, or before the attempt finished); that the last scored
@@ -30,7 +30,6 @@ from pydantic import (
     Field,
     PositiveInt,
     StringConstraints,
-    computed_field,
     model_validator,
 )
 
@@ -54,7 +53,9 @@ def _in_order[T: (str, date)](keys: list[T]) -> bool:
 
 
 class _Frozen(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True, frozen=True, allow_inf_nan=False)
+    model_config = ConfigDict(
+        extra="forbid", strict=True, frozen=True, allow_inf_nan=False, hide_input_in_errors=True
+    )
 
 
 class FrozenAttemptRecord(_Frozen):
@@ -124,15 +125,15 @@ class LossRuleRecord(_Frozen):
     breach_rate: float = Field(gt=0, lt=1)
 
 
-class FreezeRecord(_Frozen):
-    """One frozen book version. Only the `ridge_multi` book kind is supported; others refuse."""
+class _FreezeFacts(_Frozen):
+    """The facts of one frozen book version. Only the `ridge_multi` book kind is supported."""
 
     book: Identifier
     recipe_version: int = Field(ge=1)
     recipe_hash: Sha256
     combiner: Literal["ridge_multi"]
     construction: Literal["rank_vol_neutral"]
-    entry_timing: Text
+    entry_timing: Literal["next_session_open"]
     # The held book is five tranches (ruling 2 of 188-CONTEXT); another holding period refuses.
     holding_sessions: Literal[5]
     attempt: FrozenAttemptRecord
@@ -168,57 +169,17 @@ class FreezeRecord(_Frozen):
             raise ValueError("APR values are not in order or repeat a key")
         if not _in_order([as_of for as_of, _ in self.member_counts]):
             raise ValueError("member counts are not in order or repeat a month-end")
-        for label, day in (
-            ("freeze", self.freeze_session),
-            ("last scored", self.last_scored_session),
-            ("test", self.test_date),
-        ):
-            if not nyse_sessions(day, day):
-                raise ValueError(f"{label} date {day} is not a session")
-        if self.last_scored_session < self.forward_start:
-            raise ValueError(
-                f"last scored signal {self.last_scored_session} is before the forward start "
-                f"{self.forward_start}"
-            )
-        gap = len(nyse_sessions(self.last_scored_session, self.test_date)) - 1
-        if gap < _SESSIONS_AFTER_LAST_SIGNAL:
-            raise ValueError(
-                f"test date {self.test_date} is {gap} sessions after the last scored signal; it "
-                "needs at least six sessions"
-            )
         return self
 
-    @computed_field  # type: ignore[prop-decorator]
-    @property
-    def forward_start(self) -> date:
-        """The first session that may confirm the book: after the freeze, after every known
-        training cutoff, and no earlier than any other declared start."""
-        after = [self.freeze_session, *(m.training_cutoff for m in self.shaping_models)]
-        first = max(
-            _EARLIEST_START,
-            *(day + timedelta(days=1) for day in after if day is not None),
-            *(start.first_date for start in self.other_starts),
-        )
-        return min(nyse_sessions(first, first + timedelta(days=14)))
 
-    @computed_field  # type: ignore[prop-decorator]
-    @property
-    def loss_horizon_sessions(self) -> int:
-        """Sessions after the forward start, which holds no position yet, to the test date."""
-        return len(nyse_sessions(self.forward_start, self.test_date)) - 1
+class FreezeRecord(_FreezeFacts):
+    """A frozen book as stored. Made by `FreezeRequestRecord.freeze`, then only loaded."""
 
-    @computed_field  # type: ignore[prop-decorator]
-    @property
-    def loss_z(self) -> float:
-        """A quarter of the breach rate in the upper tail; 2.81 at 1 percent (ruling 1)."""
-        return NormalDist().inv_cdf(1 - self.loss.breach_rate / 4)
-
-    @computed_field  # type: ignore[prop-decorator]
-    @property
-    def loss_limit(self) -> float:
-        """The drawdown from peak that latches the breach flag (ruling 1 of 188-CONTEXT)."""
-        limit: float = self.loss_z * self.loss.sigma_lr * math.sqrt(self.loss_horizon_sessions)
-        return limit
+    forward_start: date
+    loss_horizon_sessions: PositiveInt
+    loss_z: float = Field(gt=0)
+    # The drawdown from peak that latches the breach flag (ruling 1 of 188-CONTEXT).
+    loss_limit: float = Field(gt=0)
 
     def promotion_blocks(self) -> tuple[str, ...]:
         """What in this record bars promotion. Empty is not permission: net expectation on the
@@ -240,3 +201,54 @@ class FreezeRecord(_Frozen):
         if self.test_date > limit:
             blocks.append(f"test date {self.test_date} is more than three years after {start}")
         return tuple(blocks)
+
+
+class FreezeRequestRecord(_FreezeFacts):
+    """What the freeze writer is given, checked against the exchange calendar of the day."""
+
+    @model_validator(mode="after")
+    def _dated(self) -> Self:
+        for label, day in (
+            ("freeze", self.freeze_session),
+            ("last scored", self.last_scored_session),
+            ("test", self.test_date),
+        ):
+            if not nyse_sessions(day, day):
+                raise ValueError(f"{label} date {day} is not a session")
+        start = self._forward_start()
+        if self.last_scored_session < start:
+            raise ValueError(
+                f"last scored signal {self.last_scored_session} is before the forward start {start}"
+            )
+        gap = len(nyse_sessions(self.last_scored_session, self.test_date)) - 1
+        if gap < _SESSIONS_AFTER_LAST_SIGNAL:
+            raise ValueError(
+                f"test date {self.test_date} is {gap} sessions after the last scored signal; it "
+                "needs at least six sessions"
+            )
+        return self
+
+    def _forward_start(self) -> date:
+        """The first session that may confirm the book: after the freeze, after every known
+        training cutoff, and no earlier than any other declared start."""
+        after = [self.freeze_session, *(m.training_cutoff for m in self.shaping_models)]
+        first = max(
+            _EARLIEST_START,
+            *(day + timedelta(days=1) for day in after if day is not None),
+            *(start.first_date for start in self.other_starts),
+        )
+        return min(nyse_sessions(first, first + timedelta(days=14)))
+
+    def freeze(self) -> FreezeRecord:
+        start = self._forward_start()
+        # The forward start session itself holds no position yet.
+        horizon = len(nyse_sessions(start, self.test_date)) - 1
+        # A quarter of the breach rate in the upper tail; 2.81 at 1 percent (ruling 1).
+        z = NormalDist().inv_cdf(1 - self.loss.breach_rate / 4)
+        return FreezeRecord(
+            **{name: getattr(self, name) for name in type(self).model_fields},
+            forward_start=start,
+            loss_horizon_sessions=horizon,
+            loss_z=z,
+            loss_limit=z * self.loss.sigma_lr * math.sqrt(horizon),
+        )

@@ -1,5 +1,5 @@
 """What a frozen book signals and what it holds (plan 188-03). Sealed: no message here carries a
-weight, a price or a profit.
+held name, a weight, a price or a profit.
 
 A signal row is one session's target weights. It is entered at the next session's open and held
 for five sessions, so on any session the held book is five buy-and-hold tranches, from the signal
@@ -10,10 +10,11 @@ confirmation reads signal rows only; the held book is for the loss limit.
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
-from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime, timedelta
 from types import MappingProxyType
+from typing import TypeGuard
 
 import numpy as np
 
@@ -28,26 +29,39 @@ _WINDOW = timedelta(days=21)
 
 @dataclass(frozen=True)
 class SignalRowRecord:
-    """One session's signal. `weights` holds nonzero weights only; empty is a flat session, which
-    differs from a session with no row. `covered` is False when the inputs were too thin."""
+    """One session's signal. `weights` holds nonzero weights by segment name; empty is a flat
+    session, which differs from a session with no row. `db_symbols` gives each segment's symbol in
+    the price tables (`X~1` after a coverage hole is still X there), never parsed from the name.
+    `covered` is False when the inputs were too thin, and `inputs_captured_at` is None only on such
+    a row, when the night captured nothing."""
 
     session: date
-    weights: Mapping[str, float]
-    inputs_captured_at: datetime
+    weights: Mapping[str, float] = field(repr=False)
+    db_symbols: Mapping[str, str] = field(repr=False)
+    inputs_captured_at: datetime | None
     covered: bool
 
     def __post_init__(self) -> None:
-        if self.inputs_captured_at.tzinfo is None:
+        if self.inputs_captured_at is None:
+            if self.covered or self.weights:
+                raise ValueError(f"row {self.session}: no capture time on a covered or held row")
+        elif self.inputs_captured_at.tzinfo is None:
             raise ValueError(f"row {self.session}: the capture time has no time zone")
-        bad = sorted(s for s, w in self.weights.items() if not math.isfinite(w) or w == 0.0)
+        if self.db_symbols.keys() != self.weights.keys():
+            raise ValueError(f"row {self.session}: not one database symbol per weight")
+        bad = sum(not math.isfinite(w) or w == 0.0 for w in self.weights.values())
         if bad:
-            raise ValueError(f"row {self.session}: zero or non-finite weight for {bad[:5]}")
+            raise ValueError(f"row {self.session}: {bad} weight(s) zero or not finite")
         object.__setattr__(self, "weights", MappingProxyType(dict(self.weights)))
+        object.__setattr__(self, "db_symbols", MappingProxyType(dict(self.db_symbols)))
 
     @property
     def late(self) -> bool:
         """The inputs arrived at or after the entry open, so no account could have traded them.
-        The time of the computation does not matter."""
+        The time of the computation does not matter. A night with no capture is not covered, and
+        is counted there instead."""
+        if self.inputs_captured_at is None:
+            return False
         after = nyse_sessions(self.session + timedelta(days=1), self.session + _WINDOW)
         entry_open, _ = after[min(after)]
         return self.inputs_captured_at >= entry_open
@@ -60,44 +74,78 @@ class SignalRowRecord:
 def held_weights(
     day: date,
     forward_start: date,
+    last_scored_session: date,
     rows: Mapping[date, SignalRowRecord],
     opens: Mapping[str, Mapping[date, float]],
 ) -> dict[str, float]:
-    """The book's weights at the open of `day`, each tranche drifted by its prices since entry.
+    """The book's weights at the open of `day` by database symbol, each tranche drifted by its
+    prices since entry.
 
-    `opens` are opens on one price scale (splits applied by the caller, who also carries a missing
-    price or books a delisting). A flat, late or uncovered row is a zero tranche and still counts in
-    the divisor. A session of the span without a row refuses: it never ran, which is not flat."""
+    `opens` are opens by database symbol on one price scale (splits applied by the caller, who also
+    carries a missing price and books a delisting; a total loss is a price of 0). A flat, late or
+    uncovered row is a zero tranche and still counts in the divisor. A session of the span without
+    a row refuses: it never ran, which is not flat. Before the forward start and after the last
+    scored signal there is no tranche, so the book ramps up and runs off."""
     window = sorted(nyse_sessions(day - _WINDOW, day))
     if not window or window[-1] != day or day < forward_start:
         raise ValueError(f"{day} is not a session of the span from {forward_start}")
     held: dict[str, float] = {}
     for signal, entry in zip(window[-_TRANCHES - 1 : -1], window[-_TRANCHES:], strict=True):
-        if signal < forward_start:
-            continue  # the ramp: no tranche yet, and no rescaling
+        if not forward_start <= signal <= last_scored_session:
+            continue
         row = rows.get(signal)
         if row is None or row.session != signal:
             raise ValueError(f"no signal row for session {signal}")
         if not row.held:
             continue
-        for symbol, weight in row.weights.items():
-            growth = _open(opens, symbol, day) / _open(opens, symbol, entry)
-            held[symbol] = held.get(symbol, 0.0) + weight * growth / _TRANCHES
+        for segment, weight in row.weights.items():
+            prices = opens.get(row.db_symbols[segment], {})
+            at_entry, now = prices.get(entry), prices.get(day)
+            if not _usable(at_entry) or not at_entry or not _usable(now):
+                raise ValueError(f"a held name has no usable open on {entry} or {day}")
+            symbol = row.db_symbols[segment]
+            held[symbol] = held.get(symbol, 0.0) + weight * (now / at_entry) / _TRANCHES
     return held
 
 
-def _open(opens: Mapping[str, Mapping[date, float]], symbol: str, day: date) -> float:
-    price = opens.get(symbol, {}).get(day)
-    if price is None or not (math.isfinite(price) and price > 0):
-        raise ValueError(f"no usable open for {symbol} on {day}")
-    return price
+def _usable(price: float | None) -> TypeGuard[float]:
+    return price is not None and math.isfinite(price) and price >= 0
 
 
-def weights_digest(weights: Mapping[str, float]) -> str:
-    """The digest of one row's weights: the public fact that names a row without showing it."""
-    symbols = sorted(weights)
-    values = np.array([weights[symbol] for symbol in symbols], dtype=np.float64)
-    return table_digest([(s,) for s in symbols], {"weight": values}, {"weight": "float"})
+def run_digest(rows: Sequence[SignalRowRecord]) -> str:
+    """One digest over every row a run wrote: sessions, coverage, capture times, names and weights.
+    It is the only digest of positions that may be published: a digest of a single row would show
+    which sessions are flat."""
+    if not rows:
+        raise ValueError("a run without rows has no digest")
+    # A capture time is stored as UTC without its zone; the record refused a naive one.
+    captured = [
+        (
+            "NaT"
+            if r.inputs_captured_at is None
+            else r.inputs_captured_at.astimezone(UTC).isoformat()[:-6]
+        )
+        for r in rows
+    ]
+    headers = table_digest(
+        [(r.session.isoformat(),) for r in rows],
+        {
+            "covered": np.array([r.covered for r in rows]),
+            "captured_at": np.array(captured, dtype="datetime64[us]"),
+        },
+        {"covered": "bool", "captured_at": "time"},
+    )
+    held = [(r, segment) for r in rows for segment in r.weights]
+    weights = table_digest(
+        [(r.session.isoformat(), segment) for r, segment in held],
+        {
+            "db_symbol": np.array([r.db_symbols[s] for r, s in held], dtype=object),
+            "weight": np.array([r.weights[s] for r, s in held], dtype=np.float64),
+        },
+        {"db_symbol": "text", "weight": "float"},
+    )
+    parts = np.array([headers, weights], dtype=object)
+    return table_digest([("headers",), ("weights",)], {"digest": parts}, {"digest": "text"})
 
 
 def revision_problem(
@@ -111,7 +159,7 @@ def revision_problem(
     changed = [
         name for name in ("covered", "late") if getattr(stored, name) != getattr(again, name)
     ]
-    if stored.weights.keys() != again.weights.keys():
+    if stored.db_symbols != again.db_symbols:
         changed.append("names held")
     else:
         total = math.fsum(abs(stored.weights[s] - again.weights[s]) for s in stored.weights)

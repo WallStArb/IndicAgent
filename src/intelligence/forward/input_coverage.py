@@ -51,8 +51,8 @@ def input_coverage(
     n_present: dict[str, int] = {}
     for name, pairs in rows.items():
         due = frozenset(expected[name])
-        if not due or not due <= universe:
-            raise ValueError(f"input {name}: expected names are empty or not all members")
+        if not due <= universe:
+            raise ValueError(f"input {name}: expected names are not all members")
         present = set()
         for symbol, day in pairs:
             if isinstance(day, datetime):  # a datetime never equals a date: it would read as stale
@@ -82,7 +82,7 @@ def coverage_problem(
         have, due = coverage.n_present[name], coverage.n_expected[name]
         if due / coverage.n_members < expected_floor:
             thin.append(f"{name} expected for only {due} members, under {expected_floor}")
-        if have / due < floor:
+        if have < floor * due:
             thin.append(f"{name} {have} of {due} expected, under {floor}")
     if not thin:
         return None

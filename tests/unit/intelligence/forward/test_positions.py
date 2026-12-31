@@ -10,7 +10,7 @@ from src.intelligence.forward.positions import (
     SignalRowRecord,
     held_weights,
     revision_problem,
-    weights_digest,
+    run_digest,
 )
 
 START = date(2027, 1, 19)
@@ -20,15 +20,19 @@ OPENS = {
     "B": {day: 50.0 * 0.99**i for i, day in enumerate(DAYS)},
 }
 
+FLAT = {name: dict.fromkeys(DAYS, 10.0) for name in "AB"}
+
 
 def _entry_open(session):
     return nyse_sessions(session, session + timedelta(days=10))[DAYS[DAYS.index(session) + 1]][0]
 
 
-def _row(session, weights=None, captured=None, covered=True):
+def _row(session, weights=None, captured=None, covered=True, db_symbols=None):
+    weights = {"A": 0.5, "B": -0.5} if weights is None else weights
     return SignalRowRecord(
         session=session,
-        weights={"A": 0.5, "B": -0.5} if weights is None else weights,
+        weights=weights,
+        db_symbols=db_symbols or {name: name for name in weights},
         inputs_captured_at=captured or _entry_open(session) - timedelta(hours=2),
         covered=covered,
     )
@@ -38,8 +42,8 @@ def _rows(n, **by_index):
     return {day: by_index.get(f"d{i}", _row(day)) for i, day in enumerate(DAYS[:n])}
 
 
-def _held(day, rows, opens=OPENS):
-    return held_weights(day, START, rows, opens)
+def _held(day, rows, opens=OPENS, last=DAYS[-1]):
+    return held_weights(day, START, last, rows, opens)
 
 
 def test_one_tranche_by_hand():
@@ -48,8 +52,7 @@ def test_one_tranche_by_hand():
 
 
 def test_the_ramp_divides_by_five_and_is_not_rescaled():
-    flat = {name: dict.fromkeys(DAYS, 10.0) for name in "AB"}
-    gross = [sum(map(abs, _held(DAYS[k], _rows(k), flat).values())) for k in range(8)]
+    gross = [sum(map(abs, _held(DAYS[k], _rows(k), FLAT).values())) for k in range(8)]
     assert gross == pytest.approx([0, 0.2, 0.4, 0.6, 0.8, 1.0, 1.0, 1.0])
 
 
@@ -83,8 +86,7 @@ def test_a_tranche_that_was_not_held_is_zero_and_keeps_the_divisor(dead):
         "late": _row(DAYS[2], captured=_entry_open(DAYS[2])),
         "not covered": _row(DAYS[2], covered=False),
     }[dead]
-    flat = {name: dict.fromkeys(DAYS, 10.0) for name in "AB"}
-    assert _held(DAYS[5], _rows(5, d2=row), flat)["A"] == pytest.approx(0.5 * 4 / 5)
+    assert _held(DAYS[5], _rows(5, d2=row), FLAT)["A"] == pytest.approx(0.5 * 4 / 5)
 
 
 def test_late_follows_the_capture_time_alone():
@@ -106,11 +108,11 @@ def test_a_missing_row_refuses_and_is_not_read_as_flat():
 
 
 def test_a_missing_or_bad_open_refuses_without_printing_a_weight():
-    for bad in (None, math.nan, 0.0):
+    for bad in (None, math.nan, 0.0, -1.0):
         opens = {**OPENS, "A": {**OPENS["A"], DAYS[1]: bad}}
-        with pytest.raises(ValueError, match="A") as error:
+        with pytest.raises(ValueError, match="usable open") as error:
             _held(DAYS[2], _rows(2), opens)
-        assert "0.5" not in str(error.value)
+        assert "0.5" not in str(error.value) and "name A" not in str(error.value)
 
 
 @pytest.mark.parametrize("day", [date(2027, 1, 23), START - timedelta(days=4)])
@@ -134,10 +136,68 @@ def test_a_row_cannot_be_changed():
         row.weights["A"] = 0.9
 
 
-def test_the_digest_reads_every_weight_and_not_the_order():
-    digest = weights_digest({"A": 0.5, "B": -0.5})
-    assert digest == weights_digest({"B": -0.5, "A": 0.5})
-    assert digest != weights_digest({"A": 0.5, "B": -0.5 + 1e-15})
+def test_the_book_runs_off_after_the_last_scored_signal():
+    rows, last = _rows(6), DAYS[5]
+    gross = [sum(abs(w) for w in _held(DAYS[k], rows, FLAT, last).values()) for k in range(6, 12)]
+    assert gross == pytest.approx([1.0, 0.8, 0.6, 0.4, 0.2, 0.0])
+
+
+def test_a_missing_row_inside_the_run_off_still_refuses():
+    rows = _rows(6)
+    del rows[DAYS[4]]
+    with pytest.raises(ValueError, match=str(DAYS[4])):
+        _held(DAYS[7], rows, FLAT, DAYS[5])
+
+
+def test_a_segment_reads_the_prices_of_its_database_symbol():
+    row = _row(DAYS[0], weights={"A~1": 0.5}, db_symbols={"A~1": "A"})
+    assert _held(DAYS[1], {DAYS[0]: row}) == pytest.approx({"A": 0.1})
+
+
+def test_a_weight_without_its_database_symbol_refuses():
+    with pytest.raises(ValueError, match="database symbol"):
+        _row(DAYS[0], weights={"A": 0.5}, db_symbols={"B": "B"})
+
+
+def test_a_total_loss_is_held_at_zero_and_not_refused():
+    opens = {**OPENS, "A": {**OPENS["A"], DAYS[2]: 0.0}}
+    rows = _rows(2, d1=_row(DAYS[1], weights={}))
+    assert _held(DAYS[2], rows, opens)["A"] == 0.0
+
+
+def test_a_night_without_a_capture_is_an_uncovered_empty_row():
+    row = SignalRowRecord(DAYS[0], {}, {}, None, covered=False)
+    assert not row.held and not row.late
+    assert _held(DAYS[1], {DAYS[0]: row}) == {}
+    for weights, covered in (({}, True), ({"A": 0.5}, False)):
+        with pytest.raises(ValueError, match="no capture time"):
+            SignalRowRecord(DAYS[0], weights, dict.fromkeys(weights, "A"), None, covered)
+
+
+def test_the_repr_shows_no_weight_and_no_name():
+    assert "0.5" not in repr(_row(DAYS[0])) and "'A'" not in repr(_row(DAYS[0]))
+
+
+def test_the_run_digest_reads_every_fact_and_not_the_order():
+    rows = [_row(DAYS[0]), _row(DAYS[1])]
+    digest = run_digest(rows)
+    assert digest == run_digest(rows[::-1])
+    others = [
+        _row(DAYS[1], weights={"A": 0.5, "B": -0.5 + 1e-15}),
+        _row(DAYS[1], covered=False),
+        _row(DAYS[1], captured=_entry_open(DAYS[1]) - timedelta(hours=3)),
+        _row(DAYS[1], db_symbols={"A": "A", "B": "B~2"}),
+        SignalRowRecord(DAYS[1], {}, {}, None, covered=False),
+        _row(DAYS[2]),
+    ]
+    digests = {run_digest([rows[0], other]) for other in others} | {digest}
+    assert len(digests) == len(others) + 1
+
+
+def test_a_run_digest_without_rows_or_with_a_session_twice_refuses():
+    for rows in ([], [_row(DAYS[0]), _row(DAYS[0])]):
+        with pytest.raises(ValueError):
+            run_digest(rows)
 
 
 def test_a_recompute_within_the_bound_is_no_revision():
@@ -152,6 +212,7 @@ def test_a_recompute_within_the_bound_is_no_revision():
         ({"weights": {"A": 0.5 + 8e-7, "B": -0.5 + 8e-7}}, "weights"),
         ({"weights": {"A": 0.5, "C": -0.5}}, "names"),
         ({"weights": {}}, "names"),
+        ({"db_symbols": {"A": "A", "B": "B~2"}}, "names"),
         ({"covered": False}, "covered"),
         ({"captured": datetime(2027, 1, 20, 23, tzinfo=UTC)}, "late"),
     ],

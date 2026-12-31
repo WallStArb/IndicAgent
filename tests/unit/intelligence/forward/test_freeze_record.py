@@ -6,7 +6,7 @@ from datetime import date
 import pytest
 from pydantic import ValidationError
 
-from src.intelligence.forward.freeze_record import FreezeRecord
+from src.intelligence.forward.freeze_record import FreezeRecord, FreezeRequestRecord
 
 RUN = "00000000-0000-4000-8000-000000000001"
 SHA = "a" * 64
@@ -20,7 +20,7 @@ def _fields(**changes):
         "recipe_hash": SHA,
         "combiner": "ridge_multi",
         "construction": "rank_vol_neutral",
-        "entry_timing": "market on open, next session",
+        "entry_timing": "next_session_open",
         "holding_sessions": 5,
         "attempt": {
             "run_id": RUN,
@@ -64,7 +64,7 @@ def _fields(**changes):
 
 
 def _record(**changes):
-    return FreezeRecord(**_fields(**changes))
+    return FreezeRequestRecord(**_fields(**changes)).freeze()
 
 
 def _attempt(**changes):
@@ -87,7 +87,7 @@ def test_every_field_is_required(field):
     fields = _fields()
     del fields[field]
     with pytest.raises(ValidationError):
-        FreezeRecord(**fields)
+        FreezeRequestRecord(**fields)
 
 
 @pytest.mark.parametrize(
@@ -107,6 +107,7 @@ def test_every_field_is_required(field):
         {"apr_values": (("b", "1"), ("a", "1"))},
         {"apr_values": (("a", "1"), ("a", "2"))},
         {"holding_sessions": 10},
+        {"entry_timing": "close"},
         {"lock_file_hash": "short"},
         {"retirement_conditions": ()},
         {"delisting_return": -1.5},
@@ -185,9 +186,26 @@ def test_a_month_cutoff_is_its_last_day():
     _record(**_model(training_cutoff=date(2026, 10, 1), cutoff_precision="day"))
 
 
-def test_the_dump_carries_the_derived_values_the_writer_stores():
-    dump = _record().model_dump()
-    assert {"forward_start", "loss_horizon_sessions", "loss_z", "loss_limit"} <= dump.keys()
+def test_the_stored_record_reads_back_the_same():
+    record = _record()
+    assert FreezeRecord.model_validate(record.model_dump()) == record
+    assert FreezeRecord.model_validate_json(record.model_dump_json()) == record
+
+
+def test_a_stored_record_never_asks_the_calendar_again(monkeypatch):
+    stored = _record().model_dump_json()
+
+    def _refuse(*_):
+        raise AssertionError("the calendar was read")
+
+    monkeypatch.setattr("src.intelligence.forward.freeze_record.nyse_sessions", _refuse)
+    assert FreezeRecord.model_validate_json(stored).promotion_blocks() == ()
+
+
+def test_a_refusal_does_not_print_the_loss_sigma():
+    with pytest.raises(ValidationError) as error:
+        _record(loss={"sigma_lr": -0.0123, "breach_rate": 0.01})
+    assert "0123" not in str(error.value)
 
 
 def test_three_years_are_counted_to_the_day():
