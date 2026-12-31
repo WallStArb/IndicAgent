@@ -9,8 +9,7 @@ source: branch triage 2026-12-30; owner ruling 2026-12-30 18:52 EST (STATE.md)
 # Land the unmerged branches that hold needed work
 
 Verdicts and evidence: `logs/lead/branch-triage-1230.md` (on the host). "Merges clean" there is textual; no branch was
-tested. Each landing passes the Done-Coding SOP, and the branch is deleted after it (all heads checked then were in the
-`~/backups` bundles). Landing window rule: `PRIORITIES.md`.
+tested. Each landing passes the Done-Coding SOP, and the branch is deleted after it. Landing window rule: `PRIORITIES.md`.
 
 ## Now
 
@@ -23,7 +22,7 @@ tested. Each landing passes the Done-Coding SOP, and the branch is deleted after
       `docs/research/dividend-withdrawn-events-2026-12-25.csv`. Keep its worktree until the 442 read. Ledger 25c cites
       the branch and 0d552c9bb, so bundle the tip before deleting the branch.
 - [x] `wip/827-dead-code-1224` (fbc5eca2c; 827), part one, re-cut: the capture completeness ops script with its test, and
-      `read_write_params` in `ohlcv_raw_writer.py`. Keep the branch or its bundle for part two.
+      `read_write_params` in `ohlcv_raw_writer.py`. Keep the branch for part two.
 
 ## In a window
 
@@ -34,7 +33,7 @@ tested. Each landing passes the Done-Coding SOP, and the branch is deleted after
 ## After the 442 read
 
 `457-824-rebased-1223`, `166a8e-dividend-step6`, `dividend-scoring` and `184-batch-prebuilt` were removed from GitHub on
-2026-12-30; restore from `~/backups/backed-out-20261230.bundle` (refs/keep/<sha>): 9185d87c6, 2dedfafc0, c80e23ddd, a3562b395.
+2026-12-30; they are held as local refs `refs/keep/<sha>` (bundles deleted 2026-12-31): 9185d87c6, 2dedfafc0, c80e23ddd, a3562b395.
 
 - [ ] `wip/457-824-rebased-1223` (9185d87c6; 457, then 801 and 832). Re-check of the head, `tools/gate.py`, ledger
       disclosure; conflicts with the 442 rebuild in `spec.py`. About a day plus the proof run.

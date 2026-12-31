@@ -29,7 +29,7 @@ Report: what was removed with counts and sizes, and what was kept and why.
 
 - Split: the lead has worktrees and branches; session "Worktrees, logs, and dead code cleanup" has logs, memory and dead code.
 - Worktrees and branches done: 3 finished worktrees removed; 35 remote and 1 local wip branch deleted (15 fully on main;
-  20 superseded or abandoned, bundled, stubs in `docs/operations/branch-archive-stubs.md`). Manifest
+  20 superseded or abandoned; bundles and stubs deleted 2026-12-31, owner). Manifest
   `logs/lead/housekeeping-827-manifest.md`.
 - Kept, 21 remote wip branches: pending landing or cited by an open todo, plan or ledger. Re-rule when their todo closes.
   `wip/4b7f-todos-1217` is deleted from origin and needs nothing recovered: main has todos 797 and 799, and 798 was renumbered to 829 (008e34966).

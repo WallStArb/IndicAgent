@@ -78,7 +78,7 @@ Production procedures: deployment, monitoring, troubleshooting. Check each Statu
 | `stage2-membership-rebuild-runbook.md` | Rebuild of the stage 2 universe membership |
 | `split-sweep-gate.md` | Split sweep gate parameters |
 | `economic-series-alfred-reload-runbook.md` | Reload of the FRED series with ALFRED release dates |
-| `script-archive-stubs.md`, `branch-archive-stubs.md`, `log-artifact-stubs.md` | Stubs of deleted scripts, branches and logs |
+| `script-archive-stubs.md`, `log-artifact-stubs.md` | Stubs of deleted scripts and logs |
 | `massive-step7-runbook.md` | Massive admission step 7 record: policy, what left canonical, check ids cited by scripts, Part F (done) and Part G (huge pages, not executed); the `SEAM=` archive-end line |
 
 ### `development/` — stable — Developer HOW

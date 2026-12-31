@@ -53,7 +53,7 @@ and `logs/lead/handoff-current.md` (host only). Finished items are cut from this
 - [ ] 5m: load the days after 12-03 and the missing tier names (`ops_massive_nightly` passes the tier file; a bare 5m
       apply is refused), policy, grid, then the 5m flag. From todo 753 (dropped 2026-12-31): after the load, recheck the
       grid job's wall time against its 6 h cap (2 h 40 min on 12-25, 12-27 and 12-28; 3 h 34 min on 12-26 and 12-31). If it
-      nears the cap, rebuild the time budget from `wip/753-grid-budget` (`docs/operations/branch-archive-stubs.md`).
+      nears the cap, rebuild the time budget from `wip/753-grid-budget` (local ref `refs/keep/4e4178485`).
 - [ ] From 753: a symbol that raises while it is read or derived stops the whole grid pass; `services/bar_derivation.py`
       isolates only the write there, while the daily stage isolates each name. Record the symbol as failed and go on.
 - [ ] Recording a split re-derives 1d only; nothing re-selects 5m. The nightly audit already finds it: on 2026-12-30 at
