@@ -88,7 +88,7 @@ The fill time is part of the target, so it is fixed before any result can inform
 | Next open (today) | nothing | overnight |
 | Next morning, 09:35 on | 5m bars for every name; thin below $5M | overnight plus minutes |
 | Same-day close, signal at about 15:45 | all 199 features rebuilt as of 15:45 from 5m bars (held from 2003-09 for the names checked) | none |
-| **Middle of the next session**, open plus 30 minutes to close minus 30 minutes | the window price table (in build: for each name and day, the mean of the window's minute closes, from the raw minute bars; ruling 2026-12-28 14:10 EST); a name-day is missing under a declared share of its minutes | one full session |
+| **Middle of the next session**, open plus 30 minutes to close minus 30 minutes | the window price table (in build: for each name and day, the mean of the window's 5-minute closes, from the raw 5-minute bars; lead rulings 2026-12-28 about 15:10 to 15:30 EST); a name-day is missing under 20% of the window's bars (13 of 66 on a full day) | one full session |
 | Next session's close | a close-based target; no new data | one full session |
 
 | Half-spread, bp, common stock and ADR names, name-weighted | Open 09:30 to 10:00 | Window 10:00 to 15:30 | Close 15:30 to 16:00 |

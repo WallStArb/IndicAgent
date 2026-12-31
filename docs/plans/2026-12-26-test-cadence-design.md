@@ -91,7 +91,7 @@ Synthetic power at the bar plus planned cost charges no look. It ran on 12-27 on
 The screen stays the entry step for any new member or book.
 
 **Stat arb cost at the window fill: a rough sensitivity, not a cost verdict.** The screen charged the open and the close. The 12-28 fill ruling sets
-the daily blend's target at the mean minute close from open plus 30 minutes to close minus 30 minutes. Name-weighted
+the daily blend's target at the mean 5-minute close from open plus 30 minutes to close minus 30 minutes. Name-weighted
 half-spreads for stocks and ADRs, median and p75: open 35.5 and 70.8 bp, window 11.0 and 21.2, close 6.7 and 13.2. These
 are not split by dollar volume, so each window cost below is the screen's open cost times window/open and, separately,
 its close cost times window/close, shown as the range of the two. Cost and net are % a year at 0.25 / 0.5 traded a day,
