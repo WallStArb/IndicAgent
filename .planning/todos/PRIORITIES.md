@@ -86,7 +86,6 @@ Families after these: the daily residual hold (todo 669) is decided before the l
 |---|---|
 | [830](pending/830-tape-outputs-integrity-pass-before-the-archive-plan-ends.md) | P0. Prove the tape outputs complete and hashed; no second copy (owner 2026-12-28). |
 | [843](pending/843-whole-market-capture-and-one-freshness-monitor.md) | P0. Capture everything Massive serves, weekly bar pulls and the 2027-01-06 reference captures included; one freshness monitor. |
-| [860](pending/860-daily-borrow-flag-snapshot.md) | P1. Capture the broker's borrow flags daily; the history cannot be rebuilt. |
 | [861](pending/861-massive-republished-daily-history.md) | P1. The vendor rewrote its daily history 2003 to 2026-02; count what changed after the 442 read, then rule. |
 
 ## P1
