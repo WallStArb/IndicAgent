@@ -161,7 +161,7 @@ def plan_span_ends(
                 why = f"raw bars are stored from {first} on"
             elif not 1 / max_price_jump < (ratio := price_ratio(span.ticker, new)) < max_price_jump:
                 why = f"the price moves x{ratio:.2f} after the vendor's splits"
-            if why:
+            if why or first is None:
                 review[span.symbol] = f"renamed to {', '.join(renamed)}: {why}"
             else:
                 ends.append(SpanEndRecord(span.symbol, span.ticker, first, RENAMED, new))

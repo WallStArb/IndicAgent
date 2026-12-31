@@ -284,6 +284,20 @@ and, through 12-22, on ubuntu2 (2026-12-24).
 
 - [ ] Weekly pulls through the last session the plan serves, each verified, the last one close to the deadline.
 
+Daily pulls while 442 keeps the writing timers stopped (lead 2026-12-31; owner session 059cd5). From runbook step 13 until the plan
+lapses, the nightly neither downloads nor loads, so each day by hand, files only:
+
+1. Steps 1 and 2 above, from the session after the newest day file. The vendor posts a session's files the next calendar day.
+2. `massive_reference_capture --only tickers_active,tickers_delisted,splits,dividends --captured-at <today> --min-free-gb 300`, after
+   step 1 so the lists are newer than the newest day file. If the 06:00 capture timer still runs (it writes files only), ask for
+   `tickers_delisted,dividends` under a `--captured-at` of its own.
+3. Check: the manifest holds a day and a minute file for every NYSE session through the last one posted, and both tools' `--verify`
+   exits 0. A day that fails is asked again the same day.
+
+The first nightly after the timers return loads the months these files touch by itself: it compares the archive with its load record.
+
+- [ ] Every session through the last one served before the lapse is on disk here and on ubuntu2, with that day's lists.
+
 Second REST reference capture, 2027-01-06 (step 7 above is the same list: run it once). The first dated captures are
 20261219 and 20261224 (the latter verifies: 334,136 records, 0 defects); two dated captures give the restatement
 record. Never reuse a `--captured-at`.
