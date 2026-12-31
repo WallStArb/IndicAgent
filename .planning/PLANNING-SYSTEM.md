@@ -60,8 +60,9 @@ there. `tests/unit/test_planning_one_home.py` holds what a test can see; its `HE
   `docs/foundation/` or a rule file, then stub or delete under `.claude/rules/doc-disposition.md`.
 - An executed phase plan is deleted once its SUMMARY exists and nothing open cites it. Once the phase's open items have
   a home (a todo or a queue row), its research, pattern, summary and evidence files go too (owner 2026-12-31). What stays:
-  battery files, counted-look results and their disclosures, and any file that code, a migration, a ledger, a
-  preregistration, a summary card or a live doc cites. A completed phase directory drops its `-planned` suffix in the same session.
+  battery files, counted-look results and their disclosures, open plans, and any file that code, a migration, a ledger, a
+  preregistration or a summary card cites (stubbed if long, by `.claude/rules/doc-disposition.md`). A live doc's citation,
+  open plans included, is repaired before the file goes. A completed phase directory drops its `-planned` suffix in the same session.
 
 ### Preregistration drafts
 
