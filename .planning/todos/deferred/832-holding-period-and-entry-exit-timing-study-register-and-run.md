@@ -28,3 +28,9 @@ Gate: the owner's hold is lifted and the 442 read is done. Every cell is a count
 Owner idea, 2026-12-31 (typed in the chief window, relayed; exact words: "in theory automated trades from others might be
 ckystered around common times like 10 noon 330"): with this study, measure volume and quoted spread by minute around
 round clock times (10:00, 12:00, 15:30). Costs and volume only, no returns read, no look. After the 442 read.
+
+Owner, 2026-12-31 (typed in the chief window, relayed by the lead; exact words): "we should run tests to determine
+optimalbentry exit timing strategies? or use trendcanalyisi to make it flexible". Lead's order the same day: a design for
+the daily blend's own fill time, on paper by 2027-01-05: cost and volume by time of day without returns, then a small
+fixed menu of times and one or two trend rules against the 10:00 to 15:30 average, chosen inside each training window so
+that it is one look. AGY and Codex review it before anything is built. The gate above is unchanged.
