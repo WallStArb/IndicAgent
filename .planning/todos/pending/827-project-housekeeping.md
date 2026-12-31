@@ -38,6 +38,8 @@ Report: what was removed with counts and sizes, and what was kept and why.
   manifest; memory 168 files to 17, backup `logs/lead/memory-backup-1223.tgz`.
 - Dead code open: 53 candidates measured in `logs/lead/dead-code-827.md`, none approved. Dead functions, mutual-import
   clusters and tests of deleted logic are not measured. Pinned closures wait for the 442 read.
+- Dead code 2026-12-30: the capture completeness check and `read_write_params` deleted. List with dispositions:
+  `logs/lead/827-dead-code-nominations-1224.md`.
 
 ## State 2026-12-23 ~12:30Z (lead)
 

@@ -126,8 +126,6 @@ _.elapsed_fraction  # unused method (src/core/models.py:60)
 # Todo 614 row 4 (2026-11-14): called by name, never by a literal reference vulture can see: urllib and
 # file-protocol overrides, a PEP 562 module __getattr__, FastAPI route handlers, pydantic validators,
 # corpus_rerun's getattr(self, f"_step_{kind}") dispatch, and driver or numpy attributes set by assignment.
-_.isolation_level  # unused attribute (scripts/ops/bars/ops_capture_completeness.py:179)
-_.read_only  # unused attribute (scripts/ops/bars/ops_capture_completeness.py:180)
 _.read_only  # unused attribute (scripts/ops/bars/ops_massive_switch_delta.py:417)
 _.isolation_level  # unused attribute (scripts/ops/db/ops_table_backup.py:336)
 _.isolation_level  # unused attribute (scripts/ops/db/ops_table_backup.py:408)
@@ -234,7 +232,6 @@ reached_request_start  # unused variable (src/providers/base.py:290)
 # src/intelligence/research and statistics (repro_frozen guard). Reviewed by their owners, not deleted here.
 BAR_SECONDS  # unused variable (scripts/ops/bars/ops_selection_gate.py:108)
 EXIT_BLOCKER  # unused variable (scripts/ops/bars/ops_selection_gate.py:120)
-read_write_params  # unused function (services/ohlcv_raw_writer.py:214)
 compressed_hypertable_write_session_or_noop  # unused function (services/batch_support/write_session.py)
 expand_int  # unused function (src/intelligence/statistics/ic_math.py:479)
 coverage_check  # unused function (src/intelligence/research/feature_inputs.py:431)

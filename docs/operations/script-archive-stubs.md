@@ -20,3 +20,9 @@ Same check as above; the code is in git history before the deleting commit.
 - `ops_identity_witness`: tests whether a reused ticker is the same tape across two vendors, by session-to-session return agreement within a price-increment tolerance plus a tight, near-zero log level ratio; agreement proves the tape, not the security, so identity (CIK, share-class FIGI, tenure) decides.
 - `date_panel`: within-symbol IC test with a synchronous date-block bootstrap and a panel-synchronous whole-date circular-shift null whose p-value counts only realized replicates.
 - `resource_lease`: two-tier (bulk, priority) lease on a PostgreSQL session advisory lock; a crashed holder never blocks, and bulk yields to any waiter at a unit boundary.
+
+## Cleanup of 2026-12-30 (todo 827)
+
+Same check as above; the code is in git history before the deleting commit.
+
+- `ops_capture_completeness` (todo 528 rule R6): read-only repeatable-read count balance, per (source, timeframe), of the `ohlcv_load` raw ledger against `ohlcv_raw` and `ohlcv_revision` (every served bar is new, changed, unchanged, removed, superseded or archived; every change has a revision row). No live check repeats it; canonical against raw is `ops_selection_gate --compare`.
