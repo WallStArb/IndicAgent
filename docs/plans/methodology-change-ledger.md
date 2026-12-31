@@ -3922,3 +3922,9 @@ with identical `src/`, `services/` and `scripts/`. The record is not re-captured
 Limits. This is not a general rule. Any split recorded from now on breaks the bit-for-bit match with the record again;
 the tool is fixed to compare base against head on the same data, with its own review, before the next change that needs
 Arm 1 (todo 442, after the read). No count, threshold or verdict changes.
+
+Results at `f7dbd0a00` by hand: lint exit 0; unit suite 13,225 passed; both committed captures bit-identical under main's
+`replay.py` (46 and 58 outputs). Disclosed, accepted by the lead: the schema check shows three differences that main shows
+too (migrations 692 and 694 not applied; none from 714, which is applied); 690 added lines in covered paths run in no
+capture and are waived (list: `logs/lead/442-gate-by-hand-1231/coverage-waive.txt`), covered by unit tests only until the
+442 rehearsal, which is still required before the battery and the pin (ledger 2026-12-24e).
