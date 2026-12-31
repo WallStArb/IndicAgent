@@ -185,3 +185,10 @@ independently reviewed, before any code.
 A late row is a zero tranche in the held book the loss limit reads, counted in the divisor, the same as a session
 with no position. A shadow account could not have held weights whose inputs arrived after the entry open. The
 late count is reported, so an outage is visible and does not read as a flat book.
+
+## Lead rulings (2026-12-31)
+
+These replace "in-sample band" and "coverage band" wherever this phase's plans use them.
+
+- Coverage floors are one per input, over members past warm-up, as APR keys fixed from row counts before the first capture.
+- A full 1d feature rerun comes after the 442 read and before the first forward capture (188-07, "First task").

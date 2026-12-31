@@ -30,7 +30,7 @@ What it stops is under "From 536".
 
 ## State and gates
 
-- Plans 188-01 to 188-07 and `188-CONTEXT.md` are on main (2e732184f), reviewed. No tracker or writer code exists (checked
+- Plans 188-01 to 188-07 and `188-CONTEXT.md` are on main (2e732184f), reviewed. No tracker or writer code is on main (checked
   2026-12-31: only a placeholder line in `src/api/routes/pipeline.py`).
 - Code and tests proceed on branches now; landing follows the window rule in `PRIORITIES.md`. `188-CONTEXT.md` still words this
   as "nothing lands before the 442 read"; the window rule is the newer lead ruling. After the read, 188-07 and 188-02 land first.
@@ -39,6 +39,14 @@ What it stops is under "From 536".
 - Every landing passes the Done-Coding SOP with an independent review. Positions are computed once per 21-session refit block in
   the heavy slot (lead ruling 2026-12-23; inputs are captured nightly), and the slice reads no counted table before a book is
   frozen.
+- No forward span can start until the identity excusals are resolved (todos 857 and 851; lead 2026-12-31): the month-end membership
+  build refuses, as it should. Its checks on 2026-12-31 for month-end 2026-11-30: 142 candidates excused for an unresolved load
+  (limit 60), 30 for a split doubt (limit 0), 14 held for identity doubt, 79 with no resolved identity, 15 with a raw bar and no
+  canonical bar. Detail: 188-07, "First task".
+- Lead rulings 2026-12-31: a full 1d feature rerun comes before the first forward capture and after the 442 read, inside the
+  landing window rule, because nothing rewrites stored features while 442 is open; coverage floors are one per input, over members
+  past warm-up, as APR keys fixed from row counts before the first capture; the pure parts of 188-02 and 188-01 are built now, on
+  branch `wip/059cd5-745`, and land with their first callers.
 - A real span also needs: the read guard above; the forward feed
   ([650](650-forward-feed-covers-a-quarter-of-the-stage-2-members.md), part C, and its nightly scrub of new 5m bars before the
   first forward read, since the daily blend's window price reads 5m closes); dividend coverage
