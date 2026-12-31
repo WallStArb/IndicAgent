@@ -95,6 +95,7 @@ never the table.
 | Table | Writer | Notes |
 |---|---|---|
 | `market_data_ohlcv` | `services/bar_selection.py`, `services/bar_derivation.py` | selection (5m, 1d) and derivation (15m, 1h) segments |
+| `session_window_price` | `services/session_window_price_writer.py` | mean 5m close away from the open and close, from raw 5m through the selection rules; the daily blend's target price (migration 713) |
 | `bar_source_policy` | `scripts/ops/bars/ops_source_policy.py` | read through `bar_source_policy_current` |
 | `bar_session_choice` | `services/bar_selection.py` | |
 | `bar_kind_cutover` | `scripts/ops/bars/ops_sip_raw_landing.py` | per-name switch from `sip_rth` to `sip_raw` (migration 687, todo 770); its landing step writes it |
