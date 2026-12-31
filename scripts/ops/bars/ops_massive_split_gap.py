@@ -31,6 +31,7 @@ from scripts.infrastructure.massive import massive_reference_capture as rc
 from src.config.settings import get_settings
 from src.intelligence.bars.archive_end import resolve_archive_end
 from src.intelligence.bars.corporate_actions import is_market_split
+from src.intelligence.bars.massive_splits import split_holder
 from src.intelligence.bars.sessions import nyse_sessions
 
 MATCH_DAYS = 10
@@ -113,8 +114,10 @@ def unrecorded(
     by_ticker: dict[str, list[tuple[str, date, date | None]]] = {}
     for symbol, ticker, first, end in spans:
         by_ticker.setdefault(ticker, []).append((symbol, first, end))
+    starts = {(symbol, first) for symbol, _, first, _ in spans}
     gap, unmapped = [], []
     seen: set[tuple] = set()  # the vendor may list one split twice
+    taken: set[tuple] = set()  # or under both tickers of a rename
     ordered = sorted(splits, key=lambda row: row["execution_date"])
     mapped: list[tuple] = []
 
@@ -138,17 +141,13 @@ def unrecorded(
         if day > today or key in seen:
             continue
         seen.add(key)
-        symbol = next(
-            (
-                s
-                for s, first, end in by_ticker.get(split["ticker"], [])
-                if first <= day and (end is None or day < end)
-            ),
-            None,
-        )
+        symbol = split_holder(by_ticker, starts, split["ticker"], day)
         if symbol is None:
             unmapped.append(split)
             continue
+        if (symbol, *key[1:]) in taken:
+            continue
+        taken.add((symbol, *key[1:]))
         mapped.append((split, symbol, day, factor))
     for split, symbol, day, factor, status, stored in match_rows(mapped, recorded):
         add(split, symbol, day, factor, status, stored)

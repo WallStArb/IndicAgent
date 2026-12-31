@@ -2125,6 +2125,11 @@ async def _end_span(
         ]
         if len(after) != 1 or after[0]["valid_to"] is not None:
             raise InstallRefused(f"{symbol} {renamed_to}: no open renamed span to retire")
+        if loads := await loads_citing(conn, [(symbol, after[0]["id"])]):
+            raise InstallRefused(
+                f"{symbol}: {loads[symbol]} loads used its {renamed_to} span; their bars would stay "
+                f"under the name as {ticker}"
+            )
         await _retire(
             conn, [after[0]["id"]], [f"{SPAN_END_REASON}: reopened as {ticker}: {reason}"]
         )

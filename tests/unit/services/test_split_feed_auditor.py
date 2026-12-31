@@ -139,6 +139,16 @@ def test_a_reused_ticker_is_not_credited_to_a_dead_name():
     assert not mapped and unmapped == [record]
 
 
+def test_a_split_on_a_rename_day_maps_once_to_the_renamed_name():
+    day = D("2026-12-22")
+    spans = [("AAA~1", "OLD", D("2020-01-01"), day), ("AAA~1", "NEW", day, None)]
+    records = [VendorSplitRecord(t, day, 30, 1, "reverse_split") for t in ("OLD", "NEW")]
+    mapped, unmapped = map_splits(records, spans, {})
+    assert [m.symbol for m in mapped] == ["AAA~1"] and not unmapped
+    mapped, unmapped = map_splits(records[:1], spans[:1], {})
+    assert not mapped and unmapped == records[:1]
+
+
 def _capture(root: Path, results: list[dict], *, next_url=None) -> None:
     (root / "manifest").mkdir(parents=True, exist_ok=True)
     (root / "splits" / "20261224").mkdir(parents=True, exist_ok=True)

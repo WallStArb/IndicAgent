@@ -61,6 +61,24 @@ def parse_record(row: Mapping) -> VendorSplitRecord:
     return record
 
 
+def split_holder(
+    spans: Mapping[str, Sequence[tuple[str, date, date | None]]],
+    starts: Collection[tuple[str, date]],
+    ticker: str,
+    day: date,
+) -> str | None:
+    """The name a split of ``ticker`` executing on ``day`` belongs to. ``spans`` are the (symbol,
+    first, end) of each ticker, ``starts`` the (symbol, first) of every span. The vendor lists a split
+    that comes with a rename under the old ticker, on the first day of the new one, so a span that
+    ends that day still holds it when the same name goes on from there. A name that just ends does
+    not."""
+    held = spans.get(ticker, ())
+    for symbol, first, end in held:
+        if first <= day and (end is None or day < end):
+            return symbol
+    return next((s for s, _, end in held if end == day and (s, day) in starts), None)
+
+
 def map_splits(
     records: Iterable[VendorSplitRecord],
     spans: Sequence[tuple[str, str, date, date | None]],
@@ -75,21 +93,17 @@ def map_splits(
             stop = last + timedelta(days=1)
             end = stop if end is None else min(end, stop)
         by_ticker.setdefault(ticker, []).append((symbol, first, end))
+    starts = {(symbol, first) for symbol, _, first, _ in spans}
     mapped: list[MappedSplit] = []
+    seen: set[tuple[str, date, float]] = set()  # one split listed under both tickers of a rename
     unmapped: list[VendorSplitRecord] = []
     for record in records:
         day = record.execution_date
-        holder = next(
-            (
-                s
-                for s, first, end in by_ticker.get(record.ticker, [])
-                if first <= day and (end is None or day < end)
-            ),
-            None,
-        )
+        holder = split_holder(by_ticker, starts, record.ticker, day)
         if holder is None:
             unmapped.append(record)
-        else:
+        elif (key := (holder, day, round(record.factor, 6))) not in seen:
+            seen.add(key)
             mapped.append(MappedSplit(holder, record))
     return mapped, unmapped
 

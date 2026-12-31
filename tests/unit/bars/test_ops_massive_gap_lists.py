@@ -293,3 +293,15 @@ def test_two_rows_of_one_factor_close_together_are_a_duplicate_without_any_list(
     assert split_gap.duplicate_rows({"A": [(near, 2.0), (day, 2.0)]}).keys() == {"A"}
     assert split_gap.duplicate_rows({"A": [(day, 2.0), (day, 3.0), (day, 2.0)]}).keys() == {"A"}
     assert not split_gap.duplicate_rows({"A": [(day, 2.0), (far, 2.0), (near, 3.0)]})
+
+
+def test_a_split_on_a_rename_day_stays_with_the_name_and_a_dead_name_takes_none():
+    day = D("2026-12-22")
+    split = {"execution_date": "2026-12-22", "split_from": 30, "split_to": 1}
+    listed = [split | {"ticker": "OLD"}, split | {"ticker": "NEW"}]  # under both, still one split
+    renamed = [("AAA~1", "OLD", D("2020-01-01"), day), ("AAA~1", "NEW", day, None)]
+    for splits in (listed, listed[:1], listed[1:]):
+        rows, unmapped = split_gap.unrecorded(splits, renamed, {}, set(), day)
+        assert [r["symbol"] for r in rows] == ["AAA~1"] and not unmapped
+    rows, unmapped = split_gap.unrecorded(listed[:1], renamed[:1], {}, set(), day)
+    assert not rows and unmapped == listed[:1]

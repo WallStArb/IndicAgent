@@ -637,6 +637,12 @@ async def test_a_rename_carries_the_name_to_the_new_ticker_and_a_reopen_undoes_i
     assert rows[0]["i"] == rows[1]["i"]
     assert rows[1]["evidence"]["renamed_from"]["ticker"] == "ZZZ"
 
+    _exec("""INSERT INTO ohlcv_load (symbol, caller, loaded_at, detail)
+           SELECT 'ZZZ', 'massive-1d-load', now() - interval '2 hours', ticker_event_id::text
+             FROM ticker_event WHERE ticker = 'NEW'""")
+    with pytest.raises(InstallRefused, match="1 loads used its NEW span"):
+        await _end_span("ZZZ", "ZZZ", None, "the ruling was wrong")
+    _exec("DELETE FROM ohlcv_load")
     await _end_span("ZZZ", "ZZZ", None, "the ruling was wrong")
     assert await _live_hash() == before
 
