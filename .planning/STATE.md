@@ -22,11 +22,8 @@ Current position and standing rulings only. Phases: `ROADMAP.md`. Goals: `OBJECT
 
 - Words as typed: "1 yes 2 is there little value to understanding a singke securitues trebd? if the compute and storage
   costvdontvearn its place wevcan remove=dekete it  - it needs to earn its value".
-- 1, step as described: "delete the old market-regime rows and the unused macro table? Yes: they're exported, checked and
-  copied to the standby server, then deleted. They can't be recomputed, so that copy is the only way back."
-- 1 done 2026-12-26 18:32 EST: `market_regimes` (5,354,790 rows) and `macro_features` (5,977) exported to
-  `~/backups/oldregimes-20261226/`, verified by restore (no row differs either way), copied to the standby with hashes
-  checked there, then truncated; both tables stay, empty. Nothing wrote them since 2026-08-14.
+- 1 done 2026-12-26: `market_regimes` and `macro_features` are empty. They cannot be recomputed: the only copy is
+  `~/backups/oldregimes-20261226/` and its copy on the standby, so neither is ever cleaned up.
 - 2, on dropping the old per-stock trend regime values at the next rebuild: the lead reads it as conditional (remove only
   if they do not earn their compute and storage). Measured (todo 858): the trend HMM columns and `regime` label take about
   0.72 GB and about 5.3 core-hours a rebuild (estimate), nothing reads them for a decision and no sound result shows
@@ -108,8 +105,6 @@ also need to fix/correct our dividend data if you are planning to use it as a fe
 (`docs/plans/2026-12-24-dividend-data-fix.md`) follows the 442 read. Part C passed both blocks at 578452d18 on
 2026-12-26 (ledger 2026-12-26e); those records are void since 2026-12-30 (ledger 2026-12-30a) and Part C runs again.
 
-Todo 820 is merged (ledger 2026-12-25b); Part C is re-declared at the final head.
-
 Where 442 stands: todo 442 and `docs/plans/2026-12-05-path-to-first-frozen-book.md`. Unlanded:
 `wip/184-batch-prebuilt` (holds 184-13).
 
@@ -156,10 +151,9 @@ Everything under `data/` and `logs/` is git-ignored. Never delete `logs/research
 
 ## Process pointers
 
-- `.planning/todos/PRIORITIES.md` is the sole todo priority source; the research ledger is the sole verdict source.
-- Methodology changes go through `docs/plans/methodology-change-ledger.md`.
 - Owner confirmations for CLAUDE.md edits 5.64.12 and 5.64.13 and migration 689: `docs/operations/owner-action-sheet.md` section 21.
-- Data dictionary (todo 806a, closed 2026-12-19): feature definitions live in UCR; `tools/check_data_dictionary.py --live` (baseline 0, snapshot staleness check) at every landing that touches UCR feature rows or kernels; page `docs/reference/data-dictionary.md`; migration 688 applied live; label outputs `regime` and `regime_volatility` have no row by decision.
+- Data dictionary: run `tools/check_data_dictionary.py --live` at every landing that touches UCR feature rows or kernels (`docs/reference/data-dictionary.md`).
+
 ## Key decisions (load-bearing)
 
 - The HMM seed is APR `alpha.hmm.random_state` (initially 42): changing it invalidates every regime-derived output.
