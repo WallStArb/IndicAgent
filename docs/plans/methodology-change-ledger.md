@@ -4091,3 +4091,11 @@ allow a book this one declared price, no other window.
 building this entry.
 
 Looks charged: none.
+
+## 2026-12-31d: disclosure of reads during the fact check of the public overview (no look charged; no rule changed)
+
+While checking `docs/foundation/how-the-system-works.md`, a reviewing agent's reads printed recorded real result values
+its brief had barred (ledger 2026-12-26g, the family 1 verdict row, older feature IC notes and the N1 card), and the
+session checking its findings printed the family 1 verdict row, with its t and Sharpe figures. All were already recorded
+in the repository's documents; no result was computed, and no value or anything derived from one is in the overview.
+Looks charged: none. A preregistration that reuses family 1's or N1's members lists this entry under `informed_by`.
