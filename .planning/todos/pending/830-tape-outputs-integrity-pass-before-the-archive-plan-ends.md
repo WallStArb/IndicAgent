@@ -29,8 +29,19 @@ twice (sha256, then `gzip -t`), so run it as the one heavy job.
 
 ## Second copy
 
-- [ ] `data/massive/tapes` (593 GB) has no second copy, and after 2027-01-09 it cannot be re-fetched. Make one, or record
-      the owner's choice not to (owner call, open). Todo 737 is recompression, not a copy.
+- [x] Second copy of `data/massive/tapes`: ruled no. Owner, typed in the lead window about 07:58 EST 2026-12-28: "tapes
+      no". The question was whether to buy about 2 TB of storage for the standby. Do not ask again unless the owner raises it.
+
+Exposure accepted (disk read 2026-12-30): 593 GB on one disk of the primary host, 93 full trade days (243 GB) and 33 full
+quote days (350 GB), 2025-09-29 to 2026-12-03. A disk failure before 2027-01-09 costs a re-pull; after it the files are gone.
+The nightly mirror leaves this directory out, and none of the 93 trade days is among the 402 days in `tapes_windows_46`,
+so the window files do not stand in for them. The 33 quote days are the only quotes held (todo 840 took no sample); the
+spread figures of ledger 2026-12-19a could not be recomputed without them. The hash manifest detects damage, it does not
+restore a file.
+
+- [ ] After the `--hash` run, check the standby's copy of the window files against the same manifest.
+
+Todo 737 is recompression, not a copy.
 
 ## Status 2026-12-24: pull running with wider windows
 
