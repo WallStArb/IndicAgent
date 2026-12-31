@@ -50,6 +50,7 @@ from src.intelligence.research import (
     membership,
     short_interest_source,
     store,
+    window_source,
 )
 from src.intelligence.research import dividends as dividends_mod
 from src.intelligence.research import panel as panel_mod
@@ -1268,6 +1269,7 @@ async def build_panel(
     sources: Sequence[SourceRequest] | None = None,
     membership_inputs: MembershipInputs | None = None,
     axis: IntradayAxis | None = None,
+    window_min_bar_share: float | None = None,
 ) -> Path:
     """Fetch, grid, and write a content-hashed panel directory; returns its path.
     `manifest_extra` (for example the universe dimension) is merged into the manifest.
@@ -1286,7 +1288,9 @@ async def build_panel(
     it the bytes are those of every earlier snapshot. `axis` (intraday, todo 708) is the grid a
     chunked build shares, from `intraday_axis` over the whole universe. With `sources`, a whole
     source's finished stored-feature and kernel arrays stream through a spill directory under
-    `out_dir` (T9b), removed on success and on any refusal; it is never part of a snapshot."""
+    `out_dir` (T9b), removed on success and on any refusal; it is never part of a snapshot.
+    `window_min_bar_share` (a 1d spec's target_window, todo 442) adds the window_price array from
+    session_window_price (window_source)."""
     spill = None
     if sources:
         Path(out_dir).mkdir(parents=True, exist_ok=True)
@@ -1307,6 +1311,7 @@ async def build_panel(
             sources=sources,
             membership_inputs=membership_inputs,
             axis=axis,
+            window_min_bar_share=window_min_bar_share,
         )
     finally:
         if spill is not None:
@@ -1329,7 +1334,10 @@ async def _build_panel(
     sources: Sequence[SourceRequest] | None = None,
     membership_inputs: MembershipInputs | None = None,
     axis: IntradayAxis | None = None,
+    window_min_bar_share: float | None = None,
 ) -> Path:
+    if window_min_bar_share is not None and tf != "1d":
+        raise ValueError(f"the window price is daily, not {tf}")
     if axis is not None and tf == "1d":
         raise ValueError("an intraday axis was given for a 1d panel")
     registry = default_registry()
@@ -1402,6 +1410,9 @@ async def _build_panel(
                 tuple(r) for r in await pool.fetch(_VERDICTS_SQL, [f"{s}|{tf}" for s in requested])
             ],
         )
+        window_rows = None
+        if window_min_bar_share is not None:
+            window_rows = await pool.fetch(window_source.SQL, requested, lo.date(), hi.date())
         if dividends:
             div_sources = list(dividends_mod.COVERAGE_SOURCES)
             coverage_rows = await pool.fetch(_DIV_COVERAGE_SQL, requested, div_sources)
@@ -1526,6 +1537,17 @@ async def _build_panel(
                 **massive_lineage,
             },
         }
+    window_price = None
+    if window_rows is not None:
+        window_price, manifest["window_price"] = window_source.window_array(
+            window_rows,
+            session_dates(grid),
+            grid.symbols,
+            grid.close,
+            min_bar_share=window_min_bar_share,
+            start=lo.date(),
+            end_exclusive=hi.date(),
+        )
     sector_pit = None
     traded = traded_sessions(grid)
     if panel_mod.SECTOR_PIT in fields:
@@ -1592,6 +1614,7 @@ async def _build_panel(
         grid,
         manifest=manifest,
         sector_pit=sector_pit,
+        window_price=window_price,
         closes_at=closes_at,
         member=member,
         dollar_volume=dollar_volume,

@@ -308,6 +308,9 @@ async def _default_build(dsn: str, out_dir: Path, spec: FamilySpec) -> Path:
         dividends=spec.panel.total_return is not None,
         fields=_build_fields(spec),
         membership_inputs=membership_inputs,
+        window_min_bar_share=(
+            None if spec.panel.target_window is None else spec.panel.target_window.min_bar_share
+        ),
         **inputs,
     )
 
