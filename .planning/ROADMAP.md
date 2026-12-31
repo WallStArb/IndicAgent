@@ -44,8 +44,8 @@ Plans 01-10 complete.
 **Goal:** every look at the vintage is recorded and priced, and every book tests the construction. Plans 01-16
 complete; 17 and 18 wait on the first feature family. The StepM battery the counted read needed passed (ledger 2026-12-15c).
 
-- [ ] 187-17-PLAN.md - single_writer enforced by per-writer database roles (`wip/187-17-replan-1216`)
-- [ ] 187-18-PLAN.md - research package split and the terminology renames of design section 15 (`wip/187-18-design-draft`)
+- [ ] 187-17-PLAN.md - single_writer enforced by per-writer database roles
+- [ ] 187-18-PLAN.md - research package split and the terminology renames of design section 15 (design draft `.planning/phases/187-research-core-recipe-book-selection-construction/187-18-DESIGN-DRAFT.md`)
 
 ### Phase 188: Forward runner and capital tier
 

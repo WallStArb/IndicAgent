@@ -130,7 +130,7 @@ Done 2026-12-05: the frozen-verdict rule is refined and applied; the independent
 
 ## 15. The generated_family grammar's five design questions (todo 440, 2026-12-06)
 
-The design and preregistration draft (`docs/plans/2026-12-06-generated-family-grammar-prereg-draft.md`, on `wip/440-grammar-design`, reviewed by indicagent-68) fixes everything except five questions that are the owner's. Recommendations are the lane's; none is resolved by any session. Decide before the grammar's registration entry is filed (the re-pin window after the scope-all compute).
+The design and preregistration draft (`docs/plans/archive/2026-12-06-generated-family-grammar-prereg-draft.md`, reviewed by indicagent-68) fixes everything except five questions that are the owner's. Recommendations are the lane's; none is resolved by any session. Decide before the grammar's registration entry is filed (the re-pin window after the scope-all compute).
 
 1. Hard cap or count-and-price for emitted proposals. E18 and migration 516 removed the refusal past `alpha.research.budget_m` = 30: M is now the book-version power bar divisor and a disclosure count, and StepM prices every attempt. Should the machine's emitted families face the hard budget instead? Lead lane recommendation: current law; a cap on generated families while named families pass unpriced treats evidence asymmetrically.
 2. Intraday terminals in grammar v1. The design scopes v1 to daily OHLCV; intraday terminals would arrive as grammar v2 behind todo 748's book certificates. Recommendation: daily only in v1.
@@ -149,7 +149,7 @@ The combined-feature book's design draft (`docs/plans/2026-12-06-combined-featur
 
 ## 17. The scouting ladder's five design questions (todo 603, 2026-12-06)
 
-The design and preregistration draft (`docs/plans/2026-12-06-scouting-ladder-design-prereg-draft.md`, on `wip/603-ladder-design`) fixes the walk, the nine admission gates, the counting composition with the grammar's design, and the one-owner-per-step boundary. Five questions are the owner's; recommendations are the lane's. Decide before the first measured pass is registered (the re-pin window).
+The design and preregistration draft (`docs/plans/archive/2026-12-06-scouting-ladder-design-prereg-draft.md`) fixes the walk, the nine admission gates, the counting composition with the grammar's design, and the one-owner-per-step boundary. Five questions are the owner's; recommendations are the lane's. Decide before the first measured pass is registered (the re-pin window).
 
 1. Open again (2026-12-19): the plan is live to 2027-01-09, not lapsed about 2026-12-10 (owner correction; the tape listing returns sessions to 2026-12-17), and the sweep was not run (`docs/reference/data-adjacency-register.md`). Original question, the dated ticker overview sweep: shares outstanding and market cap as of past dates, about 362,010 requests and about 50 minutes at the measured 122 requests per second, against a plan then thought to lapse about 2026-12-10. Recommendation: run it before the plan ends on 2027-01-09; it is the only dated shares source in sight (the biotech charter's market-cap gap).
 2. The ladder's v1 clocks: daily only for symmetry with grammar v1, 60-minute and 15-minute walks behind todo 748's certificates. Recommendation: daily only in v1.
