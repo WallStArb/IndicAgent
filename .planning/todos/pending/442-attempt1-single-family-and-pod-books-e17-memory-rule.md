@@ -121,6 +121,12 @@ audit would refuse, and the bind tree cannot be rebased. Migration 691 waits for
 - [ ] Count the member cells with no exit inside the hold, by cause (delisting, total-return segment break), and
       disclose; no fit, no look. Today they score zero. Counted once under the old rule; re-count on the option A panel.
 
+## After the read
+
+- [ ] A book on the open-to-open target must charge the open half-spread. `runner._execution_window_refusal` (fill entry, rule 9)
+      ties only `mid_session` to a window target, so an open-to-open book that declares `close` still passes. Older than that
+      check; the daily blend is not affected.
+
 ## Records moved from STATE (2026-12-25)
 
 History as written at the time. The Order section above supersedes the order and head named here.
