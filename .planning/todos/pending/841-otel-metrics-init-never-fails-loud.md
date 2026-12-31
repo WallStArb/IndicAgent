@@ -24,3 +24,6 @@ The nearest alert cannot tell either: `indicagent-service-auditor` is disabled, 
       `indicagent-compression-auditor.service` (restart 10 s, five starts in 300 s) then stops retrying. Relax its start limit
       (`StartLimitIntervalSec=0`, as the service auditor) in the same landing; restart the auditor in a window where every
       `otel.py` importer is quiet.
+- [ ] 2026-12-31 review of the Redpanda watchdog's removal: nothing alerts on a hung Redpanda. Its healthcheck only marks the
+      container unhealthy, Prometheus does not scrape it, and `ConsumerLagHigh` reads a consumer metric. Add the alert before
+      any live service depends on the broker (no consumer group exists today).
