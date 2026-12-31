@@ -33,36 +33,19 @@ Current position and standing rulings only. Phases: `ROADMAP.md`. Goals: `OBJECT
   value; lead: the condition is met, drop them at the next rebuild after the 442 read, `regime_coverage_auditor` moved
   to `regime_volatility` first.
 
-## Owner rulings 2026-12-30 (typed in the chief window 17:50 EST, relayed; exact: "yes to all 3")
+## Owner rulings 2026-12-30 and 31 (typed in the chief or lead window; exact words quoted)
 
-- `closures`, step as described: reorganise three pieces of code so later small edits stop forcing long test reruns
-  (about 48 h and 35 h); about half a day of work and review, reversible; the 442 run starts up to half a day later.
-- `ban`, step as described: a strategy assembled from past results on the 2003 to 2025 data gets no pass on those years
-  and is tested only on new data going forward; strategies built from published research or inputs, the daily blend
-  included, are tested as today; loosening it later needs the owner. Ledger entry owed (reviewed).
-- `materiality` (the CLAUDE.md goal line sentence): ruled yes in the same words; typed in the lead window the same day
-  and added to CLAUDE.md (5.67.0).
-- Chief directives (typed in the lead window 2026-12-30): they count as the owner typing in the acting session (CLAUDE.md).
-- Unmerged branches (typed in the chief window 2026-12-30 18:52 EST, relayed; exact words: "cleanup allbthe unmerged get
-  this right"), step as described: the lead decides every unmerged branch, needed work is tested and merged, ideas get a
-  short note, the rest is deleted here and on GitHub; 442 needs and today's work stay. Landing list: todo 863.
-- `backup` (typed in the chief window, received by 2026-12-31 07:09 EST, relayed; exact words: "yes dekete backup"), question
-  as the lead put it: delete the 12-20 full database backup (90 GB, moved to the primary host on 12-31) once a fresh
-  backup has been taken and verified on the standby. It covers that one folder only. Not yet done.
-- `e17` and `midday` (typed in the chief window by 2026-12-31 09:21:30 EST, relayed; exact words: "both yes if its what
-  renaissance and jim simons would do"), after a bare "yes" and the chief asking for labels. As named to the owner: `e17`,
-  run the 2-day certification on made-up data and drop the blend if it fails; `midday`, the even average price from 10:00
-  to 15:30 for the first test, with the backup exit prices and two safeguards (untradeable exits marked 30% against the
-  position, and price impact at the intended size, result still positive under each before promotion); `midday` can change
-  until registration, not after. Lead judgement on the condition: both meet the project standard (the pass or drop rule is
-  fixed before the result; the fill is a neutral, tradeable baseline not picked from returns). This says nothing about what
-  any outside firm does. Not a hold lift.
-- `backup2` (typed in the chief window by 2026-12-31 10:01:42 EST, relayed; exact words: "delete all old backups we can
-  start fresh later when things are cleaned"): delete the 12-27 base on the standby and the 12-20 copy on the primary,
-  after the fresh base verifies. Bundles and archives in `~/backups` and `refs/keep` are not covered (asked separately).
-- `partc` (typed in the chief window, received by 2026-12-30 20:11:53 EST, relayed, exact: "partc yes"): the lead may
-  lift the rule that nothing changes the 442 book's 12-26 Part C before the read, so the closures move lands (ledger
-  2026-12-30a). Those Part C records are void; no look; the hold on charged attempts stays.
+- `ban` ("yes to all 3", 12-30): a strategy assembled from past 2003 to 2025 results gets no pass on those years and is
+  tested forward; published-research strategies, the blend included, as today. Ledger entry owed (reviewed).
+- Chief directives count as the owner typing (12-30, CLAUDE.md). `materiality` and `closures`: done.
+- `partc` ("partc yes", 12-30): the closures move lands; the 12-26 Part C records are void (ledger 2026-12-30a).
+- Unmerged branches ("cleanup allbthe unmerged get this right", 12-30): the lead decides each; landing list todo 863.
+- `e17` and `midday` ("both yes if its what renaissance and jim simons would do", 12-31 09:21 EST): run the 2-day
+  certification and drop the blend if it fails; fill at the 10:00 to 15:30 average, two promotion safeguards. Lead
+  judgement: both meet the project standard. `midday` can change until registration. Not a hold lift.
+- `backup` ("yes dekete backup") and `backup2` ("delete all old backups we can start fresh later when things are
+  cleaned", 12-31 10:01 EST): delete the 12-20 and 12-27 database backups after a fresh one verifies; bundles and
+  `refs/keep` not covered.
 
 ## Strategic plan (read first)
 
