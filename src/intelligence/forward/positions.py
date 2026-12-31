@@ -13,6 +13,7 @@ import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
+from functools import cached_property
 from types import MappingProxyType
 from typing import TypeGuard
 
@@ -55,7 +56,7 @@ class SignalRowRecord:
         object.__setattr__(self, "weights", MappingProxyType(dict(self.weights)))
         object.__setattr__(self, "db_symbols", MappingProxyType(dict(self.db_symbols)))
 
-    @property
+    @cached_property  # one calendar read per row, not one per tranche and day
     def late(self) -> bool:
         """The inputs arrived at or after the entry open, so no account could have traded them.
         The time of the computation does not matter. A night with no capture is not covered, and
