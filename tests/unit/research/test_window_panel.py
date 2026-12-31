@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from src.intelligence.research import dividends, guards, runner
+from src.intelligence.research import dividends, guards, runner, transforms
 from src.intelligence.research import panel as panel_mod
 from src.intelligence.research.window_target import target_span
 
@@ -49,14 +49,6 @@ def test_no_window_price_before_first_membership_reaches_s1():
     seen = runner._s1_input(_panel(member=member))
     assert np.isnan(seen.window_price[:10, 2]).all()
     assert np.isfinite(seen.window_price[10:, 2]).all()
-
-
-@pytest.fixture(autouse=True)
-def _no_residualisation(monkeypatch):
-    """S1 needs more history than this panel holds; the raw return is what is under test."""
-    monkeypatch.setattr(
-        transforms, "residual_returns", lambda raw, **k: SimpleNamespace(residual=raw)
-    )
 
 
 @pytest.fixture(autouse=True)
