@@ -86,6 +86,6 @@ The twelve preferred classes held on a CIK change wait on [862](862-identity-cle
       no longer flagged `CMSpB~201533`, `CMSpC~201533`, `EPpC` (release by hand after the ruling).
 - [ ] A name no longer flagged but still held is skipped by selection while the 5m gate still expects it
       (`ops_massive_load.py`, expected count): release it or fix the count.
-- [x] November 2026 5m loaded and recorded 2026-12-30, AAOX excluded (its hole and a 29-name split step: todo 650).
+- [x] November 2026 5m loaded and recorded 2026-12-30, AAOX excluded (its hole: todo 650).
 - [ ] First run: report any canonical row that changes value (SITM 2026-12-01 expected, a 3:1 rescale; say which side is
       right).
