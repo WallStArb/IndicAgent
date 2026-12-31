@@ -46,9 +46,10 @@ are then a longer daily history or stronger members.
 
 - [ ] The 547 hold (kept in [859](859-test-cadence-certified-shapes.md)): "Owner hold, S1 drift: the daily residual momentum
       members and `reversal_5_skip1` are not certified (S1 leaks a per-name drift); no real run of that family before an S1 from
-      the rebuilt table and a fresh pre-registration with a new seed base." Reversion reads the same residual. The rebuilt
-      table is the 1d rebuild swap of phase 186 (todo 441's status of 2026-10-31), not the data rebuild planned after the read;
-      the lead confirms that, and which S1 vintage counts, before the hold is called met. The ruling is recorded in the ledger before the hold is called met.
+      the rebuilt table and a fresh pre-registration with a new seed base." Reversion reads the same residual. What "the
+      rebuilt table" means is unruled: the phase 186 swap of the 1d table, or the data rebuild planned after the read. The lead
+      rules it, and which S1 vintage counts, with this book's preregistration (lead 2026-12-31), in the ledger, before the hold is
+      called met.
 - [ ] The refusal without the five gating cells is built (section "From 731").
 - [ ] The declared "assembled from results" field that the runner refuses on the tested years, owed before the first book
       registration after 442 (ledger 2026-12-30b). Not in the code today.

@@ -22,10 +22,12 @@ families able to run on those clocks. The 1d half is done. This is the one todo 
   rebuild.
 - The 1h and 5m data gate (K2.1) needs a dated pass or a named blocker by 01-15.
 - ROADMAP plans 184-12 and 186-28 belong to this work.
-- 596, 571 and 702 wait on the intraday run itself; 794 and the 748 battery runs have their own gates below.
+- 596's load-ledger fix comes before the rerun (lead ruling 2026-12-31), because the rerun reads the answered windows it
+  corrects. 571 and 702 wait on the intraday run itself; 794 and the 748 battery runs have their own gates below.
 
 ## Before launch
 
+- [ ] The load-ledger fix of "From 596" is landed: `answered_windows_5m` credits only completed asks on the asked window.
 - [ ] Intraday dry S0 build (row loss, chunk grid, feature timestamp matching on live data). ROADMAP 184-12: dry S0 on
       the rebuilt table; its intraday half follows this todo.
 - [ ] `184-12` runs clean before any counted test with an input member (was todo 588 part C). The static-gate question
@@ -38,8 +40,8 @@ families able to run on those clocks. The 1d half is done. This is the one todo 
       (`services/bar_derivation.py`, `_load_answered_windows`), so a no-trade 5m slot under Massive or Alpaca canonical
       flags its 15m and 1h bar partial. Read the same evidence as the audit (`answered_windows_5m`,
       `services/bar_integrity_intraday.py`) before the rerun reads the flag (was todo 567; how many bars carry it is not
-      counted). This conflicts with "From 596": that function also counts the whole range of an applied Alpaca load as
-      answered, and 596's fix waits for the run. For the lead to rule.
+      counted). After the fix of "From 596": until then that function counts the whole range of an applied Alpaca load as
+      answered.
 - [ ] AAOX: the split is recorded, but [650](650-forward-feed-covers-a-quarter-of-the-stage-2-members.md) still holds a
       5m hole for 11-16 to 11-30 and says a November 5m load needs AAOX in `--exclude-file`.
 - [ ] C6: recount n_looks per timeframe with `tools/sweep_nlooks.py` on the launch head and append an increment ledger
@@ -108,8 +110,8 @@ and pin tables: `git show 940b5d2fa:.planning/todos/pending/584-corpus-rerun-fix
 
 ## From 596: the Alpaca 5m load ledger claims coverage nobody asked for
 
-Gate: the intraday run is done; then the reader switch and the `LOAD_COVERAGE_*` deletion happen together. It feeds
-`verdict_gate`, which sits on the corpus path. The truthful ledger is on main (migration 581, view
+Gate: after the 442 read and its segment replay, and before the intraday rerun (lead ruling 2026-12-31; it used to wait for the
+run). The reader switch and the `LOAD_COVERAGE_*` deletion happen together. It feeds `verdict_gate`, which sits on the corpus path. The truthful ledger is on main (migration 581, view
 `ohlcv_ask_current`, read by `services/corpus_rerun_data_gate.py`) and the re-ask of all 1,529 names is recorded as
 complete (21,439 complete asks). Canonical 5m is Massive to 2026-11-16, so only Alpaca-era sessions after it are
 affected.
