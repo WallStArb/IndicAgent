@@ -667,7 +667,7 @@ class PositionLimitSpec(BaseModel):
     model_config = _STRICT
     book_gross_usd: float = Field(gt=0)
     max_position_adv_fraction: float = Field(gt=0, le=1)
-    execution_window: Literal["open", "close"]
+    execution_window: Literal["open", "mid_session", "close"]
 
 
 class BookSpec(BaseModel):

@@ -325,7 +325,7 @@ _POSITION_LIMIT = (
     "position_limit:  # ledger 2026-12-26b: the net-expectation series only\n"
     "  book_gross_usd: 1000000.0\n"
     "  max_position_adv_fraction: 0.01  # of median daily dollar volume, excess clipped\n"
-    "  execution_window: open\n"
+    "  execution_window: mid_session  # 10:00 to 15:30, where the target fills\n"
     "# the universe's security_type is each name's current one, not point in time\n"
 )
 

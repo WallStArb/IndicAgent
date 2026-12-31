@@ -485,6 +485,8 @@ def test_the_position_limit_is_in_the_hashed_recipe(tmp_path, member_set):
     loaded, _ = _write(tmp_path, member_set)
     book = loaded.model
     assert book.position_limit.max_position_adv_fraction == 0.01
+    assert book.position_limit.execution_window == "mid_session"
+    assert loaded.families[0].model.panel.target_window is not None
     assert "not point in time" in (tmp_path / gen.BOOK_PATH).read_text()
     looser = book.model_copy(
         update={

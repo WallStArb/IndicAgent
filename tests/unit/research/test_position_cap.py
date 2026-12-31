@@ -220,6 +220,28 @@ def test_a_predicate_panel_without_every_dollar_volume_is_refused_before_any_sta
     assert runner._position_limit_refusal(spec, none) is None
 
 
+@pytest.mark.parametrize("window", ["open", "mid_session", "close"])
+@pytest.mark.parametrize("target", [None, object()])
+def test_a_book_is_charged_where_its_target_fills(window, target):
+    book = types.SimpleNamespace(
+        book="b", position_limit=CONFIG.model_copy(update={"execution_window": window})
+    )
+    spec = types.SimpleNamespace(panel=types.SimpleNamespace(target_window=target))
+    refused = runner._execution_window_refusal(book, spec) is not None
+    assert refused == ((window == "mid_session") != (target is not None))
+    book.position_limit = None
+    assert runner._execution_window_refusal(book, spec) is None
+
+
+def test_the_committed_calibration_is_measured_in_every_execution_window():
+    for window in ("open", "mid_session", "close"):
+        PositionLimitSpec(
+            book_gross_usd=1e6, max_position_adv_fraction=0.01, execution_window=window
+        )
+        assert not CALIBRATION.windows[window].band_assumed
+        assert CALIBRATION.half_spread_bp(1e6, window, 0.75) > 0
+
+
 def test_a_member_month_without_a_dollar_volume_is_refused_from_the_ledger_rows():
     day = datetime.date(2024, 1, 31)
     inputs = types.SimpleNamespace(

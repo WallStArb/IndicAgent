@@ -7,8 +7,8 @@ book of `book_gross_usd` gross. The excess is dropped, not redistributed, and gr
 turnover and cost all come from the clipped positions. A row's book is a tranche of the gross,
 so a name's clipped weight bounds what it holds across overlapping tranches too.
 
-Cost is the 2026-12-19a quoted half-spread of the name's dollar-volume bucket in the execution
-window, on each side of the tranche's round trip (the turnover convention of
+Cost is the quoted half-spread of the name's dollar-volume bucket in the execution window, measured
+on common stock and ADR over three 2026 days (scripts/research/window_spread_table.py), on each side of the tranche's round trip (the turnover convention of
 `evidence.turnover_per_session`). Sell fees, impact and borrow are not charged. The gross return
 is the book test's residual forward return.
 """
@@ -26,7 +26,7 @@ from src.intelligence.research.spec import PositionLimitSpec
 from src.intelligence.trading_cost import BPS, SpreadCalibrationSpec
 
 CALIBRATION_PATH = (
-    Path(__file__).resolve().parents[2] / "docs/research/trading-cost-calibration-2026-12-19.json"
+    Path(__file__).resolve().parents[2] / "docs/research/window-half-spread-2026-12-31.json"
 )
 QUANTILES = (0.5, 0.75)  # the calibration's across-name median and upper quartile, both reported
 _BLOCK_ROWS = 256

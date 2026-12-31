@@ -2816,6 +2816,17 @@ def _dollar_volume_refusal(inputs: snapshot.MembershipInputs) -> str | None:
     return f"{unknown} member months have no dollar volume" if unknown else None
 
 
+def _execution_window_refusal(book: BookSpec, spec: FamilySpec) -> str | None:
+    """Why the book's cost window is not where its target fills, or None: the mid-session target
+    pays the mid-session half-spread, and no other target does (ledger 2026-12-26b condition 2)."""
+    if book.position_limit is None:
+        return None
+    charged = book.position_limit.execution_window
+    if (charged == "mid_session") == (spec.panel.target_window is not None):
+        return None
+    return f"book {book.book} charges the {charged} half-spread, not its target's"
+
+
 def _position_limit_refusal(spec: FamilySpec, panel: Panel) -> str | None:
     """Why the position limit could not be judged on this panel, or None. A predicate book needs
     a positive dollar volume for every member session."""
@@ -2863,6 +2874,8 @@ async def run_book(
                 f"book {book.book}: an eligibility predicate needs the spec's position_limit "
                 "and a net-expectation series to judge it (ledger 2026-12-26b)"
             )
+    if real and (problem := _execution_window_refusal(book, fam0)):
+        raise RunRefused(problem)
     horizon_rule = _horizon_rule(book)
     kind = _combiner_kind(book)
     ridge_multi = kind == "ridge_multi"
