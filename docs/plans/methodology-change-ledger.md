@@ -3946,3 +3946,145 @@ replays the committed captures 13a8247b3f76 and 1bee60d66539. The rules and waiv
 Still owed. After the dividend rebuild Arm 1 needs a new source record (todo 846).
 
 Looks charged: none.
+
+## 2026-12-31c: the daily blend enters and exits at the mid-session average of 5-minute closes, with a fixed rule for a missing price (changes a book target; owner ruling; amends the executable-return rule for this book; no look)
+
+Owner's words, typed in the lead window 2026-12-28, typos as typed. About 07:00 EST: "no trading right at the open or right at the
+close3 you get caught in inefficiencies we have found edge in". About 07:10: "that was my point so if we have found edge taking
+advantage of the action forced buyers and sellers create why would we try to use that as optimized entry/exit for other
+strategies". About 07:40: "optimal and suboptimal entry/exits could be intraday".
+
+The window. The words exclude the open and the close and name no window. The lead chose 10:00 to 15:30 New York as the default and asked
+the owner as `midday`. Answer, typed in the chief window by
+2026-12-31 09:21:30 EST and relayed by the chief, exact: "both yes if its what renaissance and jim simons would do". It came after a
+bare "yes" and the chief asking for labels, and covers `e17` and `midday`. `midday` as named to the owner: the even average price from
+10:00 to 15:30 for the first test, with the backup exit prices and two safeguards (untradeable exits marked 30% against the position, and
+price impact at the intended size, the result still positive under each before promotion); it can change until registration, not after.
+The lead's judgement on the condition: it meets the project standard, because the fill is a neutral, tradeable baseline not picked from returns.
+That says nothing about what any outside firm does. It is not a hold lift.
+
+What had been observed. No result of this book, and no return on the window price. The book is informed by earlier looks, which its proposal
+lists for `informed_by`: the 1,896 counted looks and the selection read of 2026-12-16. The owner's words speak of edge already
+found around the open and the close. The window was not compared with another by return, so it is not a choice picked from results,
+but it was not made before any data was seen either.
+
+Who decided what. The owner's words exclude trading right at the open and right at the close, and nothing more. The lead set the rest:
+the window's bounds, the 20% floor, the exit order, the 5-session wait and both limits of rule 7. **The exit at a daily close in rule 5 is the
+lead's exception to the owner's words**: when the window price of the exit session is missing, the position is priced at a
+close, the time the owner said not to trade. It is kept because a price is needed for a position already held and dropping
+the row would hide the loss. No entry uses it, and the dry S0 counts how often it happens, by year. The owner was told of the backup exit prices
+with `midday` and said yes.
+
+**The rule.** It applies to the daily blend (todo 442) at its rebuilt head, and to a later daily book only if its registration
+declares it. Signal at the close of session T, hold h = 5 sessions.
+
+1. Window price. The equal-weighted mean of the closes of the 5-minute bars that traded (volume above zero) and start at or after
+   the session's open plus 30 minutes and before its close minus 30 minutes: 10:00 to 15:30, 66 bars, on a full day. An early
+   close moves the end. No filled or placeholder bar counts.
+2. Source and basis. The raw 5-minute bars, put through the same source selection and split adjustment as canonical 5-minute bars,
+   in one derived table (`session_window_price`, migration 713) with one writer. Canonical 5-minute bars are not read. Each price is
+   checked against that session's canonical daily bar. An average more than 50 bp outside the day's low and high is not
+   written, nor one for a session with no daily bar. A session no recorded load vouches for is held out, and a name whose identity is in doubt has no
+   window prices. A name is also left with no window prices when an average misses that range by a split-sized ratio, or when its last
+   5-minute close differs from the daily close by one steady ratio, more than 200 bp off, for 20 sessions in a row.
+3. Floor. A name-day with fewer than 20% of the window's scheduled bars has no window price: 14 of 66 passes on a full day.
+4. Entry. The window price of session T+1. No price there: the order did not fill, so the row has no return, and nothing
+   is renormalised. The weight stands: the test statistic scores the name as zero that session, and the net figures earn zero on it and still charge the
+   spread and the impact.
+5. Exit, the first that exists: the window price of session T+6; that session's daily close; the first daily close in the next 5
+   sessions, T+7 to T+11; the last daily close from T+1 through T+5. These are the only uses of a daily close in the target. A late
+   exit is counted on its own signal row.
+6. Target. The log of the exit price over the entry price, on the total-return basis the book declares. The last 11 signal rows of
+   the panel have none. A name whose series is split at a suspect dividend or a coverage gap exits at its last close before the
+   split.
+7. Limits by calendar year; a year over either refuses the run and goes to the lead. Late exits (after T+6, including a name halted
+   past the wait): at most 0.5% of entered name-days. Name-days with a daily close and no window price: at most 2%. A name that stops
+   trading and a split segment that ends are outside the 0.5% and are counted on their own. Both limits were set
+   before any panel with window prices was read, and neither is revised after the dry S0. Basis of the 2%: the 5-minute bar counts of 2026-12-28 (see
+   "Why 20%"), where the worst year, 2021, had about 0.9% of name-days under the floor. The 0.5% is the lead's judgement; no
+   measurement stands behind it.
+8. Spans. The combiner embargo, the causality probe and the factor-loading lag take 11 sessions (1 to entry, 5 held, 5 of wait). The
+   inner cross-validation purge is 10 rows each side, and the E17 memory adds 10 sessions to the longest input. The overlap lag
+   stays 4. The study behind that is stated in the registration.
+9. Cost. Promotion charges the mid-session half-spread of `docs/research/window-half-spread-2026-12-31.json` by dollar-volume bucket, as
+   ledger 2026-12-26b condition 2 requires ("each name's cost taken at the book's own execution window"). Costs never enter the
+   test statistic. A real book is refused before the ledger when it
+   charges mid_session without a window target, or a window target with any other charge. The refusal covers only that: an
+   open-to-open book that declares close still passes, as before. Nor does it reach a book with no position limit. The daily blend is not affected; todo 442 holds the fix for after
+   its read. **The upper quartile (p75) judges promotion** and the median is printed
+   (lead ruling 2026-12-31, before any result of the book): the unified design (section 7.3 and decision E18) asks for a conservative quantile, so this loosens nothing. Code: commit `1a298a1b1`.
+
+**Not changed.** IC targets stay open to open (`panel.forward_returns`), as does every book that does not declare the rule. The 95%
+bar, StepM selection and the hold on charged attempts stand. The E17 and Part C nulls build targets open to open; the registration
+discloses it.
+
+**Standing of earlier text.** The executable-return rule says open to open. For a book that declares this rule it reads: the
+book's declared window price of session T+1 to its declared exit price, both formed after the signal. Page 2 of
+`docs/plans/2026-12-27-442-universe-and-fill-proposal.md` recommends a fill at the next session's closing auction; that recommendation is not
+adopted.
+
+**What the rule can flatter.** A name that trades for a few minutes on T+1 and then halts on news falls under the floor, so an order
+that would have part filled becomes no position. A last-close exit books no loss after a halt or a delisting. A mean of closes is
+not a fill: it assumes orders spread evenly over the window and carries no price impact. Promotion charges impact and the 30% exit
+mark separately, as the registration states. The first two are counted by year in the
+dry S0.
+
+**Cost of the window.** Quoted half-spread in bp, common stock and ADR, the mean of three days' figures (2026-04-15, 2026-11-17, 2026-11-24;
+1,143 to 1,178 names a day). The first two rows weight names by the 3,645 members at the last month-end before 2025-12-22.
+
+| | Open 09:30 to 10:00 | Window 10:00 to 15:30 | Close 15:30 to 16:00 | Names |
+|---|---|---|---|---|
+| Name-weighted median | 35.48 | 11.01 | 6.73 | 3,645 |
+| Name-weighted p75 | 70.80 | 21.19 | 13.20 | |
+| Median, under $2.5M | 100.40 | 37.49 | 26.73 | 533 |
+| $2.5 to 5M | 69.12 | 22.87 | 15.22 | 373 |
+| $5 to 10M | 53.22 | 17.57 | 11.44 | 418 |
+| $10 to 15M | 53.80 | 16.51 | 10.88 | 248 |
+| $15 to 25M | 45.40 | 12.27 | 7.50 | 346 |
+| $25 to 50M | 39.52 | 9.55 | 5.65 | 441 |
+| $50 to 100M | 37.18 | 10.36 | 5.77 | 433 |
+| $100 to 250M | 21.75 | 6.64 | 3.85 | 441 |
+| Over $250M | 10.85 | 3.89 | 2.40 | 412 |
+
+**What the charge was and is.** Until `1a298a1b1`, earlier the same day, the book's spec charged the open window of ledger 2026-12-19a's calibration, whose bucket
+medians mix funds with stocks and whose p75 at the open was assumed, not measured. Bp, one side:
+
+| Dollar volume a day | Charged before, median | Charged now, median | Before, p75 | Now, p75 |
+|---|---|---|---|---|
+| Under $2.5M | 25.65 | 37.49 | 61.18 | 70.63 |
+| $2.5 to 5M | 23.15 | 22.87 | 47.63 | 40.46 |
+| $5 to 10M | 26.46 | 17.57 | 50.36 | 26.53 |
+| $10 to 15M | 22.08 | 16.51 | 46.50 | 26.71 |
+| $15 to 25M | 24.94 | 12.27 | 44.48 | 18.96 |
+| $25 to 50M | 20.91 | 9.55 | 40.02 | 17.96 |
+| $50 to 100M | 24.22 | 10.36 | 48.84 | 17.18 |
+| $100 to 250M | 16.84 | 6.64 | 28.36 | 10.53 |
+| Over $250M | 7.61 | 3.89 | 13.57 | 6.37 |
+
+This lowers the charge for most names and raises it for the thinnest. It carries out 2026-12-26b condition 2 and, for the table alone, loosens no rule (lead ruling
+2026-12-31, made before any result of the book). Condition 3 is still owed before promotion: the spread re-measured on every full quote day
+held, at least 30 with at least 2 stress days, as the registration states. 2026-12-19a's figures stand as recorded.
+
+**Why 20%.** Counts of 5-minute bars only, no price read: common stock and ADR, 62 full-day sessions (the first of January, April, July
+and October, 2010 to 2025), 189,614 name-days. The floor keeps 99.6% of name-days: 98.4% under $2.5M a day, at least 99.6% in every other
+bucket, 99.1% to 99.8% in every year. A floor of 50% keeps 97.2% (88.7% under $2.5M) and one of 80% keeps 89.0% (60.7%).
+
+**Why not a price made from the daily bar.** It is not executable, and members built from the daily bar's shape could predict where the
+close sits in the range. The best of three stand-ins, (high + low + close) / 3, missed the window average by 31 bp at the median and 96
+bp at p90 (73,940 name-sessions, 2017 to 2025, unsigned differences within one session).
+
+**Limits of the evidence.** Three quote days, none under stress, all after `oos_start` (costs only).
+
+**Record.** `scripts/research/quote_half_spread.py` and `scripts/research/window_spread_table.py`, commit `1b3660658`; the table,
+commit `1a298a1b1`. The per-name files are
+vendor data and stay under `data/` with a summary card. The bar counts and the stand-in errors came from one-off scripts that are
+not committed; the figures here are their record.
+
+**Restated in the same commit:** the executable-return lines of `.claude/rules/research.md`, `docs/foundation/north-star-truths.md`,
+`docs/foundation/ic-measurement-methodology.md`, `docs/foundation/glossary.md` (the retired target table) and `.planning/STATE.md`. They
+allow a book this one declared price, no other window.
+
+**Moves.** The 442 spec, its E17 certificate, Part C and the power record, all rerun at the rebuilt head. No return was read in
+building this entry.
+
+Looks charged: none.

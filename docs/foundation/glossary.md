@@ -1097,7 +1097,7 @@ FeatureFactory is organized into cadence-matched tiers: bar-level (I1, I2, most 
 
 The table held executable forward returns computed from `market_data_ohlcv` via LEAD() window functions. One row per (symbol, tf, bar_ts). Stored log returns at four lookahead windows (1/5/20/60 bars), completeness flags (was the return window complete or did we hit end-of-data?), and gap flags (was there a market-hours gap before the entry bar?).
 
-The return formula is executable and survives in the kernel: `ln(open[T+N+1] / open[T+1])` — entry at open of T+1 (first executable bar), exit at open of T+N+1. Not `close[T] to close[T+N]`, which includes the unexecutable observation price as the entry.
+The return formula is executable and survives in the kernel: `ln(open[T+N+1] / open[T+1])` — entry at open of T+1 (first executable bar), exit at open of T+N+1. Not `close[T] to close[T+N]`, which includes the unexecutable observation price as the entry. A book may declare the session window price instead (ledger 2026-12-31c).
 
 **Not:** a backtest. Labels are computed on actual historical prices, not simulated fills.
 

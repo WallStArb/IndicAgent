@@ -110,7 +110,7 @@ Where 442 stands: todo 442 and `docs/plans/2026-12-05-path-to-first-frozen-book.
 
 Owner rulings on order and ideas: a daily book comes before intraday (2026-12-24, "yes"). 2026-12-25, edge session: the owner's idea ("am gaps and buying pressure based on fund or market mechaincs") may be explored and canon must not rule it out; no rule changed, no hold lifted; what a count of it needs is in `docs/ideas/2026-12-25-price-time-ideas.md`.
 847: 442 is hard to promote at the open unless its forecast changes very slowly (synthetic cost screen, todo 847); no change to Part C or the read; the fill target is ruled (below), ahead of the read.
-Fill (owner 2026-12-28 about 07:00 EST, lead window: no fills right at the open or right at the close). The lead's rulings of 14:10 to about 15:30 EST carry it out: the 442 book target is ln(w[T+1+h] / w[T+1]), w the mean 5-minute close from open plus 30 minutes to close minus 30, one derived table from raw 5-minute bars (no stored 1-minute bars; missing below 20% of the window's bars, 14 of 66 on a full day); IC targets stay open to open. Ledger entry owed before the 442 registration.
+Fill (owner 2026-12-28 about 07:00 EST, lead window: no fills right at the open or right at the close). The lead's rulings of 14:10 to about 15:30 EST carry it out: the 442 book target is ln(w[T+1+h] / w[T+1]), w the mean 5-minute close from open plus 30 minutes to close minus 30, one derived table from raw 5-minute bars (no stored 1-minute bars; missing below 20% of the window's bars, 14 of 66 on a full day); IC targets stay open to open. Filed as ledger 2026-12-31c.
 Security window (port binds, SSH key-only, Grafana password, Cloudflare check): deferred until after the 442 read (owner 2026-12-24, todo 833).
 
 Before the 442 bind: a dry S0 build of the book's exact panel at the bind commit, and a rehearsal that passes at the final head before Part C (ledger 2026-12-24e; scope declaration and order in todo 442). The registration entry lists the ridge-floor refits by date (todo 442).
@@ -157,7 +157,7 @@ Everything under `data/` and `logs/` is git-ignored. Never delete `logs/research
 ## Key decisions (load-bearing)
 
 - The HMM seed is APR `alpha.hmm.random_state` (initially 42): changing it invalidates every regime-derived output.
-- Executable returns only, open to open: `panel.forward_returns` is the one target definition (IC targets stay open to open; the 442 book target follows the Fill ruling above); new code never
+- Executable returns only, open to open: `panel.forward_returns` is the one target definition (IC targets stay open to open; the 442 book target follows ledger 2026-12-31c); new code never
   reads a target table.
 
 - `ON CONFLICT` on partial indexes in TimescaleDB: column list plus WHERE clause, not `ON CONSTRAINT`.

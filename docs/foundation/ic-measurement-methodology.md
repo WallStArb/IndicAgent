@@ -5,7 +5,7 @@
 
 ## Invariants
 
-- Executable returns only. Every target is `panel.forward_returns`, `ln(open[T+N+1] / open[T+1])`: market-on-open entry and exit. `ln(close[T+N] / close[T])` captures untradeable overnight gaps and overstates IC. The package never computes a return itself (`targets.py`).
+- Executable returns only. Every IC target is `panel.forward_returns`, `ln(open[T+N+1] / open[T+1])`: market-on-open entry and exit. `ln(close[T+N] / close[T])` captures untradeable overnight gaps and overstates IC. A book may declare the session window price instead (ledger 2026-12-31c); IC targets stay open to open. The package never computes a return itself (`targets.py`).
 - No lookahead. Panels end at `alpha.validation.oos_start`; the kernel leaves the last `1 + horizon` rows NaN, so no exit row reaches the panel end. The writer refuses any row whose `training_window_end` is at or after `oos_start`.
 - A missing value is NaN, never filled. A NaN IC is stored as NULL. A traded bar with no `feature_vectors` row is not an observation.
 - Every tunable is an APR key handed in through `MeasureParams` (each field classified computational, which moves a stored value and belongs in a unit's identity, or operational, which cannot). No numeric literal lives in the package.

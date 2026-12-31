@@ -57,9 +57,9 @@ A return measured at a closing price nobody could have traded at makes an idea l
 
 An effect that is real but too small to survive cost is not an edge. It is an interesting fact.
 
-Where it shows up: Entries and exits use the next opening price. A result that needs a trade that could not have happened is discarded.
+Where it shows up: Entries and exits use the next opening price, or for a book that declares it the next session's window price. A result that needs a trade that could not have happened is discarded.
 
-Enforced by: `panel.forward_returns` targets are `ln(open[T+N+1] / open[T+1])`, market-on-open entry and exit; promotion needs positive net expectation (E18).
+Enforced by: `panel.forward_returns` targets are `ln(open[T+N+1] / open[T+1])`, market-on-open entry and exit, except a book that declares the session window price (ledger 2026-12-31c); promotion needs positive net expectation (E18).
 
 ### 4. Only what was knowable at the time
 
