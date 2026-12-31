@@ -1,0 +1,44 @@
+# promtool test rules production/alertmanager-rules.postgres.test.yml  (run from production/)
+# DeadTupleRatioHigh: only a table autovacuum should have cleaned by now, and big enough to matter.
+rule_files:
+  - alertmanager-rules.yml
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      # a small compressed chunk after a rewrite: 83% dead, 1,700 rows
+      - series: 'pg_stat_user_tables_n_dead_tup{relname="chunk"}'
+        values: '1700x30'
+      - series: 'pg_stat_user_tables_n_live_tup{relname="chunk"}'
+        values: '340x30'
+      # under autovacuum's own 20% trigger: nothing is late
+      - series: 'pg_stat_user_tables_n_dead_tup{relname="under"}'
+        values: '1000000x30'
+      - series: 'pg_stat_user_tables_n_live_tup{relname="under"}'
+        values: '9000000x30'
+      # past the trigger and large: autovacuum is not keeping up
+      - series: 'pg_stat_user_tables_n_dead_tup{relname="late"}'
+        values: '3000000x30'
+      - series: 'pg_stat_user_tables_n_live_tup{relname="late"}'
+        values: '6999999x30'
+      # live and dead counts reset by a crash: 4 GB of table for 180,000 counted rows
+      - series: 'pg_stat_user_tables_n_dead_tup{relname="reset"}'
+        values: '150000x30'
+      - series: 'pg_stat_user_tables_n_live_tup{relname="reset"}'
+        values: '30000x30'
+      - series: 'pg_stat_user_tables_table_size_bytes{relname="chunk"}'
+        values: '1000000x30'
+      - series: 'pg_stat_user_tables_table_size_bytes{relname="under"}'
+        values: '1000000000x30'
+      - series: 'pg_stat_user_tables_table_size_bytes{relname="late"}'
+        values: '1000000000x30'
+      - series: 'pg_stat_user_tables_table_size_bytes{relname="reset"}'
+        values: '4000000000x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: DeadTupleRatioHigh
+        exp_alerts:
+          - exp_labels: {severity: warning, relname: late}
+            exp_annotations:
+              summary: "Autovacuum is behind on late: over 25% dead rows"
+              description: "30% dead on late, past autovacuum's default 20% trigger. Look for a long transaction or replication slot holding old rows (pg_stat_activity.backend_xmin), then VACUUM (ANALYZE) it."

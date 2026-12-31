@@ -31,7 +31,7 @@ One per lead session, so the loop resumes after a usage-window stop. At start an
 stale one, create one only if none is left. Its prompt is this text and nothing else; state lives in the files it names:
 
 > Lead heartbeat. Run `.venv/bin/python tools/harness_signals.py --lead-idle`; exit 1 names an idle worker: give it a
-> lane first. Then run one lead-loop cycle from step 1. If nothing changed, say so in one line.
+> lane first; look into any new `ALERT` line. Then run one lead-loop cycle from step 1. If nothing changed, say so in one line.
 
 An idle session is the lead's failure (owner 2026-12-20).
 

@@ -26,6 +26,12 @@ GIT_ENV = {
 }
 
 
+@pytest.fixture(autouse=True)
+def _no_live_alertmanager(monkeypatch):
+    """`--lead-idle` runs here never ask the host's Alertmanager."""
+    monkeypatch.setattr(hs, "ALERTMANAGER_URL", "http://127.0.0.1:9")
+
+
 def _record(pid: int, cwd: str, status: str, proc_start: str, **extra) -> dict:
     base = {
         "pid": pid,
@@ -1001,3 +1007,60 @@ def test_two_or_more_idle_counts_only_the_overlap():
     end = hs._parse("2026-12-26T00:00:00Z")
     assert hs.multi_idle_minutes([snap], start, end) == hs.HOLD.total_seconds() / 60
     assert hs.multi_idle_minutes([snap], start, end, at_least=3) == 0.0
+
+
+def _firing(name: str, severity: str = "warning", since: str = "2026-11-27T20:10:00.1Z", **labels):
+    return {
+        "labels": {"alertname": name, "severity": severity, **labels},
+        "annotations": {"summary": f"{name} summary"},
+        "startsAt": since,
+    }
+
+
+def test_every_firing_alert_is_its_own_line_but_the_ones_a_todo_tracks() -> None:
+    """No receiver delivers an alert (2026-12-31), so the heartbeat is where one is read."""
+    alerts = [
+        _firing("DeadTupleRatioHigh", relname="chunk"),
+        _firing("CompressionCoverageGap", table="t"),
+        _firing("OneshotJobFailed", job_name="b"),
+        _firing("OneshotJobFailed", job_name="a", since="2026-11-27T19:00:00Z"),
+        _firing("BorrowCaptureMissed"),
+        _firing("ServiceUpAbsent", "critical"),
+    ]
+    del alerts[4]["labels"]["severity"]
+    assert hs.alert_lines(alerts) == [
+        "ALERT critical ServiceUpAbsent since 2026-11-27T20:10Z: ServiceUpAbsent summary",
+        "ALERT none BorrowCaptureMissed since 2026-11-27T20:10Z: BorrowCaptureMissed summary",
+        "ALERT warning OneshotJobFailed since 2026-11-27T19:00Z: OneshotJobFailed summary",
+        "ALERT warning OneshotJobFailed since 2026-11-27T20:10Z: OneshotJobFailed summary",
+        "alerts: 4 of 6 firing listed",
+    ]
+
+
+def test_no_alert_that_matters_still_states_the_count() -> None:
+    assert hs.alert_lines([_firing("DeadTupleRatioHigh")]) == ["alerts: 0 of 1 firing listed"]
+
+
+def test_an_alertmanager_that_does_not_answer_is_named_never_read_as_quiet() -> None:
+    (line,) = hs.firing_alert_lines("http://127.0.0.1:9")
+    assert line.startswith("ALERTS UNREADABLE: http://127.0.0.1:9")
+
+
+def test_a_cut_off_answer_is_unreadable_not_a_crash(monkeypatch) -> None:
+    def cut(*_a, **_k):
+        raise hs.HTTPException("IncompleteRead")
+
+    monkeypatch.setattr(hs.urllib.request, "urlopen", cut)
+    assert hs.firing_alert_lines()[0].startswith("ALERTS UNREADABLE")
+
+
+def test_the_lead_idle_run_prints_the_alerts_and_its_exit_code_stays_the_idle_workers(
+    monkeypatch, capsys, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(hs, "sessions", lambda *_a: ([], 0))
+    monkeypatch.setattr(hs, "worktrees", lambda _root: [])
+    monkeypatch.setattr(hs, "claimable_now", lambda *_a: (0, None))
+    monkeypatch.setattr(hs, "WAITERS_DIR", tmp_path)
+    monkeypatch.setattr(hs, "firing_alert_lines", lambda: ["ALERT critical X since t: y"])
+    assert hs.main(["--lead-idle"]) == 0
+    assert "ALERT critical X since t: y" in capsys.readouterr().out

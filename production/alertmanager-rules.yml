@@ -46,15 +46,21 @@ groups:
       - alert: DeadTupleRatioHigh
         # series come from the 5-minute postgres-tables job (todo 443): one scrape
         # interval of `for` keeps the alert meaningful at that cadence
+        # Autovacuum starts at 20% dead by default, so a lower ratio is normal, and small tables do not
+        # matter. The last line drops counts a crash reset: over 8 kB of table a counted row is more
+        # than a page a row holds (105 false alerts on 2026-12-31).
         expr: >
           pg_stat_user_tables_n_dead_tup
-          / (pg_stat_user_tables_n_live_tup + pg_stat_user_tables_n_dead_tup + 1) > 0.05
+          / (pg_stat_user_tables_n_live_tup + pg_stat_user_tables_n_dead_tup + 1) > 0.25
+          and pg_stat_user_tables_n_dead_tup > 100000
+          and pg_stat_user_tables_table_size_bytes
+          / (pg_stat_user_tables_n_live_tup + pg_stat_user_tables_n_dead_tup + 1) < 8192
         for: 5m
         labels:
           severity: warning
         annotations:
-          summary: "Dead tuple ratio > 5% on {{ $labels.relname }}"
-          description: "{{ $value | humanizePercentage }} dead on {{ $labels.relname }}. Run: VACUUM ANALYZE {{ $labels.relname }}. Root cause: OOM kills leaving aborted transactions."
+          summary: "Autovacuum is behind on {{ $labels.relname }}: over 25% dead rows"
+          description: "{{ $value | humanizePercentage }} dead on {{ $labels.relname }}, past autovacuum's default 20% trigger. Look for a long transaction or replication slot holding old rows (pg_stat_activity.backend_xmin), then VACUUM (ANALYZE) it."
 
       - alert: PostgresConnectionsHigh
         expr: pg_stat_activity_count{state="active"} > 80
@@ -212,7 +218,16 @@ groups:
 
       # The Massive nightly (todo 650) exits 1 with a status of its own, never `failure`.
       - alert: MassiveNightlyRefused
-        expr: max by (job_name, status) (max_over_time(job_completed_total{job_name="massive-nightly", status=~"manual_load|stale_captures|excluded_names|partial"}[26h])) > 0
+        # partial and stale_captures clear when a later run ends in success or drift: it did the work again.
+        # manual_load and excluded_names wait for a person, and a night with nothing new does not recheck
+        # them, so they stay for the window. The value is the time the refusal was last seen.
+        expr: >
+          max by (job_name, status) (max_over_time(timestamp(job_completed_total{job_name="massive-nightly", status=~"manual_load|stale_captures|excluded_names|partial"})[26h:1m]))
+          unless on (job_name, status) (
+            max by (job_name, status) (max_over_time(timestamp(job_completed_total{job_name="massive-nightly", status=~"stale_captures|partial"})[26h:1m]))
+            < on (job_name) group_left ()
+            max by (job_name) (max_over_time(timestamp(job_completed_total{job_name="massive-nightly", status=~"success|drift"})[26h:1m]))
+          )
         for: 1m
         labels:
           severity: warning

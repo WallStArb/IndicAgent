@@ -171,8 +171,8 @@ Prometheus rules are in `production/alertmanager-rules.yml`, by group:
 
 Grafana has its own rules for the bar data layer
 (`production/grafana/provisioning/alerting/alert-rules.yml`). No alert reaches a receiver (owner
-2026-12-05, `owner-action-sheet.md` item 3); they are read on the dashboards and the Prometheus
-alerts page.
+2026-12-05, `owner-action-sheet.md` item 3); they are read on the dashboards, the Prometheus
+alerts page and in the lead's heartbeat (`tools/harness_signals.py --lead-idle`).
 
 ---
 

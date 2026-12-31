@@ -6,8 +6,8 @@
 
 First actions for the alerts that need more than the rule's own description. The full list, by
 group, is in `docs/operations/operations-observability.md`; the rules are in
-`production/alertmanager-rules.yml`. No alert reaches a receiver; they are read on the dashboards
-and the Prometheus alerts page.
+`production/alertmanager-rules.yml`. No alert reaches a receiver; they are read on the dashboards,
+the Prometheus alerts page and in the lead's heartbeat (`tools/harness_signals.py --lead-idle`).
 
 ## Critical alerts
 

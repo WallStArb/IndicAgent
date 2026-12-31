@@ -29,6 +29,18 @@ import pytest  # noqa: E402
 
 # Disable OTel startup validation in tests (no collector running)
 os.environ.setdefault("OTEL_VALIDATION_DISABLED", "1")
+# No test reaches a collector (2026-12-31: one test started a daemon, whose init_otel_providers pointed the
+# whole worker at the live collector, and later tests raised eight false OneshotJobFailed alerts). The
+# first provider set wins, so these, which export nowhere, keep init_otel_providers from adding an
+# exporter; a subprocess gets a closed port instead of the live endpoint.
+os.environ["OTEL_EXPORTER_OTLP_ENDPOINT"] = "http://127.0.0.1:9"
+from opentelemetry import metrics as _otel_metrics  # noqa: E402
+from opentelemetry import trace as _otel_trace  # noqa: E402
+from opentelemetry.sdk.metrics import MeterProvider as _MeterProvider  # noqa: E402
+from opentelemetry.sdk.trace import TracerProvider as _TracerProvider  # noqa: E402
+
+_otel_metrics.set_meter_provider(_MeterProvider())
+_otel_trace.set_tracer_provider(_TracerProvider())
 import pytest_asyncio  # noqa: E402
 
 # Set test environment

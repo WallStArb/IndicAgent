@@ -47,7 +47,8 @@ starting `/chief`, one in logs/harness/relays.txt, which the chief of staff appe
 one named by a repeatable `--relay <name>`: a session's name derives from its first prompt) nor the
 calling lead's own session, found by walking the tool's parent pids to a live session record. The
 snapshot signals keep their rule, so the summary's trend stays comparable; the summary counts as
-relays the `/chief` names and the names in that file.
+relays the `/chief` names and the names in that file. It also prints the firing alerts, one line each but
+for QUIET_ALERTS (no Alertmanager receiver delivers one, 2026-12-31). They never change the exit code, and an Alertmanager that does not answer is a line of its own.
 
 The summary pairs activity (minutes per status; idle minutes per session by the signal's rule, a
 status past its idle threshold; idle minutes per covered hour over workers, a relay never counted)
@@ -69,9 +70,11 @@ import re
 import statistics
 import subprocess
 import sys
+import urllib.request
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from datetime import UTC, date, datetime, timedelta
+from http.client import HTTPException
 from pathlib import Path
 from typing import Any
 
@@ -156,6 +159,10 @@ CHAIN_LOG_TAIL = 400  # status lines read from the end of a chain's log
 # The last watchdog event comes from family10_dimm_temp.log, whose lines carry "watchdog STOP at <t>C",
 # "watchdog CONT at <t>C", "watchdog STOP: DIMM sensors unreadable" and "ABORT watchdog killed pgid ...".
 HWMON_ROOT = Path("/sys/class/hwmon")
+# `--lead-idle` lists every firing alert but these, which a todo already tracks: a deny list, so a rule
+# added later is seen without an edit here.
+ALERTMANAGER_URL = "http://localhost:9093"
+QUIET_ALERTS = {"CompressionCoverageGap": "todo 694", "DeadTupleRatioHigh": "a maintenance hint"}
 _DIMM_TEMP_LOG = MAIN_ROOT / "logs" / "family10_dimm_temp.log"
 _WATCHDOG_EVENT = re.compile(
     r"watchdog (STOP|CONT)(?:: DIMM sensors unreadable| at (\d+)C)|ABORT watchdog killed"
@@ -518,6 +525,35 @@ def idle_worker_lines(state: Mapping[str, Any], now: datetime) -> list[str]:
             + (f"waits on {'; '.join(whats)}" if whats else "no recorded waiter")
         )
     return lines
+
+
+def alert_lines(alerts: Sequence[Mapping[str, Any]]) -> list[str]:
+    """One line an alert, critical first, so a new failure is always a new line; names in QUIET_ALERTS
+    are only counted."""
+    shown = [
+        (
+            alert["labels"].get("severity", "none"),
+            alert["labels"]["alertname"],
+            alert.get("annotations", {}).get("summary", ""),
+            f"{_parse(alert['startsAt']):%Y-%m-%dT%H:%MZ}",
+        )
+        for alert in alerts
+        if alert["labels"]["alertname"] not in QUIET_ALERTS
+    ]
+    shown.sort(key=lambda row: (row[0] != "critical", row[1:]))
+    lines = [f"ALERT {sev} {name} since {since}: {text}" for sev, name, text, since in shown]
+    return [*lines, f"alerts: {len(lines)} of {len(alerts)} firing listed"]
+
+
+def firing_alert_lines(url: str | None = None) -> list[str]:
+    """`alert_lines` of what Alertmanager holds now; an answer that cannot be read is said, never quiet."""
+    url = url or ALERTMANAGER_URL
+    query = f"{url}/api/v2/alerts?active=true&silenced=false&inhibited=false"
+    try:
+        with urllib.request.urlopen(query, timeout=5) as reply:  # noqa: S310 a constant local URL
+            return alert_lines(json.load(reply))
+    except (OSError, HTTPException, ValueError, KeyError, TypeError, AttributeError) as error:
+        return [f"ALERTS UNREADABLE: {url}: {error!r}"[:300]]
 
 
 def _last_record(path: Path) -> dict[str, Any] | None:
@@ -1075,7 +1111,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--lead-idle",
         action="store_true",
         help="the live check: one line an idle worker, exit 1 when there is one; then the live "
-        "lead_idle and starved signals",
+        "lead_idle and starved signals and the firing alerts",
     )
     mode.add_argument("--summary", type=_days, metavar="DAYS", help="print the retro summary")
     mode.add_argument(
@@ -1139,6 +1175,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         }
         for name, state in states.items():
             print(f"{name}: {json.dumps(state)}" if state else f"{name}: no")
+        for line in firing_alert_lines():
+            print(line)
         return int(idle is not None)
     return snapshot_job(args.log, now, SESSIONS_DIR)
 

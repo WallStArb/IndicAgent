@@ -539,3 +539,19 @@ def test_a_held_name_is_reported_after_its_flag_stops(monkeypatch, tmp_path):
     assert nightly.build_steps(_args(tmp_path)).held_in_use() == ["BIP"]
     ((sql, names),) = seen
     assert "bar_hold_current" in sql and names == []
+
+
+@pytest.mark.parametrize(("argv", "counted"), [([], []), (["--apply"], ["success"])])
+def test_only_an_applied_night_reports_a_completion(monkeypatch, tmp_path, argv, counted):
+    """A dry run's "success" would clear a real refusal in MassiveNightlyRefused."""
+    seen: list[str] = []
+    monkeypatch.setattr(nightly, "init_otel_providers", lambda _name: None)
+    monkeypatch.setattr(nightly, "setup_service_logging", lambda _path: None)
+    monkeypatch.setattr(nightly, "flush_and_shutdown_metrics", lambda: None)
+    monkeypatch.setattr(nightly, "build_steps", lambda _args: None)
+    monkeypatch.setattr(nightly, "run_night", lambda _s, *, apply: nightly.Night(0, "success"))
+    monkeypatch.setattr(
+        nightly.JOB_COMPLETED_TOTAL, "add", lambda _n, attrs: seen.append(attrs["status"])
+    )
+    assert nightly.main([*argv, "--data-root", str(tmp_path)]) == 0
+    assert seen == counted

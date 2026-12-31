@@ -509,9 +509,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         log.exception("night.crashed")
         raise
     finally:
-        attrs = {"job": _JOB, "status": status}
-        JOB_COMPLETED_TOTAL.add(1, attrs)
-        JOB_DURATION_SECONDS.record(time.monotonic() - started, attrs)
+        if args.apply:  # a dry run did no work: its "success" must not clear MassiveNightlyRefused
+            attrs = {"job": _JOB, "status": status}
+            JOB_COMPLETED_TOTAL.add(1, attrs)
+            JOB_DURATION_SECONDS.record(time.monotonic() - started, attrs)
         flush_and_shutdown_metrics()
     return code
 
