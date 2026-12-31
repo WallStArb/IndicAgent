@@ -231,7 +231,7 @@ volume 2016-01-04 to 2019-02-19, then 1,118 zero-volume sessions) and SharkNinja
 defect is a cross-issuer return series. Ruling 2026-11-17: the pit ticker map owns identity; no proven-start floor. State
 2026-12-02: disclosed, not material (787 Sanchez bars sit outside every membership year and before the hole;
 `proven_start_1d` 2023-07-31, `session_coverage` passes; a bar reaches a member row only through a declared memory above
-about 1,170 sessions or a reader that counts bars; neither exists). Excluding SN under todo 512 would delete a valid
+about 1,170 sessions or a reader that counts bars; neither exists). Excluding SN under the data-exclusion rule (`.claude/rules/market-data.md`) would delete a valid
 series and is not the rule. Gate: the pit map settles SW and SLM. P3.
 
 Identity cuts ruled from bar evidence and witnesses (the sweep holds an identity line for each of FAF, SN, SSB, SW and

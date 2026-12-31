@@ -186,8 +186,8 @@ def _idea_and_planning_files() -> list[Path]:
         files += (planning / "todos" / folder).glob("*.md")
     history = {"MILESTONES.md", "RETROSPECTIVE.md"}
     return sorted(
-        assert_scanned((p for p in files if p.name not in history), 65, "idea and planning files")
-    )  # 72
+        assert_scanned((p for p in files if p.name not in history), 55, "idea and planning files")
+    )  # 64 on 2026-12-31; losing pending, deferred or ideas falls below 55
 
 
 def _is_frozen_record(doc: Path) -> bool:
