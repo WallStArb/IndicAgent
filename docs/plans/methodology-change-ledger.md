@@ -3858,20 +3858,21 @@ Looks charged: none.
 ## 2026-12-30b: a strategy assembled from past results on the 2003 to 2025 data gets no pass on those years (tightens; owner ruling relayed; narrows the evidence framework's variant rule; no look)
 
 Owner, typed in the chief window 2026-12-30 17:50 EST, relayed by the chief, exact: "yes to all 3" (STATE, "Owner rulings
-2026-12-30"). The step as described for `ban`: "a strategy assembled from past results on the 2003 to 2025 data gets no
-pass on those years and is tested only on new data going forward; strategies built from published research or inputs, the
-daily blend included, are tested as today; loosening it later needs the owner."
+2026-12-30"). The question as the chief put it to the owner, 17:49:30 EST, exact: "should a strategy assembled from past
+results on the 2003 to 2025 data get no pass on those years, and be tested only on new data going forward? Yes: no compute
+cost. Strategies built from published research or inputs, including the daily blend, are tested as today. Loosening it
+later needs your approval. No: nothing changes on paper, and the lead asks you before testing any such strategy on those
+years."
 
 Observed before the change. The counted 1d read is known: 1,896 attempts, 62 selected (2026-12-16a), and books built from
-those cells were planned. In a synthetic check of 2026-12-27 with no edge (not committed; 237 independent features, the 10 largest |t| taken with their
-seen signs and combined equally, judged on the same data) the book's median t is 7.5 and it clears the 4.04 bar every
-time; at a feature correlation of 0.3 it clears it 71% of the time. One more counted look does not repair that. So this
-rule is decided after seeing results. It only tightens.
+those cells were planned. In a synthetic check of 2026-12-27 with no edge (not committed; 237 independent features, the
+10 largest |t| taken with their seen signs and combined equally, judged on the same data) the book's median t is 7.5 and
+it clears the 4.04 bar every time; at a feature correlation of 0.3 it clears it 71% of the time. One more counted look
+does not repair that. So this rule is decided after seeing results. It only tightens.
 
-Change. A book whose members, signs, horizons or settings were chosen from a result read on the 2003 to 2025 data is not
-tested for a pass on those years. It is frozen as declared and confirmed once on its own forward span. This narrows the
-evidence framework's section 4 rule that a variant "enters the next book version, which is counted": a variant chosen
-from a read no longer earns a pass there.
+Change. A book assembled from results read on the 2003 to 2025 data is not tested for a pass on those years. It is frozen
+as declared and confirmed once on its own forward span. This narrows, for such a book, the evidence framework's section 4
+rule that a variant "enters the next book version, which is counted".
 
 What it reaches now: the planned books from the 62 selected cells. They are not tested on those years; each needs the
 sealed forward run (todo 745). The cells keep their own recorded selection.
@@ -3880,12 +3881,15 @@ Not changed. A book fixed from published research or inputs is tested as today. 
 the ruling as one of these; weights fitted walk-forward inside a test are part of that test. No bar, budget, recorded
 count or result moves, and the hold on charged attempts stays.
 
-Open point, not ruled: a November family registered again. The words cover neither case below, and the owner asked on
-2026-12-26 to retest ruled-out families once data and process are settled. Lead proposal, for the owner to confirm:
-- registered again with members, signs, horizons and settings unchanged from its original registration: tested as today,
-  as a new counted look, its earlier results listed under `informed_by`;
-- any of those changed because of a read: under this rule, no pass on those years.
-Until it is ruled, no November family is registered again for a counted run.
+Open points, not ruled. The owner's words cover neither, and nothing below is in force:
+1. A book chosen only partly from results, for example published members with one member, sign, horizon or setting taken
+   from a read. A wider text, a ban on any part chosen from any result on the tested years, drew "that sounds too
+   restrictive" from the owner on 2026-12-27, so this entry does not reach such a book by itself.
+2. A November family registered again. The owner asked on 2026-12-26 to retest ruled-out families once data and process
+   are settled. Proposal for the owner: with members, signs, horizons and settings unchanged from its original
+   registration it is tested as today, as a new counted look, its earlier results listed under `informed_by`; with any
+   of them changed because of a read it falls under point 1.
+Lead practice until each is ruled: a book of either kind goes to the owner before it is registered for a counted run.
 
 Enforcement. Held by registration and review. The runner does not refuse such a book yet: `informed_by` discloses and
 refuses nothing, and code cannot prove where an idea came from. A declared "assembled from results" field that the runner
