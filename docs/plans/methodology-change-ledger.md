@@ -3896,3 +3896,29 @@ refuses nothing, and code cannot prove where an idea came from. A declared "asse
 refuses on the tested years is owed before the first book registration after 442.
 
 Looks charged: none.
+
+## 2026-12-31b: Arm 1 for head f7dbd0a00 is proven base against head on the same day's data (lead ruling; replaces one gate step for this head only)
+
+Facts. `tools/gate.py` needs an Arm 1 `ic_sweep_recheck --replay-head` report with `ok` true for a change to
+`snapshot.py`. The report at `eec12d984` is `ok` false: today's panel digest is `aac904fb`, the record's is `fd43c65e`
+(1,888 of 1,896 cells differ, feature digest equal). The cause is data, not code: the 12-28 1d derivation rescaled the
+whole history of names whose splits were recorded that day. Rebuilding the panels on today's data with the 146 rescaled
+names put back on the old scale gives `fd43c65e` exactly (`logs/lead/1d-restatement-1231.md`), so the rescale is the
+only difference in open, close, volume and grid (99 of the 146 names are in the panel; run on main's code; no cell was
+compared with the record). On today's data, main `5fba8ad8d` and `f7dbd0a00` give the same panel digest (`aac904fb`),
+the same block 0 feature digest (`e0aed054`) and the same 128 block 0 cells (`b0957cf8`); neither matches the record
+(`logs/lead/arm1-probe-1231/`).
+
+Change. For `f7dbd0a00`, that comparison stands in for the Arm 1 report. It covers the panel digest, block 0's features
+and its 128 cells, not all 1,896. The other cells follow: a cell is a function of panel, membership mask, features and IC
+code; block 0's cells exercise the mask, which every block shares at all four horizons and the panel digest omits; the
+digest of all 237 feature columns was equal to the record at `eec12d984`, and the later commits change nothing Arm 1
+loads; `session_ic`, `ic_measure` and the recorder do not differ between the heads, and the new branches in `snapshot`,
+`panel` and `membership` are opt-in. Every other step the gate would run
+(lint, unit suite, the committed capture replays by main's comparator, line coverage, the schema check) is run by hand
+against main's merge base `5fba8ad8d` and recorded, and must pass. The published head is `f7dbd0a00`, or a rebase of it
+with identical `src/`, `services/` and `scripts/`. The record is not re-captured and `gate.py` is not edited.
+
+Limits. This is not a general rule. Any split recorded from now on breaks the bit-for-bit match with the record again;
+the tool is fixed to compare base against head on the same data, with its own review, before the next change that needs
+Arm 1 (todo 442, after the read). No count, threshold or verdict changes.
