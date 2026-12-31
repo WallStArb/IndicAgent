@@ -1,6 +1,6 @@
 # Per-symbol trend regime (stub)
 
-Status: DEAD, closed 2026-09-01. Stub 2026-12-18. The full text moved to `docs/research/archive/measurement-per-symbol-trend-regime.md` (last full commit before the move `38545a86a`). The old path stays because `docs/research/summary-cards/legacy-todo303-per-symbol-trend-regime.md` cites its result sections. Origin: todo 303 (`.planning/todos/completed/303-per-symbol-trend-regime-null-arm-tested-candidate.md`); sibling: `docs/research/measurement-per-symbol-percentile-rank-candidates.md`.
+Status: DEAD, closed 2026-09-01. Stub 2026-12-18. Full text: `git show d4c1f5753:docs/research/archive/measurement-per-symbol-trend-regime.md`. The old path stays because `docs/research/summary-cards/legacy-todo303-per-symbol-trend-regime.md` cites its result sections. Origin: todo 303 (`.planning/todos/completed/303-per-symbol-trend-regime-null-arm-tested-candidate.md`); sibling: `docs/research/measurement-per-symbol-percentile-rank-candidates.md`.
 
 Candidates: `hurst_rank` and `autocorr_rank` (Hurst and autocorrelation-sign). The idea was to re-examine the Gate 0 rejection after Phase 171/172 found by a null-arm control that the per-symbol HMM's `trending_up` / `ranging` / `trending_down` labels separate on volatility, not trend. Stage 1 passed, Stage 2 passed, Stage 3 failed for both at 5m and 15m after BH-FDR.
 

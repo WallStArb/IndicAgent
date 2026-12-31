@@ -47,7 +47,7 @@ tdd_mode: false
   confirmation re-run (PID 234712) is still active holding this write session -- wait for it to
   exit (`ps aux | grep backfill_feature_factory`) before launching a live BIL run.
 - This todo also tracks IHF's distinct `"expected a positive input, got 0.0"` bug -- **RESOLVED
-  2026-09-22**, see `.planning/debug/resolved/ihf-5m-positive-input-error.md`. Root cause was
+  2026-09-22**, see `git show d4c1f5753:.planning/debug/resolved/ihf-5m-positive-input-error.md`. Root cause was
   unrelated to this underflow bug (a canary function's incomplete numerator guard, not a
   real-column write issue) -- do not assume a shared fix.
 

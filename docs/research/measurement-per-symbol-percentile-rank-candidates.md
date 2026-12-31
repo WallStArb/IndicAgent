@@ -1,6 +1,6 @@
 # Per-symbol percentile-rank candidates (stub)
 
-Status: DEAD, closed 2026-09-01. Stub 2026-12-18. The full text moved to `docs/research/archive/measurement-per-symbol-percentile-rank-candidates.md` (last full commit before the move `38545a86a`). The old path stays because `docs/research/summary-cards/legacy-todo304-percentile-rank-regimes.md` cites its result sections. Origin: todo 304 (`.planning/todos/completed/304-per-symbol-percentile-rank-candidates-volume-skew-volatility.md`); sibling: `docs/research/measurement-per-symbol-trend-regime.md`.
+Status: DEAD, closed 2026-09-01. Stub 2026-12-18. Full text: `git show d4c1f5753:docs/research/archive/measurement-per-symbol-percentile-rank-candidates.md`. The old path stays because `docs/research/summary-cards/legacy-todo304-percentile-rank-regimes.md` cites its result sections. Origin: todo 304 (`.planning/todos/completed/304-per-symbol-percentile-rank-candidates-volume-skew-volatility.md`); sibling: `docs/research/measurement-per-symbol-trend-regime.md`.
 
 Candidates: `volume_pct`, `skew_tail` and `volatility_pct`, named in `docs/research/stratification-dimension-unification.md` but never tested. Stage 1 (mechanism build and validation) passed, Stage 2 passed, Stage 3 failed for all three at 5m and 15m after BH-FDR.
 

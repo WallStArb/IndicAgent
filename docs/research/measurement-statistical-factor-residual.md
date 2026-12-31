@@ -1,6 +1,6 @@
 # Statistical Factor Residual (stub)
 
-Status: DEAD, closed 2026-09-01. Stub 2026-12-18. The full text moved to `docs/research/archive/measurement-statistical-factor-residual.md` (history: `git log --follow -- docs/research/archive/measurement-statistical-factor-residual.md`; last full commit before the move `a026dc1f2`). The old path stays because the summary-card sources and the thesis doc cite its result sections. Verdict summary: `docs/research/summary-cards/legacy-statistical-factor-residual.md`.
+Status: DEAD, closed 2026-09-01. Stub 2026-12-18. Full text: `git show d4c1f5753:docs/research/archive/measurement-statistical-factor-residual.md`. The old path stays because the summary-card sources and the thesis doc cite its result sections. Verdict summary: `docs/research/summary-cards/legacy-statistical-factor-residual.md`.
 
 Candidate: residualize away the top-K statistical (principal-component) factors from `ctf_momentum` and test whether its IC improves. Three stages: K-selection, causal factor fit, IC falsification.
 

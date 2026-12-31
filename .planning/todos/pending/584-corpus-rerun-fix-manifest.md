@@ -58,6 +58,9 @@ Not re-verified from todo 770: 461 gap_z re-measure, 471 transient, 631 held 678
       of a panel build, about 13 of 40 min at 5m (2026-12-03). Refuse any dropped off-grid bar, break modal-close ties to
       the latest close, add a local day, not 24 h (review 515fc0153; c3c163c84 is the commit not on main; branch removed 2026-12-30, commit in ~/backups bundles).
 - [ ] (759) One IC pass per sweep (an IDEAS line would also do).
+- [ ] Compute levers measured 2026-11-24, each moves the rebuild key or stored values, so each needs its own pin and a ledger
+      line: SMC order-block scan (up to about 15% of compute, must be bit-exact), one shared pivot input (about 7%), HMM warm
+      starts (up to about 25%, breaks the expanding-prefix design), price percentile (2.5%).
 - [ ] (186-31) `ic_measure` writes `.planning/corpus_manifests/ic_measure.json`, which nothing reads: delete the write or
       give it a reader. `ops_pilot_compute_gate.py` reads bars to `default_data_horizon()`; let it take the run's `--horizon`.
 
