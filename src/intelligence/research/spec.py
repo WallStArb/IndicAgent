@@ -92,7 +92,8 @@ class TargetWindow(BaseModel):
 
     def target(self) -> dict:
         """The fields that define the target, which a book shares with its certificate."""
-        return self.model_dump(include={"rule", "min_bar_share", "exit_wait_sessions"})
+        fields: dict = self.model_dump(include={"rule", "min_bar_share", "exit_wait_sessions"})
+        return fields
 
 
 class Eligibility(BaseModel):

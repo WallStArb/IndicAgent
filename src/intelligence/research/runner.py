@@ -1867,6 +1867,8 @@ def _window_availability(spec: FamilySpec, panel: Panel) -> Panel:
     """What the exit rule does to this panel, recorded in its manifest and refused over the
     spec's ceilings (todo 442; availability only, no return is read)."""
     window = spec.panel.target_window
+    if window is None:
+        raise RunRefused("the spec declares no target_window")
     member = np.ones(panel.close.shape, dtype=bool) if panel.member is None else panel.member
     report = window_target.availability(
         panel.window_price,
