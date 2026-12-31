@@ -96,9 +96,8 @@ def availability(
     later = np.zeros(close.shape, dtype=bool)
     seen = np.maximum.accumulate(traded[::-1], axis=0)[::-1]
     later[:rows] = seen[target_span(horizon, exit_wait) : rows + target_span(horizon, exit_wait)]
-    ends = np.array(
-        [any(o == f"{_base(s)}{SEGMENT}{_part(s) + 1}" for o in symbols) for s in symbols]
-    )
+    names = set(symbols)
+    ends = np.array([f"{base}{SEGMENT}{k + 1}" in names for base, k in map(_segment, symbols)])
     last = branch == LAST_CLOSE
     cases = {
         "on_time": branch == ON_TIME,
@@ -152,9 +151,7 @@ def over_ceiling(report: dict, *, late: float, unpriced: float) -> list[str]:
     return out
 
 
-def _base(symbol: str) -> str:
-    return symbol.split(SEGMENT)[0]
-
-
-def _part(symbol: str) -> int:
-    return int(symbol.split(SEGMENT)[1]) if SEGMENT in symbol else 0
+def _segment(symbol: str) -> tuple[str, int]:
+    """(name, segment number) of a total-return column; a symbol may itself hold the separator."""
+    stem, _, suffix = symbol.rpartition(SEGMENT)
+    return (stem, int(suffix)) if stem and suffix.isdigit() else (symbol, 0)

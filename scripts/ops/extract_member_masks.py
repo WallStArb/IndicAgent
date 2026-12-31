@@ -233,7 +233,7 @@ def target_presence(
         raise MaskExtractionRefused(f"member {member.shape} and bars {bar_present.shape} differ")
     n = bar_present.shape[0]
     out = np.zeros_like(bar_present, dtype=bool)
-    span = 1 + horizon + exit_wait
+    span = 1 + horizon + exit_wait  # window_target.target_span, restated (module doc)
     if n > span:
         out[: n - span] = bar_present[1 : n - span + 1]
     out &= member

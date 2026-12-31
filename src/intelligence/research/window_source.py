@@ -48,74 +48,91 @@ def build_refusal(record: Any, symbols: Sequence[str], code_key: str, params: di
     return None
 
 
-def window_array(
-    rows: Sequence[Any],
-    dates: np.ndarray,
-    symbols: Sequence[str],
-    close: np.ndarray,
-    *,
-    min_bar_share: float,
-    start: date,
-    end_exclusive: date,
-    record: Any,
-    code_key: str,
-    params: dict,
-) -> tuple[np.ndarray, np.ndarray, dict]:
-    """(window price [n, m], under-floor mask [n, m], manifest entry) from the table's rows over `dates` and `symbols`,
-    checked against the panel's raw `close` (before any total-return scaling)."""
-    if not rows:
-        raise ValueError("no session_window_price rows for this panel: build the table first")
-    # one build: the record checked below is that build's
-    builds = {(r["split_horizon"], r["build_start"], r["build_end"]) for r in rows}
-    if len(builds) != 1:
-        raise ValueError(
-            f"session_window_price rows come from {len(builds)} builds "
-            "(split_horizon, build_start, build_end): rebuild under one"
+class WindowGrid:
+    """The window price [n, m] filled from the table's rows a symbol chunk at a time, so a full
+    universe's rows are never held at once. A row is checked against the panel's raw `close`
+    (before any total-return scaling)."""
+
+    def __init__(
+        self,
+        dates: np.ndarray,
+        symbols: Sequence[str],
+        close: np.ndarray,
+        *,
+        min_bar_share: float,
+    ) -> None:
+        self._symbols = list(symbols)
+        self._day = {d: i for i, d in enumerate(dates.astype("datetime64[D]").tolist())}
+        self._col = {s: j for j, s in enumerate(symbols)}
+        self._close = close
+        self._share = min_bar_share
+        self._out = np.full(close.shape, np.nan)
+        self._below = np.zeros(close.shape, dtype=bool)
+        self._builds: set = set()
+        self._named: set[int] = set()
+        self._moved = 0
+        self._first_moved: tuple | None = None
+
+    def add(self, rows: Sequence[Any]) -> None:
+        for r in rows:
+            self._builds.add((r["split_horizon"], r["build_start"], r["build_end"]))
+            i, j = self._day.get(r["session_date"]), self._col[r["symbol"]]
+            self._named.add(j)
+            if i is None or self._close[i, j] != r["daily_close"]:
+                self._moved += 1
+                self._first_moved = self._first_moved or (r["symbol"], r["session_date"])
+                continue
+            if r["n_bars"] < self._share * r["n_window_bars"]:
+                self._below[i, j] = True
+                continue
+            self._out[i, j] = r["avg_close"]
+
+    def finish(
+        self, *, start: date, end_exclusive: date, record: Any, code_key: str, params: dict
+    ) -> tuple[np.ndarray, np.ndarray, dict]:
+        """(window price, under-floor mask, manifest entry), or the refusal."""
+        if not self._builds:
+            raise ValueError("no session_window_price rows for this panel: build the table first")
+        # one build: the record checked below is that build's
+        if len(self._builds) != 1:
+            raise ValueError(
+                f"session_window_price rows come from {len(self._builds)} builds "
+                "(split_horizon, build_start, build_end): rebuild under one"
+            )
+        ((split_horizon, begun, built),) = self._builds
+        if begun > start or built < end_exclusive:
+            raise ValueError(
+                f"session_window_price built over [{begun}, {built}) does not cover "
+                f"[{start}, {end_exclusive})"
+            )
+        refusal = build_refusal(record, self._symbols, code_key, params)
+        if refusal is not None:
+            raise ValueError(f"session_window_price refused: {refusal}")
+        if self._moved:
+            raise ValueError(
+                f"{self._moved} session_window_price rows whose daily_close is not the panel's, "
+                f"first {self._first_moved[0]} {self._first_moved[1]}: rebuild them before this run"
+            )
+        out, symbols = self._out, self._symbols
+        return (
+            out,
+            self._below,
+            {
+                "split_horizon": str(split_horizon),
+                "build_start": str(begun),
+                "build_end": str(built),
+                "min_bar_share": self._share,
+                "name_days_below_floor": int(self._below.sum()),
+                "closes_without_window_price": int(
+                    (np.isfinite(self._close) & np.isnan(out)).sum()
+                ),
+                "code_key": code_key,
+                "off_basis": sorted(set(record["off_basis"]) & set(symbols)),
+                "names_without_rows": sorted(
+                    s for j, s in enumerate(symbols) if j not in self._named
+                ),
+            },
         )
-    ((split_horizon, begun, built),) = builds
-    if begun > start or built < end_exclusive:
-        raise ValueError(
-            f"session_window_price built over [{begun}, {built}) does not cover "
-            f"[{start}, {end_exclusive})"
-        )
-    refusal = build_refusal(record, symbols, code_key, params)
-    if refusal is not None:
-        raise ValueError(f"session_window_price refused: {refusal}")
-    day = {d: i for i, d in enumerate(dates.astype("datetime64[D]").tolist())}
-    col = {s: j for j, s in enumerate(symbols)}
-    out = np.full(close.shape, np.nan)
-    below = np.zeros(close.shape, dtype=bool)
-    moved, named = [], set()
-    for r in rows:
-        i, j = day.get(r["session_date"]), col[r["symbol"]]
-        named.add(j)
-        if i is None or close[i, j] != r["daily_close"]:
-            moved.append((r["symbol"], r["session_date"]))
-            continue
-        if r["n_bars"] < min_bar_share * r["n_window_bars"]:
-            below[i, j] = True
-            continue
-        out[i, j] = r["avg_close"]
-    if moved:
-        raise ValueError(
-            f"{len(moved)} session_window_price rows whose daily_close is not the panel's, "
-            f"first {moved[0][0]} {moved[0][1]}: rebuild them before this run"
-        )
-    return (
-        out,
-        below,
-        {
-            "split_horizon": str(split_horizon),
-            "build_start": str(begun),
-            "build_end": str(built),
-            "min_bar_share": min_bar_share,
-            "name_days_below_floor": int(below.sum()),
-            "closes_without_window_price": int((np.isfinite(close) & np.isnan(out)).sum()),
-            "code_key": code_key,
-            "off_basis": sorted(set(record["off_basis"]) & set(symbols)),
-            "names_without_rows": sorted(symbols[j] for j in range(len(symbols)) if j not in named),
-        },
-    )
 
 
 def under_floor_by_year(below: np.ndarray, member: np.ndarray, dates: np.ndarray) -> dict:

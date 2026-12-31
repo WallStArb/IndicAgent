@@ -1412,21 +1412,8 @@ async def _build_panel(
                 tuple(r) for r in await pool.fetch(_VERDICTS_SQL, [f"{s}|{tf}" for s in requested])
             ],
         )
-        window_rows = window_record = window_params = None
+        window_record = window_params = None
         if window_min_bar_share is not None:
-            window_rows = await pool.fetch(window_source.SQL, requested, lo.date(), hi.date())
-            if window_rows:
-                first = window_rows[0]
-                found = await pool.fetchrow(
-                    window_source.RECORD_SQL,
-                    first["split_horizon"],
-                    first["build_start"],
-                    first["build_end"],
-                )
-                if found is not None:
-                    window_record = dict(found)
-                    if isinstance(window_record["params"], str):  # a pool with no json codec
-                        window_record["params"] = json.loads(window_record["params"])
             values = await read_apr_async(pool, list(PARAM_KEYS.values()))
             window_params = recorded_params(
                 {name: values.get(key) for name, key in PARAM_KEYS.items()},
@@ -1485,6 +1472,38 @@ async def _build_panel(
             )
         empty = [s for s, b in fetched if b is None]
         grid = build_grid({s: b for s, b in fetched if b is not None}, tf, bar_fields, axis)
+        window_price = None
+        if window_params is not None:
+            size = await read_apr_value_async(pool, _CHUNK_KEY, None)
+            if not size or size < 1:
+                raise ValueError(f"{_CHUNK_KEY} is not set")
+            filled = window_source.WindowGrid(
+                session_dates(grid), grid.symbols, grid.close, min_bar_share=window_min_bar_share
+            )
+            for i in range(0, len(requested), size):
+                rows = await pool.fetch(
+                    window_source.SQL, requested[i : i + size], lo.date(), hi.date()
+                )
+                if rows and window_record is None:
+                    first = rows[0]
+                    found = await pool.fetchrow(
+                        window_source.RECORD_SQL,
+                        first["split_horizon"],
+                        first["build_start"],
+                        first["build_end"],
+                    )
+                    if found is not None:
+                        window_record = dict(found)
+                        if isinstance(window_record["params"], str):  # a pool with no json codec
+                            window_record["params"] = json.loads(window_record["params"])
+                filled.add(rows)
+            window_price, under_floor, window_info = filled.finish(
+                start=lo.date(),
+                end_exclusive=hi.date(),
+                record=window_record,
+                code_key=build_code_key(),
+                params=window_params,
+            )
         source_arrays: dict[str, np.ndarray] = {}
         source_info: dict[str, dict] = {}
         children: dict[str, Panel] = {}
@@ -1529,6 +1548,8 @@ async def _build_panel(
         **pinned,
         **(manifest_extra or {}),
     }
+    if window_price is not None:
+        manifest["window_price"] = window_info
     missing = [s for s in grid.symbols if s not in known]
     if missing:
         raise ValueError(f"symbols not in instruments: {missing[:5]}")
@@ -1556,20 +1577,6 @@ async def _build_panel(
                 **massive_lineage,
             },
         }
-    window_price = None
-    if window_rows is not None:
-        window_price, under_floor, manifest["window_price"] = window_source.window_array(
-            window_rows,
-            session_dates(grid),
-            grid.symbols,
-            grid.close,
-            min_bar_share=window_min_bar_share,
-            start=lo.date(),
-            end_exclusive=hi.date(),
-            record=window_record,
-            code_key=build_code_key(),
-            params=window_params,
-        )
     sector_pit = None
     traded = traded_sessions(grid)
     if panel_mod.SECTOR_PIT in fields:

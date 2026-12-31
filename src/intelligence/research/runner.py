@@ -1936,10 +1936,9 @@ def _prepare_panel(
             source,
             manifest={**source.manifest, "target_window": spec.panel.target_window.model_dump()},
         )
+        source = _window_availability(spec, source)
     elif source.window_price is not None:
         raise RunRefused("the panel carries window_price and the spec declares no target_window")
-    if spec.panel.target_window is not None:
-        source = _window_availability(spec, source)
     transform = transforms.resolve(spec.panel.transform)
     probe = None if transform.probe is None else _sub_panel(source, spec.guards.s1_probe_sessions)
     return transform.apply(source, source_hash), probe

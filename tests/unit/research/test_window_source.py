@@ -5,7 +5,7 @@ from datetime import date
 import numpy as np
 import pytest
 
-from src.intelligence.research.window_source import under_floor_by_year, window_array
+from src.intelligence.research.window_source import WindowGrid, under_floor_by_year
 
 _DATES = np.array(["2010-01-04", "2010-01-05"], dtype="datetime64[D]")
 _CLOSE = np.array([[10.0, 20.0], [11.0, np.nan]])
@@ -32,12 +32,10 @@ _RECORD = dict(
 
 
 def _read(rows, share=0.2, names=("a", "b"), record=_RECORD):
-    return window_array(
-        rows,
-        _DATES,
-        names,
-        _CLOSE,
-        min_bar_share=share,
+    grid = WindowGrid(_DATES, names, _CLOSE, min_bar_share=share)
+    for row in rows:  # one row a chunk: nothing may depend on the chunking
+        grid.add([row])
+    return grid.finish(
         start=date(2007, 5, 1),
         end_exclusive=date(2025, 12, 1),
         record=record,
