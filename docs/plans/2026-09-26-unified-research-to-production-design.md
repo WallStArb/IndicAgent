@@ -14,7 +14,7 @@ cite this document by section or code still resolve. The previous text is in git
 **Parents:** `docs/plans/2026-09-24-evidence-framework.md` (E15),
 `docs/plans/archive/2026-09-25-alpha-research-architecture.md` (adopted),
 `docs/plans/methodology-change-ledger.md` E16 and E17.
-**Absorbs:** `docs/plans/2026-09-26-research-methods-portfolio.md` (working input, section 6
+**Absorbs:** `git show f68a7b47b:docs/plans/archive/2026-09-26-research-methods-portfolio.md` (working input, section 6
 here). **Supersedes:** `docs/plans/archive/2026-09-24-edge-proof-program.md` (condensed to a
 stub, todo 568; its verdicts stand).
 
@@ -852,7 +852,6 @@ Standing rules (any state):
 - Costs are Alpaca's: commission zero, the sell-side fee plus a spread (todo 437); costs never
   enter a test statistic (section 9).
 - Lane order: `.planning/todos/PRIORITIES.md`. Operative paths:
-  `docs/plans/archive/2026-11-03-path-to-first-counted-test.md`,
   `docs/plans/2026-12-04-post-alltf-ic-sequence.md`,
   `docs/plans/2026-12-05-path-to-first-frozen-book.md` (future state).
 

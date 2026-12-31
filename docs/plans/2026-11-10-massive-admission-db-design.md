@@ -2,7 +2,7 @@
 
 Author: session indicagent-22, 2026-11-10, at the lead's assignment (indicagent-d8), for todo 600's admission
 Status: ruled by the lead (indicagent-d8, 2026-11-10; section 11), executed (admission 2026-11-10 to 2026-11-16; step 7 and Part F done, `docs/operations/massive-step7-runbook.md`). Condensed 2026-12-12 to the decisions, the pre-registered constants and the sections that code and the glossary cite (3, 5, 6, 7, 8, 8b, 8c, 11); the full text, with every dated amendment, stands at commit `ebcbf9f7a`.
-Informed by: `docs/plans/archive/2026-11-10-massive-admission-refinement-review.md`, `.planning/todos/completed/600-massive-flat-files-all-history-vendor.md`, `docs/plans/2026-10-12-unified-raw-bar-table-design.md`, `docs/foundation/canonical-truth-registry.md`, `src/intelligence/bars/{vendor_kind,vendor_ingress,selection,daily_rule,integrity_checks}.py`, `services/{bar_load,ohlcv_ingress_contract}.py`, `scripts/ops/bars/{ops_source_policy,ops_bar_load}.py`, the downloader `scripts/infrastructure/massive/massive_download.py`, read-only schema and data queries (2026-11-10).
+Informed by: the design review (`docs/plans/archive/2026-11-10-massive-admission-refinement-review.md`), todo 600 (`git show f68a7b47b:.planning/todos/completed/600-massive-flat-files-all-history-vendor.md`), `docs/plans/2026-10-12-unified-raw-bar-table-design.md`, `docs/foundation/canonical-truth-registry.md`, `src/intelligence/bars/{vendor_kind,vendor_ingress,selection,daily_rule,integrity_checks}.py`, `services/{bar_load,ohlcv_ingress_contract}.py`, `scripts/ops/bars/{ops_source_policy,ops_bar_load}.py`, the downloader `scripts/infrastructure/massive/massive_download.py`, read-only schema and data queries (2026-11-10).
 
 
 ## 1. Scope
@@ -122,7 +122,7 @@ Two policy stages, in this order, so the byte-exact check keeps testing the rebu
 ## 8a. Load checks
 
 Owner 2026-11-10: Massive is used regardless, so there is no separate pilot and no admit or
-refuse verdict. The checks below replace the pilot basis study (archived, `docs/plans/archive/2026-11-09-massive-pilot-basis-study.md`). They decide how each name and span is loaded, never whether Massive is used. Massive is the yardstick: a disagreement with IBKR or Alpaca is an incumbent defect when a third witness agrees (Massive's own continuity across eras, an exchange-official close, a filing-dated split), and unresolved otherwise. From 2016-01-04 Alpaca agreement carries no weight on units, session or scale (same upstream); IBKR is the independent arm. Survivorship is measured and disclosed (presence by era, the names missing), never a gate.
+refuse verdict. The checks below replace the pilot basis study (`git show f68a7b47b:docs/plans/archive/2026-11-09-massive-pilot-basis-study.md`). They decide how each name and span is loaded, never whether Massive is used. Massive is the yardstick: a disagreement with IBKR or Alpaca is an incumbent defect when a third witness agrees (Massive's own continuity across eras, an exchange-official close, a filing-dated split), and unresolved otherwise. From 2016-01-04 Alpaca agreement carries no weight on units, session or scale (same upstream); IBKR is the independent arm. Survivorship is measured and disclosed (presence by era, the names missing), never a gate.
 
 Two outcomes, nothing in between: a name or span outside a check keeps its incumbent through a symbol row and goes on the gap list; a systemic failure (units, session offset, internal consistency) stops step 7 until fixed.
 

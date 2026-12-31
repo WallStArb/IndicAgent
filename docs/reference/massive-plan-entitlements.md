@@ -103,8 +103,8 @@ all 36,869 tickers. The entity-map raw material todo 600 needs is therefore alre
 
 ## Amendment 2026-11-10 (refinement review d386cac3a)
 
-Corrections from `docs/plans/archive/2026-11-10-massive-admission-refinement-review.md`, recorded
-against what was captured:
+Corrections from the 2026-11-10 design review (`docs/plans/archive/2026-11-10-massive-admission-refinement-review.md`),
+recorded against what was captured:
 
 - Dividends: neither captured family carries a declaration date or the
   `historical_adjustment_factor` the adjacency register's Massive dividends row claims; the
@@ -144,3 +144,13 @@ Copied here from the retired final-capture checklist; the job finished with `--v
   403.
 - Options daily aggregates need one request per contract per range (millions of requests;
   about 320,000 contracts for a single expiry day), so they were not captured.
+
+## Flat file facts (calibration probes, 2026-11-10)
+
+- Files are `.csv.gz` with columns `ticker,volume,open,close,high,low,window_start,transactions`; `window_start` is in
+  nanoseconds, extended hours are included, prices and shares are as traded.
+- The day file is not the aggregate of its own minute file: on 2003-09-10 the close differs on 1,976 of 7,716 names.
+- A ticker is not a security: Massive `BNY` in 2010 is a different security from ours, and 86 of 921 held names had no
+  row under the same ticker.
+
+Source: the pilot basis study, `git show f68a7b47b:docs/plans/archive/2026-11-09-massive-pilot-basis-study.md`.

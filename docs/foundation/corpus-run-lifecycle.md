@@ -49,7 +49,7 @@ skips a step. A completed step re-invoked is a no-op that returns its stored sum
    `RESIDUAL_1D_MISSING_FRACTION` in `services/corpus_rerun_data_gate.py` (ledger entry 2026-11-21b), not an APR key.
    A pass writes `corpus_run.data_gate` and the survivorship caveat in one transaction; a refusal writes counts to
    the failed step's summary only.
-3. Pin gate (`pin_gate` step; the same `pin_checks` repeat before every compute step). Checks are recorded whether
+3. Pin gate (`pin_gate` step; the same `pin_checks` repeat before every compute step). Every change to a stored value lands before a pin moves. Checks are recorded whether
    they pass or not: `worktree` (the process runs in the run's worktree), `head` (equals `corpus_run.code_commit`),
    `code_key`, `apr_hash`, `imports` (modules come from the worktree), `fetcher_lock`, one `timer:<unit>` check per
    blocking timer (not enabled, its service not running; the service is read from systemd by `service_of`, not

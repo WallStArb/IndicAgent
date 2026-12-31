@@ -49,6 +49,7 @@ Why the increment exists: the block spec (`block_spec`) hashes `panels_key`, `fe
 The count is declared in the ledger before the measurement batch that records it (E21 rule 6, "n_looks: declared in the ledger before each measurement batch and equal to the cells the batch measures"). The practice:
 
 - The entry carries a line `TF n_looks = N` and is pushed to origin/main before the record launches. N is the vintage total for the timeframe after the record (the previous total plus the new looks). The scratch chain looks for that line in the entry id its marker names, on origin/main, and refuses unless N equals the declared total it was given.
+- The ruling on which data vintage a family uses is in the ledger before that family runs.
 - A second entry declares the read itself: the counted answer is one `select_books --battery` read, declared before the read runs (ledger 2026-12-04b, amended for 1d in 2026-12-12a). A reader confirms the order from the git history of the ledger file against the log of the record and the read.
 - Rules for what may inform the declaration: the column list comes from the registry and the recorded cells, never from an IC value (2026-12-04b item 2, 2026-12-12a item 8). An interim read of the attempts is a diagnostic, informs nothing, and is not cited.
 - The ledger line declares the total; the recorder is given `--declared-n-looks <increment>` (the total minus the base total already recorded; the chain computes `INC=$((N_LOOKS - BASE_N))`) and checks that against the batch.

@@ -4107,3 +4107,12 @@ on regime-conditional persistence, cointegrated pairs, jump and diffusion, the n
 statistical factor residuals, and header lines on relative value and the combiner's leak share. It stopped there. All
 were already recorded in the repository; nothing was computed and no value is used in the edited docs. Looks charged:
 none. A preregistration in those families lists this entry under `informed_by`.
+
+## 2026-12-31f: disclosure of reads during the project cleanup (no look charged; no rule changed)
+
+A script that listed who cites each old document also printed the status lines of closed todos 303 and 304 (per-symbol trend
+and percentile-rank candidates). Later commands printed the title of closed todo 375 (single-name `range_pct_fast`), the
+outcome line of closed todo 372 (H-A and H-B) and the v3.4 summary in `.planning/MILESTONES.md`, which holds the arm figures
+of the cross-asset sleeve walk-forward. All were already recorded in the repository; nothing was computed and no value is
+used in the cleaned documents. No result of the daily blend and no held-out data was read. Looks charged: none. A
+preregistration in those families lists this entry under `informed_by`.

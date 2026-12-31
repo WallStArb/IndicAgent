@@ -246,3 +246,62 @@ Full text: `git show 204020db2:.planning/todos/pending/783-kdp-special-dividend-
 ## 2026-12-26: the regime layer design
 
 The [design](../../../docs/plans/2026-12-26-macro-sector-regime-layer-design.md) adopts this todo's occupancy, dwell, stability and scrambled-data criteria as the rule for choosing any number of regimes, with "no regimes" always a candidate.
+
+## Refusal share on the full 1d universe: queries to run after the rebuild
+
+Moved 2026-12-31 from the post-rerun prep runbook. Not run yet. One connection and one timeframe at a time, with no heavy job running.
+
+Goal ("Done when" 1 and 2): count the names with no regime at all and the share of walk-forward segments the occupation gate refused, then either fix the cause or declare those names regime-unknown before any 1d spec segments by regime.
+
+Facts the queries rely on:
+- `feature_vectors` is keyed `(symbol, tf, bar_ts)`. The trend HMM's `regime` and the volatility HMM's `regime_volatility` are non-null only where the walk-forward segment was written (segment status 1, `src/intelligence/features/kernels/_hmm.py`, the `STATUS_*` constants). Refused segments (status 2 degenerate occupation, 3 not converged, 4 any other gate) leave the column NULL.
+- Todo 661 closed without a stored status column: presence of the regime column is the written-segment test, as `scripts/ops/ops_hmm_refusal_screen.py --stored` already uses.
+- K=3 is the decided 1d value (E20, migration 566). Warmup rows are NULL by design, so judge a name only from its first written row.
+
+Per-name coverage on 1d, trend HMM (run once, then repeat with `regime_volatility`):
+
+```sql
+WITH started AS (
+  SELECT symbol, bar_ts, regime,
+         min(bar_ts) FILTER (WHERE regime IS NOT NULL) OVER (PARTITION BY symbol) AS first_written
+  FROM feature_vectors
+  WHERE tf = '1d'
+), per_name AS (  -- warmup rows, before the first written one, are not counted
+  SELECT symbol, count(*) AS rows_total, count(regime) AS rows_written
+  FROM started
+  WHERE first_written IS NULL OR bar_ts >= first_written
+  GROUP BY symbol
+)
+SELECT
+  count(*)                                                   AS names,
+  count(*) FILTER (WHERE rows_written = 0)                   AS names_no_regime,
+  count(*) FILTER (WHERE rows_written > 0
+                   AND rows_written < rows_total)            AS names_partial,
+  round(100.0 * count(*) FILTER (WHERE rows_written = 0) / count(*), 2) AS pct_no_regime,
+  percentile_cont(0.5) WITHIN GROUP (ORDER BY rows_written::float / rows_total)
+                                                             AS median_written_share
+FROM per_name;
+```
+
+Names with no regime, for the declaration list (write to a file, do not load into a table):
+
+```sql
+SELECT symbol, count(*) AS rows_total
+FROM feature_vectors
+WHERE tf = '1d'
+GROUP BY symbol
+HAVING count(regime) = 0
+ORDER BY symbol;
+```
+
+Refusal reason (refused-segment share by status) needs a recompute, not a stored read, because the status is not stored. Use the existing instrument, 25 to 100 names at a time, outside any heavy job:
+
+```bash
+.venv/bin/python scripts/ops/ops_hmm_refusal_screen.py --tf 1d --n-components 3 \
+  --symbols-file <names_no_regime.txt> --out <scratch>/583_k3_refusal.jsonl
+.venv/bin/python scripts/ops/ops_hmm_refusal_screen.py --summarize <scratch>/583_k3_refusal.jsonl
+```
+
+Compare the summary against the K sweep table above (1d refusal set at K=3 refused 29.9 percent of segments, 2.2 percent of names with zero output, median written share 76.1 percent). A stored share far from that means the rebuild and the screen disagree: stop and report before declaring anything.
+
+Decision rule: names with zero output and a refusal reason of `degenerate_occupation` on every segment are declared regime-unknown in the research panel (a spec that segments by regime drops them and says so); any other reason is a defect to fix, not a declaration. Record the counts and the declaration here, then close "Done when" items 1 and 2.

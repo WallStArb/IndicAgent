@@ -52,3 +52,5 @@ The annotations are done and on main (5f1af57f6): a note under the ledger table 
 ## Priority note (moved from PRIORITIES.md, 2026-12-09)
 
 The research read refuses non-rebuild regime columns (`feature_inputs.py:494`). Annotations of the 303/304 ledger rows and cards are done (5f1af57f6); left: rerun their benchmark on the corpus rerun's regime columns; `feature_matrix.py` was deleted with todo 554.
+
+The 303 and 304 regime benchmark is counted: declare its runner spec before anything is read.

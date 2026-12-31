@@ -1,6 +1,6 @@
 # Combined-feature book: the certificate plan (todo 442)
 
-Status: PLAN 2026-12-06, not started; it executes in the re-pin window after the scope-all stage's compute. Written by indicagent-3b for lead indicagent-45. Spec: `docs/plans/2026-12-06-combined-feature-book-prereg-draft.md` (read both; the plan argues from the spec). One worker in a detached worktree off `origin/main`, task by task, each task test first; the checkboxes are its scope list. These edits sit under `src/intelligence/research/`, so the gate is whatever todo 746 rules by then; until then the lead's word on each landing replaces `repro_frozen`.
+Status: PLAN 2026-12-06; built since (state in todo 442), kept until the 442 read. As written then: it executes in the re-pin window after the scope-all stage's compute. Written by indicagent-3b for lead indicagent-45. Spec: `docs/plans/2026-12-06-combined-feature-book-prereg-draft.md` (read both; the plan argues from the spec). One worker in a detached worktree off `origin/main`, task by task, each task test first; the checkboxes are its scope list. These edits sit under `src/intelligence/research/`, so the gate is whatever todo 746 rules by then; until then the lead's word on each landing replaces `repro_frozen`.
 
 **Goal:** build what the 442 certificate needs and nothing that only the real run needs, so the battery can run once, be judged, and bind.
 

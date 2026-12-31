@@ -27,8 +27,8 @@ it. Each landing gets `/simplify`, review and the SOP gates.
   the forward bound; confirm the 14-day checks were recorded.
 - (757) The panel store writes to one fixed temp directory, so two builds in one output directory delete each other's
   files; land only with a battery-key move.
-- (838) A held session with no observed target scores 0 instead of missing. Reverted on main (df905ba8e), kept on
-  `wip/tail-zero-a7`. It moves the E17 and Part C keys, so it needs a new capture, a ledger line and a Part C batch; it
+- (838) A held session with no observed target scores 0 instead of missing. Reverted on main by df905ba8e; the
+  code is 15a139270. It moves the E17 and Part C keys, so it needs a new capture, a ledger line and a Part C batch; it
   cannot ride the 442 rerun without voiding the E17 pass.
 
 ## Writer closure

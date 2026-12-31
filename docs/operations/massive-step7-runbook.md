@@ -2,7 +2,7 @@
 
 Status: done 2026-11-16 (canonical rebuilt from raw under the policy below; the pre-run checks A1 to A11, the B and C steps and Part D passed). Part F (IBKR raw delete) is done too (owner ruling 2026-11-13, ledger E22 in `docs/plans/methodology-change-ledger.md`). Condensed 2026-12-12: the A to D command scripts, the estimates and the not-built list are removed; the full text stands at commit `ebcbf9f7a`. This file stays because scripts, tests and the bar source policy evidence cite its section ids (A2, A8, D1) and its `SEAM=` line. Part G (huge pages) is written and not executed.
 
-Informed by: the owner rulings of 2026-11-13 in `.planning/todos/completed/600-massive-flat-files-all-history-vendor.md` ("IBKR is removed entirely"; then "use Massive for every date it has"), `docs/plans/2026-11-10-massive-admission-db-design.md` (sections 5, 8, 8b, 8c), `docs/plans/archive/2026-11-10-massive-admission-refinement-review.md`, `docs/plans/archive/2026-11-11-split-horizon-fresh-check.md`.
+Informed by: the owner rulings of 2026-11-13 in todo 600 (`git show f68a7b47b:.planning/todos/completed/600-massive-flat-files-all-history-vendor.md`) ("IBKR is removed entirely"; then "use Massive for every date it has"), `docs/plans/2026-11-10-massive-admission-db-design.md` (sections 5, 8, 8b, 8c), `docs/plans/archive/2026-11-10-massive-admission-refinement-review.md`.
 
 ## What step 7 does
 

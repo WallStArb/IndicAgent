@@ -102,7 +102,7 @@ HELD = {
     "row_without_link": 0,
     "idea_doc_unlinked": 0,
     "plan_without_owner": 0,
-    "archive_not_prereg": 46,
+    "archive_not_prereg": 37,
     "plan_home_cites_lead_logs": 0,
 }
 _ROW_STATUS = re.compile(r"(?:not started|drafted|filed|running|read|parked|dropped)\b")

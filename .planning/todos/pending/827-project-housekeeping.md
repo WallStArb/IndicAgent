@@ -61,7 +61,7 @@ All wait for the 442 read where they touch a pinned or fingerprinted closure.
 
 not housekeeping: regime-conditional and incremental IC (`docs/plans/2026-11-09-regime-conditional-and-incremental-ic.md`, IDEAS line); 558 redundancy_group, 652 `structure_integrity`, `bars_since_extreme_move` threshold, column-screen clock > 474; 465 Ring 0 metrics cleanup and pinned-closure dead items stay listed in 827
 
-- [ ] (558) Measure `ret_acf1_z` against `ret_autocorr_1` and fill `redundancy_group` from measured correlations. The pre-rebuild candidate list stays the owner's to change.
+- [ ] (558) Measure `ret_acf1_z` against `ret_autocorr_1` and fill `redundancy_group` from measured correlations (1d rows before 2025-12-24; a finding drops nothing on its own). The pre-rebuild candidate list stays the owner's to change.
 - [ ] (652) `structure_integrity` is 1.0 on nearly every row (no information): retire or redefine it.
 - [ ] (652) `feature.bars_since_extreme_move.sigma_threshold` (2.0) applies to the std of absolute returns, about 1.2 sigma of returns, so the event fires on 22 to 30 percent of bars: rule the definition.
 - [ ] (652) The column screen's context clock should come from the reference input series, not the screened rows.

@@ -138,10 +138,8 @@ Operations:
 [security](../operations/operations-security.md), [promotion protocol](../operations/operations-promotion-protocol.md),
 [corpus rerun runbook](../operations/corpus-rerun-runbook.md), [guarded run runbook](../operations/guarded-run-runbook.md),
 [corpus first-run disclosures](../operations/corpus-first-run-disclosures.md),
-[post-rerun regime and concept prep](../operations/post-rerun-regime-and-concept-prep-runbook.md),
 [stage 2 membership rebuild](../operations/stage2-membership-rebuild-runbook.md),
-[Massive step 7](../operations/massive-step7-runbook.md), [owner action sheet](../operations/owner-action-sheet.md),
-[log artifact stubs](../operations/log-artifact-stubs.md).
+[Massive step 7](../operations/massive-step7-runbook.md), [owner action sheet](../operations/owner-action-sheet.md).
 
 Design and reference: [unified design](../plans/2026-09-26-unified-research-to-production-design.md),
 [methodology ledger](../plans/methodology-change-ledger.md), [gotchas](../reference/gotchas.md),

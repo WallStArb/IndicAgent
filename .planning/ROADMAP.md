@@ -17,7 +17,7 @@ phases 186 and 187 cut earlier, `git show d4c1f5753:<path>` for what the 2026-12
 
 Complete: 183 research layer (11 plans), 185 daily data foundation (53), 189 IBKR fetch consolidation (vendor since
 deleted), 190 provider history plane (7), 191 unified raw bar table (25). Phase 192 (Massive flat files and identity,
-todo 600) ran through todos; its raw load and step 7 are done.
+closed todo) ran through todos; its raw load and step 7 are done.
 
 ### Phase 184: Multi-timeframe research inputs
 

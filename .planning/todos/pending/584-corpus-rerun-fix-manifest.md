@@ -45,7 +45,7 @@ fix table and the old pin table: `git show 940b5d2fa:.planning/todos/pending/584
       `docs/operations/guarded-run-runbook.md`).
 - [ ] Quiesce the blocking timers (`--quiesce`; `--release` after the run) and a last `--check` before the new run id.
 
-Not re-verified from todo 770: 461 gap_z re-measure, 471 transient, 631 held 678 names and its two held-rule follow-ups
+Not re-verified from todo 770: 461 gap_z re-measure (a counted cell, never an ad hoc query), 471 transient, 631 held 678 names and its two held-rule follow-ups
 (identity from vendor ticker data; successor copies TPR, CB, SPGI, BRSL). Full text:
 `git show 204020db2:.planning/todos/pending/770-intraday-pin-gate-5m-slot-coverage-and-data-holes.md`.
 

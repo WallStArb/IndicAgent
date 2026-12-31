@@ -32,7 +32,7 @@ Done 2026-11-26: unit and timer installed and enabled (`production/systemd/indic
 
 ## 2. Massive plan (todo 600)
 
-Settled by the owner (2026-11-26 and 2026-11-27): no renewal; nothing for the owner. The plan runs to 2027-01-09 (owner correction 2026-12-19). Vendor facts: `docs/reference/massive-plan-entitlements.md`.
+Settled by the owner (2026-11-26 and 2026-11-27): no renewal unless going live needs it; nothing for the owner. The plan runs to 2027-01-09 (owner correction 2026-12-19). Vendor facts: `docs/reference/massive-plan-entitlements.md`.
 
 ## 3. Alert credentials
 
@@ -114,7 +114,7 @@ Cost, measured: a command that cannot reach the database adds about 50 ms (inter
 
 Closed 2026-12-23: the owner dropped the Alpaca feed (todo 650), so the probe is not run. The Alpaca nightly is on again since
 2026-12-25, but the probe script is deleted and nobody has asked for the probe; its questions are in
-`docs/plans/archive/2026-12-02-alpaca-batched-ask-g0-measurement.md`.
+`docs/reference/alpaca-api.md`, "Before batching the bars request".
 
 ## 12. Objectives (2026-12-05)
 

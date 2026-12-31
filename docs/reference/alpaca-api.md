@@ -83,6 +83,19 @@ every date, with Alpaca only on dated symbol rows. No fallback; every other Alpa
 - **Regulatory fees** page exists for the net-expectation cost model (SEC/TAF
   on sells; verify current rates there when the 445 rerun runs).
 
+## Before batching the bars request
+
+Never measured (the probe was closed on 2026-12-23). Answer these before one `/v2/stocks/bars` request asks for many symbols:
+
+- the largest symbol list accepted, and whether a longer one is refused or silently drops names;
+- what the page limit is (10,000 bars was assumed) and whether it counts all symbols or each one, and whether a page boundary can split one symbol's
+  bars (if it can, write per-symbol ledger rows only at the batch's last page);
+- whether a symbol with no bars is absent or present and empty (record `no_data` per symbol, never infer it);
+- the latency of a full page against the nightly's deadline.
+
+Control: the batched answer for a symbol equals its single-symbol answer bar for bar; a mismatch stops the design. Batch
+sizes, probe rules and the deleted script: `git show f68a7b47b:docs/plans/archive/2026-12-02-alpaca-batched-ask-g0-measurement.md`.
+
 ## Trading facts that bind the design
 
 - **PDT is gone.** FINRA's intraday margin rule replaced the pattern-day-trader

@@ -34,3 +34,6 @@ optimalbentry exit timing strategies? or use trendcanalyisi to make it flexible"
 the daily blend's own fill time, on paper by 2027-01-05: cost and volume by time of day without returns, then a small
 fixed menu of times and one or two trend rules against the 10:00 to 15:30 average, chosen inside each training window so
 that it is one look. AGY and Codex review it before anything is built. The gate above is unchanged.
+
+`data/scratch/timing-snapshots-1222` (760 MB, from the parked kill test) stays until the 2027-01-05 design is settled: use it
+there or delete it then (lead, 2026-12-31).
