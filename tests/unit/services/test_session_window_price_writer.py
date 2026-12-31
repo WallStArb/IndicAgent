@@ -147,11 +147,13 @@ class _Conn:
         return []
 
 
-def _run_build(monkeypatch, *, apply: bool, error: str | None = None):
+def _run_build(monkeypatch, *, apply: bool, error: str | None = None, params: bool = False):
     conn = _Conn()
     monkeypatch.setattr(writer.psycopg, "connect", lambda *a, **k: conn)
     monkeypatch.setattr(writer, "read_params", lambda cur: _PARAMS)
-    monkeypatch.setattr(writer, "read_raw_params", lambda cur: SimpleNamespace(kind_order={}))
+    monkeypatch.setattr(
+        writer, "read_raw_params", lambda cur: SimpleNamespace(kind_order={"sip_flat_adj": 1})
+    )
     report = SimpleNamespace(error=error, to_json=lambda: "{}")
     monkeypatch.setattr(writer, "build_symbol", lambda *a: report)
     job = writer.SessionWindowPriceWriter.__new__(writer.SessionWindowPriceWriter)
@@ -161,7 +163,7 @@ def _run_build(monkeypatch, *, apply: bool, error: str | None = None):
     monkeypatch.setattr(writer, "_SYMBOLS_SQL", "SELECT 1")
     conn.fetchall = lambda: [("AAA",)] if conn.executed[-1][0] == "SELECT 1" else []
     job._build()
-    return [sql for sql, _ in conn.executed]
+    return dict(conn.executed) if params else [sql for sql, _ in conn.executed]
 
 
 def test_a_full_build_opens_its_record_first_and_closes_it_last(monkeypatch):
@@ -173,3 +175,11 @@ def test_a_full_build_opens_its_record_first_and_closes_it_last(monkeypatch):
 def test_a_dry_run_writes_no_record(monkeypatch):
     statements = _run_build(monkeypatch, apply=False)
     assert writer._OPEN_SQL not in statements and writer._CLOSE_SQL not in statements
+
+
+def test_the_record_holds_the_source_ranking_and_hashes_every_file_that_moves_the_price(
+    monkeypatch,
+):
+    assert {"sessions.py", "split_rescale.py"} <= {p.rsplit("/", 1)[1] for p in CODE_FILES}
+    conn_params = _run_build(monkeypatch, apply=True, params=True)
+    assert conn_params[writer._OPEN_SQL][4].obj["kind_order"] == {"sip_flat_adj": 1}

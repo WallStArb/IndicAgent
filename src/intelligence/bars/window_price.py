@@ -30,6 +30,8 @@ _BAR = timedelta(minutes=5)
 CODE_FILES = (
     "src/intelligence/bars/window_price.py",
     "src/intelligence/bars/selection.py",
+    "src/intelligence/bars/sessions.py",  # the window's open and close times
+    "src/intelligence/bars/split_rescale.py",  # the split factors
     "services/bar_selection.py",
     "services/session_window_price_writer.py",
 )
@@ -42,6 +44,12 @@ PARAM_KEYS = {
     "close_run_sessions": "infra.bars.window_price.close_run_sessions",
     "split_sized_ratio": "infra.bars.split_gap.min_ratio",
 }
+
+
+def recorded_params(values: Mapping, kind_order: Mapping[str, int]) -> dict:
+    """A build record's parameters: the WindowParams fields and the vocabulary ranking of the
+    source kinds, which picks the winning bar."""
+    return {**values, "kind_order": dict(kind_order)}
 
 
 def build_code_key(root: Path | None = None) -> str:

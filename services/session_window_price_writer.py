@@ -46,6 +46,7 @@ from src.intelligence.bars.window_price import (
     BasisMismatch,
     DailyBar,
     build_code_key,
+    recorded_params,
     window_prices,
 )
 
@@ -275,7 +276,7 @@ class SessionWindowPriceWriter(BaseBatch):
                 cur.execute(_SYMBOLS_SQL)
                 symbols = [row[0] for row in cur.fetchall()]
             span = (self._horizon, self._start, self._end)
-            code_key, stored = build_code_key(), asdict(params)
+            code_key, stored = build_code_key(), recorded_params(asdict(params), kind_order)
             cur.execute(_RECORD_SQL, span)
             refusal = record_refusal(cur.fetchone(), code_key, stored, named=named)
             if self._apply and refusal is not None:  # a dry run writes nothing
