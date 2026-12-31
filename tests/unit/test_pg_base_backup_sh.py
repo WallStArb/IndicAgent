@@ -60,12 +60,15 @@ def _root(tmp_path: Path, since_gb: int, base_age_h: int = 1) -> Path:
     return root
 
 
-def _run(tmp_path: Path, root: Path, slot: str) -> subprocess.CompletedProcess:
+def _run(
+    tmp_path: Path, root: Path, slot: str, mode: str = "--if-wal-over", free: str = "500G"
+) -> subprocess.CompletedProcess:
     stubs = tmp_path / "bin"
     stubs.mkdir(exist_ok=True)
     (stubs / "systemctl").write_text("#!/bin/sh\nexit 0\n")
     (stubs / "pg_waldump").write_text("#!/bin/sh\nexit 0\n")  # CI has neither it nor the image
     (stubs / "pg_basebackup").write_text(f"#!/bin/sh\necho STUB_BASEBACKUP\nexit {STUB_EXIT}\n")
+    (stubs / "df").write_text(f"#!/bin/sh\necho Avail\necho ' {free}'\n")
     for stub in stubs.iterdir():
         stub.chmod(0o755)
     slot_file = tmp_path / "heavy_slot.state"
@@ -77,9 +80,10 @@ def _run(tmp_path: Path, root: Path, slot: str) -> subprocess.CompletedProcess:
         "PG_HOST": "192.0.2.1",
         "SLOT_FILE": str(slot_file),
     }
-    return subprocess.run(
-        ["bash", str(SCRIPT), "--if-wal-over"], env=env, capture_output=True, text=True
-    )
+    env.pop("KEEP_BASE_BACKUPS", None)
+    for name in ("BASE_MIN_FREE_GB", "BASE_LOW_FREE_GB"):
+        env.pop(name, None)
+    return subprocess.run(["bash", str(SCRIPT), mode], env=env, capture_output=True, text=True)
 
 
 def _now() -> int:
@@ -129,3 +133,71 @@ def test_an_overdue_base_overrides_a_busy_slot(tmp_path):
     out = _run(tmp_path, _root(tmp_path, 10, base_age_h=181), f"{_now()} busy=1 heavy job: 1")
     assert out.returncode == STUB_EXIT
     assert "force at 180 h): taking the base" in out.stdout
+
+
+@pytest.mark.parametrize("mode", ["run", "--if-wal-over"])
+@pytest.mark.parametrize("free", ["99G", ""])
+def test_under_the_free_floor_the_base_is_skipped_loudly(tmp_path, mode, free):
+    """A failed unit, not a quiet exit 0, with the numbers; an unreadable df is never read as room."""
+    root = _root(tmp_path, 120)
+    before = sorted(p.name for p in (root / "base").iterdir())
+    out = _run(tmp_path, root, f"{_now()} busy=0 idle", mode, free)
+    assert out.returncode == 1
+    assert f"SKIPPED: '{free.rstrip('G')}' GB free" in out.stderr and "needs 100 GB" in out.stderr
+    assert "STUB_BASEBACKUP" not in out.stdout
+    assert sorted(p.name for p in (root / "base").iterdir()) == before
+
+
+def test_under_the_free_floor_a_busy_slot_does_not_hide_the_skip(tmp_path):
+    out = _run(tmp_path, _root(tmp_path, 120), f"{_now()} busy=1 heavy job: 1", free="90G")
+    assert out.returncode == 1 and "SKIPPED" in out.stderr
+
+
+def test_the_floor_follows_the_newest_base(tmp_path):
+    """The next base is as big as the last one: 120 GB on disk needs 130 GB, whatever the minimum."""
+    root = _root(tmp_path, 10)
+    with open(next((root / "base").iterdir()) / "pg_wal.tar", "wb") as f:
+        f.truncate(120 * GB)
+    out = _run(tmp_path, root, f"{_now()} busy=0 idle", "run", "125G")
+    assert out.returncode == 1 and "needs 131 GB" in out.stderr
+
+
+def test_an_unreadable_base_size_is_an_error_not_a_small_floor(tmp_path):
+    root = _root(tmp_path, 10)
+    stubs = tmp_path / "bin"
+    stubs.mkdir()
+    (stubs / "du").write_text("#!/bin/sh\necho '91G x'\nexit 1\n")
+    out = _run(tmp_path, root, f"{_now()} busy=0 idle", "run")
+    assert out.returncode == 1 and "cannot read the size" in out.stderr
+
+
+def test_low_space_takes_a_base_early_and_over_a_busy_slot(tmp_path):
+    """A load that holds the slot must not carry the disk under the floor, where no base fits."""
+    out = _run(tmp_path, _root(tmp_path, 50), f"{_now()} busy=1 heavy job: 1", free="179G")
+    assert out.returncode == STUB_EXIT, out.stderr
+    assert "179 GB free is under 180 GB" in out.stdout
+
+
+@pytest.mark.parametrize(("since_gb", "free"), [(50, "180G"), (30, "179G")])
+def test_no_early_base_with_room_or_little_to_prune(tmp_path, since_gb, free):
+    out = _run(tmp_path, _root(tmp_path, since_gb), f"{_now()} busy=0 idle", free=free)
+    assert out.returncode == 0 and "no base needed" in out.stdout
+
+
+def test_at_the_free_floor_the_base_is_taken(tmp_path):
+    out = _run(tmp_path, _root(tmp_path, 10), f"{_now()} busy=0 idle", "run", "100G")
+    assert out.returncode == STUB_EXIT
+
+
+def test_no_base_needed_is_quiet_whatever_the_free_space(tmp_path):
+    out = _run(tmp_path, _root(tmp_path, 10), f"{_now()} busy=0 idle", free="5G")
+    assert out.returncode == 0, out.stderr
+
+
+def test_one_base_is_kept_by_default(tmp_path):
+    root = _root(tmp_path, 10)
+    newest = next((root / "base").iterdir())
+    shutil.copytree(newest, root / "base" / "20200101T000000Z")
+    out = _run(tmp_path, root, f"{_now()} busy=0 idle", "--dry-run")
+    assert out.returncode == 0, out.stderr
+    assert "drop  20200101T000000Z" in out.stdout and f"keep  {newest.name}" in out.stdout

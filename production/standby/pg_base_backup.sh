@@ -4,9 +4,16 @@
 # the streaming standby is retired; WAL growth is bounded).
 #
 # Each base carries the WAL it needs (--wal-method=stream: base.tar.* plus pg_wal.tar.*), so it
-# restores alone, with no archive. The newest KEEP verified bases are kept (default 2). The
-# pg_receivewal archive (indicagent-pg-wal-archive) keeps WAL from the OLDEST kept base's start,
-# so point-in-time restore spans both bases (about two weeks).
+# restores alone, with no archive. The newest KEEP verified bases are kept (default 1 since
+# 2026-12-31, owner: old backups go; the README says when it returns to 2). The pg_receivewal
+# archive (indicagent-pg-wal-archive) keeps WAL from the OLDEST kept base's start, so point-in-time
+# restore reaches back to that base only (up to a week with one, one to two weeks with two).
+#
+# Free space (2026-12-31). The new base lands before the old one goes, so a due base needs the newest
+# base's size plus 10 GB, at least BASE_MIN_FREE_GB (100); with less it is skipped with exit 1, busy
+# slot or not, and the unit fails with the numbers in its log. A long load must not carry the disk
+# under that line, where no base fits and nothing is pruned: under BASE_LOW_FREE_GB (180) free with
+# BASE_LOW_MIN_WAL_GB (40) of WAL to prune, --if-wal-over takes a base at once, over a busy slot.
 #
 #   pg_base_backup.sh                  take a base, verify, prune          (weekly timer)
 #   pg_base_backup.sh --if-wal-over    the same, only when the WAL archived since the NEWEST
@@ -36,7 +43,10 @@ set -euo pipefail
 export LC_ALL=C
 HOST=${PG_HOST:?set PG_HOST in ~/standby/hosts.env (the primary; see README)}
 ROOT=${BACKUP_ROOT:-/home/bg/backup}
-KEEP=${KEEP_BASE_BACKUPS:-2}
+KEEP=${KEEP_BASE_BACKUPS:-1}
+MIN_FREE_GB=${BASE_MIN_FREE_GB:-100}
+LOW_FREE_GB=${BASE_LOW_FREE_GB:-180}
+LOW_MIN_WAL_GB=${BASE_LOW_MIN_WAL_GB:-40}
 BOUND_GB=${WAL_BOUND_GB:-100}
 CEILING_GB=${WAL_CEILING_GB:-200}
 DUE_AGE_H=${BASE_DUE_AGE_H:-168}
@@ -164,16 +174,33 @@ if ! flock -n 9; then
   [[ $MODE == --if-wal-over ]] && { echo "a base backup is running; the bound is checked next time"; exit 0; }
   echo "another base backup is running" >&2; exit 1
 fi
+rm -rf -- "$ROOT"/base/*.partial "$ROOT"/base/*.walcheck   # leftovers of failed runs; the lock means none is live
 size=$(since_newest) age=$(newest_age_h)
+free=$(df -BG --output=avail "$ROOT" | tail -n1 | tr -dc 0-9) || free=""
+newest=$(bases | tail -n1)
+need=0
+if [[ -n $newest ]]; then
+  need=$(du -s -BG --apparent-size "$newest" | cut -f1 | tr -d G) || { echo "cannot read the size of $newest; no base taken" >&2; exit 1; }
+fi
+need=$(( need + 10 ))
+(( need >= MIN_FREE_GB )) || need=$MIN_FREE_GB
+low=""
+if [[ -n $free ]] && (( free < LOW_FREE_GB && size >= LOW_MIN_WAL_GB )); then low=1; fi
 if [[ $MODE == --if-wal-over ]]; then
   if (( size > BOUND_GB )); then why="${size} GB archived since the newest base is over the ${BOUND_GB} GB bound"
+  elif [[ -n $low ]]; then why="${free} GB free is under ${LOW_FREE_GB} GB and a new base prunes ${size} GB"
   elif (( age >= DUE_AGE_H )); then why="the newest base is ${age} h old (due at ${DUE_AGE_H} h)"
   else echo "${size} GB since the newest base (bound ${BOUND_GB} GB), newest base ${age} h old: no base needed"; exit 0; fi
 else
   why="weekly base"
 fi
+if [[ -z $free ]] || (( free < need )); then
+  echo "$why; SKIPPED: '$free' GB free under $ROOT, a base needs ${need} GB; newest base ${age} h old, ${size} GB of WAL since it" >&2
+  exit 1
+fi
 if slot_busy; then
   if (( size > CEILING_GB )); then echo "$why; heavy slot busy ($SLOT_WHY) but ${size} GB is over the ${CEILING_GB} GB ceiling: taking the base"
+  elif [[ -n $low ]]; then echo "$why; heavy slot busy ($SLOT_WHY) but ${free} GB is under the ${LOW_FREE_GB} GB low mark: taking the base"
   elif (( age >= FORCE_AGE_H )); then echo "$why; heavy slot busy ($SLOT_WHY) but the newest base is ${age} h old (force at ${FORCE_AGE_H} h): taking the base"
   else echo "$why; DEFERRED: heavy slot busy ($SLOT_WHY); ${size} GB since the newest base, ceiling ${CEILING_GB} GB"; exit 0; fi
 else
@@ -184,7 +211,6 @@ systemctl is-active --quiet indicagent-pg-wal-archive \
 
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
 tmp="$ROOT/base/$stamp.partial"
-rm -rf -- "$ROOT"/base/*.partial "$ROOT"/base/*.walcheck   # leftovers of failed runs; the lock means none is live
 trap 'rm -rf -- "$tmp" "$tmp.walcheck"' EXIT   # a no-op for $tmp after the rename below
 # the WAL check must be possible before an hour's copy is spent on a base it would refuse
 [[ -n $WALDUMP ]] || docker image inspect "$IMAGE" >/dev/null 2>&1 \

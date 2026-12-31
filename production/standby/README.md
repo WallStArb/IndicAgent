@@ -5,12 +5,19 @@ Units and scripts for the second server (`ubuntu2`). Plan and record: `docs/refe
 | Piece | What it does |
 |---|---|
 | `indicagent-pg-wal-archive.service` | `pg_receivewal` into `~/backup/wal` (gzip), slot `ubuntu2_archive` |
-| `pg_base_backup.sh` + timer (Sun 03:00 UTC) | self-contained `pg_basebackup` (tar, client zstd, its own WAL streamed in), `pg_verifybackup` with that WAL, keep 2, then prune the archive to the oldest kept base's start; `--dry-run` prints the plan |
-| `indicagent-pg-wal-bound.{service,timer}` (every 3 h) | `pg_base_backup.sh --if-wal-over`: an off-cycle base when the WAL since the newest base passes `WAL_BOUND_GB` (100), so a heavy-write week cannot fill the disk; bases defer while ubuntu1's heavy slot is held (`logs/heavy_slot.state`, written by `standby_probe.sh` on ubuntu1) unless past `WAL_CEILING_GB` (200) or 180 h since the newest base |
+| `pg_base_backup.sh` + timer (Sun 03:00 UTC) | self-contained `pg_basebackup` (tar, client zstd, its own WAL streamed in), `pg_verifybackup` with that WAL, keep 1 (2 again later, see "Retention" below), then prune the archive to the oldest kept base's start; skips with a failed unit when a copy does not fit (newest base plus 10 GB, at least 100); `--dry-run` prints the plan |
+| `indicagent-pg-wal-bound.{service,timer}` (every 3 h) | `pg_base_backup.sh --if-wal-over`: an off-cycle base when the WAL since the newest base passes `WAL_BOUND_GB` (100), so a heavy-write week cannot fill the disk; bases defer while ubuntu1's heavy slot is held (`logs/heavy_slot.state`, written by `standby_probe.sh` on ubuntu1) unless past `WAL_CEILING_GB` (200) or 180 h since the newest base, or under 180 GB free (`BASE_LOW_FREE_GB`) with 40 GB of WAL to prune |
 | `restore_drill.sh` | newest base backup + archived WAL to an LSN, table counts compared with a reference file; `--self-contained` restores the base alone, with no archive |
 | `data_mirror.sh` + timer (04:30 UTC) | pull an include-list from `ubuntu1` with a read-only key (`rrsync -ro /home/bg/dev`), no delete: `indicagent/data` without tapes and pilot, every project's `.env`, the `.git` of projects with unpushed commits, projects with no remote; checks `data/massive/files` matches the source; `--dry-run`, `--prune-excluded` |
 
 Install: write `~/standby/hosts.env` (one line, `PG_HOST=<ubuntu1 address>`; values are in the private `logs/lead/hosts-private.md`; the units load it and the scripts refuse to start without it), copy `*.sh` to `~/standby/`, units to `/etc/systemd/system/`, `systemctl enable --now` the archive service and the three timers (base backup, WAL bound, mirror). Needs `~/.pgpass` with the `replicator` password for db `replication`, and `~/.ssh/mirror_ed25519` whose public half sits in `ubuntu1`'s `authorized_keys` with `command="/usr/bin/rrsync -ro /home/bg/dev",restrict`.
+
+Retention: one base since 2026-12-31 (owner ruling `backup2`; the disk is needed for the 1-minute price load).
+
+- [ ] Back to two bases, check 2027-01-18: once the price load, the price build and the 442 read are done, and `ubuntu2` has
+      at least 200 GB free. Set the `KEEP_BASE_BACKUPS` default in `pg_base_backup.sh` to 2, copy the script to `~/standby/`,
+      correct the table above and `docs/operations/operations-disaster-recovery.md`. The installed copy still names the
+      primary's address itself: before copying the repo's file over it, write `hosts.env` and install the units that load it.
 
 Drill: take counts and `pg_current_wal_lsn()` on the primary while it is quiet, `pg_switch_wal()`, wait for the segment to appear in `~/backup/wal`, then `restore_drill.sh <lsn> <counts file>`.
 
