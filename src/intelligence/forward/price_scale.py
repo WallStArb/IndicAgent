@@ -7,12 +7,11 @@ which scale a stored bar is on. The fetch time and the served prices do:
   scale) is on the old scale: the split had not happened. A later fetch that covers one of its
   sessions must agree, else it refuses.
 - A later fetch is compared with a proven tail: a fetch made after the first new-scale session
-  closed and after we recorded the split, that differs by the factor from a fetch of the first
-  kind. A ratio of the factor means the old scale, a ratio of 1 the new one, anything else refuses.
+  closed that differs by the factor from a fetch of the first kind. A ratio of the factor means the old scale, a ratio of 1 the new one, anything else refuses.
   A tail that is not proven may itself be unadjusted, so it settles nothing.
 
-A wrong split record can still place a fetch wrongly, so fetches that end up disagreeing on a shared
-session are all refused. What stays open: a fetch that shares no session with any other.
+A wrong split record can still place a fetch wrongly, so at the end the fetches must agree where they
+overlap (`_agreeing`). What stays open: a fetch no chain of overlaps joins to the newest.
 
 A refusal is one fetch of one name, never the run. Two splits within one tail of each other can refuse
 fetches a cleverer rule would place; that is rare and is counted, not guessed.
@@ -24,6 +23,7 @@ import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
+from itertools import combinations
 
 from src.intelligence.bars.sessions import nyse_sessions
 
@@ -60,7 +60,7 @@ def scale_divisors(
     tolerance: float,
 ) -> list[dict[date, float] | None]:
     """Per fetch, what to divide each session's prices by to reach the scale of `cutoff`, or None
-    where the scale cannot be shown.
+    where the scale cannot be shown. A NaN divisor marks one session whose price is unclear.
 
     All `fetches` are of one name. `splits` are its market splits in force at the cutoff; one not
     recorded or not executed by then is not applied. `tolerance` is the relative error allowed
@@ -79,10 +79,8 @@ def scale_divisors(
         scaled = [_scaled(f, d) for f, d in zip(fetches, divisors, strict=True)]
         before = [c for f, c in zip(fetches, scaled, strict=True) if c and f.fetched_at < old_close]
         # Any later tail counts against a fetch; only a proven one places a fetch.
-        proven_from = max(new_close, split.recorded_at)
-        tails = [
-            c for f, c in zip(fetches, scaled, strict=True) if c and f.fetched_at >= proven_from
-        ]
+        # The prices prove a tail, so one from before our record of the split serves as well.
+        tails = [c for f, c in zip(fetches, scaled, strict=True) if c and f.fetched_at >= new_close]
         compared = [
             (tail, _on_old_scale(old, tail, split, tolerance))
             for tail in tails
@@ -120,24 +118,59 @@ def _agreeing(
     divisors: Sequence[dict[date, float] | None],
     tolerance: float,
 ) -> list[dict[date, float] | None]:
-    """The last check, which trusts no split record: fetches that end with different prices for one
-    finished session are all refused, since nothing says which is right. It catches a wrong
-    effective date or factor, a vendor that adjusts early and a split nobody recorded, wherever two
-    fetches overlap. A large price correction refuses too."""
+    """The last check, which trusts no split record: do the fetches agree where they overlap?
+
+    Two fetches match when they agree on every shared finished session, or differ on one after a
+    session they agree on. That one is disputed (a vendor correction, a date off by one) and becomes
+    NaN. Any other pair that differs is on two scales: there the earliest shared session differs.
+    Matching fetches join into groups, most shared sessions first, and never across a pair on two
+    scales: a stale fetch holds both scales and would chain them. The newest fetch's group is kept,
+    as the scale of the cutoff, and every group that contradicts another is refused whole, however
+    old. A newest fetch that stands alone shows nothing, so then all contradicting groups go."""
     by_day: dict[date, list[tuple[int, float]]] = {}
     for i, (fetch, own) in enumerate(zip(fetches, divisors, strict=True)):
         for day, price in (_scaled(fetch, own) or {}).items():
-            by_day.setdefault(day, []).append((i, price))
-    refused: set[int] = set()
-    for day, prices in by_day.items():
-        if len(prices) < 2:
+            if _usable(price) and fetch.fetched_at >= _session_bounds(day)[day][1]:
+                by_day.setdefault(day, []).append((i, price))
+    shared: dict[tuple[int, int], list[date]] = {}
+    differing: dict[tuple[int, int], list[date]] = {}
+    for day, prices in sorted(by_day.items()):
+        for (i, a), (j, b) in combinations(prices, 2):
+            shared.setdefault((i, j), []).append(day)
+            if not math.isclose(a, b, rel_tol=tolerance):
+                differing.setdefault((i, j), []).append(day)
+    disputed = {
+        days[0] for pair, days in differing.items() if len(days) == 1 and days[0] > shared[pair][0]
+    }
+    group = list(range(len(fetches)))
+    against: dict[int, set[int]] = {i: set() for i in group}
+    for (i, j), days in differing.items():
+        if not disputed.issuperset(days):
+            against[i].add(j)
+            against[j].add(i)
+    matching = [pair for pair in shared if pair[1] not in against[pair[0]]]
+    for i, j in sorted(matching, key=lambda pair: -len(shared[pair])):
+        into, merged = group[i], group[j]
+        if into == merged or merged in against[into]:
             continue
-        close = _session_bounds(day)[day][1]
-        final = [(i, p) for i, p in prices if fetches[i].fetched_at >= close and _usable(p)]
-        values = [p for _, p in final]
-        if values and not math.isclose(min(values), max(values), rel_tol=tolerance):
-            refused.update(i for i, _ in final)
-    return [None if i in refused else own for i, own in enumerate(divisors)]
+        group = [into if g == merged else g for g in group]
+        for other in against.pop(merged):
+            against[other].remove(merged)
+            against[other].add(into)
+            against[into].add(other)
+    kept = None
+    if fetches:
+        newest = max(range(len(fetches)), key=lambda k: fetches[k].fetched_at)
+        if divisors[newest] is not None and group.count(group[newest]) > 1:
+            kept = group[newest]
+    return [
+        (
+            None
+            if own is None or (against[g] and g != kept)
+            else {day: math.nan if day in disputed else d for day, d in own.items()}
+        )
+        for g, own in zip(group, divisors, strict=True)
+    ]
 
 
 def _scaled(fetch: FetchRecord, divisors: dict[date, float] | None) -> dict[date, float] | None:

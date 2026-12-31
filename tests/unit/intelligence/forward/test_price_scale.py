@@ -157,15 +157,6 @@ def test_an_unusable_factor_refuses(factor):
         _split(factor=factor)
 
 
-@pytest.mark.parametrize("recorded_eff", [EFF - 1, EFF + 1])
-def test_an_effective_date_one_session_off_never_mis_scales(recorded_eff):
-    nights = [_fetch(i, first=i - 3) for i in range(EFF - 4, EFF + 6)]
-    got = _scale(nights, [_split(eff=recorded_eff, recorded=EFF + 2)])
-    assert all(closes is None or _is_true(closes) for closes in got)
-    if recorded_eff < EFF:  # one late places these fetches right: none was served unadjusted then
-        assert None in got
-
-
 def test_a_wrong_factor_refuses_the_base_too():
     base, nights = _fetch(5, first=0), [_fetch(i, first=i - 3) for i in range(EFF - 4, EFF + 6)]
     assert _scale([base, *nights], [_split(factor=3.0)])[0] is None
@@ -195,3 +186,58 @@ def test_a_corrected_split_is_still_known_to_the_base_that_reflects_it():
 def test_an_effective_date_that_is_no_session_refuses_the_name_not_the_run():
     split = RecordedSplitRecord("a", date(2027, 1, 30), 2.0, _night(EFF + 1))
     assert _scale([_fetch(10), _fetch(30)], [split]) == [None, None]
+
+
+def _nights(last, tail, **changes):
+    return [_fetch(0, first=0)] + [
+        _fetch(i, first=max(0, i - tail), **changes) for i in range(1, last)
+    ]
+
+
+def test_a_split_nobody_recorded_refuses_every_night_before_it():
+    got = _scale(_nights(35, 5), [])
+    assert all(closes is None for closes in got[: EFF + 1])
+    assert all(_is_true(closes) for closes in got[EFF + 1 :])
+
+
+def test_the_first_night_after_an_unrecorded_split_keeps_nothing():
+    assert _scale(_nights(EFF + 2, 5), []) == [None] * (EFF + 2)
+
+
+def test_one_bad_fetch_refuses_only_itself():
+    nights = _nights(35, 10)
+    bad = nights[30]
+    nights[30] = FetchRecord(bad.fetched_at, {day: p * 1.3 for day, p in bad.closes.items()})
+    got = _scale(nights)
+    assert got[30] is None
+    assert all(_is_true(closes) for i, closes in enumerate(got) if i != 30)
+
+
+def test_a_correction_of_one_session_loses_that_session_and_not_the_base():
+    nights = [_fetch(8, first=0)] + [_fetch(i, first=i - 5) for i in range(9, 18)]
+    for k in range(1, len(nights)):
+        served = nights[k]
+        closes = {d: p * (1.02 if d == DAYS[8] else 1.0) for d, p in served.closes.items()}
+        nights[k] = FetchRecord(served.fetched_at, closes)
+    got = _scale(nights, [_split()], cutoff=18)
+    base = got[0]
+    assert math.isnan(base.pop(DAYS[8]))
+    assert len(base) == 8 and base == pytest.approx({d: 2 * TRUE[d] for d in base})
+
+
+@pytest.mark.parametrize("tail", [3, 5, 10])
+@pytest.mark.parametrize("offset", [-5, -3, -2, -1, 1, 2, 3, 5])
+def test_a_wrong_recorded_date_never_mis_scales(tail, offset):
+    split = _split(eff=EFF + offset, recorded=EFF + 6)
+    for closes in _scale(_nights(38, tail), [split]):
+        usable = {d: p for d, p in (closes or {}).items() if not math.isnan(p)}
+        assert _is_true(usable)
+
+
+@pytest.mark.parametrize("tail", [3, 5, 10])
+def test_a_stale_night_does_not_chain_the_two_scales_of_an_unrecorded_split(tail):
+    nights = _nights(35, tail)
+    nights[EFF + 1] = _fetch(EFF + 1, first=EFF + 1 - tail, adjusted=False)
+    got = _scale(nights, [])
+    assert all(closes is None for closes in got[: EFF + 2])
+    assert all(_is_true(closes) for closes in got[EFF + 2 :])

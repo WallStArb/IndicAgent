@@ -10,26 +10,39 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
+from typing import Literal
 
 from src.intelligence.bars.sessions import nyse_sessions
 
 
 @dataclass(frozen=True)
 class CoverageSpanRecord:
-    """One source's claim: the ex-dates it examined, both ends included, less its gaps."""
+    """One source's claim: the ex-dates it examined, both ends included, less its gaps.
 
+    `declarations` are the (ex-date, declared on) pairs of its events, from Massive only. An event
+    declared after its ex-date was not knowable then, so its session is not covered by that claim:
+    the rule of `research/dividends.py`, which the block run's prices follow."""
+
+    source: Literal["yahoo", "massive"]
     covered_from: date
     covered_to: date
-    gaps: tuple[tuple[date, date], ...] = ()
+    gaps: tuple[tuple[date, date], ...]
+    declarations: tuple[tuple[date, date], ...]
 
     def __post_init__(self) -> None:
+        if self.source != "massive" and self.declarations:
+            raise ValueError(f"declaration dates on a {self.source} claim")
         for first, last in ((self.covered_from, self.covered_to), *self.gaps):
             if last < first:
                 raise ValueError(f"a coverage span or gap ends {last} before it starts {first}")
 
-    def covers(self, day: date) -> bool:
+    def covers(self, day: date, previous: date) -> bool:
+        """Whether the claim knows the session `day`; `previous` is the session before it, since an
+        ex-date that is no session belongs to the next one."""
         inside = self.covered_from <= day <= self.covered_to
-        return inside and not any(first <= day <= last for first, last in self.gaps)
+        in_gap = any(first <= day <= last for first, last in self.gaps)
+        late = any(previous < ex <= day and declared > ex for ex, declared in self.declarations)
+        return inside and not in_gap and not late
 
 
 @dataclass(frozen=True)
@@ -75,17 +88,20 @@ def dividend_flag(
         raise ValueError(f"the input cutoff is before the close of {session}")
     opens = [bounds[0] for day, bounds in sorted(around.items()) if day > session]
     entry_open, deadline = opens[0], opens[lag_sessions]
+    previous = max(day for day in around if day < session)
     read = [c for c in captures if c.captured_at <= cutoff]
     return DividendFlagResult(
-        covered=(covered := _covered(session, read, deadline)),
+        covered=(covered := _covered(session, previous, read, deadline)),
         final=cutoff >= deadline,
-        late=covered and not _covered(session, read, entry_open),
+        late=covered and not _covered(session, previous, read, entry_open),
     )
 
 
-def _covered(session: date, captures: Sequence[CoverageCaptureRecord], before: datetime) -> bool:
+def _covered(
+    session: date, previous: date, captures: Sequence[CoverageCaptureRecord], before: datetime
+) -> bool:
     known = [c for c in captures if c.captured_at < before]
     if not known:
         return False
     latest = max(known, key=lambda c: c.captured_at)
-    return any(span.covers(session) for span in latest.spans)
+    return any(span.covers(session, previous) for span in latest.spans)

@@ -31,13 +31,15 @@ class DelistingRecord:
 class LossLimitResult:
     """`evaluated` is False when on some session no name the book needed had an open. Then
     `breached` is True if the other sessions show a breach and None if not: not evaluated is a
-    different answer from no breach. `n_not_entered` counts names that had no open to enter at."""
+    different answer from no breach. `n_not_entered` counts names that had no open to enter at,
+    `n_unsold` names still open past their exit: until it is 0 the last run is not the last."""
 
     evaluated: bool
     breached: bool | None
     n_sessions: int
     n_carried: int
     n_not_entered: int
+    n_unsold: int
     n_late: int
 
 
@@ -93,6 +95,7 @@ def loss_limit_check(
     n_carried = 0
     evaluated = True
     held: dict[str, float] = {}  # over the interval that ends at `day`
+    overdue: set[str] = set()  # past their exit, waiting for an open; one halt is no outage
     previous = forward_start
     for day in sessions:
         for symbol, weight in held.items():
@@ -103,16 +106,18 @@ def loss_limit_check(
         worst = max(worst, peak - total)
         needed = {
             symbol
-            for symbol in held.keys() | entering.get(day, set())
+            for symbol in (held.keys() - overdue) | entering.get(day, set())
             if symbol not in delistings or day <= delistings[symbol].last_session
         }
-        n_carried += sum(day not in real[symbol] for symbol in held.keys() & needed)
+        trading = {s for s in held if s not in delistings or day <= delistings[s].last_session}
+        unsold = {symbol: held[symbol] for symbol in trading if day not in real[symbol]}
+        n_carried += len(unsold)
         if needed and not any(day in real[symbol] for symbol in needed):
             evaluated = False
-        unsold = {symbol: held[symbol] for symbol in held.keys() & needed}
         held = held_weights(day, forward_start, last_scored_session, rows, marks, not_entered)
         # No open, no trade: what was held stays held, so an exit waits for the next real open.
-        held |= {symbol: w for symbol, w in unsold.items() if day not in real[symbol]}
+        overdue = unsold.keys() - held.keys()
+        held |= unsold
         previous = day
     breached = already_breached or worst >= loss_limit
     return LossLimitResult(
@@ -121,6 +126,7 @@ def loss_limit_check(
         n_sessions=len(sessions),
         n_carried=n_carried,
         n_not_entered=len(not_entered),
+        n_unsold=len(overdue),
         n_late=n_late,
     )
 

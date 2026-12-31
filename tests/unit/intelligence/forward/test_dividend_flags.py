@@ -21,8 +21,12 @@ def _night(i):
     return SESSIONS[DAYS[i]][1] + timedelta(hours=3)
 
 
-def _capture(night, through, gaps=(), start=0, more=()):
-    span = CoverageSpanRecord(DAYS[start], DAYS[through], tuple(gaps))
+def _span(through, gaps=(), start=0, source="massive", declarations=()):
+    return CoverageSpanRecord(source, DAYS[start], DAYS[through], tuple(gaps), tuple(declarations))
+
+
+def _capture(night, through, more=(), **changes):
+    span = _span(through, **changes)
     return CoverageCaptureRecord(_night(night), (span, *more))
 
 
@@ -62,7 +66,7 @@ def test_the_latest_capture_wins_even_when_it_withdraws_coverage():
 
 
 def test_a_gap_of_one_source_is_filled_by_another():
-    other = CoverageSpanRecord(DAYS[0], DAYS[T])
+    other = _span(T, source="yahoo")
     assert _flag([_capture(T, T, gaps=[(DAYS[T], DAYS[T])], more=(other,))]).covered
 
 
@@ -85,7 +89,8 @@ def test_a_capture_after_the_cutoff_is_not_read():
         lambda: dividend_flag(date(2027, 1, 9), [], _night(T), 5),  # a Saturday
         lambda: _flag([], lag=-1),
         lambda: _flag([], cutoff=T - 1),
-        lambda: CoverageSpanRecord(DAYS[5], DAYS[4]),
+        lambda: _span(4, start=5),
+        lambda: _span(T, source="yahoo", declarations=[(DAYS[T], DAYS[T])]),
         lambda: CoverageCaptureRecord(datetime(2027, 1, 20), ()),
         lambda: _flag([_capture(T, T), _capture(T, T - 1)]),
     ],
@@ -93,3 +98,16 @@ def test_a_capture_after_the_cutoff_is_not_read():
 def test_meaningless_input_refuses(call):
     with pytest.raises(ValueError):
         call()
+
+
+def test_an_event_declared_after_its_ex_date_uncovers_its_session_for_massive_only():
+    late = [(DAYS[T], DAYS[T + 1])]
+    assert not _flag([_capture(T, T, declarations=late)]).covered
+    assert _flag([_capture(T, T, declarations=[(DAYS[T], DAYS[T])])]).covered
+    assert _flag([_capture(T, T, declarations=late, more=(_span(T, source="yahoo"),))]).covered
+
+
+def test_a_late_declared_ex_date_that_is_no_session_uncovers_the_next_one():
+    holiday = date(2027, 1, 18)  # the session after it is DAYS[T]
+    assert DAYS[T] == date(2027, 1, 19)
+    assert not _flag([_capture(T, T, declarations=[(holiday, DAYS[T])])]).covered

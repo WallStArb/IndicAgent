@@ -161,6 +161,7 @@ def test_the_result_holds_no_profit():
         "n_sessions",
         "n_carried",
         "n_not_entered",
+        "n_unsold",
         "n_late",
     }
 
@@ -209,3 +210,18 @@ def test_a_split_recorded_late_inside_a_held_tranche_gives_no_false_loss():
     assert (got.evaluated, got.breached) == (True, False)
     raw = {day: fetch.closes[day] for fetch in fetches[:14] for day in fetch.closes}
     assert _check(rows, {"A": raw}, limit=0.001, through=DAYS[13]).breached
+
+
+def test_one_halted_name_past_its_exit_does_not_make_the_check_not_evaluated():
+    rows = _one_signal({"A": 0.5, "C": 0.5})
+    halted = _opens(A=[100] * 6 + [None] * 3, C=[100] * 9)
+    got = _check(rows, halted, through=DAYS[8])
+    assert (got.evaluated, got.breached, got.n_unsold) == (True, False, 1)
+    resumed = _opens(A=[100] * 6 + [None, None, 100], C=[100] * 9)
+    assert _check(rows, resumed, through=DAYS[8]).n_unsold == 0
+
+
+def test_an_outage_on_the_exit_session_is_still_not_evaluated():
+    rows = _one_signal({"A": 0.5, "C": 0.5})
+    got = _check(rows, _opens(A=[100] * 6, C=[100] * 6), through=DAYS[6])
+    assert (got.evaluated, got.breached, got.n_unsold) == (False, None, 2)

@@ -9,16 +9,23 @@ from pydantic import BaseModel
 
 from src.intelligence.forward.freeze_record import FreezeRecord
 
+ON_CARD = (
+    "recipe_hash combiner construction entry_timing holding_sessions attempt selection "
+    "freeze_session other_starts forward_code lock_file_hash blas_build apr_values members "
+    "member_counts shaping_models confirmation_statistic last_scored_session test_date "
+    "delisting_return delisting_source assumed_cost_bp assumed_capacity_usd "
+    "retirement_conditions forward_start"
+).split()
+# Named so that a new field of the record has to be placed in one list or the other.
+IN_TITLE = frozenset({"book", "recipe_version"})
 NOT_ON_CARD = frozenset({"loss", "loss_horizon_sessions", "loss_z", "loss_limit"})
 
 
 def render_book_card(record: FreezeRecord) -> str:
-    """Markdown with one row per stored field, in the record's order."""
-    rows = [
-        f"| {name} | {_cell(getattr(record, name))} |"
-        for name in type(record).model_fields
-        if name not in NOT_ON_CARD
-    ]
+    """Markdown with one row per field of `ON_CARD`."""
+    shown = {name: getattr(record, name) for name in ON_CARD}
+    shown["apr_values"] = tuple(pair for pair in record.apr_values if "loss" not in pair[0])
+    rows = [f"| {name} | {_cell(value)} |" for name, value in shown.items()]
     blocks = record.promotion_blocks() or ("nothing in this record",)
     return "\n".join(
         [
