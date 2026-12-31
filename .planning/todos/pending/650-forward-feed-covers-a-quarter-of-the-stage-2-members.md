@@ -77,7 +77,7 @@ and `logs/lead/handoff-current.md` (host only). Finished items are cut from this
       Proposed 2026-12-30, not built or ruled: a `--reselect-stale-splits` mode of `ops_source_policy`, run by the grid
       unit before `bar_derivation`. It takes the names whose newest `split_horizon_fresh` verdict fails and calls
       `reselect_series` over their whole 5m; the grid's `--changed-only` then re-derives them, their 5m digests having
-      moved. Over an APR cap of names it writes nothing and fails. Its failure never blocks the grid: the grid runs
+      moved. Over an APR cap of names it writes nothing and fails. It has its own time limit (or unit), so a hang cannot take the grid's run. Its failure never blocks the grid: the grid runs
       whatever the step returns, and the step reports its own failure (a failed job metric and an error line). A name
       "still fails" only when a failing verdict is newer than its last re-selection; it is then reported, not retried
       nightly. An older verdict says nothing about the re-selected bars. Dry run by default. Candidates come from the verdict, not from `recorded_at`: that

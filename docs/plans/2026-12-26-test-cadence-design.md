@@ -121,12 +121,10 @@ A combined book of members from published papers, signs and horizons copied by r
 method review and not yet ruled: equal weights; common stocks and ADRs only; a volatility floor; partial trading toward
 the target; weights neutral to the market and group loadings; built only if it passes the power and cost screens.
 
-Scope of the 2026-12-30 ban ruling, in the owner's words: a strategy assembled from past results on the 2003 to 2025
-data gets no pass on those years and is tested only forward; strategies built from published research or inputs are
-tested as today. So it narrows the evidence framework's rule that a variant enters the next book version, counted on the
-same data: a version whose members, signs or settings were chosen from a read gets no pass there. A screen "combine"
-verdict reads no return and is unaffected. The words do not cover registering a November family again unchanged; the
-ledger entry the ruling owes should say.
+Scope of the 2026-12-30 ban ruling (ledger 2026-12-30b, which governs): a book assembled from past results on the 2003 to
+2025 data gets no pass on those years and is tested only forward; books built from published research or inputs are tested
+as today. A screen "combine" verdict reads no return and is unaffected. Books partly chosen from results, and November
+families registered again, are open points of 30b.
 
 An equal-weight book of daily panel members is shape A; a fitted one is shape C.
 
