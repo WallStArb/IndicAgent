@@ -129,7 +129,7 @@ def window_prices(
                 day,
                 average,
                 len(closes),
-                (end - start) // _BAR,
+                -((start - end) // _BAR),  # bars starting inside: rounded up
                 daily.close,
                 held[0].vendor,
                 held[0].kind,

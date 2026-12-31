@@ -113,3 +113,9 @@ def test_a_drifting_gap_is_not_one_ratio():
 def test_a_row_carries_the_daily_close_it_was_checked_against():
     (row,) = _run([_bar(_FULL, "10:00", 10.0)], close=10.1).rows
     assert row.daily_close == 10.1
+
+
+def test_a_close_off_the_bar_grid_counts_the_bar_that_starts_inside_the_window():
+    # 2005-06-01 closed at 15:56, so the window ends 15:26 and the 15:25 bar is in it
+    (row,) = _run([_bar(date(2005, 6, 1), "15:25", 10.0)]).rows
+    assert (row.n_bars, row.n_window_bars) == (1, 66)
