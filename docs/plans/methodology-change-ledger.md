@@ -3815,13 +3815,15 @@ Owner, typed in the chief window 2026-12-30 17:50 EST, relayed by the chief, exa
 rulings 2026-12-30"). The step as described to the owner for `closures`: "reorganise three pieces of code so later small
 edits stop forcing long test reruns (about 48 h and 35 h); about half a day of work and review, reversible; the 442 run
 starts up to half a day later." That yes did not mention Part C, its records, or 26e's sentence "Nothing that moves
-`4a9c3d44b4af` lands before that read". The amendment below is the lead's ruling, not the owner's.
+`4a9c3d44b4af` lands before that read". The owner then ruled on it: typed in the chief window, received by 2026-12-30
+20:11:53 EST, relayed, exact: "partc yes". It answered: may the lead lift the standing rule that nothing may change the
+blend's 12-26 certificate before the read, so closures can land; told: certificate rerun planned anyway, no pass rule
+easier, no look counted, treat as one-way; the 442 hold on charged attempts stays.
 
 Amends 17c item 10 as restated by 21b (an edit that moves the persistent hash waits, from the first block's start, until
-the attested read is done), for the 12-26 declaration only. 21b lifted that wait on an owner ruling; this lifts it on
-the lead's. Why the lead holds that none is needed: the wait keeps a read from running on code other than the attested
-code, and `select_books` refuses every read until a new record passes at the new hash, so what is given up is the 12-26
-run, which the 442 rebuild was to repeat anyway.
+the attested read is done), for the 12-26 declaration only, on that owner ruling, as 21b did. `select_books` refuses
+every read until a new record passes at the new hash, so what is given up is the 12-26 run, which the 442 rebuild was to
+repeat anyway.
 
 Change in code. The shared synthetic panel and calendar helpers move, text unchanged, from
 `null_battery_daily_residual` and `null_battery_persistent` into `research/synthetic_daily.py`. Fixed-seed outputs of the

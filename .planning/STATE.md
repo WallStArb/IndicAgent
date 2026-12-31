@@ -46,6 +46,9 @@ Current position and standing rulings only. Phases: `ROADMAP.md`. Goals: `OBJECT
 - Unmerged branches (typed in the chief window 2026-12-30 18:52 EST, relayed; exact words: "cleanup allbthe unmerged get
   this right"), step as described: the lead decides every unmerged branch, needed work is tested and merged, ideas get a
   short note, the rest is deleted here and on GitHub; 442 needs and today's work stay. Landing list: todo 863.
+- `partc` (typed in the chief window, received by 2026-12-30 20:11:53 EST, relayed, exact: "partc yes"): the lead may
+  lift the rule that nothing changes the 442 book's 12-26 Part C before the read, so the closures move lands (ledger
+  2026-12-30a). Those Part C records are void; no look; the hold on charged attempts stays.
 
 ## Strategic plan (read first)
 
@@ -107,7 +110,7 @@ One heavy job at a time, none 01:00 to 05:00Z.
 442 runs on option A for dividends (ruling above, todo 846). Owner, typed in the lead window 2026-12-24 before it: "We
 also need to fix/correct our dividend data if you are planning to use it as a feature". The feature rebuild
 (`docs/plans/2026-12-24-dividend-data-fix.md`) follows the 442 read. Part C passed both blocks at 578452d18 on
-2026-12-26 (ledger 2026-12-26e).
+2026-12-26 (ledger 2026-12-26e); those records are void since 2026-12-30 (ledger 2026-12-30a) and Part C runs again.
 
 Todo 820 is merged (ledger 2026-12-25b); Part C is re-declared at the final head.
 
