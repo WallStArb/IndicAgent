@@ -13,14 +13,13 @@ with the certifier's own `git show` reader.
 battery-head: the battery runs only on the head it was pinned to. The head is an ancestor of
 HEAD; the code tasks' deliverables, the member-set file, both specs and T18's power record are
 committed at it; the book spec at the head is counted (not smoke-only) and carries the share and
-planted IC T18's record at the head names (`power_refusals`); HEAD's `battery_code_key` (the measured 72-module closure of the combined
+planted IC T18's record at the head names (`power_refusals`); HEAD's `battery_code_key` (the import closure of the combined
 battery and the family module, plus the runner, snapshot and spec segments) equals the key at
 the head; the `CERTIFIED_CODE_MULTI` fingerprint at HEAD equals the one at the head. A
 closure-editing lane that lands between the head and the launch stops the battery.
 
 book-run: the counted run reads only what the battery certified. HEAD (the bind commit) has the
-certificate's `commit` as its one parent, or sits on the one approved fix chain (APPROVED_FIX_HEAD,
-then the published commit that added that rule), and
+certificate's `commit` as its one parent, and
 `git diff --no-renames --name-status <that parent> HEAD` names only the certificate, its record copy under research/certificates/records/ and exactly one
 ADDED pass record under research/battery_passes/ (an edited, deleted or renamed pass refuses); that
 pass record names the certificate's battery run (its `commit`, `battery`, `seed_bases` and `report`
@@ -67,43 +66,6 @@ FAMILY_MODULE = "src.intelligence.research.families.combined_features"
 GUARDED_STAGE = "book_run"
 RECORDS_DIR = "research/certificates/records/"
 PASSES_DIR = "research/battery_passes/"
-# The one approved step between the certificate's commit and the bind commit (todo 442). The fix
-# head holds what the counted run needs above the certified code: the total_return segment fix,
-# the ridge_multi recipe pointer, member input records and vocabulary row (migration 695), option A
-# (ledger 2026-12-25a), the rehearsal (24e), the read's --last-session-attempt and the narrow
-# persistent StepM hash (25b). Both commits are named in full, so no other code can use it. The
-# chain is certificate commit -> ... -> fix head -> the commit that adds this rule -> bind commit;
-# the certificate, key and fingerprint checks below still hold the certified code identical.
-APPROVED_CERT_COMMIT = "cd838941f83ea91d021cbe1a360675372616713c"
-APPROVED_FIX_HEAD = "716ff1c15d615b9fb89e526b545c5b705f20852a"
-FIX_PATHS = (
-    "production/migrations/695_research_combiner_ridge_multi.sql",
-    "research/specs/combined_features_h5.yaml",
-    "scripts/research/generate_combined_feature_spec.py",
-    "scripts/research/rehearse_book.py",
-    "scripts/research/select_books.py",
-    "scripts/research/stepm_closure.py",
-    "scripts/research/stepm_null_battery.py",
-    "src/intelligence/research/dividends.py",
-    "src/intelligence/research/recipe.py",
-    "src/intelligence/research/runner.py",
-    "src/intelligence/research/spec.py",
-    "tests/unit/research/test_battery_pass.py",
-    "tests/unit/research/test_book_run_memory.py",
-    "tests/unit/research/test_combiner_multi.py",
-    "tests/unit/research/test_dividends.py",
-    "tests/unit/research/test_ledger_recipes.py",
-    "tests/unit/research/test_null_battery_persistent_h5.py",
-    "tests/unit/research/test_rehearse_book.py",
-    "tests/unit/research/test_runner_feature_members.py",
-    "tests/unit/research/test_select_books.py",
-    "tests/unit/research/test_select_books_book_series.py",
-    "tests/unit/research/test_select_books_guard.py",
-    "tests/unit/research/test_spec_hashes_pinned.py",
-    "tests/unit/research/test_spec_member_inputs.py",
-    "tests/unit/research/test_stepm_closure.py",
-)
-RULE_PATHS = ("scripts/ops/book_launch_check.py", "tests/unit/test_book_launch_check.py")
 # "The code tasks are ancestors of the battery head" checked through what they deliver: a head
 # without one of these files predates that task's landing. T19's module is planned, so the
 # check refuses until it lands, which is the order the plan sets.
@@ -219,46 +181,13 @@ def _parents(root: Path, commit: str) -> list[str]:
     return _git(root, "rev-list", "--parents", "-n", "1", commit).stdout.split()[1:]
 
 
-def _changed(root: Path, old: str, new: str) -> set[str]:
-    shown = _git(root, "diff", "--no-renames", "--name-only", "-z", old, new).stdout
-    return set(filter(None, shown.split("\0")))
-
-
-def _bind_base(root: Path, commit: str) -> str | None:
-    """The commit HEAD's records must sit on: the certificate's commit, or the rule commit of the
-    one approved fix chain. None when HEAD's parent is neither."""
-    parents = _parents(root, "HEAD")
-    if parents == [commit]:
-        return commit
-    fix = _commit(root, APPROVED_FIX_HEAD)
-    if len(parents) != 1 or commit != _commit(root, APPROVED_CERT_COMMIT) or fix is None:
-        return None
-    rule = parents[0]
-    if _parents(root, rule) != [fix]:
-        return None
-    if _git(root, "merge-base", "--is-ancestor", commit, fix).returncode != 0:
-        return None
-    try:  # the rule commit is code the counted process imports; publishing it covers the fix
-        provenance.require_published(root, rule)
-    except provenance.ProvenanceRefusal:
-        return None
-    if not _changed(root, commit, fix) <= set(FIX_PATHS):
-        return None
-    if not _changed(root, fix, rule) <= set(RULE_PATHS):
-        return None
-    return rule
-
-
 def _bind_refusals(root: Path, cert: dict, families) -> list[str]:
     commit = _commit(root, str(cert.get("commit")))
     if commit is None:
         return [f"the certificate's commit {cert.get('commit')} is not a commit"]
-    base = _bind_base(root, commit)
-    if base is None:
-        return [
-            f"HEAD's parents {_parents(root, 'HEAD')} are not the certificate's commit {commit} "
-            "alone, nor the approved fix chain on it"
-        ]
+    parents = _parents(root, "HEAD")
+    if parents != [commit]:
+        return [f"HEAD's parents {parents} are not the certificate's commit {commit} alone"]
     out = []
     try:
         provenance.require_published(root, commit)
@@ -269,7 +198,7 @@ def _bind_refusals(root: Path, cert: dict, families) -> list[str]:
         out.append(f"the certificate's record {record!r} is not under {RECORDS_DIR}")
     allowed = {certificate.CERTIFICATE_PATHS[KIND], record}
     # Renames off: a moved pass record shows as its delete and its add, and the delete refuses.
-    fields = _git(root, "diff", "--no-renames", "--name-status", "-z", base, "HEAD").stdout
+    fields = _git(root, "diff", "--no-renames", "--name-status", "-z", commit, "HEAD").stdout
     changes = list(zip(*[iter(fields.split("\0")[:-1])] * 2, strict=True))
     extra = [n for _, n in changes if n not in allowed and not n.startswith(PASSES_DIR)]
     if extra:
