@@ -41,7 +41,7 @@ from src.core.market_calendar import get_market_calendar
 from src.intelligence import universe_membership
 from src.intelligence.bars.label_inputs import load_label_inputs
 from src.intelligence.bars.sessions import nyse_sessions
-from src.intelligence.bars.window_price import PARAM_KEYS, build_code_key
+from src.intelligence.bars.window_price import PARAM_KEYS, build_code_key, recorded_params
 from src.intelligence.features.contract.registry import default_registry
 from src.intelligence.research import (
     align,
@@ -1428,7 +1428,10 @@ async def _build_panel(
                     if isinstance(window_record["params"], str):  # a pool with no json codec
                         window_record["params"] = json.loads(window_record["params"])
             values = await read_apr_async(pool, list(PARAM_KEYS.values()))
-            window_params = {name: values.get(key) for name, key in PARAM_KEYS.items()}
+            window_params = recorded_params(
+                {name: values.get(key) for name, key in PARAM_KEYS.items()},
+                {r["code"]: r["sort_order"] for r in await pool.fetch(window_source.KIND_SQL)},
+            )
         if dividends:
             div_sources = list(dividends_mod.COVERAGE_SOURCES)
             coverage_rows = await pool.fetch(_DIV_COVERAGE_SQL, requested, div_sources)

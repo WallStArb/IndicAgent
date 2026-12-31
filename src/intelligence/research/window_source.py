@@ -21,6 +21,11 @@ SQL = (
 )
 
 
+# The ranking the writer picked winning bars by (read_raw_params), for the record's parameters.
+KIND_SQL = (
+    "SELECT code, sort_order FROM controlled_vocabulary "
+    "WHERE namespace = 'bar_kind' AND NOT is_deprecated"
+)
 RECORD_SQL = (
     "SELECT code_key, params, names, off_basis, completed_at FROM session_window_price_build "
     "WHERE split_horizon = $1 AND build_start = $2 AND build_end = $3"
@@ -60,11 +65,14 @@ def window_array(
     checked against the panel's raw `close` (before any total-return scaling)."""
     if not rows:
         raise ValueError("no session_window_price rows for this panel: build the table first")
-    horizons = {r["split_horizon"] for r in rows}
-    if len(horizons) != 1:
-        raise ValueError(f"session_window_price carries {len(horizons)} split_horizon values")
-    built = min(r["build_end"] for r in rows)
-    begun = max(r["build_start"] for r in rows)
+    # one build: the record checked below is that build's
+    builds = {(r["split_horizon"], r["build_start"], r["build_end"]) for r in rows}
+    if len(builds) != 1:
+        raise ValueError(
+            f"session_window_price rows come from {len(builds)} builds "
+            "(split_horizon, build_start, build_end): rebuild under one"
+        )
+    ((split_horizon, begun, built),) = builds
     if begun > start or built < end_exclusive:
         raise ValueError(
             f"session_window_price built over [{begun}, {built}) does not cover "
@@ -92,7 +100,6 @@ def window_array(
             f"{len(moved)} session_window_price rows whose daily_close is not the panel's, "
             f"first {moved[0][0]} {moved[0][1]}: rebuild them before this run"
         )
-    (split_horizon,) = horizons
     return out, {
         "split_horizon": str(split_horizon),
         "build_start": str(begun),

@@ -66,8 +66,14 @@ def test_a_stored_close_that_is_not_the_panels_refuses(row):
 
 
 def test_two_split_horizons_refuse():
-    with pytest.raises(ValueError, match="split_horizon"):
+    with pytest.raises(ValueError, match="2 builds"):
         _read([_row(), _row(day=_H2, close=11.0, split="h2")])
+
+
+@pytest.mark.parametrize("change", [{"start": date(2004, 1, 1)}, {"end": date(2026, 6, 1)}])
+def test_two_build_ranges_under_one_horizon_refuse(change):
+    with pytest.raises(ValueError, match="2 builds"):
+        _read([_row(), _row(day=_H2, close=11.0, **change)])
 
 
 @pytest.mark.parametrize("change", [{"start": date(2008, 1, 1)}, {"end": date(2025, 1, 1)}])
