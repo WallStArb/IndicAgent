@@ -5,7 +5,7 @@ from datetime import date, datetime
 import pytest
 
 from src.intelligence.bars.selection import SESSION_TZ, Candidate
-from src.intelligence.bars.window_price import DailyBar, window_prices
+from src.intelligence.bars.window_price import BasisMismatch, DailyBar, window_prices
 
 _FULL, _HALF = date(2025, 11, 26), date(2025, 11, 28)  # a full session and a 13:00 half day
 
@@ -27,6 +27,7 @@ def _run(bars, low=1.0, high=1000.0, close=None, **kw):
         "close_offset_minutes": 30,
         "tolerance_bp": 0.0,
         "close_tolerance_bp": 200.0,
+        "close_run_sessions": 3,
         "split_sized_ratio": 1.5,
     } | kw
     return window_prices(bars, daily, **args)
@@ -70,16 +71,38 @@ def test_a_session_without_a_daily_bar_cannot_be_checked_and_is_not_written():
         close_offset_minutes=30,
         tolerance_bp=0.0,
         close_tolerance_bp=200.0,
+        close_run_sessions=3,
         split_sized_ratio=1.5,
     )
     assert (out.rows, out.no_daily_bar) == ([], [_FULL])
 
 
-def test_a_small_factor_inside_a_wide_range_is_caught_by_the_close():
-    # a 5% stock dividend applied to one side only: the average still sits inside the day's range
-    bars = [_bar(_FULL, "10:00", 10.0), _bar(_FULL, "15:55", 10.5)]
-    out = _run(bars, low=9.0, high=11.0, close=10.0)
-    assert (out.rows, out.off_close) == ([], [_FULL])
+_RUN = (date(2025, 11, 24), date(2025, 11, 25), _FULL)
+
+
+def _ratio_days(*ratios):
+    """Sessions whose daily close is 10 and whose last 5-minute close is 10 times the ratio."""
+    bars = [
+        _bar(day, hhmm, 10.0 * r)
+        for day, r in zip(_RUN, ratios)
+        for hhmm, r in (("10:00", 1.0), ("15:55", r))
+    ]
+    return _run(bars, low=9.0, high=11.0, close=10.0)
+
+
+def test_one_day_off_the_close_is_written_and_counted():
+    out = _ratio_days(1.0, 1.05, 1.0)
+    assert (len(out.rows), out.off_close) == (3, [_RUN[1]])
+
+
+def test_a_steady_ratio_off_the_close_is_a_basis_fault():
+    # a 5% stock dividend applied to one side only: every average sits inside its day's range
+    with pytest.raises(BasisMismatch, match="one basis"):
+        _ratio_days(1.05, 1.05, 1.05)
+
+
+def test_unsteady_gaps_are_not_a_basis_fault():
+    assert len(_ratio_days(1.05, 0.95, 1.05).rows) == 3
 
 
 def test_a_row_carries_the_daily_close_it_was_checked_against():

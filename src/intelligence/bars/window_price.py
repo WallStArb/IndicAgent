@@ -3,10 +3,12 @@ closes from the session's open plus an offset to its close minus an offset.
 
 Pure Ring 1. The caller passes the selected bars already on the split-adjusted basis
 (bars/selection and bars/split_rescale, as canonical 5m is built) and the session's canonical daily
-bar. Two checks that both carry one split basis: the average lies inside the day's range, and the
-session's last traded 5-minute close is near the daily close (a wide range would hide a small
-factor). Each row keeps that daily close, so a later re-adjustment of the daily bar shows as a
-mismatch for whoever reads the row.
+bar. Two checks that both carry one split basis. The average is nowhere near outside the day's
+range. And the session's last traded 5-minute close does not differ from the daily close by one
+steady ratio session after session, which a small factor inside a wide range would (a single day's
+gap is a closing-auction move and is only counted). Either fault raises BasisMismatch. Each row
+keeps the daily close, so a later re-adjustment of the daily bar shows as a mismatch for whoever
+reads the row.
 """
 
 from __future__ import annotations
@@ -19,6 +21,10 @@ from src.intelligence.bars.selection import Candidate, session_date
 from src.intelligence.bars.sessions import nyse_sessions
 
 _BAR = timedelta(minutes=5)
+
+
+class BasisMismatch(ValueError):
+    """The 5-minute and daily bars of one name are not on one split basis."""
 
 
 @dataclass(frozen=True)
@@ -42,7 +48,7 @@ class DailyBar:
 class WindowOutcome:
     rows: list[WindowPrice] = field(default_factory=list)
     outside_range: list[date] = field(default_factory=list)
-    off_close: list[date] = field(default_factory=list)
+    off_close: list[date] = field(default_factory=list)  # written; counted only
     no_daily_bar: list[date] = field(default_factory=list)
 
 
@@ -54,13 +60,16 @@ def window_prices(
     close_offset_minutes: int,
     tolerance_bp: float,
     close_tolerance_bp: float,
+    close_run_sessions: int,
     split_sized_ratio: float,
 ) -> WindowOutcome:
     """The window prices of one symbol's bars. A bar counts when it traded (volume above zero) and
     starts inside [open + offset, close - offset). `daily_bars` maps a session to its canonical
-    daily bar. An average outside its range by more than `tolerance_bp`, or a last 5-minute close
-    off its close by more than `close_tolerance_bp`, is listed, not written; a miss by the
-    split-sized ratio or more raises."""
+    daily bar. An average outside its range by more than `tolerance_bp` is listed, not written. A
+    last 5-minute close off the daily close by more than `close_tolerance_bp` is listed and still
+    written. BasisMismatch: an average outside the range by `split_sized_ratio`, or
+    `close_run_sessions` sessions in a row off the close by the same ratio (within the
+    tolerance)."""
     by_day: dict[date, list[Candidate]] = {}
     for bar in bars:
         if bar.volume is not None and bar.volume > 0:
@@ -70,6 +79,8 @@ def window_prices(
         return out
     sessions: Mapping[date, tuple[datetime, datetime]] = nyse_sessions(min(by_day), max(by_day))
     tolerance = tolerance_bp / 10_000.0
+    close_tolerance = close_tolerance_bp / 10_000.0
+    run_ratio, run_length = 1.0, 0
     for day, held in sorted(by_day.items()):
         if day not in sessions:
             continue
@@ -85,19 +96,28 @@ def window_prices(
             out.no_daily_bar.append(day)
             continue
         daily = daily_bars[day]
+        ratio = max(held, key=lambda b: b.timestamp).close / daily.close
+        if abs(ratio - 1) <= close_tolerance:
+            run_length = 0
+        else:
+            steady = run_length and abs(ratio / run_ratio - 1) <= close_tolerance
+            run_ratio, run_length = ratio, run_length + 1 if steady else 1
+            if run_length >= close_run_sessions:
+                raise BasisMismatch(
+                    f"{symbol} {day}: the last 5-minute close is {ratio:.4f} of the daily close "
+                    f"for {run_length} sessions; the two are not on one basis"
+                )
         low, high = daily.low, daily.high
         if average >= high * split_sized_ratio or average * split_sized_ratio <= low:
-            raise ValueError(
+            raise BasisMismatch(
                 f"{symbol} {day}: window average {average} against daily range [{low}, {high}] "
                 "is a split-sized miss; the two are not on one basis"
             )
         if not low * (1 - tolerance) <= average <= high * (1 + tolerance):
             out.outside_range.append(day)
             continue
-        last = max(held, key=lambda b: b.timestamp).close
-        if abs(last / daily.close - 1) > close_tolerance_bp / 10_000.0:
+        if run_length:
             out.off_close.append(day)
-            continue
         out.rows.append(
             WindowPrice(symbol, day, average, len(closes), (end - start) // _BAR, daily.close)
         )
