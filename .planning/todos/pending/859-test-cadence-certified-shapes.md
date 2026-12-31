@@ -14,8 +14,10 @@ idea, passes bound to the code they depend on, and a power and cost screen befor
 counted test is a combined book of published members (lead ruling 2026-12-30). Nothing 442
 imports changes before its read. Parts A and B of the persistent route stay in todo 669.
 
-- [ ] Outside review of the 2026-12-30 revision (it covers the fixes to the first review), then owner questions 1, 3, 4,
-      5 and 6 (question 2 waits for the bounds table).
+- [x] Outside review of the 2026-12-30 revision (Codex and AGY, 2026-12-30).
+- [ ] Owner questions 1, 3, 4, 5 and 6 (question 2 waits for the bounds table).
+- [ ] The read rule for the off-table 26f look (design, "The bar"; lead ruling 2026-12-30) written in the 442 registration
+      entry; it does not bind before that.
 - [x] Step 1: screen verdict in the queue row, ten rows, 2026-12-27.
 - [ ] Due now that step 1 is done: the precedent term's synthetic kill test, once, as pinned in its
       [design](../../../docs/research/intel-precedent-engine.md) (no look; heavy slot unless the lead names it light).
