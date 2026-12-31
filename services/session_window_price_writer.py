@@ -48,7 +48,10 @@ _APR_PREFIX = "infra.bars.window_price."
 _SPLIT_SIZED_KEY = "infra.bars.split_gap.min_ratio"
 
 _SYMBOLS_SQL = "SELECT symbol FROM instruments ORDER BY symbol"
-_BUILT_SQL = "SELECT DISTINCT symbol FROM session_window_price WHERE split_horizon = %s"
+_BUILT_SQL = (
+    "SELECT DISTINCT symbol FROM session_window_price "
+    "WHERE split_horizon = %s AND build_start = %s AND build_end = %s"
+)
 _DAILY_SQL = (
     'SELECT "timestamp", low, high, close FROM market_data_ohlcv_tradeable '
     'WHERE symbol = %s AND timeframe = \'1d\' AND "timestamp" >= %s AND "timestamp" < %s'
@@ -59,7 +62,8 @@ _DELETE_SQL = (
 )
 _INSERT_SQL = (
     "INSERT INTO session_window_price (symbol, session_date, avg_close, n_bars, n_window_bars, "
-    "daily_close, vendor, kind, split_horizon) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)"
+    "daily_close, vendor, kind, split_horizon, build_start, build_end) "
+    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
 )
 _VERIFY_SQL = (
     "SELECT w.symbol, count(*) FROM session_window_price w "
@@ -76,6 +80,7 @@ class WindowParams:
     tolerance_bp: float
     close_tolerance_bp: float
     close_run_sessions: int
+    close_min_gap: float
     split_sized_ratio: float
 
 
@@ -86,6 +91,22 @@ class SymbolReport:
     identity_held: bool = False
     error: str | None = None
 
+    def to_json(self) -> str:
+        # not asdict(): it rebuilds each Counter from its pairs and json.dumps refuses the result
+        return json.dumps(
+            {
+                "symbol": self.symbol,
+                "years": {year: dict(counts) for year, counts in self.years.items()},
+                "identity_held": self.identity_held,
+                "error": self.error,
+            }
+        )
+
+
+def to_build(symbols: Sequence[str], built: set[str], *, named: bool) -> list[str]:
+    """A resume skips what this horizon and range already built; a named symbol is rebuilt."""
+    return list(symbols) if named else [s for s in symbols if s not in built]
+
 
 def read_params(cur: Any) -> WindowParams:
     values = read_apr(cur, patterns=[_APR_PREFIX + "%"])
@@ -95,6 +116,7 @@ def read_params(cur: Any) -> WindowParams:
         tolerance_bp=values[_APR_PREFIX + "range_tolerance_bp"],
         close_tolerance_bp=values[_APR_PREFIX + "close_tolerance_bp"],
         close_run_sessions=values[_APR_PREFIX + "close_run_sessions"],
+        close_min_gap=values[_APR_PREFIX + "close_min_gap"],
         split_sized_ratio=read_apr_value(cur, _SPLIT_SIZED_KEY),
     )
 
@@ -121,10 +143,12 @@ def build_symbol(
     kind_order: Mapping[str, int],
     horizon: datetime,
 ) -> SymbolReport:
-    """Replace one name's rows of [start, end). The caller holds the transaction."""
+    """Replace one name's rows of [start, end); a held or off-basis name is left with none, so no
+    earlier build's rows pass as current. The caller holds the transaction."""
     report = SymbolReport(symbol)
     if is_identity_doubted(cur, symbol):
         report.identity_held = True
+        cur.execute(_DELETE_SQL, (symbol, start, end))
         return report
     first, last = session_window(
         datetime(*start.timetuple()[:3], 12, tzinfo=UTC),
@@ -144,6 +168,7 @@ def build_symbol(
         )
     except BasisMismatch as error:
         report.error = str(error)
+        cur.execute(_DELETE_SQL, (symbol, start, end))
         return report
     priced = {row.session_date for row in out.rows}
     for day in daily:
@@ -176,6 +201,8 @@ def build_symbol(
                 r.vendor,
                 r.kind,
                 horizon,
+                start,
+                end,
             )
             for r in out.rows
         ],
@@ -217,10 +244,11 @@ class SessionWindowPriceWriter(BaseBatch):
             params = read_params(cur)
             kind_order = read_raw_params(cur).kind_order
             symbols = self._symbols
+            named = symbols is not None
             if symbols is None:
                 cur.execute(_SYMBOLS_SQL)
                 symbols = [row[0] for row in cur.fetchall()]
-            cur.execute(_BUILT_SQL, (self._horizon,))
+            cur.execute(_BUILT_SQL, (self._horizon, self._start, self._end))
             built = {row[0] for row in cur.fetchall()}
             self.logger.info(
                 "session_window_price.start",
@@ -229,9 +257,7 @@ class SessionWindowPriceWriter(BaseBatch):
                 already_built=len(built),
                 apply=self._apply,
             )
-            for symbol in symbols:
-                if symbol in built:
-                    continue
+            for symbol in to_build(symbols, built, named=named):
                 with conn.transaction(force_rollback=not self._apply):
                     report = build_symbol(
                         cur,
@@ -247,7 +273,7 @@ class SessionWindowPriceWriter(BaseBatch):
                     self.logger.error("session_window_price.off_basis", error=report.error)
                 if self._report_path:
                     with self._report_path.open("a") as out:
-                        out.write(json.dumps(asdict(report)) + "\n")
+                        out.write(report.to_json() + "\n")
         if failed:
             raise RuntimeError(f"{len(failed)} names off one split basis, none written: {failed}")
 

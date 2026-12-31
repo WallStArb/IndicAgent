@@ -1,5 +1,6 @@
 """The window price writer: one name replaces its rows whole; an off-basis name writes nothing."""
 
+import json
 from datetime import UTC, date, datetime
 
 import pytest
@@ -15,6 +16,7 @@ _PARAMS = writer.WindowParams(
     tolerance_bp=50.0,
     close_tolerance_bp=200.0,
     close_run_sessions=5,
+    close_min_gap=0.02,
     split_sized_ratio=1.5,
 )
 
@@ -55,9 +57,10 @@ def test_a_name_replaces_its_rows_and_reports_them(monkeypatch):
     assert report.years[2025] == {"daily_sessions": 1, "written": 1}
 
 
-def test_an_off_basis_name_writes_nothing(monkeypatch):
+def test_an_off_basis_name_writes_nothing_and_drops_its_old_rows(monkeypatch):
     cur, report = _build(monkeypatch, daily=DailyBar(90.0, 110.0, 100.0))
-    assert (cur.executed, report.error is not None) == ([], True)
+    assert [s.split()[0] for s in cur.executed] == ["DELETE"]
+    assert report.error is not None
 
 
 @pytest.mark.parametrize(("kwargs", "reason"), [({"held": {_DAY}}, "unvouched_held")])
@@ -69,4 +72,18 @@ def test_a_held_session_is_counted_and_not_written(monkeypatch, kwargs, reason):
 
 def test_an_identity_doubted_name_is_left_as_it_is(monkeypatch):
     cur, report = _build(monkeypatch, daily=DailyBar(9.0, 11.0, 10.0), doubted=True)
-    assert (cur.executed, report.identity_held) == ([], True)
+    assert [s.split()[0] for s in cur.executed] == ["DELETE"]
+    assert report.identity_held
+
+
+def test_a_report_serialises(monkeypatch):
+    _, report = _build(monkeypatch, daily=DailyBar(9.0, 11.0, 10.0))
+    line = json.loads(report.to_json())
+    assert line["years"]["2025"] == {"daily_sessions": 1, "written": 1}
+
+
+def test_a_resume_skips_only_what_this_range_built_and_never_a_named_symbol():
+    built = {"AAA"}
+    assert writer.to_build(["AAA", "BBB"], built, named=False) == ["BBB"]
+    assert writer.to_build(["AAA"], built, named=True) == ["AAA"]
+    assert "build_start = %s AND build_end = %s" in writer._BUILT_SQL

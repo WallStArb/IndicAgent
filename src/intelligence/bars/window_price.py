@@ -63,6 +63,7 @@ def window_prices(
     tolerance_bp: float,
     close_tolerance_bp: float,
     close_run_sessions: int,
+    close_min_gap: float,
     split_sized_ratio: float,
 ) -> WindowOutcome:
     """The window prices of one symbol's bars. A bar counts when it traded (volume above zero) and
@@ -70,8 +71,8 @@ def window_prices(
     daily bar. An average outside its range by more than `tolerance_bp` is listed, not written. A
     last 5-minute close off the daily close by more than `close_tolerance_bp` is listed and still
     written. BasisMismatch: an average outside the range by `split_sized_ratio`, or
-    `close_run_sessions` sessions in a row off the close by the same ratio (within the
-    tolerance)."""
+    `close_run_sessions` sessions in a row off the close by the ratio of the first of them
+    (within the tolerance). A gap of `close_min_gap` or less in price is a tick, never off."""
     by_day: dict[date, list[Candidate]] = {}
     for bar in bars:
         if bar.volume is not None and bar.volume > 0:
@@ -82,7 +83,7 @@ def window_prices(
     sessions: Mapping[date, tuple[datetime, datetime]] = nyse_sessions(min(by_day), max(by_day))
     tolerance = tolerance_bp / 10_000.0
     close_tolerance = close_tolerance_bp / 10_000.0
-    run_ratio, run_length = 1.0, 0
+    first_ratio, run_length = 1.0, 0
     for day, held in sorted(by_day.items()):
         if day not in sessions:
             continue
@@ -98,12 +99,16 @@ def window_prices(
             out.no_daily_bar.append(day)
             continue
         daily = daily_bars[day]
-        ratio = max(held, key=lambda b: b.timestamp).close / daily.close
-        if abs(ratio - 1) <= close_tolerance:
+        last = max(held, key=lambda b: b.timestamp).close
+        ratio = last / daily.close
+        # a hair over the minimum, so two-cent prices that differ by float error stay a tick
+        if abs(ratio - 1) <= close_tolerance or abs(last - daily.close) <= close_min_gap + 1e-9:
             run_length = 0
         else:
-            steady = run_length and abs(ratio / run_ratio - 1) <= close_tolerance
-            run_ratio, run_length = ratio, run_length + 1 if steady else 1
+            if run_length and abs(ratio / first_ratio - 1) <= close_tolerance:
+                run_length += 1
+            else:
+                first_ratio, run_length = ratio, 1
             if run_length >= close_run_sessions:
                 raise BasisMismatch(
                     f"{symbol} {day}: the last 5-minute close is {ratio:.4f} of the daily close "
