@@ -20,9 +20,9 @@ Here that maps to S1 (target residualized against market and sector), the resear
 |---|---|---|---|---|
 | 1 | PCA or sector-ETF residuals | Regress returns on PCA factors or sector ETFs; model the residual `X` as mean reverting; z-score `(X - m) / sigma_eq`; long and short, factor neutral | Factor-model drift | Not tested as a residual reversion book. `statistical_factor_residual` (DEAD 2026-09-01) asked a different question: whether residualizing improved `ctf_momentum`'s IC. Nearest queued work: residual reversal R1-R3 in the daily residual family (todos 441 and 423, ledger row 4) |
 | 2 | Fundamental factor residuals | Size, value, momentum and industry factors; trade the residual's mean reversion | Style crowding | Never tested. Needs size, value and quality characteristics; no fundamentals table is stored (S0 reads high, low and point-in-time sector). `docs/research/data-alt-data-sources.md` has the as-reported, release-date keyed design |
-| 3 | ML on residuals | Lagged residuals plus features into trees, nets or transformers; predict the next residual; out-of-sample forecast-decile spread (IC about 0.11 in the slide's example) | Overfitting, leakage | Not tested as stated. Nearest: todo 440 (grammar over daily OHLCV, in-fold selection plus ridge) and the S7 combiner. An IC of 0.11 is far above anything measured here; read it as a leakage warning, not a target |
-| 4 | Cointegration pairs | Engle-Granger or Johansen, hedge ratio, spread z-score, exit at the mean | Relationships break | `cointegrated_pairs_residual` DEAD (ETF and 471 same-sector single-name pairs); reopened by the owner 2026-10-28 (ledger section 2, todo 559); `docs/research/measurement-cointegrated-pairs-residual.md` |
-| 5 | Kalman filter and OU spread | Time-varying hedge ratio and mean; fit Ornstein-Uhlenbeck, half-life `ln 2 / kappa`; trade the filtered residual | Over-tuned filters | Reopened with method 4 on 2026-10-28 (todo 559). The v2.x Kalman trend plugin is a different thing and is not a v3 column |
+| 3 | ML on residuals | Lagged residuals plus features into trees, nets or transformers; predict the next residual; out-of-sample forecast-decile spread (IC about 0.11 in the slide's example) | Overfitting, leakage | Not tested as stated. Nearest: todo 603 (grammar over daily OHLCV, in-fold selection plus ridge) and the S7 combiner. An IC of 0.11 is far above anything measured here; read it as a leakage warning, not a target |
+| 4 | Cointegration pairs | Engle-Granger or Johansen, hedge ratio, spread z-score, exit at the mean | Relationships break | `cointegrated_pairs_residual` DEAD (ETF and 471 same-sector single-name pairs); reopened by the owner 2026-10-28 (ledger section 2, idea notes section 8); `docs/research/measurement-cointegrated-pairs-residual.md` |
+| 5 | Kalman filter and OU spread | Time-varying hedge ratio and mean; fit Ornstein-Uhlenbeck, half-life `ln 2 / kappa`; trade the filtered residual | Over-tuned filters | Reopened with method 4 on 2026-10-28 (idea notes section 8). The v2.x Kalman trend plugin is a different thing and is not a v3 column |
 | 6 | Short-term reversal | Rank by recent return; long losers, short winners; market and sector neutral | Costs, momentum | Queued: ledger row 4 (todo 423), daily form with the 231-name exclusion |
 | 7 | ETF or index arbitrage | ETF price against the constituent basket; trade the gap and hedge | Speed, hedging cost | ETF-to-constituent lead-lag at 5m to 1h is ledger row 3 (design only). The arbitrage form is speed and creation-redemption bound and conflicts with the rule against hyper-traded strategies (extend horizon, not frequency); not pursued |
 
@@ -31,15 +31,15 @@ Here that maps to S1 (target residualized against market and sector), the resear
 Only 1 (as a residual reversal member with a statistical factor model) and 3 (as a fitted combiner
 member, after E17's memory rule) are testable on the stored data without new inputs. Both would be
 pre-registered family members, counted under E18, and run after the data-completion gate lifts (the 191-20 1d re-derive landed 2026-10-30; todo 600). 2 waits on a
-fundamentals source; 4 and 5 wait on the todo 559 pre-registration (reopened 2026-10-28; the frozen
+fundamentals source; 4 and 5 wait on the idea notes section 8 pre-registration (reopened 2026-10-28; the frozen
 verdicts stand, the concept is retried on its trading statistic); 6 is already queued; 7 is out of scope.
 
 Feature candidates these methods imply, and the pre-rebuild window for stored columns: `docs/plans/2026-10-28-pre-rebuild-feature-additions-draft.md` (todo 558).
 
-## Estimator diagnostics for the reopened methods (todo 559)
+## Estimator diagnostics for the reopened methods (idea notes section 8)
 
 From a 16-model validation primer the owner pasted 2026-11-09 (source not stated): the checks that
-apply to the todo 559 estimators, as diagnostics the pre-registration states, never gates. The
+apply to the idea notes section 8 estimators, as diagnostics the pre-registration states, never gates. The
 frozen verdict's lesson (ledger section 2) holds: the test unit is the family's trading statistic
 through the runner, not a cointegration null.
 

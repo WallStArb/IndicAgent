@@ -106,7 +106,7 @@ Features and families include daily and intraday bars by default. The scope-all 
 
 The machine generates hypotheses, tests them at scale, and proposes new ideas inside existing families and new families. It is a standing program, not one family among others:
 
-- Generation: a registered grammar over price and volume primitives (todo 440, queue family 7; its registration inputs are todo 744) and the scouting ladder over stored and adjacent data (todo 603, steps 2 to 4).
+- Generation: a registered grammar over price and volume primitives (todo 603, queue family 7, its registration inputs included) and the scouting ladder over stored and adjacent data (todo 603, steps 2 to 4).
 - Proposal: the machine's output is a list of candidate members for existing families and of candidate new families, each with its data need, look count and decay risk.
 - Test: every proposal enters through a pre-registration and a ledger declaration before its first real-data read (E18, E21); the grammar's in-fold selection is fixed before the panel is read, and a proposal chosen because a person saw a result says so.
 - Operation (owner, relayed about 00:14Z 2026-12-23: "doing it by hand manually is difficult for me"): agents do the legwork of propose, pre-register, test and report; the owner gets only short plain yes or no questions, few and batched.
@@ -156,9 +156,9 @@ L is the series the family adds, H heavy-slot hours, B build hours before the fi
 | 4 | Fundamentals: gross profitability, accruals and earnings yield | | | | | | fails: only restated statements are held; out of every counted test until a dating rule exists |
 | 5 | Cross-timeframe divergence: an intraday read against the 1d read | 0.4 | 0.10 | 4 | 3 | 16 | yes (corpus) |
 | 6 | Realized skewness and semivariances from 5m into the 1d target | 0.25 | 0.12 | 4 | 6 | 8 | yes (5m tier) |
-| 7 | `generated_family` grammar over daily OHLCV (todo 440) | 0.6 | 0.10 | 2 | 24 | 80 | yes (daily OHLCV) |
-| 8 | Spread family: cointegration, Kalman and OU (todo 559) | 0.5 | 0.05 | 4 | 2 | 40 | yes (bars) |
-| 9 | Regime-conditioned selection through an S7 regime slot (todo 548 part A) | 0.3 | 0.05 | 4 | 2 | 24 | yes (corpus) |
+| 7 | `generated_family` grammar over daily OHLCV (todo 603) | 0.6 | 0.10 | 2 | 24 | 80 | yes (daily OHLCV) |
+| 8 | Spread family: cointegration, Kalman and OU | 0.5 | 0.05 | 4 | 2 | 40 | yes (bars) |
+| 9 | Regime-conditioned selection through an S7 regime slot | 0.3 | 0.05 | 4 | 2 | 24 | yes (corpus) |
 
 Shared builds:
 
@@ -500,7 +500,7 @@ Work left (from todo 742, merged there from 743):
 
 Old text: `git show fe1ec86f3:.planning/todos/deferred/742-earnings-event-table-and-window-kernel.md`.
 
-### 7. `generated_family` grammar (todo 440)
+### 7. `generated_family` grammar (todo 603)
 
 - **Hypothesis:** a registered grammar over daily OHLCV, with in-fold selection, finds timing the named
   families miss.
@@ -511,18 +511,66 @@ Old text: `git show fe1ec86f3:.planning/todos/deferred/742-earnings-event-table-
 - **Kill:** the in-fold selection must be fixed before the panel is read; a failed battery at the grammar
   size refuses the run.
 
-### 8. Spread family (todo 559)
+### 8. Spread family
 
 The owner reopened it, and the frozen verdict stands (0 of 6 ETF pairs, 0 of 471). It needs the
-time-series construction (todo 548 part B), which the runner lacks (R1 only). p is low because the
+time-series construction (section 9, part B), which the runner lacks (R1 only). p is low because the
 mechanism was tested and failed in another vehicle. Its build also unlocks style spreads.
+
+Owner idea: the owner reopened `cointegrated_pairs_residual` on 2026-10-28 (construction ledger section 2). It is tested on its
+trading statistic through the runner, never on a cointegration null, which is what the old verdict wrongly gated on. No look is taken
+before a preregistration exists. Work left (was todo 559), all of it stated in that preregistration:
+
+1. Name the family's members and the universe. Disclosure: the 2026-08-07 pilot and the 2026-09-11 screen (471 pairs, ITR `single_name_equity` by sector) are seen data; any pair or
+   name drawn from them is flagged, and a fresh universe is named separately.
+2. Estimators: a static hedge ratio, a Kalman time-varying hedge ratio, and the OU half-life (`ln 2 / kappa`) as a holding-horizon
+   filter. Daily bars only, multi-day holds.
+3. Diagnostics, never gates: out-of-sample ADF on the spread; half-life stability across windows (a drifting half-life is the stated
+   falsification risk); Kalman innovations whiteness (autocorrelated innovations flag mistuned process or observation noise); and
+   out-of-sample residual stationarity for the time-varying hedge ratio. Multiple testing is StepM's job at selection.
+4. Construction: check whether a pair spread fits the runner as a cross-sectional book of spread z-scores before choosing the time-series
+   book of section 9, part B.
+5. Every look counted (E18); costs never enter the statistic, promotion needs positive net expectation; falsification stated before the
+   run, with the stated expectation that it is weak.
+6. Share the S1 residual with the residual reversion members and the PCA-residual idea in the
+   [stat arb map](signal-equity-stat-arb-method-map.md), and avoid a duplicate look.
+7. The preregistration is reviewed (Opus) and linked from its queue row before the run.
 
 ### 9. Regime-conditioned selection
 
-This needs the S7 regime slot (todo 548 part A) and a base book. The prior is poor (0 of 270
+This needs the S7 regime slot (part A below) and a base book. The prior is poor (0 of 270
 persistence cells in the earlier work, which is not evidence now but is the only reading). Run it
 only once a base book exists.
 The states and their order are in the [regime layer design](../plans/2026-12-26-macro-sector-regime-layer-design.md).
+
+Owner idea (participation state and style spreads, RSP/SPY and others; [doc](signal-participation-state-style-spreads.md)). Neither part
+can run through the runner today. Work left (was todo 548):
+
+1. Part A, the slot: S7 has no regime input. Add a causal `[T]` float series, computed from the panel S0 already loads, entering S7 as
+   interaction members (`s` and `s x z_t`). Its reach (314 sessions for the RSP/SPY state) must join `book_memory()` (design 4.5), or E17 is
+   coupled again; the S3 causality probe covers the state function. Built for one consumer; generalized when a second state arrives.
+2. Part B, the construction: a time-series rule for a fixed set of two-leg spreads, gross statistics through E17 like every book. The
+   runner runs only R1 (`_require_r1` in `runner.py`), a cross-sectional rank construction. A horizon above one session waits on the
+   ledger's overlap rule (todo 547's subject).
+3. Part B's synthetic power check against StepM runs first and needs neither; if it refuses, part B is not built.
+4. Order and power bar: the "Order" paragraph of the regime layer design above, and todo 858, which builds the states. Each stock's group
+   trend first; sector correlation and the 10-year change are disclosure only until a test of them has simulated power of at least
+   0.5. Not in force until a ledger entry amends design 5.2, which allows one variant and a fixed state list. RSP/SPY waits.
+5. Done when part A's preregistered variant and part B's book (if its power check passes) each run as one counted attempt.
+
+### Breadth of the feature cross-section as a state (owner question)
+
+From a 2026-07-01 question the owner held on 2026-09-26 (was todo 038): when correlations spike in stress, the features of the cross
+section collapse onto a few directions. A daily series of that breadth (participation ratio, or the top-k eigenvalue share of the
+rolling correlation matrix of the cross-sectional feature set) is a candidate regime state, and a warning that a book holds fewer
+independent bets than it seems.
+
+1. Instrument only: log the series over the stored features; it reads no return and gates nothing. Reuse
+   `contribution.py` and `statistics/correlation.py` (`effective_breadth`, uniqueness, `participation_ratio`), and share the
+   correlation matrix with the average-sector-correlation state above.
+2. Whether it leads weaker prediction is a counted test through the runner with its own ledger entry, never an ad hoc join with stored IC.
+3. It becomes a state or a gate only if that test selects it. Any window or threshold is an APR key (`feature.collinearity.*`).
+4. Not on the per-symbol HMM input vector: those inputs are correlated by design, and a fixed "top 3 under 75%" rule would fire all the time.
 
 ## Checked and not proposed
 
@@ -750,7 +798,7 @@ The family 10 input rescope and its 1d data gates are under [family 9](#52-week-
   Martens, cited by its draft). Our inference: 2005 to 2025 holds about three bear-and-rebound episodes
   (2008-09, 2020, 2022), far too few for the conditioning variants to have power.
 - **Construction:** the scaling variant is a construction-rule change inside one book and needs only a
-  base book. The conditioning variants are S7 regime-slot variants (todo 548), each counted, and enter
+  base book. The conditioning variants are S7 regime-slot variants (section 9), each counted, and enter
   through the ledger's existing regime-conditioned combiner row, not a new one.
 - **Looks:** 1 for scaling; later 3 in total, adding the conditioning pair only after an episode count
   shows power. **Cheapest first test:** a synthetic power check at three episodes; expect a refusal and
@@ -768,7 +816,7 @@ The family 10 input rescope and its 1d data gates are under [family 9](#52-week-
 - **Data:** panel SPY and a long-history Treasury ETF, 1d. Our inference: the paper's next-day return is
   probably close to close; the open-to-open target may lose part of it, and the preregistration states
   which window the effect needs.
-- **Construction:** a market-level time series (todo 548). One session horizon.
+- **Construction:** a market-level time series (section 9, part B). One session horizon.
 - **Looks:** 2 series (threshold, calendar). **Overlap:** the calendar member overlaps families 5 and 6
   and declares it. **Decay:** likely high; the paper's point is that others already trade ahead of the
   flow.
@@ -782,7 +830,7 @@ The family 10 input rescope and its 1d data gates are under [family 9](#52-week-
 - **Data:** Treasury ETF 1d bars (TLT, IEF, SHY; confirm onboarding at spec time). The auction calendar is
   not captured: a small public schedule series in the economic series layer, with announcement date as
   availability time.
-- **Construction:** event-time series on a few ETFs, 1 to 5 sessions around each auction (todo 548 and the
+- **Construction:** event-time series on a few ETFs, 1 to 5 sessions around each auction (section 9, part B, and the
   schedule capture). **Looks:** 1 to 2 series. **Decay (our inference):** moderate; capacity-bound with
   tiny ETF spreads, but futures arbitrageurs already trade the cycle.
 

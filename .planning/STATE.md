@@ -40,6 +40,10 @@ Current position and standing rulings only. Phases: `ROADMAP.md`. Goals: `OBJECT
 - `e17` and `midday` ("both yes if its what renaissance and jim simons would do", 12-31 09:21 EST): run the 2-day
   certification and drop the blend if it fails; fill at the 10:00 to 15:30 average, two promotion safeguards. Lead
   judgement: both meet the project standard. `midday` can change until registration. Not a hold lift.
+- Goals, signals, removal rule, read guard, old ideas (12-31 15:57 EST, chief window: "goals yes, signals yes, removal yes, guard
+  yes, ideas yes makevsure wevarecaligned with jim simins abd rebaissance"): `OBJECTIVES.md` wording refreshed with no target
+  changed; O3 cites the harness signals log; the data-exclusion rule moves to `.claude/rules/market-data.md`; six old idea todos
+  close into their idea homes. The guard (owner action sheet, section 10) is the owner's own install step, still open.
 - `backup` ("yes dekete backup") and `backup2` ("delete all old backups we can start fresh later when things are
   cleaned", 12-31 10:01 EST): delete the 12-20 and 12-27 database backups after a fresh one verifies; bundles and
   `refs/keep` not covered.
@@ -115,7 +119,7 @@ Security window (port binds, SSH key-only, Grafana password, Cloudflare check): 
 
 Before the 442 bind: a dry S0 build of the book's exact panel at the bind commit, and a rehearsal that passes at the final head before Part C (ledger 2026-12-24e; scope declaration and order in todo 442). The registration entry lists the ridge-floor refits by date (todo 442).
 
-Build-ahead lanes land in slot K or after it, never inside a run's hold (owner 2026-12-05): 442, 847's segment labels, 584's certificates, 440 and 603. A proposal is a hypothesis, never evidence: pre-registration and a ledger declaration precede its first real-data read.
+Build-ahead lanes land in slot K or after it, never inside a run's hold (owner 2026-12-05): 442, 847's segment labels, 584's certificates and 603 (the grammar included). A proposal is a hypothesis, never evidence: pre-registration and a ledger declaration precede its first real-data read.
 
 Timers: heavy-slot probe every 5 min (`logs/heavy_slot.state`), Alpaca nightly, derivation grid 05:45Z and daily 12:30Z, borrow capture 12:30Z, bar audit 06:00Z and 10, 14, 18, 22Z, regime coverage auditor 06:00Z, Yahoo dividends 06:30Z, split feed auditor 07:45Z, ubuntu2 mirror pull 04:30Z (no `--delete`), Massive reference capture 11:00Z and nightly 12:00Z (todo 857). The service auditor reports health only (todo 841).
 

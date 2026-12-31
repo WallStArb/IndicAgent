@@ -61,7 +61,10 @@ A harness or code change follows the same registries as the system it steers:
 
 ## Where things live
 
-- Signals: `logs/harness/` (append-only JSONL), written by the harness logger (todo 685); code signals and ratchets by the code health report (todo 686).
+- Signals: `logs/harness/` (append-only JSONL), written by `tools/harness_signals.py` (user timer, every 10 minutes); code signals and ratchets by `tools/code_health.py`. Objective O3 reads both.
 - `/simplify` before code commits: `tools/check_simplify.py` requires a `Simplify:` body line at push; `tools/simplify_rate.py` counts by day whether the skill ran (1 of 23 in the 7 days to 2026-12-26; check 2027-01-02).
+- Check dates of the first retros (2026-12-27 and 12-31), overdue and deferred to the January 2027 retro: hours a claim blocks a todo after its holder is gone (`tools/todo_claims.py`), `starved` snapshots that outlive a heartbeat, hand-written waiters under `logs/lead`, reruns at a stale pin (`tools/pin_drift.py`), self-matching process kills (`tools/proc.py`), migrations committed by a dry run (`tools/migration_dry_run.py`), hand writes to `corpus_run`, edits to an armed script, idle minutes per covered hour under the corrected idle rule. Read already: December same-day todo closes 11% against a target under 15%, met; pull-based claiming (1850fb596) did not lower owner interventions, kept on weak evidence.
+- Two hooks proposed to the owner, whose settings they are; neither is built: refuse a Bash command whose `pgrep -f` or `pkill -f` pattern can match its own shell; inject the current UTC time so clock labels are read, not guessed.
+- A migration with its own BEGIN and COMMIT is dry-run with `tools/migration_dry_run.py`, never inside an outer rollback: its COMMIT ends the outer transaction (seen twice).
 - Retro notes: one dated section per retro in the todo or phase that carries the change; standing results in `.planning/STATE.md` only while they are current.
 - The `lead-loop` skill names the retro step; this doc is the method.

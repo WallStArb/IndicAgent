@@ -52,7 +52,7 @@ surrounding HMM proposal it arrived in needs rework to fit the design.
   2026-11-03); the extremes count runs over the existing universe, which is the measuring
   instrument, not something to expand. No new securities, no new data paths.
 - No new atomic features: these are market-wide states; conditioning goes through the S7 regime
-  slot (todo 548) and stratification joins, never as per-symbol feature columns. A member-level
+  slot (idea notes section 9) and stratification joins, never as per-symbol feature columns. A member-level
   interaction column (member z x state) would be a new feature and a new look, which the
   combiner routing exists to avoid; an HMM posterior, if ever built, follows
   `features/kernels/regime.py`'s walk-forward template (186-13) as a state producer.
@@ -74,7 +74,7 @@ surrounding HMM proposal it arrived in needs rework to fit the design.
 
 ## Constraints
 
-- Every variant is a counted look (E18), judged at StepM selection; state inputs fall under E17's memory rule (the S7 regime slot, todo 548).
+- Every variant is a counted look (E18), judged at StepM selection; state inputs fall under E17's memory rule (the S7 regime slot, idea notes section 9).
 - The prior is poor: regime-conditional persistence 0 of 270 cells, the `bars_since_high` regime gate, per-symbol trend and percentile-rank regimes (todos 303, 304; ledger section 4), earnings-season conditioning 0 of 249 (section 5). Do not redo those constructions.
 - Transitions and confluences are rare and episode-clustered (the `bars_since_high` standout cell was 52 days from a few macro shocks), so measure effective independent episodes first (design D6, E15 step 0) before building a variant.
 - Causality: sector membership must be point in time (the equity breadth label uses today's tag set, a known defect); every state must be available at the decision time.
@@ -83,7 +83,7 @@ surrounding HMM proposal it arrived in needs rework to fit the design.
 ## Sequencing
 
 1. The 191-20 1d re-derive landed 2026-10-30 and the 186-26 output was discarded (todo 569); refreshing the four macro groups waits behind the data-completion gate (todo 600) and the corpus rerun.
-2. First variant: one world or participation state with its level and its velocity (two counted looks), after the S7 regime slot exists (todo 548).
+2. First variant: one world or participation state with its level and its velocity (two counted looks), after the S7 regime slot exists (idea notes section 9).
 3. Sector states once point-in-time membership is confirmed; confluence last, since it multiplies variants.
 
 ## Related docs

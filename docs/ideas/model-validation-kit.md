@@ -2,7 +2,7 @@
 
 **Status:** Reference, 2026-11-09. Not queued; a lookup table for when each model class first arrives here. Nothing here overrides E15-E18 or the methodology ledger.
 **Author:** Claude session, 2026-11-09, from the owner's pasted 16-model validation primer (source not stated).
-**Informed by:** `docs/plans/2026-09-24-evidence-framework.md` (E15-E18); `docs/ideas/signal-equity-stat-arb-method-map.md`; todo 559; the book-stage item in `docs/ideas/platform-blueprint.md` section 14; `docs/research/construction-verdict-ledger.md`.
+**Informed by:** `docs/plans/2026-09-24-evidence-framework.md` (E15-E18); `docs/ideas/signal-equity-stat-arb-method-map.md`; idea notes section 8; the book-stage item in `docs/ideas/platform-blueprint.md` section 14; `docs/research/construction-verdict-ledger.md`.
 
 ## How to read external validation checklists
 

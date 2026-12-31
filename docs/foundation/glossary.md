@@ -2677,7 +2677,7 @@ Everything that steers the agent sessions: CLAUDE.md, `.planning/PLANNING-SYSTEM
 A defect a landing introduced that its gates did not catch, found later and fixed by a commit whose body says `fixes <sha>` and why the gates missed it. Counted per gate in the monthly retro. **Not:** a pre-existing bug found by a review (that is `pre_existing`, not escaped from the landing under review).
 **Banned:** (none)
 **Status:** active (owner 2026-11-27); first use a7ac4cc28
-**Code surface:** commit bodies; the code health report (todo 686, not built yet)
+**Code surface:** commit bodies; `tools/code_health.py`
 
 ### `ratchet`
 
@@ -2690,15 +2690,15 @@ A codebase baseline that may shrink in any commit and grows only with a written 
 
 A file ranked high by churn, review findings and escaped defects together; the top hotspots feed the refactor queue as todos with a prediction. **Not:** a performance hot path.
 **Banned:** (none)
-**Status:** active (owner 2026-11-27); measured by todo 686
-**Code surface:** the code health report (todo 686, not built yet)
+**Status:** active (owner 2026-11-27); measured by `tools/code_health.py`
+**Code surface:** `tools/code_health.py`
 
 ### `harness signal`
 
 A measured fact about how the agent harness ran, recorded append-only in `logs/harness/signals.jsonl` by `tools/harness_signals.py`: session states over time (busy, idle waiting for input, shell running a command, gone), open and stale claims, origin/main's CI reds, and the lead's notes (owner interventions, review findings by class), paired in the summary with outcome facts (landings, todos closed, P0 and P1 closed). It never enters a research statistic. **Not:** a trade `signal` (retired v2.x vocabulary) or a research `predictor`.
 **Banned:** (none)
 **Avoid:** bare "signal" for it; always "harness signal"
-**Status:** active (todo 685)
+**Status:** active
 **Code surface:** `tools/harness_signals.py`, `tools/systemd-user/indicagent-harness-signals.timer`, `logs/harness/signals.jsonl`
 
 ### `retro`
@@ -2706,7 +2706,7 @@ A measured fact about how the agent harness ran, recorded append-only in `logs/h
 The lead's scheduled review of the harness signals (daily and after any owner intervention): a failure shape seen twice becomes a candidate change with a predicted signal and a check date; monthly, the retro judges its own hit rate. **Not:** a phase `RETROSPECTIVE.md` entry (a milestone narrative).
 **Banned:** (none)
 **Avoid:** "postmortem" for the scheduled retro (an escaped-defect note is its own term)
-**Status:** active (owner 2026-11-27); signals from todo 685
+**Status:** active (owner 2026-11-27); signals from `tools/harness_signals.py`
 **Code surface:** `docs/foundation/harness-improvement-sop.md`
 
 ### `renaissance sweep`

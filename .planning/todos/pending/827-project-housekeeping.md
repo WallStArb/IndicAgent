@@ -9,7 +9,7 @@ claimable: false
 
 # Project housekeeping: branches, dead code and keys, old documents, disk
 
-Absorbs 826, 780, 863, 733, 737.
+Absorbs 826, 780, 863, 733, 737, 685.
 
 Owner: "you need to start doing serious project housekeeping worktrees logs dead code things no longer needed old
 memory sumnarized consoldated deketed if not necessary". Rule: `CLAUDE.md` "Cleanup (owner 2026-12-05)".
@@ -232,3 +232,26 @@ the lever. Heavy I/O, so lead-assigned, with a design review before the first sw
       after the ubuntu1 result verifies.
 
 Old text: `git show fe1ec86f3:.planning/todos/deferred/737-massive-tapes-lossless-zstd-recompression.md`.
+
+## From 685: four harness fixes
+
+The signals logger, its retros and check dates are in `docs/foundation/harness-improvement-sop.md`. The context cost of a cleared
+session (about 22 percent, tool and skill listings) is the owner's settings to change.
+
+- [ ] (A2) The landing suite must not depend on untracked files: `tests/unit/test_no_self_matching_pgrep.py` scans
+      `logs/lead`, so one commit passes in a clean worktree and fails on the main checkout. Scan `scripts` and `tools`
+      only; move the `logs/lead` scan to a host check run by `tools/run_suite.sh` as its own labelled line and by the
+      `handoff` skill's inventory step (H2). In the same commit, whatever arms a script from `logs/lead`
+      (`scripts/ops/gated_launch.sh`) refuses on a hit, else this loosens a guard. Same treatment for
+      `test_entry_points_run_as_module.py`, which reads `logs/lead/chain-*.sh`.
+- [ ] (A3) A relay entry counts only while its session lives: `is_relay` in `tools/harness_signals.py` matches a name
+      alone, so a later worker with an old relay's name is never counted idle. Add `--relay-register NAME` (writes name
+      and pid, refuses when no live session has it); only live entries count; the `/chief` prefix rule stays. Then (C2)
+      the chief skill registers with it instead of appending to `logs/harness/relays.txt`.
+- [ ] The gate runs the pilot column screen and the `open_tf` first-chunk path on a real 25-name panel when a diff touches the
+      launchers, the column screen or `open_tf`: two pilot failures in five days passed unit tests with hand-fed values. The lead
+      rules the cost (it needs a database). Before the intraday rerun (584) or not at all.
+- [ ] `corpus_run` gains `--abandon <run_id> --reason <text>` in its runner, the table's single writer, instead of a hand UPDATE. It refuses a run with a live step process. With
+      the next corpus run.
+
+Old text: `git show 138153a43:.planning/todos/pending/685-harness-signals-logger-and-the-lead-retro.md`.

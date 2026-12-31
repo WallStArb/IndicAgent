@@ -312,8 +312,8 @@ process under this design's controls.
    recipe card and, where one is found, a mechanism; lacking a mechanism never removes it.
 
 **Standing rule (owner 2026-12-05):** the machine generates hypotheses and proposes members
-inside families and new families (todo 440 holds the registered grammar; the scouting ladder is
-todo 603). A proposal is a hypothesis, never evidence, and enters through a pre-registration
+inside families and new families (todo 603 holds the registered grammar and the scouting
+ladder). A proposal is a hypothesis, never evidence, and enters through a pre-registration
 before its first real-data read.
 
 ## 7. Evidence: iterate, count, select, confirm

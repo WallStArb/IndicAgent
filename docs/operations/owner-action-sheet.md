@@ -19,7 +19,7 @@
 | 12 | Done 2026-12-05: O5 withdrawn by the owner (find edge first; capital is a future state behind the OMS, PMS and portfolio arm); O1's revised done-criterion stands as the 12-03 order | - | objectives |
 | 13 | Done 2026-12-05: the owner ruled a rewrite of the design, not an amendment (todo 749) | - | ruling |
 | 14 | Done 2026-12-05: rule 1 (the frozen-verdict check) refined and applied; rule 2 (independent review) stays as written | - | ruling |
-| 15 | Rule on the generated_family grammar's five design questions (todo 440; section 15 below) | before the grammar's registration entry is filed | rulings |
+| 15 | Rule on the generated_family grammar's five design questions (todo 603; section 15 below) | before the grammar's registration entry is filed | rulings |
 | 16 | Rule on four design questions from todos 442 and 747 (section 16 below) | before the combined-feature book's certificate battery is queued (after the counted answer) | rulings |
 | 17 | Rule on the scouting ladder's five design questions (todo 603; section 17 below) | before the ladder's first measured pass is registered | rulings |
 | 18 | Rule on the multi-clock book certificates' five design questions (todo 584; section 18 below) | before the certificate blocks run in the heavy slot | rulings |
@@ -128,7 +128,7 @@ Done 2026-12-05: the owner ruled a rewrite of the design, not an amendment (todo
 
 Done 2026-12-05: the frozen-verdict rule is refined and applied; the independent-review rule stays as written.
 
-## 15. The generated_family grammar's five design questions (todo 440, 2026-12-06)
+## 15. The generated_family grammar's five design questions (todo 603, 2026-12-06)
 
 The design and preregistration draft (`docs/plans/archive/2026-12-06-generated-family-grammar-prereg-draft.md`, reviewed by indicagent-68) fixes everything except five questions that are the owner's. Recommendations are the lane's; none is resolved by any session. Decide before the grammar's registration entry is filed (the re-pin window after the scope-all compute).
 

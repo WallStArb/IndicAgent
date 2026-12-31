@@ -1,6 +1,6 @@
 # Interaction Factory (stub)
 
-Date: 2026-07-01 (pilot 2026-07-10, v2 section 2026-07-24). Status: the combinatorial generator is superseded by the curated, theory-motivated interaction layer (phase 151 / construction ledger row "Curated interaction layer"); the generated-family grammar is todo 440. Full text: git history before this commit.
+Date: 2026-07-01 (pilot 2026-07-10, v2 section 2026-07-24). Status: the combinatorial generator is superseded by the curated, theory-motivated interaction layer (phase 151 / construction ledger row "Curated interaction layer"); the generated-family grammar is todo 603. Full text: git history before this commit.
 
 What it proposed: a candidate-generation strategy, not a service. Enumerate every valid pairwise combination of atomic features (product, ratio, trailing rolling correlation; about 20,000-30,000 candidates) and hand the list to the existing IC engine and promotion pipeline, to avoid human-curated interaction bias.
 

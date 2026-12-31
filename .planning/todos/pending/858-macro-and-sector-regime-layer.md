@@ -101,7 +101,7 @@ and would cost 56 looks in the sweep's form.
       refuses when its inputs are stale.
 - [ ] Tests, each a counted look after a base book and a simulated power of at least 0.5: each stock's group trend first (after
       the S1 survival check, a planted effect at half the published size run through the real S1). Sector correlation as a book
-      state ([548](../deferred/548-style-spread-regime-slot-and-time-series-construction.md)) and the 10-year change are
+      state ([idea notes, section 9](../../../docs/ideas/idea-notes.md#9-regime-conditioned-selection)) and the 10-year change are
       disclosure only until a test has power.
 - [ ] Ledger entry as listed in the design, amending unified design 5.2, filed when the first conditioning test is declared.
       Nothing is filed for 442 (lead 2026-12-28).

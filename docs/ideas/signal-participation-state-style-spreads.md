@@ -124,7 +124,7 @@ Two build gaps sit in front of a real run:
 
 - **Construction.** The runner runs only R1 (cross-sectional rank, vol-neutral; `_require_r1`
   in `runner.py`). A time-series book that goes long or short one spread's two legs is a
-  construction the runner does not have yet (todo 548).
+  construction the runner does not have yet (idea notes section 9).
 - **Overlapping targets.** A holding horizon above one session overlaps the next rows'
   targets, which E17's Newey-West lag under-covers (todo 547). Part B either holds one session
   or waits for 547's horizon-tied lag.
@@ -164,9 +164,9 @@ Checked against the principles in `docs/foundation/principles.md` before registr
 1. Part A waits for a base book from phase 187's selection core (plans 08-15), then is one
    pre-registered combiner variant. Nothing to build before then except the state series and
    S7's regime input slot (a causal `[T]` float series whose reach enters `book_memory()`),
-   neither a service nor a table; no 187 plan carries the slot yet (todo 548).
+   neither a service nor a table; no 187 plan carries the slot yet (idea notes section 9).
 2. Part B's synthetic power check can run any time; it reads no real data. Its real run waits
-   for the data-completion gate (todo 600) and todo 548's time-series construction (the 191-20
+   for the data-completion gate (todo 600) and the idea notes' section 9 time-series construction (the 191-20
    re-derive has landed).
 3. No writer, `factor_series` table, `FeatureVector` field or CVR regime code until one part
    passes (shadow first).

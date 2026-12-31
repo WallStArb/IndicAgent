@@ -458,6 +458,13 @@ Only terms from the tables above may appear as scale qualifiers in column names,
 
 **Prohibited:** inventing terms outside these tables (`near`, `ultra`, `short`, `long`). `tight`/`wide` are permitted *only* within the Credit spread state domain-specific scale above — never as a generic magnitude qualifier elsewhere (use `low`/`high` for any non-credit magnitude tiering). If a new gradient term is genuinely needed — generic or domain-specific — update this table first; this section is the single source of truth.
 
+**Enforcement (not built; owner idea, was todo 324).** Nothing stops a column named `momentum_z_near` or `rsi_ultra_short` from merging: no CI step, hook or test reads the tables above. When it is wanted, the route is the vocabulary registry (`docs/foundation/controlled-vocabulary-registry.md`, D-07), not a second list:
+
+1. A migration adds the namespace `gradient_scale` with every term above as a code, and one group per scale: `speed_horizon_2`, `speed_horizon_3`, `speed_horizon_4`, `magnitude_intensity`, `rank_quality`, `curve_shape`, `term_structure_shape`, `credit_spread_state`, `currency_strength`, `risk_sentiment`, `volatility_state`. A code may sit in more than one group (`mid` does).
+2. The namespace has no live data column to audit. `assert_namespace_coverage` checks only that queried namespaces exist, so nothing blocks it; say so on the namespace, so that it is not read as a gap.
+3. A test holds the tables above equal to `vocab.group_codes("gradient_scale", ...)`.
+4. A CI check walks the feature field names and the APR key strings in migrations, and fails on a trailing scale word that is not registered.
+
 ---
 
 ### 7a. Calendar Primitive Naming

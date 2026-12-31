@@ -2,7 +2,7 @@
 
 **Status:** Idea, 2026-11-09. Not built; the first step (the data adjacency register) is todo 603. The measurement half already exists (todo 601, plan `docs/plans/2026-11-09-regime-conditional-and-incremental-ic.md`).
 **Author:** Claude session 1fb77ae9, 2026-11-09, from the owner's direction: a process that looks at the data we hold, and data adjacent to it that we do not save, and proposes new lowest-level features; the same thinking for regimes, families and the combiner.
-**Informed by:** glossary (`family`, `predictor`, `feature group`, `primitive`, retired tier taxonomy and the `composition` namespace), `.planning/todos/pending/440-*` (generated_family grammar), todo 601, `docs/ideas/signal-scoped-regime-states.md`, `docs/plans/2026-09-24-evidence-framework.md` (E15-E18), the Massive review of 2026-11-08.
+**Informed by:** glossary (`family`, `predictor`, `feature group`, `primitive`, retired tier taxonomy and the `composition` namespace), todo 603 (generated_family grammar), todo 601, `docs/ideas/signal-scoped-regime-states.md`, `docs/plans/2026-09-24-evidence-framework.md` (E15-E18), the Massive review of 2026-11-08.
 
 ## The problem
 
@@ -16,7 +16,7 @@ Terminology note: the glossary defines `composition = base` as computed from a n
 |---|---|---|---|
 | 0 Data | a field a source serves | scouting the adjacency register | nothing; capture is cheap, no outcome peeked |
 | 1 Base feature | one number per (symbol, ts) from declared inputs, causal, declared memory | grammar over primitives plus scouted fields | each admitted column enters the look count `n_looks` |
-| 2 Predictor and interaction | registered computation of base features | grammar depth 2 (todo 440), owner ideas | in `n_looks` |
+| 2 Predictor and interaction | registered computation of base features | grammar depth 2 (todo 603), owner ideas | in `n_looks` |
 | 3 Family | 3 to 8 members, one pre-registered mechanism | owner and idea docs; never an outcome screen | the family is the tested unit |
 | 4 Regime | a conditioning state built from base features or macro | state definitions are hypotheses (number of states, thresholds) | each definition in `n_looks`; interactions only for pre-registered pairs |
 | 5 Combiner and book | weights across families, by regime | S7 combiner, construction rule, S8 book test | the book test, once, on its own span |
@@ -55,7 +55,7 @@ Seed entries (availability and point-in-time quality unverified; verify before c
 
 Three sources, in order of automation:
 1. Schema-driven: every register row marked worth-capturing generates candidate quantities by a fixed template (level, change, dispersion, persistence, extremeness, time since extreme) across the fast/mid/slow gradient scales.
-2. Grammar: todo 440 enumerates operators over primitives lazily, never materializing the library. The register feeds it new primitives.
+2. Grammar: todo 603 enumerates operators over primitives lazily, never materializing the library. The register feeds it new primitives.
 3. Mechanism-driven: owner and idea-doc concepts, each stated with the economic cause before any data is read.
 
 A model may propose; it never admits. Admission is the mechanical gate set above, and status flips go only through `ConceptRegistryService` (UCR rule: no LLM override).
@@ -75,7 +75,7 @@ Proposals (above) start from ideas. Discovery methods start from data. They diff
 | Class | Method | Sees outcomes? | Output | Counting |
 |---|---|---|---|---|
 | A. Mechanism | owner concepts, blind model proposals | no | base feature spec | each admitted column in `n_looks` |
-| B. Combinatorial | registered grammar over primitives (todo 440) | no (selection in-fold) | many candidate predictors | whole grammar plus selector is one attempt |
+| B. Combinatorial | registered grammar over primitives (todo 603) | no (selection in-fold) | many candidate predictors | whole grammar plus selector is one attempt |
 | C. Target-free structure | PCA or ICA of the feature panel, clustering of names or features, autoencoder embeddings, HMM-style states, residual factor models | no | latent features, factor loadings, regimes | admission is safe; each kept output enters `n_looks` |
 | D. Target-aware learning | supervised importance (lasso, boosted trees), symbolic regression, convolutional models on raw windows (`docs/ideas/signal-convolutional-raw-window-representation.md`, framed skeptically) | yes, inside training folds only | a fitted book member (a `predictor` has no fitted parameters), not a base feature | the frozen fitted object is one attempt, tested once on a later span |
 | E. Error analysis | where do existing books lose or leave residual (by regime, event, name class, time of day)? | yes, on a discovery span | new hypotheses for class A | the discovery span is spent; confirmation uses a separate, unsearched span |
@@ -95,7 +95,7 @@ Nothing suggests features today: `ic_measure` only measures columns that exist. 
 1. The data adjacency register (a doc under `docs/reference/`, plus a small script that diffs vendor schemas and endpoint lists against stored columns). Rung 0.
 2. The admission gate: one pure function in the research layer, called on the registration path. Rung 1. Rejections and their reasons are recorded as `concept_registry` rows with status `deprecated` and a reason code in metadata (the live check allows only candidate, shadow_only, active, deprecated; a new `rejected` status would need a migration, and `UNIQUE (domain, name)` means a rejected name is blocked until renamed); a proposal is a `candidate` row with a proposal timestamp and a mechanism statement. The registry is the proposals ledger; do not build another.
 3. The look count `n_looks`: recorded in the existing research ledger (S6 is the sole writer of `research_run`), declared before each measurement run.
-4. The discovery methods as research-runner jobs, not as a daemon: grammar (todo 440), structure learner (class C), learned predictors (class D), error analysis (class E). Each is a pure kernel with the runner owning I/O, built only when a counted test needs it.
+4. The discovery methods as research-runner jobs, not as a daemon: grammar (todo 603), structure learner (class C), learned predictors (class D), error analysis (class E). Each is a pure kernel with the runner owning I/O, built only when a counted test needs it.
 
 Who proposes: the owner, the blind model proposer (rule above), and the grammar. All three write the same kind of `candidate` row. Flow: proposal row -> admission gate -> compute in the rebuild -> `ic_measure` sweep -> counted verdict.
 
@@ -141,7 +141,7 @@ One place that says where each atomic-feature idea stands. Status is read from `
 | Scoped regime states | `docs/ideas/signal-scoped-regime-states.md` | Idea; the rigor pass its status line asks for has not been done |
 | Macro and schedule series, candidate regime axes | `docs/ideas/signal-macro-context-layer.md` | Idea; depends on todos 481 and 482; regime inputs, not atomic features |
 | Per-symbol percentile-rank candidates, `rank_z` trio | `docs/research/measurement-per-symbol-percentile-rank-candidates.md` | Dead (closed 2026-09-01); the three `rank_z` columns retired |
-| Combinatorial interaction factory | `docs/research/intel-feature-interaction-factory.md` | Superseded by Phase 151's curated layer; the generated_family grammar is todo 440 |
+| Combinatorial interaction factory | `docs/research/intel-feature-interaction-factory.md` | Superseded by Phase 151's curated layer; the generated_family grammar is todo 603 |
 
 Any column added to this list passes the admission gates above before measurement. A column rebuilt after a kernel edit moves `rebuild_code_key()`, so batch additions into one pass when a corpus run is about to start.
 

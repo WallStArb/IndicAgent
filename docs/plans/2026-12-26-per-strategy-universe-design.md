@@ -19,7 +19,7 @@ Owner 2026-12-26, relayed: "we should have many names in our universe volune as 
 - Each row already stores the dollar volume, close, type and session count it was decided on.
 - So the daily research universe is already wide. The daily blend (todo 442) uses all of it, 5,567 names in November 2025. The $25M figure binds in two other places: the 5m tier, and the promotion floor of ledger 2026-12-19a (declared as a `book_eligible` column, not built).
 - A spec picks one of seven fixed universe names. It cannot state its own floor, and `spec.py` refuses the $25M tier on a daily panel (todo 847).
-- The runner has no pairs construction (todo 548 part B), and neighbour lead-lag was dropped on cost. This design permits such tests; it does not revive one.
+- The runner has no pairs construction (idea notes section 9, part B), and neighbour lead-lag was dropped on cost. This design permits such tests; it does not revive one.
 
 ## How many names are listed
 

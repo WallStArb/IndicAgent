@@ -61,7 +61,6 @@ and floors (837), flags (864); one feature rebuild and one regime build. If 847'
 | P2 | [799](pending/799-book-launch-check-compares-the-power-records-bar-inputs.md) | Launch check, gate and power-study tooling, before the next power study. |
 | P2 | [841](pending/841-otel-metrics-init-never-fails-loud.md) | A dead collector is loud. Branch reviewed; lands when no writer run is live. |
 | P3 | [827](pending/827-project-housekeeping.md) | Housekeeping, and the table of held branches. |
-| P3 | [685](pending/685-harness-signals-logger-and-the-lead-retro.md) | Two harness tool fixes, then close; closing needs the owner's `OBJECTIVES.md` edit. |
 | P3 | [512](pending/512-exclude-or-replace-names-whose-data-defect-is-not-worth-fixing.md) | Exclusion rule; closes when the owner agrees to move the rule out of the todo. |
 
 An idea that passes the screen becomes 847's next book, not a new todo. The [hypothesis queue](../../docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md)
