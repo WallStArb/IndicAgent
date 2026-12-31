@@ -57,6 +57,9 @@ Current position and standing rulings only. Phases: `ROADMAP.md`. Goals: `OBJECT
   until registration, not after. Lead judgement on the condition: both meet the project standard (the pass or drop rule is
   fixed before the result; the fill is a neutral, tradeable baseline not picked from returns). This says nothing about what
   any outside firm does. Not a hold lift.
+- `backup2` (typed in the chief window by 2026-12-31 10:01:42 EST, relayed; exact words: "delete all old backups we can
+  start fresh later when things are cleaned"): delete the 12-27 base on the standby and the 12-20 copy on the primary,
+  after the fresh base verifies. Bundles and archives in `~/backups` and `refs/keep` are not covered (asked separately).
 - `partc` (typed in the chief window, received by 2026-12-30 20:11:53 EST, relayed, exact: "partc yes"): the lead may
   lift the rule that nothing changes the 442 book's 12-26 Part C before the read, so the closures move lands (ledger
   2026-12-30a). Those Part C records are void; no look; the hold on charged attempts stays.
