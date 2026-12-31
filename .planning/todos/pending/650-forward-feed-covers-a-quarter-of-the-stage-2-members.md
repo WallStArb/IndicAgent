@@ -70,6 +70,11 @@ and `logs/lead/handoff-current.md` (host only). Finished items are cut from this
       makes 442's S0 refuse, because a new member has no 1d feature batch.
 - [ ] 5m: load the days after 12-03 and the missing tier names (`ops_massive_nightly` passes the tier file; a bare 5m
       apply is refused), policy, grid, then the 5m flag.
+- [ ] AAOX has no canonical 5m from 11-16 to 11-30: policy row b2274110 holds it as a hole (ledger 2026-12-17a) and its
+      close condition, the split recorded, was met 12-28. Do not only close the row: selection would take the Alpaca bars,
+      which are split-adjusted (16x the Massive ones). Give the window a Massive row, or refetch unadjusted Alpaca bars.
+      Until then a 5m load of November needs AAOX in `--exclude-file`, because the gate counts its 744 slots as unselected
+      and does not expect them.
 - [ ] (762) SITM canonical 5m is continuous; close the exception by ledger line and rederive 1h and 15m.
 - [ ] (785) The 1d catch-up covers the inactive tier names. Their 1d-reading features are rebuilt after the 442 read.
 - [ ] Names that stopped trading have no recorded end (112 with a bar on 11-13 and none since 12-16; 4 have
