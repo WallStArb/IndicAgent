@@ -92,3 +92,45 @@ Deleted after a verified bundle of the tips (`/home/bg/backups/wip-branches-1222
 - `wip/0f-slot-k-runbook-r1210` ba56043e3 (2026-12-10): docs/operations: slot K runbook (branches, migrations, keys, fixture recapture, direct guarded ic_measure re-measure
 - `wip/0f-check-order` 70292532f (2026-12-10): corpus_rerun --new-run --check reads d2_landed before the data gate: a stale-verdict refusal returns in seconds, not
 - `wip/711-644` ff9f1a69e (2026-12-01): migration 644 review fixes: lock both copies before the count, drop the dead empty-copy branch, record the ubuntu2 c
+
+## Cleanup of 2026-12-30
+
+Deleted (local and origin) on the owner's ruling of 18:52 EST. Every tip is in `/home/bg/backups/all-refs-before-branch-cleanup-20261230.bundle`; ledger-cited commits also have `refs/keep/*` in the main repo and are in `keep-refs-before-branch-cleanup-20261230.bundle` (also 250eceb40, 4347c97c4, 787ca0599, 82cf219d9, e10722c44, which no branch held). Restore with `git fetch <bundle> '<ref>:<ref>'`.
+
+- `wip/0f-etf-direxion` 7022d7ecd (NOTE)
+- `wip/709-calendar-axis` 515fc0153 (NOTE)
+- `wip/753-grid-budget` 4e4178485 (NOTE)
+- `wip/457-passrule-loosening` 5488d753d (NOTE)
+- `wip/family1-wiring` e44d0e553 (NOTE)
+- `wip/head-quant-open-check` e1538367e (NOTE)
+- `wip/166a8e-649-splits-1225` c91c2069c (NOTE)
+- `wip/442-coverage-denominator` d748d7092 (DROP)
+- `wip/820-narrow-stepm` 1c80ffaf2 (DROP)
+- `wip/702-worktree-judge-fold` d9089ed79 (DROP)
+- `wip/8a-754` 32d2b83b1 (DROP)
+- `wip/fa616a-702-audit-landing` e903bc1a1 (DROP)
+- `wip/7ad43e-mirrorhold` d4a1e9d41 (DROP)
+- `backup/hq-overlap-6b55d1a9c` 6b55d1a9c (ABSORBED)
+- `wip/166a8e-442-option-a` 3b4a055dd (ABSORBED)
+- `wip/166a8e-650-amend-1226` 426ecf41e (ABSORBED)
+- `wip/166a8e-650-capuni-1226` 16ad8b894 (ABSORBED)
+- `wip/650-capture-universe` 23e7e8ecd (ABSORBED)
+- `wip/1m-loader-ready` 9fc9b40a1 (ABSORBED)
+- `wip/650-feed-safety` c0544b24b (ABSORBED)
+- `wip/650-feed-safety-b` 990ac2701 (ABSORBED)
+- `wip/650-flags` 8a3a2297a (ABSORBED)
+- `wip/649-split-auditor-massive` ebeb747a1 (ABSORBED)
+- `wip/7ad43e-1d-page-delta` 4b3c9477f (ABSORBED)
+- `wip/7ad43e-854-cleared` 48fc4155d (ABSORBED)
+- `wip/7ad43e-857-all-names` c811625b7 (ABSORBED)
+- `wip/7ad43e-857-contin` 054930059 (ABSORBED)
+- `wip/7ad43e-857-note` 88b0ea766 (ABSORBED)
+- `wip/7ad43e-857-rawflags` 0dd55b889 (ABSORBED)
+- `wip/7ad43e-860-borrow` a56a86204 (ABSORBED)
+- `wip/820-alone` ef43e0a5f (ABSORBED)
+- `wip/dividend-mapping` 36506bf58 (ABSORBED)
+- `wip/plan-refactor` 417fd7b81 (ABSORBED)
+- `wip/rehearse-book` 676d45112 (ABSORBED)
+- `wip/442-fixhead-1225` 578452d18 (ABSORBED)
+- `wip/457-slot-subset` origin 59d6682e7, local 2b7f9ffac (ABSORBED)
+- `wip/824-short-interest-order` 7e2f46420 (ABSORBED)
