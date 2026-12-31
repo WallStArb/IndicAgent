@@ -55,6 +55,8 @@ stay, and 442's record notes them). Ledger 2026-12-25c.
 - [ ] Rule `BN~00C9KL89` 2007-07-30 (1.00 special with no price drop) and `CAMT` 2024-04-03 (likely counted twice).
 - [ ] Disclose pre-existing rows too: `TNL` 13, `GCI` 4, `TCF~814184` 8; 4,673 undecided-owner rows applied to members.
 - [ ] Fix the v2 rule (`massive_dividends_v2.py:262` and the claims above it) before plan step 5, or a later load re-inserts these rows.
+      Its test cases: the 153 withdrawn events (23 and 130) with the reason for each, in
+      [the list](../../../docs/research/dividend-withdrawn-events-2026-12-25.csv).
 - [ ] Stored feature `dividend_yield` stays on the old events until plan step 6.
 
 ## After the 442 read
