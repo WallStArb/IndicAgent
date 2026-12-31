@@ -72,9 +72,14 @@ and `logs/lead/handoff-current.md` (host only). Finished items are cut from this
       apply is refused), policy, grid, then the 5m flag.
 - [x] The splits recorded 12-28 reached canonical 5m, 15m and 1h of 29 names on 2026-12-30 (lead approval; before that
       only their 1d was re-derived). 5m over raw changes scale only at recorded splits and its closes agree with 1d.
-- [ ] Recording a split re-derives 1d only. Re-select the whole 5m series of each name (`ops_source_policy
-      --reselect-only --timeframe 5m`) and re-derive its grid in the same step, or a later month load leaves a false
-      price step at that month's start (it did on 29 names, 2026-12-30). Make the split writer or the loader refuse or do it.
+- [ ] Recording a split re-derives 1d only; nothing re-selects 5m. The nightly audit already finds it: on 2026-12-30 at
+      20:05 EST `split_horizon_fresh` failed for exactly the 29 names above and AAOX, of 5,340. Nothing acts on it.
+      Proposed 2026-12-30, not built or ruled: a `--reselect-stale-splits` mode of `ops_source_policy`, run by the grid
+      unit before `bar_derivation`. It takes the names whose newest `split_horizon_fresh` verdict fails and calls
+      `reselect_series` over their whole 5m; the grid's `--changed-only` then re-derives them, their 5m digests having
+      moved. Over an APR cap of names it writes nothing and fails. A name that still fails after a re-selection is
+      reported, not retried nightly. Dry run by default. Candidates come from the verdict, not from `recorded_at`: that
+      stamp is the vendor's serve time, so rows added on 12-28 carry 12-24.
 - [ ] AAOX has no canonical 5m from 11-16 to 11-30: policy row b2274110 holds it as a hole (ledger 2026-12-17a) and its
       close condition, the split recorded, was met 12-28. Do not only close the row: selection would take the Alpaca bars,
       which are split-adjusted (16x the Massive ones). Give the window a Massive row, or refetch unadjusted Alpaca bars.
