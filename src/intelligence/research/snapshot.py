@@ -1558,7 +1558,7 @@ async def _build_panel(
         }
     window_price = None
     if window_rows is not None:
-        window_price, manifest["window_price"] = window_source.window_array(
+        window_price, under_floor, manifest["window_price"] = window_source.window_array(
             window_rows,
             session_dates(grid),
             grid.symbols,
@@ -1632,6 +1632,14 @@ async def _build_panel(
                 session_dates(grid), grid.symbols, membership_inputs.dollar_volume_by_as_of
             )
         manifest.update(membership_inputs.manifest)
+    if window_price is not None:
+        manifest["window_price"]["under_floor_member_days_by_year"] = (
+            window_source.under_floor_by_year(
+                under_floor,
+                np.ones(window_price.shape, dtype=bool) if member is None else member,
+                session_dates(grid),
+            )
+        )
     grid = dataclasses.replace(
         grid,
         manifest=manifest,

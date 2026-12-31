@@ -107,6 +107,7 @@ def test_the_panel_is_refused_over_a_ceiling_and_records_what_it_found():
         min_bar_share=0.2,
         exit_wait_sessions=_WAIT,
         max_late_exit_share=0.005,
+        max_unpriced_share=0.02,
     )
     spec = SimpleNamespace(horizon=_H, panel=SimpleNamespace(target_window=window))
     out = runner._window_availability(spec, _panel())

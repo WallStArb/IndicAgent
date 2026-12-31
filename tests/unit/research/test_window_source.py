@@ -5,7 +5,7 @@ from datetime import date
 import numpy as np
 import pytest
 
-from src.intelligence.research.window_source import window_array
+from src.intelligence.research.window_source import under_floor_by_year, window_array
 
 _DATES = np.array(["2010-01-04", "2010-01-05"], dtype="datetime64[D]")
 _CLOSE = np.array([[10.0, 20.0], [11.0, np.nan]])
@@ -47,16 +47,19 @@ def _read(rows, share=0.2, names=("a", "b"), record=_RECORD):
 
 
 def test_a_row_lands_in_its_cell_and_the_rest_are_missing():
-    array, info = _read([_row()])
+    array, _, info = _read([_row()])
     assert array[0, 0] == 9.9 and np.isnan(array).sum() == 3
     assert info["names_without_rows"] == ["b"]
     assert info["closes_without_window_price"] == 2
 
 
 def test_a_name_day_under_the_floor_has_no_price():
-    array, info = _read([_row(n=13), _row(day=_H2, n=14, close=11.0)])
+    array, below, info = _read([_row(n=13), _row(day=_H2, n=14, close=11.0)])
     assert np.isnan(array[0, 0]) and array[1, 0] == 9.9
     assert info["name_days_below_floor"] == 1
+    member = np.ones(below.shape, dtype=bool)
+    assert under_floor_by_year(below, member, _DATES) == {"2010": 1}
+    assert under_floor_by_year(below, ~member, _DATES) == {"2010": 0}
 
 
 @pytest.mark.parametrize("row", [_row(close=10.01), _row(symbol="b", day=_H2)])

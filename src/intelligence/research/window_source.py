@@ -60,8 +60,8 @@ def window_array(
     record: Any,
     code_key: str,
     params: dict,
-) -> tuple[np.ndarray, dict]:
-    """(window price [n, m], manifest entry) from the table's rows over `dates` and `symbols`,
+) -> tuple[np.ndarray, np.ndarray, dict]:
+    """(window price [n, m], under-floor mask [n, m], manifest entry) from the table's rows over `dates` and `symbols`,
     checked against the panel's raw `close` (before any total-return scaling)."""
     if not rows:
         raise ValueError("no session_window_price rows for this panel: build the table first")
@@ -84,7 +84,8 @@ def window_array(
     day = {d: i for i, d in enumerate(dates.astype("datetime64[D]").tolist())}
     col = {s: j for j, s in enumerate(symbols)}
     out = np.full(close.shape, np.nan)
-    below, moved, named = 0, [], set()
+    below = np.zeros(close.shape, dtype=bool)
+    moved, named = [], set()
     for r in rows:
         i, j = day.get(r["session_date"]), col[r["symbol"]]
         named.add(j)
@@ -92,7 +93,7 @@ def window_array(
             moved.append((r["symbol"], r["session_date"]))
             continue
         if r["n_bars"] < min_bar_share * r["n_window_bars"]:
-            below += 1
+            below[i, j] = True
             continue
         out[i, j] = r["avg_close"]
     if moved:
@@ -100,14 +101,26 @@ def window_array(
             f"{len(moved)} session_window_price rows whose daily_close is not the panel's, "
             f"first {moved[0][0]} {moved[0][1]}: rebuild them before this run"
         )
-    return out, {
-        "split_horizon": str(split_horizon),
-        "build_start": str(begun),
-        "build_end": str(built),
-        "min_bar_share": min_bar_share,
-        "name_days_below_floor": below,
-        "closes_without_window_price": int((np.isfinite(close) & np.isnan(out)).sum()),
-        "code_key": code_key,
-        "off_basis": sorted(set(record["off_basis"]) & set(symbols)),
-        "names_without_rows": sorted(symbols[j] for j in range(len(symbols)) if j not in named),
-    }
+    return (
+        out,
+        below,
+        {
+            "split_horizon": str(split_horizon),
+            "build_start": str(begun),
+            "build_end": str(built),
+            "min_bar_share": min_bar_share,
+            "name_days_below_floor": int(below.sum()),
+            "closes_without_window_price": int((np.isfinite(close) & np.isnan(out)).sum()),
+            "code_key": code_key,
+            "off_basis": sorted(set(record["off_basis"]) & set(symbols)),
+            "names_without_rows": sorted(symbols[j] for j in range(len(symbols)) if j not in named),
+        },
+    )
+
+
+def under_floor_by_year(below: np.ndarray, member: np.ndarray, dates: np.ndarray) -> dict:
+    """Member name-days with some window bars but under the floor, by year: each is an entry the
+    target drops although an order would have part filled (a halt inside the window)."""
+    years = dates.astype("datetime64[Y]").astype(int) + 1970
+    hit = below & member
+    return {str(y): int(hit[years == y].sum()) for y in np.unique(years)}

@@ -1863,14 +1863,6 @@ def _check_prices(panel: Panel) -> None:
             )
 
 
-def _require_unpriced_ceiling(spec: FamilySpec) -> None:
-    """A counted run declares how much of its universe may lack a window price (todo 442). The
-    dry S0, which loads the panel alone, runs without it: the number comes from its report."""
-    window = spec.panel.target_window
-    if window is not None and window.max_unpriced_share is None:
-        raise RunRefused("a counted run needs target_window.max_unpriced_share declared")
-
-
 def _window_availability(spec: FamilySpec, panel: Panel) -> Panel:
     """What the exit rule does to this panel, recorded in its manifest and refused over the
     spec's ceilings (todo 442; availability only, no return is read)."""
@@ -2266,7 +2258,6 @@ async def run_family(
         if ctx.ledger is None:
             raise RunRefused("real mode needs a ledger")
         root, code_commit = await _gate(loaded, ctx, once=not exploring, mode=mode)
-        _require_unpriced_ceiling(spec)  # before the ledger
         await preflight_member_memory(spec, ctx)  # before the ledger: a refusal is never charged
         identities = family_identities(loaded)
         concept = {m.name: f"member.{spec.family}.{m.name}" for m in spec.members}
@@ -2865,8 +2856,6 @@ async def run_book(
         raise RunRefused(f"book families differ in horizon: {[f.horizon for f in families]}")
     fam0 = families[0]
     check_family_plant(families, book.power)  # before the ledger: a refusal is never charged
-    if real:
-        _require_unpriced_ceiling(fam0)
     if real and fam0.panel.eligibility is not None:
         if book.position_limit is None or ctx.net_expectation is None:
             raise RunRefused(

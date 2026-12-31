@@ -14,9 +14,9 @@ panel:
   start: "2004-01-02"
   end_exclusive: "2025-12-24"
   total_return: {suspect_yield: 0.10, unknown_dividends: price}
-  # the target is the session window price (todo 442); the unpriced ceiling is declared
-  # from the dry S0's coverage, and a counted run refuses without it
-  target_window: {rule: session_window, min_bar_share: 0.2, exit_wait_sessions: 5, max_late_exit_share: 0.005}
+  # the target is the session window price (todo 442); both ceilings are fixed before any
+  # panel is read (lead 2026-12-31)
+  target_window: {rule: session_window, min_bar_share: 0.2, exit_wait_sessions: 5, max_late_exit_share: 0.005, max_unpriced_share: 0.02}
 members:
   - name: active_demand_zones
     signal: src.intelligence.research.families.combined_features.centred

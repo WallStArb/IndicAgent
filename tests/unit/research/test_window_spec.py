@@ -13,7 +13,11 @@ _PANEL = dict(
     end_exclusive="2025-12-01",
 )
 _WINDOW = dict(
-    rule="session_window", min_bar_share=0.2, exit_wait_sessions=5, max_late_exit_share=0.005
+    rule="session_window",
+    min_bar_share=0.2,
+    exit_wait_sessions=5,
+    max_late_exit_share=0.005,
+    max_unpriced_share=0.02,
 )
 
 

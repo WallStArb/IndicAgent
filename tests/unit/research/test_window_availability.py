@@ -55,7 +55,6 @@ def test_a_year_over_either_ceiling_is_named():
     assert over_ceiling(report, late=1.0, unpriced=1.0) == []
     assert any("late" in r for r in over_ceiling(report, late=0.001, unpriced=1.0))
     assert any("without a window price" in r for r in over_ceiling(report, late=1.0, unpriced=0.0))
-    assert over_ceiling(report, late=1.0, unpriced=None) == []
 
 
 def test_a_halt_in_a_column_that_splits_later_is_still_a_halt():

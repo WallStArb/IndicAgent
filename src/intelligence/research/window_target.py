@@ -138,14 +138,14 @@ def availability(
     return {"by_year": by_year}
 
 
-def over_ceiling(report: dict, *, late: float, unpriced: float | None) -> list[str]:
-    """The years that break the spec's declared ceilings (`unpriced` None: not yet declared)."""
+def over_ceiling(report: dict, *, late: float, unpriced: float) -> list[str]:
+    """The years that break the spec's declared ceilings."""
     out = []
     for year, row in report["by_year"].items():
         if (row["late_exit_share"] or 0.0) > late:
             out.append(f"{year}: late exit share {row['late_exit_share']:.4f} over {late}")
         missing = row["member_days_without_window_price"] or 0.0
-        if unpriced is not None and missing > unpriced:
+        if missing > unpriced:
             out.append(
                 f"{year}: {missing:.4f} of member days without a window price, over {unpriced}"
             )

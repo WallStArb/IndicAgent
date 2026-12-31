@@ -340,7 +340,8 @@ _ELIGIBILITY = (
 )
 _TARGET_WINDOW = (
     f"{{rule: {nb.TARGET_WINDOW['rule']}, min_bar_share: {nb.TARGET_WINDOW['min_bar_share']}, "
-    f"exit_wait_sessions: {nb.TARGET_WINDOW['exit_wait_sessions']}, max_late_exit_share: 0.005}}"
+    f"exit_wait_sessions: {nb.TARGET_WINDOW['exit_wait_sessions']}, max_late_exit_share: 0.005, "
+    "max_unpriced_share: 0.02}"
 )
 
 
@@ -397,8 +398,8 @@ def family_text(member_set: nb.MemberSet, projection_hash: str, rules: Rules) ->
         f"  start: {_q(PANEL_START)}\n"
         f"  end_exclusive: {_q(END_EXCLUSIVE)}\n"
         "  total_return: {suspect_yield: 0.10, unknown_dividends: price}\n"
-        "  # the target is the session window price (todo 442); the unpriced ceiling is declared\n"
-        "  # from the dry S0's coverage, and a counted run refuses without it\n"
+        "  # the target is the session window price (todo 442); both ceilings are fixed before any\n"
+        "  # panel is read (lead 2026-12-31)\n"
         f"  target_window: {_TARGET_WINDOW}\n"
         "members:\n" + members + _CONSTRUCTION + _scoring(rules)
     )

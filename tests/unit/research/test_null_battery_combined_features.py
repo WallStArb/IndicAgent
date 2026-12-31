@@ -330,7 +330,7 @@ def _family_spec(columns=_COLUMNS):
         }
     )
     scoring = spec.scoring.model_copy(update={"warmup_sessions": nb._WARMUP_SESSIONS})
-    window = TargetWindow(**nb.TARGET_WINDOW, max_late_exit_share=0.005)
+    window = TargetWindow(**nb.TARGET_WINDOW, max_late_exit_share=0.005, max_unpriced_share=0.02)
     panel = spec.panel.model_copy(update={"target_window": window})
     return spec.model_copy(
         update={

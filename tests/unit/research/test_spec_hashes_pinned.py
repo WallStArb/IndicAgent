@@ -32,9 +32,9 @@ PINNED = {
     # fallback's declared sensitivity. The old hash's voided rows were deleted by 2026-12-03b.
     # A6 (owner 2026-12-24, todo 846 option A, before any real-data number): unknown dividends take
     # the price return and dividend_yield is blanked.
-    "combined_features_h5.yaml": "f785ec055c670c8c9675a8d4e8cca0f12619130e8770c6295f7e66a3ff75ea25",
+    "combined_features_h5.yaml": "ab47cff51b5a136c402aafaa432b49fa2359247902af0a62f290d6beb4477cf7",
     "combined_features_book_h5.yaml": (
-        "31a46c48d2723896e21a9339a046f139e0bf4a3b461cba1a3057b62447739317"
+        "05b3fbe5f451ca79d5877dae77c1b3e48da86fa500e98df321f14a233a6919f7"
     ),
     "daily_residual_h5.yaml": "d749707d9b67176d2b0a77b12dcee18ca62e958780e9bbbfef5be60d04157705",
     "daily_residual_h5_price_only.yaml": (

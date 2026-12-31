@@ -811,6 +811,7 @@ async def full_step(loaded: LoadedSpec, ctx: runner.RunContext) -> Step:
         "split_columns": len(runner._segment_starts(panel)),
         "snapshot_hash": digest,
         "window_availability": panel.manifest.get("window_availability"),
+        "window_price": panel.manifest.get("window_price"),
         "members_read": len(members),
         "members_blanked": [m.name for m in family.members if m.blanked],
     }
