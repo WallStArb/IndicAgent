@@ -10,7 +10,7 @@ The invariants the work is built on, stated once in plain language and grouped. 
 published (without naming any firm or person, and with plainer words where this repo's
 glossary has a canonical term, such as regime). Each truth is the plain statement of
 rules that live in more technical form elsewhere in this repo; the "Enforced by" line
-points there. `principles.md` and the other foundation docs remain the detailed source;
+points there. `principles.md` holds the working detail and the other foundation docs the specifications;
 where they and this file disagree, fix one of them in the same commit.
 
 The six marked **lead** are the ones the website puts first.
@@ -119,7 +119,7 @@ Most of what gets built is wrong. Building got cheaper. Finding out that it is w
 
 Where it shows up: We never report the number of new ideas as progress.
 
-Enforced by: Outcome metrics only; see `product-laws.md` (Goodhart).
+Enforced by: Outcome metrics only; see `principles.md` (Goodhart).
 
 ## Where edge comes from
 

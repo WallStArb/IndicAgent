@@ -28,5 +28,5 @@ commercialization path describe a different endgame and stay parked; their ideas
 - Current state, run and critical path: `.planning/STATE.md`
 - Phases and milestones: `.planning/ROADMAP.md`; shipped milestones: `.planning/MILESTONES.md`
 - Open todos: `.planning/todos/PRIORITIES.md`
-- Module kinds and data vision: `docs/foundation/business-requirements.md`
+- Module kinds and data vision: `docs/ideas/platform-blueprint.md`, section 14
 - Working rules and architecture: `CLAUDE.md`

@@ -65,8 +65,8 @@ The derived `ibkr_adjusted_last_ratio` rows were not usable alone for research: 
 
 ## Bars
 
-Canonical 5m and 1d come from Massive between 2003-09-10 and the 2026-11-16 seam, and from Alpaca
-SIP after it (`canonical-truth-registry.md`).
+Canonical 1d comes from Massive from 2003-09-10 on. Canonical 5m comes from Massive to the 2026-11-16 seam
+and from Alpaca SIP after it. Dated symbol rows give some names to Alpaca (`canonical-truth-registry.md`).
 
 ### Massive flat files (`minute_aggs_v1`, `day_aggs_v1`)
 

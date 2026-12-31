@@ -15,8 +15,8 @@ plan.
 
 ## Role in the pipeline
 
-Canonical 1d and 5m are Massive to the archive end (2026-11-16) and Alpaca SIP after it, with no
-fallback; before the archive end the Alpaca answers are raw only.
+Canonical 5m is Massive to the archive end (2026-11-16) and Alpaca SIP after it. Canonical 1d is Massive on
+every date, with Alpaca only on dated symbol rows. No fallback; every other Alpaca answer is raw only.
 
 - Every Alpaca answer lands in `ohlcv_raw`; canonical is a selection by `bar_source_policy`
   (`docs/plans/2026-10-12-unified-raw-bar-table-design.md`).
@@ -44,7 +44,7 @@ fallback; before the archive end the Alpaca answers are raw only.
 - **Account type decides feed access.** Business accounts are "professional
   subscribers" and cannot receive consolidated (SIP) data at all; they fall
   back to the non-consolidated tiers. The account must be personal, or the
-  SIP-based roles here (canonical 5m and 1d after the archive end) are void.
+  SIP-based roles here (canonical 5m after the archive end) are void.
 - **The SIP tier is the Polygon.io consolidated feed behind Alpaca's API**
   (Polygon.io renamed itself Massive.com on 2025-10-30; APIs unchanged, same
   company). Alpaca's own docs name Polygon as the consolidated-data provider

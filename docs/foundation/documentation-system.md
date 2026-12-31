@@ -139,7 +139,7 @@ Leaving a `current` doc unmodified when its described code changes is a review r
 
 ## See Also
 
-- **Design Principles:** `docs/foundation/design-principles.md` - Component and code principles
+- **Principles:** `docs/foundation/principles.md` - Component and code rules
 - **Naming System:** `docs/foundation/naming-system.md` — Vocabulary conventions
 - **Glossary:** `docs/foundation/glossary.md` — Canonical terminology
 

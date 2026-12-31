@@ -360,7 +360,7 @@ Owner 2026-12-23, relayed by the chief of staff (typed before 02:51Z): "yes 1-7,
 | 8 | Agent autonomy beyond proposing, for capital or orders | No for now; revisit after a paper-trading record |
 | 9 | Repository visibility before recipes and book cards accumulate | Owner 2026-12-23: not private yet. Lead recommendation: new recipes and book cards stay out of the repository until it is. Already committed: the specs in `research/specs/` and the results in `docs/research/research-ledger.md` |
 
-Earlier assessments this changes: the todo 059 review found an in-process risk gate enough for one user, and review F9 called a portfolio track with no code premature. The gate becomes its own process because authority must be separate (principle 8), not for scale. F9 still holds for building: `docs/foundation/business-requirements.md` section 4 bars portfolio modules before a book passes, so this document stops at contracts.
+Earlier assessments this changes: the todo 059 review found an in-process risk gate enough for one user, and review F9 called a portfolio track with no code premature. The gate becomes its own process because authority must be separate (principle 8), not for scale. F9 still holds for building: the bar in `docs/foundation/principles.md`, "Earn the right through proof", keeps portfolio modules out before a book passes, so this document stops at contracts.
 
 ## 12. Open questions, with a default
 
@@ -373,7 +373,7 @@ Earlier assessments this changes: the todo 059 review found an in-process risk g
 | How do consumers see `book_position`? | Through a versioned view, never the table |
 | What triggers a second live feed? | A measured outage cost on the first |
 | How does capital ramp after approval? | Undesigned: stated steps and limits in each owner approval (the design's track F names a ramp and no rule) |
-| Does a slow source tilt a decision or enter as a measured feature (business requirements 3 and 5)? | A feature, counted like any other; a tilt that no test measured is not allowed |
+| Does a slow source tilt a decision or enter as a measured feature (section 14, "Module kinds and information vectors")? | A feature, counted like any other; a tilt that no test measured is not allowed |
 | Where do lots and tax records live? | With accounting, designed with it |
 
 Component designs still to write, in order: book card and freeze record; sealed forward run; cost model; gate; accounting; orders and broker; portfolio; evaluation; API, gateway and identities; bus topics; live path.
@@ -396,7 +396,7 @@ Component designs still to write, in order: book card and freeze record; sealed 
 | the design, sections 3, 7 to 9, 12, 13, 16; `docs/plans/2026-12-05-path-to-first-frozen-book.md` | gates, seal, build order | the adopted text rules |
 | the design, section 18 | execution-measurement program and execution routing (14) | nothing |
 | ROADMAP phases 156 to 159, removed when folded into 188 (`git show 438872b97^:.planning/ROADMAP.md`) | one writer for portfolio state, covariance of holding returns, minimum size, reconnect before capital, execution scored apart from the signal (7); realized fills correct the cost model (5) | superseded: emission thresholds on `alpha_score` (books replace them), market orders at the next open (5 leaves the fill type to the book card), regime-sized caps (14, in tension with the design) |
-| `docs/foundation/business-requirements.md` | the bar before building (11), the slow-source question (12) | stays as the canonical file; its vector table and open questions remain there |
+| the business requirements page (`git show 36ff55c42:docs/foundation/business-requirements.md`) | the bar before building (11), the slow-source question (12), module kinds, vector table and open questions (14) | nothing; merged here and deleted 2026-12-31 |
 | `docs/ideas/ranked-backlog-2026-11-15.md` | survivorship panel (14) | merged into the hypothesis queue and deleted 2026-12-24 (`git show 9bc8020be:docs/ideas/ranked-backlog-2026-11-15.md`) |
 
 No source is deleted on this table alone. The research stubs above were deleted on 2026-12-23 after review; read them with `git show 483a90e2a:docs/research/<name>.md`. References as of 2026-12-23:
@@ -408,6 +408,39 @@ No source is deleted on this table alone. The research stubs above were deleted 
 ## 14. Deferred ideas
 
 Ideas from earlier documents that are neither built into this design nor rejected (lead ruling 2026-12-23: kept here so their sources can go). None is planned; each waits for a consumer or an owner word. For the checks each model class needs when it first arrives, see the [model validation kit](model-validation-kit.md) (reference).
+
+### Module kinds and information vectors
+
+Three kinds of module, different in scope and not three sizes of one thing. They meet at topics, never by direct calls (CLAUDE.md, DAG invariant 5, with its exception for read APIs and requests to the owner of a record), and a new module never needs a change to an existing one.
+
+1. Intelligence: a validated view of expected forward return for one instrument from one data source. This is the whole system today. Each new data source is the same pattern pointed at different data. The earlier DerivAgent, QualAgent, FlowAgent and FundAgent ideas are future modules of this kind, not products.
+2. Decision and action: takes one instrument's intelligence and decides whether and when to act (size, enter, exit). It consumes a frozen book's output and never changes its weights. TradeAgent and AegisAgent map here (sections 7, 9 and 13).
+3. Portfolio: many instruments together, where correlation, capital allocation and risk budgets give a different answer from any single instrument's view. It is another consumer of the same intelligence, not a bigger decision module. PrimeAgent maps here (sections 7 and 13).
+
+The bar before anything new is binding and stated in `docs/foundation/principles.md`, "Earn the right through proof": no such module is designed in detail until a price and volume book is confirmed. Every such choice is judged against "would I trust this with real money" (`.planning/PROJECT.md`, endgame).
+
+Information vectors. The glossary recognizes V1, V3, V5 and V7 only; V2, V4, V6 and V8 are a proposal, never adopted.
+
+| Vector | Domain | Cadence | State |
+|---|---|---|---|
+| V1 Quant | price and volume | every bar | built |
+| V2 Microstructure | order flow imbalance, cumulative volume delta | every bar | inside V1's features; tick data would upgrade it |
+| V3 Macro | volatility index, yield curve, breadth | every bar | inside V1's features |
+| V4 Calendar | time structure | every bar | inside V1's features; needs no new data |
+| V5 Flow and positioning | futures positioning reports, dark pools, short interest | own cadence | needs new data |
+| V6 Derivatives | gamma exposure, volatility surface, variance risk premium | own cadence | needs new data |
+| V7 Qualitative | news, sentiment, narrative | own cadence | needs new data |
+| V8 Fundamental | earnings, macro releases | own cadence | needs new data |
+
+A vector with its own cadence was meant to tilt the bar-by-bar decision up or down, with a `valid_until` time after which its score decays to neutral instead of holding a stale value. The default in section 12 is now that a slow source enters as a counted feature; the decay to neutral is the part worth keeping. No vector earns data spend until its score shows positive out-of-sample IC.
+
+Open questions:
+
+- Adopt V2, V4, V6 and V8 into the glossary, or fold them back into their parents? Which of the parked vision ideas owns V7 and V8 depends on this: one old plan gave them to QualAgent and FundAgent separately, another gave both to QualAgent.
+- Is a portfolio module in scope before decision modules exist? It has no designed infrastructure, and personal capital implies few positions at once.
+- Build order if new sources are pursued (`docs/research/data-alt-data-sources.md`): flows, then Kalshi as regime conditioning, then fundamentals, then qualitative.
+
+### Risk limits and the rest
 
 Risk limits (from the AegisAgent vision, 2026-03):
 

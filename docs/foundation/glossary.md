@@ -1952,7 +1952,7 @@ rebuild, 2026-11-16; selection from raw since phase 191)
 
 ### `archive end`
 
-The first session canonical takes Alpaca instead of Massive: one recorded pin, 2026-11-16 (the first NYSE session
+The first session canonical 5-minute bars take Alpaca instead of Massive: one recorded pin, 2026-11-16 (the first NYSE session
 after the manifest's last file day when it was ruled), in `config/bars/massive_archive_end.json` and read through
 `resolve_archive_end` in `src/intelligence/bars/archive_end.py`. It is never recomputed from the manifest, so a file
 added later does not move the seam.
@@ -1964,8 +1964,8 @@ added later does not move the seam.
 
 The vendor whose raw answers make a name's canonical 1d bar on one date, chosen per date by the
 `bar_source_policy_current` row that covers it (a symbol row beats the timeframe default).
-Since the step 7 rebuild (2026-11-16, rule d2-v6): Massive from 2003-09-10 to the `archive end`, then Alpaca
-SIP (`(alpaca, sip_rth)`), no fallback and no IBKR; per-symbol rows remain only for the Alpaca gap spans of the step 7 gap list, and a
+Rule d2-v6: Massive on every date from 2003-09-10, past the `archive end` too since the policy row of
+2026-12-28; no fallback and no IBKR; per-symbol rows give Alpaca SIP (`(alpaca, sip_rth)`) dated spans, mostly where Massive does not serve, and a
 zero-volume bar never serves, from either vendor. Tradier and IBKR as
 daily sources, the D-191-Q seam of 2016-01-04 and the arbitration exceptions are history (git and
 `docs/plans/2026-10-12-unified-raw-bar-table-design.md`). A frozen name is one whose canonical 1d series
@@ -1973,8 +1973,7 @@ stops because the source its row names does not answer it; it fails `freshness_1
 than the allowed sessions behind, and it stays active. **Not:** the provider of a request (an observation's route), a held name (a rewrite
 waiting on a decision), or a name's listing venue. **Banned:** (none)
 **Avoid:** "Tradier-owned" for a name (the open-policy predicate of 185-38, deleted in 185-48)
-**Status:** active (row retirement, migration 520; the Massive default and the Alpaca default after the
-`archive end` since step 7, 2026-11-16)
+**Status:** active (row retirement, migration 520; the Massive default on every date since 2026-12-28)
 **Code surface:** `bar_source_policy`, `bar_source_policy_current`, `scripts/ops/bars/ops_source_policy.py`, `src/intelligence/bars/daily_rule.py`
 
 ### `derived grid`
@@ -2213,7 +2212,7 @@ table, an append log of every request, or a store of derived bars. **Banned:** d
 
 ### `bar_vendor`
 
-The CVR namespace of who served a bar: `massive` (the canonical vendor to the `archive end`), `alpaca`,
+The CVR namespace of who served a bar: `massive` (the canonical vendor of 1d bars, and of 5m bars to the `archive end`), `alpaca`,
 `ibkr` (raw only until step 7 Part F deletes its rows at or after 2003-09-10), `tradier` (retired, no
 rows since migration 589) and `derived` (the 15m/1h grid, never served by a vendor). A new vendor is a CVR row, a
 `history_leaf`, a `VendorIngress` row and APR seeds, never a migration. **Not:** the bar

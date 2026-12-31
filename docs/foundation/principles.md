@@ -1,8 +1,8 @@
 # Renaissance Principles
 
-**Version:** 3.4
+**Version:** 4.0
 **Status:** current
-**Last Updated:** 2026-12-26
+**Last Updated:** 2026-12-31
 
 ## Why These Principles
 
@@ -12,13 +12,13 @@ The north star is Renaissance Capital and Jim Simons. Not the trading strategies
 
 That discipline is what this project tries to internalize. Every design decision, every rename, every new principle is a chance to understand more deeply — and that understanding compounds. The platform gets better as the builder gets better. They are the same system.
 
-The principles below follow directly from that.
+The principles below follow directly from that. [The twenty-two truths](north-star-truths.md) are the plain statement of what we believe about evidence; this file holds the working detail and how we design.
 
 ## Principles
 
 - **Instrument everything.** No data point left uncaptured. If it happened, it should be measurable.
 - **Let the system run.** Don't override data with intuition. Build the automation, then trust it.
-- **Earn the right through proof.** Nothing gets capital without a pre-registered, adequately powered test on data no one has searched: the forward span after the vintage cutoff, one confirmation per frozen book. Results on searched data decide what spends that span; they are not proof. Shadow mode first, always. The steps and the reason for each: [How an idea is tested](../../README.md#how-an-idea-is-tested). (Revised 2026-09-25 from "p < 0.05, sufficient N"; `docs/plans/2026-09-24-evidence-framework.md`, methodology-change-ledger E15.)
+- **Earn the right through proof.** Nothing gets capital without a pre-registered, adequately powered test on data no one has searched: the forward span after the vintage cutoff, one confirmation per frozen book. Results on searched data decide what spends that span; they are not proof. Shadow mode first, always. Before a new intelligence, decision or portfolio module is designed in detail, the price and volume system must produce a book that is selected, has positive net expectation and is confirmed on its own forward span; until then such modules and new data sources are named, not built. The steps and their reasons: [how the system works](how-the-system-works.md). (Revised 2026-09-25 from "p < 0.05, sufficient N"; `docs/plans/2026-09-24-evidence-framework.md`, methodology-change-ledger E15.)
 - **Segment relentlessly.** A rule that works globally is weaker than one that works in a specific regime. Always ask: "under what conditions does this hold?"
 - **Degrade gracefully, adapt automatically.** Systems that require manual tuning are fragile. Build feedback loops that self-correct.
 - **Data quality over model complexity.** Clean, complete data beats a smarter model on dirty data every time.
@@ -31,22 +31,40 @@ The principles below follow directly from that.
 
 ## Design Decision Frame
 
-When making architectural decisions, think as a council of senior engineers at a fund like Renaissance Technologies. Approach problems with absolute rigor, treating the codebase as a complex, highly efficient system where data integrity is paramount.
+When making architectural decisions, think as a council of senior engineers at a fund like Renaissance Technologies: absolute rigor, with data integrity first. The binding DAG invariants and the Done-Coding SOP are in root `CLAUDE.md`, which wins over this file; the order of thinking (question, delete, simplify, accelerate, automate) is `musk-5-step-process.md`.
 
-**The frame, applied:**
+### Components
 
-- **Ruthlessly eliminate unnecessary complexity.** Complexity is a cost paid forever. Remove it before it calcifies into convention.
-- **Prioritize clean data flow.** Every stage in the pipeline has exactly one job. Data moves in one direction. No shortcuts that create hidden coupling.
-- **Guard against hidden biases and edge-case failures.** Silent failures — wrong-type defaults, stale cache hits, swallowed exceptions — are more dangerous than loud ones. Design so failures surface.
-- **Component reuse over duplication.** Three similar implementations is a signal to extract a shared abstraction. But do not abstract prematurely; wait until the pattern is proven.
-- **Modularity.** Every component is a self-contained unit with a single clear responsibility. Dependencies flow inward, never in circles.
-- **Microservices over monoliths.** Each service owns exactly one role. Deploy, scale, and fail independently.
-- **Separation of concerns is non-negotiable.** Compute is separate from persistence. Transport is separate from state. Coordination is separate from computation.
-- **Well-structured DAGs for all data pipelines.** The DAG is the architecture. Violating it means the system can no longer be reasoned about correctly.
-- **Highly optimized async patterns.** All I/O is async. Blocking calls in the hot path are architectural defects.
-- **Balance efficiency with simplicity.** The most efficient system is one that can be understood, debugged, and extended. Optimize the bottlenecks; keep everything else obvious.
-- **Compute costs and long-term maintenance are design inputs.** A feature that saves 10ms but doubles maintenance burden is not a win.
-- **Ruthlessly automate manual tasks.** Any task performed by hand more than once is a candidate for automation. Humans set policy; systems execute it.
+- **Modules behind a defined interface.** A new capability is a new module that conforms to an existing interface (a kernel, a family, a writer), with no change to core infrastructure. If one change needs three components touched, the boundary is in the wrong place.
+- **One job each.** Every component has one clear responsibility, coordination is separate from computation, and each service can be deployed, scaled and fail on its own. Dependencies flow inward, never in circles.
+- **Coupled by records, not by calls.** Services meet at tables and topics, never by calling each other (the one exception is CLAUDE.md, DAG invariant 5: read APIs, and requests to the service that owns a record). A stage can then fail, rerun and resume without the next one knowing.
+- **Compute, persistence and transport are separate.** A compute component never persists its own output rows; a dedicated writer does. It may read the database for its own inputs. Each table has the writers `layer-map.md` names and no others.
+- **The DAG is the architecture.** Data moves in one direction, with no shortcut that hides a coupling. Execution order is derived from declared inputs and outputs, and a cycle is an error at startup; a hand-kept startup list breaks when the next component arrives.
+- **Schema is the contract.** Components exchange explicit schemas. "Pass a dict and hope the fields match" fails silently; a changed schema must fail loudly at the boundary.
+- **Complete emission.** What a component writes is complete and usable as written. A gate belongs upstream of the write, not in a later enrichment step.
+- **Fail loudly.** No swallowed exception, no default value that hides an error, no stale cache served as fresh. Services report their own health (`BaseDaemon`, the auditors); restarts belong to systemd.
+- **Async I/O.** All I/O is async; a blocking call in the hot path is an architectural defect.
+- **Efficiency with simplicity.** The most efficient system is one that can be understood, debugged and extended. Optimize the bottlenecks and keep the rest obvious. Compute and long-term maintenance are design inputs: saving 10 ms by doubling the maintenance is not a win.
+- **Automate manual tasks.** Any task done by hand more than once is a candidate. Humans set policy; systems execute it.
+
+### Code
+
+- **Simple over clever.** Code is read more often than written. Write the obvious form.
+- **Names.** One definition per term (`glossary.md`), one `snake_case` concept name from which every layer's name is derived (`naming-system.md`). A variable says what the thing is: `active_contracts`, not `items`, `data`, `values` or `temp`.
+- **No magic numbers.** Tunable numbers live in the Adaptive Parameter Registry (`adaptive-parameter-registry.md`, with its list of what stays in code).
+- **Comments say why.** Code shows what. A comment gives the reason, the rejected alternative or the failure it guards against.
+- **One responsibility per function.** A function that does two things is split.
+- **Abstract on the second case.** One implementation is a concrete class. Extract the shared form when a second real case exists.
+- **Scripts explain themselves.** A script has a docstring with its usage and answers `--help`.
+
+### Hygiene
+
+- Generated files are not committed; a temporary file is removed before the work moves on.
+- Nothing writes runtime state or logs under `.git/`; logs go to `logs/`.
+- Dead code is deleted, not commented out; git history keeps it.
+- A merged worktree is removed (rules for what may be removed: root `CLAUDE.md`, "Cleanup").
+- When an algorithm is being improved, change one thing at a time, or the cause of a difference is unknown.
+- A doc is fixed in the commit that changes what it describes (`documentation-system.md`).
 
 **The decision heuristics (ask these before committing to a design):**
 
@@ -66,6 +84,17 @@ When making architectural decisions, think as a council of senior engineers at a
 - **Ruthless simplicity.** Complexity is a cost paid forever. Remove it before it calcifies.
 - **Bias awareness.** Hidden assumptions in data pipelines are the most dangerous kind of bug — they produce wrong answers silently.
 - **Correct before clever, simple before comprehensive.**
+
+## Laws We Guard Against
+
+| Law | What it says | Guardrail | Sign it is being broken |
+|---|---|---|---|
+| Pareto | 80% of results come from 20% of the features; the rest is debt | Find the 20% that matters, cut the rest | Unused features pile up |
+| Goodhart | A measure that becomes a target stops being a good measure | Track outcomes, not output | Metrics improve and nothing else does |
+| Sturgeon | 90% of everything is poor, and AI makes that 90% cheaper to produce; it lowered the cost of building, not the cost of being wrong | Earn promotion through proof | Whatever AI generates gets promoted |
+| Conway | A system copies the communication structure of those who build it | Single responsibility, one-way data flow | Tangled code, circular dependencies |
+| Kidlin | A problem written down clearly is half solved | Write the problem before the solution | Solutions to unclear problems |
+| Brooks | Adding hands to a late project makes it later; AI amplifies the way you work and does not repair it | Fix the process before automating it | Automation speeds up a mess |
 
 ## What These Principles Reject
 

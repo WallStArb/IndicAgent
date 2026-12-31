@@ -118,7 +118,7 @@ Update the owner and nothing else; every other document links.
 ## Canonical documents
 
 Foundation:
-[principles](principles.md), [design principles](design-principles.md), [north-star truths](north-star-truths.md),
+[principles](principles.md), [north-star truths](north-star-truths.md),
 [glossary](glossary.md), [naming system](naming-system.md), [layer map](layer-map.md),
 [canonical truth registry](canonical-truth-registry.md), [APR](adaptive-parameter-registry.md),
 [IC measurement methodology](ic-measurement-methodology.md), [unified concept registry](unified-concept-registry.md),
@@ -127,8 +127,8 @@ Foundation:
 [instrument onboarding SOP](instrument-onboarding-sop.md), [harness improvement SOP](harness-improvement-sop.md),
 [documentation system](documentation-system.md), [Musk 5-step process](musk-5-step-process.md),
 [performance investigation SOP](performance-investigation-sop.md),
-[compressed column migration](timescaledb-compressed-column-migration.md), [business requirements](business-requirements.md),
-[product laws](product-laws.md), [APR calibration backlog](apr-calibration-backlog.md),
+[compressed column migration](timescaledb-compressed-column-migration.md),
+[APR calibration backlog](apr-calibration-backlog.md),
 [corpus run lifecycle](corpus-run-lifecycle.md), [counted-answer runbook](counted-answer-runbook.md),
 [look counting](look-counting.md).
 

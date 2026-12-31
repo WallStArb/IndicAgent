@@ -13,7 +13,7 @@ Design only, never implemented (no gate in src, services, scripts or tests). Ide
 
 ## `docs/foundation/v3-north-star.md`
 
-Outcome: the North Star blockquote moved to `docs/foundation/north-star-truths.md`; the bar-aligned versus ambient vector split moved to `docs/foundation/business-requirements.md`. Ideas kept:
+Outcome: the North Star blockquote moved to `docs/foundation/north-star-truths.md`; the bar-aligned versus ambient vector split is in `docs/ideas/platform-blueprint.md`, section 14. Ideas kept:
 - Seven measurement invariants, each with a current home: executable returns (kernel `panel.forward_returns`), walk-forward before promotion (E15-E18), stability over magnitude (E17 battery, S3 guards), regime-stratified not pooled (`market_regimes`), automated decay with hysteresis (per-member monitoring), causal labels only (`temporal_integrity`), non-overlapping windows (battery and kernel target conventions).
 - V1 quant, V2 microstructure, V3 macro, V4 calendar are bar-aligned; V5 flow, V6 derivatives, V7 qualitative, V8 fundamental are ambient and expire to neutral, not to their last value. No vector earns data spend until its score shows positive out-of-sample IC.
 

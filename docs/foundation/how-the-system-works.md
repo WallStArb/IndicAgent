@@ -127,7 +127,7 @@ A book is four frozen parts: its signals, how they are weighted, how the forecas
 
 1. **Panel.** Collect the data for every stock and date, exactly as it was knowable then, and take a fingerprint of it.
 2. **Target.** Compute the return to predict, with market and group movements removed. What remains is specific to each stock.
-3. **Signals.** Signals enter in families. A family shares one idea and is written down before it touches real returns.
+3. **Signals.** Signals enter in families. A family shares one idea and is written down before it touches real returns, with its mechanism, who is on the losing side, and what would prove it wrong.
 4. **Guards.** Automatic checks refuse a signal that uses future data, misstates its memory or has too many gaps.
 5. **Combiner.** A model sets the weight of each signal using past data only, then predicts the period after it. It moves forward and refits on a fixed calendar. The options are equal weights and ridge regression, which shrinks weak and overlapping signals.
 6. **Construction.** Stocks are ranked by forecast and scaled so volatile names get smaller positions. Longs and shorts balance in dollars.
@@ -142,6 +142,8 @@ A book is four frozen parts: its signals, how they are weighted, how the forecas
 Tests on searched data only decide which book deserves a real trial. The real trial is one test on data nobody has seen.
 
 **What counts as a look.** Any run that produces a number a person could see from real returns is recorded with its full daily series, including runs that fail afterwards. Tests on made-up data do not count. Neither does fitting inside a training window that nobody inspects.
+
+**Single features and books.** The unit that can earn capital is a book, never a lone feature. A sweep of single features is still part of the test: how many looks it will take is declared before the run, and each feature and horizon is recorded twice, once betting that it rises with returns and once that it falls. A selected feature is a candidate for a book, not a result. A book built from it is a further attempt, so both the choice of the feature and the way the book is built are charged.
 
 **Selection.** A method called Romano-Wolf StepM judges all counted looks together. It is designed to keep the chance of even one false pick at 5% for a fixed list of tries. It does not fully cover ideas shaped by earlier results, which is one reason the unseen test exists. It accounts for overlap: ten small variations of one book cost about as much as one try, and ten unrelated books cost about ten.
 
@@ -261,4 +263,4 @@ This overview summarizes the project's own documents, read on 31 December 2026:
 - [Methodology ledger](../plans/methodology-change-ledger.md), every change to the method
 - [Method review, 27 December 2026](../research/method-review-2026-12-27.md), the source of the figures under known limits
 - [Blend design](../plans/2026-12-06-combined-feature-book-prereg-draft.md), an earlier draft; the trading price and stock universe were changed later
-- [System overview](system-overview.md) and [principles](principles.md)
+- [System overview](system-overview.md), [principles](principles.md) and [the twenty-two truths](north-star-truths.md)

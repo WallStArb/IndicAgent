@@ -17,7 +17,7 @@ All four rank behind mining already-ingested OHLCV, which adds signal diversity 
 
 ## Design findings
 
-- Fill-forward versus a separate shape (the open question in `docs/foundation/business-requirements.md` section 5, item 2): wide nullable columns on the bar feature table were rejected. A quarterly value repeated across ~78 5m bars a day recreates artificial autocorrelation, a NULL cannot distinguish "not yet ingested" from "no data", and every source becomes an ALTER on a large hypertable.
+- Fill-forward versus a separate shape (the open question in `docs/ideas/platform-blueprint.md`, sections 12 and 14): wide nullable columns on the bar feature table were rejected. A quarterly value repeated across ~78 5m bars a day recreates artificial autocorrelation, a NULL cannot distinguish "not yet ingested" from "no data", and every source becomes an ALTER on a large hypertable.
 - Adopted shapes, chosen by cadence. Bar-cadence sources get a dense sibling table per source family keyed `(symbol, tf, bar_ts)` with its own writer. Slower or event-driven sources use the long/narrow `(feature_date, feature_name, symbol)` pattern with an extended `source` constraint; the raw event table stays upstream as the audit trail.
 - N counts update events, not rows. Fill-forwarded quarterly data gives about 80 independent observations per symbol over 20 years. Per-source minimum-observation gate keys were proposed (flows, kalshi, fundamental, news), and sources that can never clear a per-symbol gate (fundamentals, likely news) are measured cross-sectionally only, in pooled strata.
 - Fundamentals are stored as reported, keyed on the public release timestamp, never the fiscal period end; vendor values are routinely restated.

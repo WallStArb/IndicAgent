@@ -16,100 +16,41 @@ The discipline is borrowed on purpose from two places. From Renaissance Technolo
 
 ## Where it stands
 
-Stated plainly, because the rigor below only means something if it is applied to this project's own claims. Figures are as of 2026-12-12 (the instrument counts 2026-12-03) and come from the database and `.planning/STATE.md`.
+Stated plainly, because the rigor below only means something if it is applied to this project's own claims.
 
-- **No edge is established yet.** Earlier verdicts were voided on 2026-12-05, and the counted screen of single features has not been read. No book has passed confirmation net of trading costs, and none trades capital.
-- **The platform is mid-rebuild.** Milestone v3.5 (Unified Research Pipeline) replaces the earlier ensemble chain with one pipeline from raw data to a frozen book.
-- **The data layer is large.** The database holds 35,388 US-listed instruments, active or gone (35,366 equities), as of 2026-12-03. The Massive archive of day and minute bars from 2003-09-10 is loaded raw and is canonical to 2026-11-16, then Alpaca carries the forward tail nightly; IBKR is removed. A point-in-time liquidity rule, applied each month-end, admits 12,857 of those securities as research members, survivorship-free.
-- **The registry governs 326 features** (288 active, 18 candidate, 20 deprecated as of 2026-12-12), each with a recorded lifecycle.
+- **No edge is established yet, and nothing trades capital.** The first counted screen of single daily features is recorded; what it selected are candidates, not results. No book has passed confirmation.
+- **The first complete book is in the checks that come before its one counted test.**
+- **The data layer is large.** Day and minute bars for active and delisted US-listed securities from September 2003, with new days captured nightly, and a rule applied each month-end that decides which securities belong to the research universe.
+- **The steps after a counted book test are designed, not built:** the frozen book's forward run, risk limits and capital.
 
-Current status: [`.planning/STATE.md`](.planning/STATE.md). Frozen research verdicts to 2026-10-28: [`docs/research/construction-verdict-ledger.md`](docs/research/construction-verdict-ledger.md); later attempts are in `research_run`.
+The dated picture with its numbers and known limits is [how the system works](docs/foundation/how-the-system-works.md). Day to day: [`.planning/STATE.md`](.planning/STATE.md).
 
 ---
 
 ## The north star
 
-Twenty-two truths in four groups. Full text, with where each one is enforced in the code: [`docs/foundation/north-star-truths.md`](docs/foundation/north-star-truths.md).
+Twenty-two truths in four groups: what counts as true, where edge comes from, how the practice runs, and how risk is held. Six lead:
 
-**What counts as true**
+- Proof before belief. Intuition proposes; measurement decides.
+- The default is no edge. Every positive result carries the burden of proof.
+- Unseen data is spent once. Searching is a screen; confirmation happens once, on data nobody has searched.
+- Many small edges, combined. No single measurement is the insight.
+- Every edge has a counterparty: name who is on the other side, and why they are wrong.
+- Influence is earned and can be lost.
 
-1. Proof before belief. Intuition proposes; measurement decides.
-2. The default is no edge. Every positive result carries the burden of proof.
-3. Judge only what could have been traded: prices someone could actually have had, after cost.
-4. Only what was knowable at the time enters a test. Nothing borrows from the future.
-5. Unseen data is spent once. Searching is a screen; confirmation happens once, on data nobody has searched.
-6. Every look is counted. Each pass over the data spends some credibility.
-7. Tests that cannot answer the question are not run.
-8. Measure outcomes, not activity.
-
-**Where edge comes from**
-
-9. Edge is discovered, not designed. If the answer to "who decides what matters here?" is the researcher, the design is wrong.
-10. Many small edges, combined. No single measurement is the insight.
-11. Every edge has a counterparty: name who is on the other side, and why they are wrong.
-12. The market is taken out. A result is what is left once the tide is removed.
-13. Stability counts as much as size.
-14. Condition on context; never discard it.
-
-**How the practice runs**
-
-15. Influence is earned and can be lost, with hysteresis: recovery needs new proof.
-16. What was turned down is data. Refusals are kept, and failures are studied.
-17. Nothing is overwritten, and every result can be reproduced.
-18. Every source clears the same bar. A new kind of data gets no exemption.
-19. The vocabulary is the model. A term has one meaning.
-20. Question first, delete second, simplify third. Speed and automation come last.
-
-**How risk is held** (designed; the risk layer is not built yet)
-
-21. Risk sits above the forecast. Limits can halt the book, and nothing in the research can override them.
-22. No single bet matters. Many small positions, sized from the cautious end of the evidence.
+All of them, with where each one is enforced: [`docs/foundation/north-star-truths.md`](docs/foundation/north-star-truths.md).
 
 ---
 
-## The pipeline
+## How it works
 
 ```
 ingest -> feature -> measure -> research -> frozen book -> forward run -> capital
 ```
 
-| Stage | What it does |
-|---|---|
-| **Ingest** | Bars from the Massive flat-file archive (day and minute aggregates, 2003-09-10 to 2026-11-16) and Alpaca (nightly), written through one ingress contract. Every vendor row is kept under its supplier's label; missing data stays missing. |
-| **Feature** | Measurements computed on every bar, unconditionally, with no directional opinion. Point in time: universe, classification, tags and parameters as of the bar. |
-| **Measure** | Information coefficient of every feature against executable forward returns (open to open), per symbol and pooled, conditioned on regime, on non-overlapping windows. |
-| **Research** | Panel, residualized target, pre-registered families, mechanical guards, a walk-forward combiner that sets member weights, a construction rule, and a book test. Every run is recorded in `research_run`. |
-| **Frozen book** | A book's members, combiner, construction rule and horizon rule are frozen with a spec hash in the registry. Any change makes a new book version. |
-| **Forward run** | Frozen books run forward in sealed shadow on data nobody has searched (phase 188, designed). |
-| **Capital** | Sized net of costs from the low end of the evidence, after confirmation (designed). |
+Data moves one way through that pipeline, and a belief has to move through a stricter one before money follows it: written down, checked on made-up returns, run once and counted, judged against every counted try, frozen, and confirmed once on data nobody has searched. The last three stages of the pipeline are designed and not built.
 
-Design of record: [`docs/plans/2026-09-26-unified-research-to-production-design.md`](docs/plans/2026-09-26-unified-research-to-production-design.md).
-
----
-
-## How an idea is tested
-
-The pipeline above is how data moves. This is how a belief has to move before money follows it.
-
-```
-idea -> written down -> looks declared -> counted run -> StepM over every look -> book, frozen -> forward span, once -> capital
-```
-
-| Step | What happens | Why it exists |
-|---|---|---|
-| **Written down** | An idea is captured ([planning flow](.planning/PLANNING-SYSTEM.md)). Before it reads real data it is pre-registered: a family with its mechanism, counterparty and falsification condition, or a ledger entry for a sweep. | A rule chosen after seeing the result fits that result. |
-| **Looks declared** | What will be measured is stated before the run. For a sweep the number of looks goes in the [ledger](docs/plans/methodology-change-ledger.md), and the recorder refuses a batch that differs. | The number of tries is the price of the search, so it cannot be settled afterwards. |
-| **Counted run** | Every run that yields a number a person can see is recorded with its full series. A book test too weak to answer its question is refused before it reads real data. | An unrecorded look cannot be priced, and a weak null reads like evidence of no edge. |
-| **StepM over every look** | Romano-Wolf StepM judges everything tried on the searched data together. | Try enough things and some look good by chance, so the best of many is judged against all of them. |
-| **Book, frozen** | A book is built from what survived and from pre-registered families, and each construction is another counted attempt. It is frozen with a spec hash, and only a book with positive net expectation goes on to confirmation. | What trades is exactly what was tested, and an edge that loses to costs is not promoted. |
-| **Forward span, once** | One confirmation on data nobody looked at while shaping the book. | A search cannot confirm what it found, and people adapt their next try to the last one. |
-| **Capital** | Starts small, sized from the low end of the evidence, and scales on realized net results. | An estimate is not a fact. |
-
-**Single features and books.** The unit that earns capital is a book, never a lone feature or idea. A sweep of single features is still part of the test: each feature and horizon is recorded as a long and a mirrored short look, in the same selection universe as every book (E21). A selected cell is a candidate member, not a result. A book built from it is a further attempt, so both the choice of the feature and the construction around it are charged. The first counted answer is a sweep of this kind on daily bars; its state is in [`.planning/STATE.md`](.planning/STATE.md).
-
-Costs never enter a test statistic, so a real edge is not rejected early; they decide promotion. The freeze, sealed shadow, forward run and capital steps are designed and not built.
-
-The rules of record are the [evidence framework](docs/plans/2026-09-24-evidence-framework.md) and [section 7 of the unified design](docs/plans/2026-09-26-unified-research-to-production-design.md). Mechanics: [look counting](docs/foundation/look-counting.md) and the [counted-answer runbook](docs/foundation/counted-answer-runbook.md).
+[How the system works](docs/foundation/how-the-system-works.md) explains both, with the reasons, a worked example and the known limits. For contributors: the [system overview](docs/foundation/system-overview.md) maps the code and names the owner of each fact, and the [unified design](docs/plans/2026-09-26-unified-research-to-production-design.md) is the design of record.
 
 ---
 

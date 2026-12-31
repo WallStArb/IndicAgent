@@ -559,9 +559,9 @@ Related idea documents: `base-feature-scouting-and-the-research-ladder.md`,
 - **Published:** not explained by return autocorrelation, announcements, market risk or liquidity; the
   authors attribute it to a visibility shock (Gervais, Kaniel and Mingelgrin 2001). The working paper
   reports it stronger when the volume shock comes without an extreme return.
-- **Data:** 1d volume under the volume basis guard (todos 555, 560, 563). Canonical 1d is Massive through
-  the archive end and Alpaca after it, so the vendor seam sits in the forward span, where a 50-session
-  window straddling it is checked for a basis shift before confirmation. Trade count would sharpen it but
+- **Data:** 1d volume under the volume basis guard (todos 555, 560, 563). Canonical 1d is Massive on
+  every date since 2026-12-28, so the old vendor seam of 2026-11-16 remains only for names with a dated Alpaca
+  row; a 50-session window straddling one is checked for a basis shift before confirmation. Trade count would sharpen it but
   is not stored; do not wait.
 - **Construction:** last-session volume rank inside its trailing 50-session window, and the 5-session
   version, each orthogonalized to the same-window return.

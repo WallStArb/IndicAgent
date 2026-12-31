@@ -8,7 +8,7 @@
 
 Developed by Elon Musk at SpaceX to fundamentally rethink how products and systems are built. The framework is not a checklist of independent ideas — the **order is the insight**. Each step exposes waste that the next step would compound. Running them out of sequence produces the illusion of progress while preserving the underlying problem.
 
-These five steps complement our Renaissance principles (what we fight *for*) and product laws (what we fight *against*) by describing the *order in which we think* before touching code.
+These five steps complement our Renaissance principles (what we fight *for*) and the laws we guard against (both in [principles.md](principles.md)) by describing the *order in which we think* before touching code.
 
 **The sequence:**
 > Make requirements less dumb → Delete → Simplify → Accelerate → Automate
@@ -75,7 +75,7 @@ This step only applies to what remains after steps 1 and 2. Optimizing before de
 - Hot/cold path separation simplifies by giving each layer exactly one job — compute, persistence, and transport optimized independently without coupling
 - `_alpha_pass` (then in the `regime_writer` service, now `src/intelligence/features/kernels/_hmm.py`; formerly `_causal_decode`) was vectorized — `_compute_log_emit` batch-precomputes log emissions before the alpha-pass loop — only after the HMM algorithm was validated as necessary
 - APR replaces magic numbers — but only in modules that survive the deletion check; migrating constants in code that should be deleted is Step 3 before Step 2
-- Simple over clever (`design-principles.md`): readability is the primary optimization target
+- Simple over clever (`principles.md`): readability is the primary optimization target
 - Holistic thinking: fewer features with a more complex combiner nets zero; judge the book as a whole
 
 ---
@@ -140,6 +140,4 @@ The five steps are only valuable in order. Violations are predictable:
 
 ## See Also
 
-- [Renaissance Principles](principles.md) — What we fight for
-- [Product Laws](product-laws.md) — What we fight against
-- [Design principles](design-principles.md) - How we build
+- [Principles](principles.md) - What we fight for, the laws we guard against, and how we build

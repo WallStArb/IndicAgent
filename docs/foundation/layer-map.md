@@ -58,7 +58,7 @@ migrations, so the test does not place it: `src/config/instrument_onboarding.py`
 
 Every vendor answer, kept. Raw is permanent and last-wins with a revision log (capture law 528);
 nothing a vendor serves is dropped. Today two nightlies run: Massive
-(`scripts/ops/bars/ops_massive_nightly.py`; canonical selects Massive only to the 2026-11-16 seam) and
+(`scripts/ops/bars/ops_massive_nightly.py`; canonical 1d selects Massive on every date, canonical 5m only to the 2026-11-16 seam) and
 Alpaca (`scripts/ops/bars/ops_bar_nightly.py`). Times are in the `.timer` files.
 
 | Table | Writer | Notes |
@@ -88,8 +88,8 @@ Alpaca (`scripts/ops/bars/ops_bar_nightly.py`). Times are in the `.timer` files.
 ## Canonical
 
 The selection: a rebuildable pure function of raw plus the source policy
-(`ops_selection_gate.py --compare` proves it). Massive from 2003-09-10 to the 2026-11-16 seam,
-Alpaca after; 15m and 1h derived from 5m. Compute reads the `market_data_ohlcv_tradeable` view,
+(`ops_selection_gate.py --compare` proves it). 1d is Massive from 2003-09-10 on; 5m is Massive to the
+2026-11-16 seam, Alpaca after; dated symbol rows are the exceptions; 15m and 1h derived from 5m. Compute reads the `market_data_ohlcv_tradeable` view,
 never the table.
 
 | Table | Writer | Notes |

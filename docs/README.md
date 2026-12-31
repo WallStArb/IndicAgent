@@ -34,13 +34,11 @@ WHY+WHAT: principles, naming rules, AI working rules. These change rarely.
 |------|-------------|
 | `how-the-system-works.md` | The architecture, the process and their reasons, for an outside reader; includes known limits |
 | `north-star-truths.md` | The twenty-two truths in plain language, and where each is enforced |
-| `principles.md` | Renaissance principles applied to market intelligence |
+| `principles.md` | How we work and design: principles, component and code rules, the laws we guard against |
 | `ic-measurement-methodology.md` | IC measurement rules as built (`src/intelligence/measure/`) |
 | `glossary.md` | Controlled vocabulary — every domain term has exactly one definition |
-| `product-laws.md` | Six philosophical and economic principles governing product reality |
 | `naming-system.md` | Complete vocabulary system — rings, taxonomy, surfaces, evolution |
 | `documentation-system.md` | Documentation taxonomy and verification lifecycle |
-| `design-principles.md` | How components and code are shaped; the binding DAG invariants are in CLAUDE.md |
 | `system-overview.md` | The map: pipeline, corpus run states, layers and rings, fact-owner table, links to every canonical doc |
 | `corpus-run-lifecycle.md` | Corpus run lifecycle: steps, gates, hold and quiesce, resume, apr_hash versus code key, who writes what |
 | `counted-answer-runbook.md` | The counted answer from pilot to `select_books`: steps, preconditions, writes, known failure modes |
@@ -59,7 +57,6 @@ WHY+WHAT: principles, naming rules, AI working rules. These change rarely.
 | `performance-investigation-sop.md` | Performance and throughput investigation SOP |
 | `harness-improvement-sop.md` | Harness improvement SOP: instrument, retro, mechanize, predict, judge, prune, recurse (core, owner 2026-11-27) |
 | `timescaledb-compressed-column-migration.md` | TimescaleDB compressed-column migration pattern |
-| `business-requirements.md` | IndicAgent business requirements |
 
 ### `operations/` — stable — Sysadmin HOW
 

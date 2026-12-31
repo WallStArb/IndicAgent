@@ -3,7 +3,7 @@
 **Status:** current. Mechanics only, written 2026-12-12, launcher check corrected 2026-12-26, against `tools/sweep_nlooks.py`, `services/ic_sweep_recorder.py`, `src/intelligence/research/ledger.py` and `scripts/research/select_books.py`. The rules stay in `docs/plans/2026-09-26-unified-research-to-production-design.md` section 7 and in `docs/plans/methodology-change-ledger.md` (E18, E21 rule 6); this doc cites them and does not restate their dates or counts. Current counts are kept in `.planning/STATE.md` and the ledger entries.
 **See also:** `docs/foundation/counted-answer-runbook.md` (the order of steps), `docs/foundation/glossary.md` (`attempt`, `vintage`).
 
-Counting is one step on the way from an idea to capital: [How an idea is tested](../../README.md#how-an-idea-is-tested) has the whole path and why a single-feature cell is evidence for a book, not a book.
+Counting is one step on the way from an idea to capital: [how the system works](how-the-system-works.md#in-detail-evidence) has the whole path and why a single-feature cell is evidence for a book, not a book.
 
 ## What a look is
 
