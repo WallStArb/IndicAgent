@@ -28,7 +28,6 @@ def _run(bars, low=1.0, high=1000.0, close=None, **kw):
         "tolerance_bp": 0.0,
         "close_tolerance_bp": 200.0,
         "close_run_sessions": 3,
-        "close_min_gap": 0.02,
         "split_sized_ratio": 1.5,
     } | kw
     return window_prices(bars, daily, **args)
@@ -73,7 +72,6 @@ def test_a_session_without_a_daily_bar_cannot_be_checked_and_is_not_written():
         tolerance_bp=0.0,
         close_tolerance_bp=200.0,
         close_run_sessions=3,
-        close_min_gap=0.02,
         split_sized_ratio=1.5,
     )
     assert (out.rows, out.no_daily_bar) == ([], [_FULL])
@@ -105,12 +103,6 @@ def test_a_steady_ratio_off_the_close_is_a_basis_fault():
 
 def test_unsteady_gaps_are_not_a_basis_fault():
     assert len(_ratio_days(1.05, 0.95, 1.05).rows) == 3
-
-
-def test_penny_gaps_of_a_tick_are_not_a_basis_fault():
-    # 0.17 against 0.16 is 6% and one cent: a tick, not a factor
-    bars = [_bar(d, h, p) for d in _RUN for h, p in (("10:00", 0.16), ("15:55", 0.17))]
-    assert len(_run(bars, low=0.15, high=0.20, close=0.16).rows) == 3
 
 
 def test_a_drifting_gap_is_not_one_ratio():

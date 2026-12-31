@@ -5,8 +5,8 @@ One price a name and session: the mean of the 5-minute closes away from the open
 split adjustment as canonical 5m (services/bar_selection.py); canonical 5m itself is not read. Each
 name is one transaction that replaces its rows in [--start, --end). A build pins one split horizon;
 passing it again skips the names already built at it. A name whose 5-minute and daily bars are not
-on one split basis writes nothing, is reported, and fails the run at the end. Identity-doubted
-names are left as they are.
+on one split basis, or that is identity-doubted, is left with no rows; the first is reported and
+fails the run at the end.
 
     python -m services.session_window_price_writer --start 2003-09-01 --end 2026-01-01 [--apply]
     python -m services.session_window_price_writer --verify   # stored daily close against canonical
@@ -60,6 +60,7 @@ _DELETE_SQL = (
     "DELETE FROM session_window_price WHERE symbol = %s AND session_date >= %s "
     "AND session_date < %s"
 )
+_DROP_SQL = "DELETE FROM session_window_price WHERE symbol = %s"
 _INSERT_SQL = (
     "INSERT INTO session_window_price (symbol, session_date, avg_close, n_bars, n_window_bars, "
     "daily_close, vendor, kind, split_horizon, build_start, build_end) "
@@ -80,7 +81,6 @@ class WindowParams:
     tolerance_bp: float
     close_tolerance_bp: float
     close_run_sessions: int
-    close_min_gap: float
     split_sized_ratio: float
 
 
@@ -116,7 +116,6 @@ def read_params(cur: Any) -> WindowParams:
         tolerance_bp=values[_APR_PREFIX + "range_tolerance_bp"],
         close_tolerance_bp=values[_APR_PREFIX + "close_tolerance_bp"],
         close_run_sessions=values[_APR_PREFIX + "close_run_sessions"],
-        close_min_gap=values[_APR_PREFIX + "close_min_gap"],
         split_sized_ratio=read_apr_value(cur, _SPLIT_SIZED_KEY),
     )
 
@@ -143,12 +142,12 @@ def build_symbol(
     kind_order: Mapping[str, int],
     horizon: datetime,
 ) -> SymbolReport:
-    """Replace one name's rows of [start, end); a held or off-basis name is left with none, so no
-    earlier build's rows pass as current. The caller holds the transaction."""
+    """Replace one name's rows of [start, end); a held or off-basis name loses every row, of any
+    range, so no earlier build's rows pass as current. The caller holds the transaction."""
     report = SymbolReport(symbol)
     if is_identity_doubted(cur, symbol):
         report.identity_held = True
-        cur.execute(_DELETE_SQL, (symbol, start, end))
+        cur.execute(_DROP_SQL, (symbol,))
         return report
     first, last = session_window(
         datetime(*start.timetuple()[:3], 12, tzinfo=UTC),
@@ -168,7 +167,7 @@ def build_symbol(
         )
     except BasisMismatch as error:
         report.error = str(error)
-        cur.execute(_DELETE_SQL, (symbol, start, end))
+        cur.execute(_DROP_SQL, (symbol,))
         return report
     priced = {row.session_date for row in out.rows}
     for day in daily:

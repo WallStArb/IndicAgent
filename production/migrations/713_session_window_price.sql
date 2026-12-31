@@ -38,9 +38,7 @@ VALUES
 ('infra.bars.window_price.close_tolerance_bp', 'float', '200', 10, 1000,
  'Gap between the last 5-minute close and the daily close that is counted, and within which two gaps count as the same ratio. [initial_estimate] Not a learning target.'),
 ('infra.bars.window_price.close_run_sessions', 'int', '20', 2, 120,
- 'Sessions in a row off the daily close by one ratio that fail a name as off basis. A wrong split factor lasts for every session; a shorter run of one-cent gaps on a penny stock failed a correct name at 5 (QMCO, 2008). [rca_analysis] Not a learning target.'),
-('infra.bars.window_price.close_min_gap', 'float', '0.02', 0, 1,
- 'A gap between the last 5-minute close and the daily close of this many price units or less is a tick and is never counted off. [rca_analysis] Not a learning target.')
+ 'Sessions in a row off the daily close by one ratio that fail a name as off basis. A wrong split factor lasts for every session; a shorter run of one-cent gaps on a penny stock failed a correct name at 5 (QMCO, 2008). [rca_analysis] Not a learning target.')
 ON CONFLICT (config_key) DO NOTHING;
 
 INSERT INTO config_history (timestamp, config_key, version, config_value, changed_by, reason)

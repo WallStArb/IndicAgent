@@ -16,7 +16,6 @@ _PARAMS = writer.WindowParams(
     tolerance_bp=50.0,
     close_tolerance_bp=200.0,
     close_run_sessions=5,
-    close_min_gap=0.02,
     split_sized_ratio=1.5,
 )
 
@@ -59,7 +58,7 @@ def test_a_name_replaces_its_rows_and_reports_them(monkeypatch):
 
 def test_an_off_basis_name_writes_nothing_and_drops_its_old_rows(monkeypatch):
     cur, report = _build(monkeypatch, daily=DailyBar(90.0, 110.0, 100.0))
-    assert [s.split()[0] for s in cur.executed] == ["DELETE"]
+    assert cur.executed == [writer._DROP_SQL]
     assert report.error is not None
 
 
@@ -72,7 +71,7 @@ def test_a_held_session_is_counted_and_not_written(monkeypatch, kwargs, reason):
 
 def test_an_identity_doubted_name_is_left_as_it_is(monkeypatch):
     cur, report = _build(monkeypatch, daily=DailyBar(9.0, 11.0, 10.0), doubted=True)
-    assert [s.split()[0] for s in cur.executed] == ["DELETE"]
+    assert cur.executed == [writer._DROP_SQL]
     assert report.identity_held
 
 

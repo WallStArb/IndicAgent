@@ -63,7 +63,6 @@ def window_prices(
     tolerance_bp: float,
     close_tolerance_bp: float,
     close_run_sessions: int,
-    close_min_gap: float,
     split_sized_ratio: float,
 ) -> WindowOutcome:
     """The window prices of one symbol's bars. A bar counts when it traded (volume above zero) and
@@ -72,7 +71,7 @@ def window_prices(
     last 5-minute close off the daily close by more than `close_tolerance_bp` is listed and still
     written. BasisMismatch: an average outside the range by `split_sized_ratio`, or
     `close_run_sessions` sessions in a row off the close by the ratio of the first of them
-    (within the tolerance). A gap of `close_min_gap` or less in price is a tick, never off."""
+    (within the tolerance)."""
     by_day: dict[date, list[Candidate]] = {}
     for bar in bars:
         if bar.volume is not None and bar.volume > 0:
@@ -101,8 +100,7 @@ def window_prices(
         daily = daily_bars[day]
         last = max(held, key=lambda b: b.timestamp).close
         ratio = last / daily.close
-        # a hair over the minimum, so two-cent prices that differ by float error stay a tick
-        if abs(ratio - 1) <= close_tolerance or abs(last - daily.close) <= close_min_gap + 1e-9:
+        if abs(ratio - 1) <= close_tolerance:
             run_length = 0
         else:
             if run_length and abs(ratio / first_ratio - 1) <= close_tolerance:
