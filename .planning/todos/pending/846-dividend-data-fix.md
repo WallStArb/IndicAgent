@@ -64,7 +64,7 @@ stay, and 442's record notes them). Ledger 2026-12-25c.
 - [ ] Steps 4 to 7 of the plan, thresholds unchanged. Before the held-out read: the frozen rule with its sources, and the
       lead's written V4 ruling on the odd-half names already seen (the plan's addendum).
 - [ ] Before the rebuild, any proof that needs the old corpus; after it, a new Arm 1 source
-      ([746](746-determinism-proof-for-research-edits-after-the-frozen-verdict-void.md)).
+      (`tools/gate.py` holds the Arm 1 constants for run 9e302e3b; ledger 2026-12-31a).
 
 The writer refactor is deferred
 [504](../deferred/504-dividend-event-writer-source-registry-and-per-symbol-failure-policy.md), not this.

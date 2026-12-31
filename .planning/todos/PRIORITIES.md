@@ -6,7 +6,7 @@
 
 Every idea family for testing, with status and looks: [hypothesis queue](../../docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md).
 
-**Landing window rule:** code and tests proceed on branches now. Anything that changes the 442 panel or canonical data lands either before the dividend rebuild starts or after the 442 read, never in between. It applies to 457, 650 part C, 733, 745 and 614.
+**Landing window rule:** code and tests proceed on branches now. Anything that changes the 442 panel or canonical data lands either before the dividend rebuild starts or after the 442 read, never in between. It applies to 457, 650, 864, 733, 745 and 614.
 Reading since option A (lead, 2026-12-24): no dividend rebuild runs before the 442 read, so the window closes at 442's final dry S0.
 
 ## The next three weeks
@@ -23,7 +23,7 @@ retests; the regime layer before the next feature rebuild.
 | 01-06 | 442 rebuilt on stocks and ready to run | [the proposal](../../docs/plans/2026-12-27-442-universe-and-fill-proposal.md) built and reviewed, determinism proof, certificate and Part C rerun, power record redone, book target on the session window price (lead rulings 12-28 to about 15:30: mean 5-minute close from open plus 30 minutes to close minus 30), registration filled, rehearsal passes | 166a8e builds; compute about 69 h plus unmeasured steps | hold lift and registration |
 | 01-15 | 442 counted and read | ledger result entry (K1.2 = 1) | follows the hold lift | hold lift |
 | 01-08 | Every listed name loads | the identity increment is installed and the nightly keeps it current (857) | 166a8e | no |
-| 01-08 | Massive captured | every 843 family verified on both hosts or given a written reason; 830 hashes exit 0; 01-06 captures pulled (843) | 7ad43e; the tape pull's last day (12-22) is owed | no |
+| 01-08 | Massive captured | every 843 family verified on both hosts or given a written reason; 830 hashes exit 0; 01-06 captures pulled (843) | 059cd5; five tape days (12-23, 12-24, 12-28 to 12-30) are owed, and pulls wait for 300 GB free | no |
 | 01-15 | After 442 | a selected book has its sealed forward test running (745); if not selected, the next counted test is named | blocked by the 442 read | the daily before intraday order, if no daily book passes power |
 | 01-15 | Idea speed and tests per week | K1.3 baseline recorded; counted results and screen verdicts reported at the weekly triage (K1.4) | lead | target sign-off |
 | 01-15 | Universe per strategy | the spec eligibility predicate is built for every strategy (837); 442's is built with its rebuild | 166a8e, after 442 is pinned | design decisions 2 and 3 |
@@ -63,7 +63,7 @@ where it and this file differ on order, this file wins.
 
 | Rank | Todo | What it gets us |
 |---|---|---|
-| 1 | [650](pending/650-forward-feed-covers-a-quarter-of-the-stage-2-members.md) | P0, owner's top priority until canonical 1d is at most one session behind. The 1d switch is done; 5m and the flags follow. |
+| 1 | [650](pending/650-forward-feed-covers-a-quarter-of-the-stage-2-members.md) | P0, owner's top priority until canonical 1d is at most one session behind. The 1d switch is done; 5m and split upkeep follow. |
 | 2 | [442](pending/442-attempt1-single-family-and-pod-books-e17-memory-rule.md) | The daily blend, the first book candidate: rehearsal, Part C, final dry S0, bind, run. |
 | 3 | [745](pending/745-phase-188-minimum-slice-sealed-shadow-ahead-of-the-selection-set.md) | Build the sealed forward test so a selected book starts earning its span. |
 | 4 | [846](pending/846-dividend-data-fix.md) | P1. Option A and the narrow load are done; the stored-data repair follows the 442 read. |
@@ -94,6 +94,7 @@ Families after these: the daily residual hold (todo 669) is decided before the l
 |---|---|
 | [437](pending/437-first-cut-cost-model-commission-and-spread.md) | Promotion needs net expectation: fee rates, shrinkage and a caller are open. |
 | [857](pending/857-load-all-names-and-keep-the-identity-map-current.md) | Owner: load every name; about 300 tickers since 11-09 have no raw bar and the Massive plan ends 01-09. |
+| [864](pending/864-compute-flags-follow-current-membership.md) | Owner: about 3,000 active names, following membership. Split from 650; the November and December builds wait for the 442 read. |
 | [839](pending/839-sharpe-ignores-hold-overlap-and-power-bar-is-not-the-selection-bar.md) | Stored Sharpe ignores the hold overlap; plan no test date from it. |
 | [863](pending/863-land-the-unmerged-branches.md) | Needed work and reviewed drafts still sit only on branches; land it before they are deleted. |
 | [842](pending/842-stale-arbitration-quarantine-flags-drop-good-massive-bars.md) | Stale flags drop good daily bars; re-judge before the window closes if it fits. |
@@ -111,7 +112,6 @@ Families after these: the daily residual hold (todo 669) is decided before the l
 | [584](pending/584-corpus-rerun-fix-manifest.md) | Intraday rerun preconditions, after the daily book. |
 | [614](pending/614-refactor-audit-2026-11-14.md) | Audit leftovers; hash `measure.chunked` before any further `ic_measure` run. |
 | [669](pending/669-shared-horizon-5-1d-feature-route-in-the-runner.md) | Persistent route Parts A and B, refused cells and the 547 hold. |
-| [746](pending/746-determinism-proof-for-research-edits-after-the-frozen-verdict-void.md) | Open until a ledger entry quotes the 2026-12-19 confirmation. |
 | [747](pending/747-segment-disclosure-liquidity-size-idiosyncratic-volatility.md) | Segment disclosure; bucket definitions enter the ledger before the 442 run. |
 | [799](pending/799-book-launch-check-compares-the-power-records-bar-inputs.md) | Launch check gaps, the rehearsal gate included. |
 | [826](pending/826-platform-prior-ideas-into-one-design-input.md) | Consolidate architecture and idea docs into one source. |

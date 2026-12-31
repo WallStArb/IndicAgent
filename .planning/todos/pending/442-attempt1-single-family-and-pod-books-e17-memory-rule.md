@@ -31,7 +31,7 @@ code fingerprint. The certified statistic is unchanged. This does loosen a launc
 synthetic testing on the new version, once a practice run passes. No look is charged and it can be reversed. It does not
 start the counted run or lift your hold. No: re-certify first (about 2 days), or the book can't run." The chief also
 told the owner the practice run that counts is the repeat. So, in order: the repeat rehearsal passes, true merge of rule
-commit `578452d18`, ledger entry 25d (`logs/lead/442-ledger-25d-DRAFT-1225.md`) with this quote, then Part C. The hold
+commit `578452d18`, ledger entry 25d (filed) with this quote, then Part C. The hold
 on charged attempts stays.
 
 ## Order

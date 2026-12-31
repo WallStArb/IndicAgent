@@ -3,7 +3,7 @@ objective: O1
 gate: "a counted test needs it"
 priority: P2
 filed: 2026-12-12
-source: speed plan draft 2026-12-12 (logs/lead/speed-plan-draft-1212.md, git-ignored; figures below are copied from it and were not re-measured)
+source: speed plan draft 2026-12-12 (deleted 2026-12-31; figures below are copied from it and were not re-measured)
 claimable: false
 ---
 

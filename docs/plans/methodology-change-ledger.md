@@ -3928,3 +3928,21 @@ Results at `f7dbd0a00` by hand: lint exit 0; unit suite 13,225 passed; both comm
 too (migrations 692 and 694 not applied; none from 714, which is applied); 690 added lines in covered paths run in no
 capture and are waived (list: `logs/lead/442-gate-by-hand-1231/coverage-waive.txt`), covered by unit tests only until the
 442 rehearsal, which is still required before the battery and the pin (ledger 2026-12-24e).
+
+## 2026-12-31a: record of the determinism proof that replaced the voided frozen verdicts (closes todo 746; owner confirmation of 2026-12-19 recorded late; no rule changes; no look)
+
+Why. The owner voided the old frozen verdicts on 2026-12-05 and `repro_frozen` had nothing left to replay. The replacement
+has been in force since 2026-12-19. The entry that records its confirmation was owed and is filed here.
+
+Confirmation. Owner, 2026-12-19 09:37Z, relayed by the chief of staff, exact: "ues", read by the chief as "yes" to a question
+about exactly this step; lead 81bcd1 ruled that it counts under the relay rule. The step, as recorded in
+`docs/operations/owner-action-sheet.md` section 21: the CLAUDE.md "Determinism proof" paragraph (5.64.12) names the capture
+replay of `tools/gate.py`, not `repro_frozen`.
+
+The proof, unchanged by this entry. An edit under `src/intelligence/research/` or `src/intelligence/statistics/` runs
+`tools/gate.py`. Arm 1 replays the recorder path against the 1d record of run 9e302e3b, whose constants the gate holds. Arm 2
+replays the committed captures 13a8247b3f76 and 1bee60d66539. The rules and waivers are in `.claude/rules/research.md`.
+
+Still owed. After the dividend rebuild Arm 1 needs a new source record (todo 846).
+
+Looks charged: none.

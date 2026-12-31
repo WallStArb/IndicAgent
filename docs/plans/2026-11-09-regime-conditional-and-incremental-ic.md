@@ -1,6 +1,6 @@
 # Regime-conditional and incremental IC: the discovery sweep's levels 2 and 3
 
-**Status:** Plan, 2026-11-09. Not built. Executes under todo 601 after the data gate; no real-data run before the owner's clean-data rule lifts.
+**Status:** Plan, 2026-11-09. Not built. Executes under todo 827 (601 was merged into it) after the data gate; no real-data run before the owner's clean-data rule lifts.
 **Author:** Claude session 1fb77ae9, 2026-11-09, at the owner's direction ("discovery, not deletion").
 **Informed by:** `src/intelligence/measure/` (`ic.py`, `proposer.py`, `regime_disclosure.py`), `src/intelligence/research/combiner.py` and `contribution.py`, `services/ic_measure.py::feature_names`, `docs/plans/2026-09-24-evidence-framework.md` (E15-E18), glossary entries `family`, `predictor`, `feature group`.
 

@@ -1,6 +1,8 @@
 # Path to the first frozen book
 
-Status: operative, the single sequence (todo 826), reordered 2026-12-25 for option A and the owner's priority on todo 650. One owner per question:
+Status: operative, the single sequence (todo 826), reordered 2026-12-25 for option A and the owner's priority on todo 650.
+State 2026-12-31: T1 to T5 are done. T10 and T11 passed on 2026-12-26 and are void since ledger 2026-12-30a, because 442 is
+rebuilt on stocks; todo 442 holds its steps. "What stands" below is as of 2026-12-25. Flags (T6) are todo 864. One owner per question:
 `.planning/STATE.md` says where we are, this file says what comes next, `.planning/todos/PRIORITIES.md`
 ranks todos, `.planning/ROADMAP.md` lists phases. Not a preregistration: no look is charged and no
 book is chosen here. The lead keeps it current. The capital phase (order, portfolio and execution
