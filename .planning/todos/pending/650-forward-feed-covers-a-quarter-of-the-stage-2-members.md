@@ -70,6 +70,11 @@ and `logs/lead/handoff-current.md` (host only). Finished items are cut from this
       makes 442's S0 refuse, because a new member has no 1d feature batch.
 - [ ] 5m: load the days after 12-03 and the missing tier names (`ops_massive_nightly` passes the tier file; a bare 5m
       apply is refused), policy, grid, then the 5m flag.
+- [ ] Canonical 5m of 29 names steps at 2026-11-01. The splits recorded 12-28 never reached their 5m history (1d was
+      re-derived, 5m was not); the November load of 2026-12-30 re-selected November only, so it is on the new scale and
+      October and earlier on the old. CBSH is the only active one, none is compute eligible. Re-select each whole 5m
+      series (`ops_source_policy --reselect-only --timeframe 5m`), then re-derive its 15m and 1h. Names:
+      `logs/lead/650-5m-nov-1230/rescale_names.txt` (host only). Any split recorded later needs the same step.
 - [ ] AAOX has no canonical 5m from 11-16 to 11-30: policy row b2274110 holds it as a hole (ledger 2026-12-17a) and its
       close condition, the split recorded, was met 12-28. Do not only close the row: selection would take the Alpaca bars,
       which are split-adjusted (16x the Massive ones). Give the window a Massive row, or refetch unadjusted Alpaca bars.
