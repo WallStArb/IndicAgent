@@ -60,7 +60,10 @@ name was left out while flagged; the nightly does not reload them).
 ``--end-spans ENDS_CSV --end-spans-sha256 HEX`` ends every span of a plan written by
 ``ops_span_end_plan`` (todo 857: delisted names) in one transaction: one refusal writes nothing. A
 name with a stored bar of any vendor from its end on refuses, since that is a reassigned ticker and
-needs ``--end-span`` and its policy row. Rehearsal unless ``--apply``.
+needs ``--end-span`` and its policy row. A row with a ``new_ticker`` is a rename: the same name takes a
+span under that ticker from the same day, on the evidence of a loaded ``tickers_active`` page that lists
+the ticker under a FIGI the name holds. Reopening its old span retires the new one. Rehearsal unless
+``--apply``.
 
 ``--attach-cik NAMES_FILE`` adds the ``cik_ticker`` identifier of each listed name that has none,
 from its newest Massive overview answer served before the archive end, so the identity check has
@@ -2048,6 +2051,21 @@ SELECT timeframe, count(*)::int AS bars
 """
 
 
+# The newest loaded active page that lists the ticker under an identifier the name holds.
+_LISTED_AS_SQL = """
+SELECT r.reference_raw_id::text AS id, i.scheme
+  FROM reference_raw r
+  CROSS JOIN LATERAL jsonb_array_elements(r.body->'results') AS listed
+  JOIN security_identifier_current i
+    ON i.symbol = $1 AND i.valid_to IS NULL
+   AND i.scheme IN ('share_class_figi', 'composite_figi')
+   AND listed->>i.scheme = i.value
+ WHERE r.vendor = 'massive' AND r.endpoint = 'tickers_active' AND listed->>'ticker' = $2
+ ORDER BY r.served_at DESC, i.scheme DESC
+ LIMIT 1
+"""
+
+
 async def end_span_in_transaction(
     conn: asyncpg.Connection, symbol: str, ticker: str, valid_to: date | None, reason: str
 ) -> dict[str, Any]:
@@ -2058,10 +2076,16 @@ async def end_span_in_transaction(
 
 
 async def _end_span(
-    conn: asyncpg.Connection, symbol: str, ticker: str, valid_to: date | None, reason: str
+    conn: asyncpg.Connection,
+    symbol: str,
+    ticker: str,
+    valid_to: date | None,
+    reason: str,
+    new_ticker: str = "",
 ) -> dict[str, Any]:
     """Under the caller's lock: retire the one span named and insert its copy ending at
-    ``valid_to`` (None reopens a span an earlier run ended)."""
+    ``valid_to`` (None reopens a span an earlier run ended, and retires the renamed one that took
+    over). With ``new_ticker`` the name goes on under that ticker from ``valid_to``."""
     if valid_to is not None:
         today = datetime.now(UTC).date()
         # An end on or before the closed list's date moves its pinned candidates, so every later
@@ -2091,6 +2115,19 @@ async def _end_span(
     evidence = {k: v for k, v in row["evidence"].items() if k != "span_close"}
     if valid_to is not None:
         evidence["span_close"] = {"reason": reason, "replaces": row["id"]}
+        if new_ticker:
+            evidence["span_close"]["renamed_to"] = new_ticker
+    elif renamed_to := row["evidence"]["span_close"].get("renamed_to"):
+        after = [
+            r
+            for r in await conn.fetch(_SPAN_ROWS_SQL, symbol, renamed_to)
+            if r["valid_from"] == row["valid_to"] and "renamed_from" in r["evidence"]
+        ]
+        if len(after) != 1 or after[0]["valid_to"] is not None:
+            raise InstallRefused(f"{symbol} {renamed_to}: no open renamed span to retire")
+        await _retire(
+            conn, [after[0]["id"]], [f"{SPAN_END_REASON}: reopened as {ticker}: {reason}"]
+        )
     await _retire(conn, [row["id"]], [f"{SPAN_END_REASON}: {reason}"])
     await conn.execute(
         _INSERT_SPANS_SQL,
@@ -2102,6 +2139,32 @@ async def _end_span(
         [row["reference_raw_id"]],
         [canonical_json(evidence)],
     )
+    if new_ticker:
+        listed = await conn.fetchrow(_LISTED_AS_SQL, symbol, new_ticker)
+        if listed is None:
+            raise InstallRefused(
+                f"{symbol}: no loaded tickers_active page lists {new_ticker} under an identifier it holds"
+            )
+        await conn.execute(
+            _INSERT_SPANS_SQL,
+            [row["security_identifier_id"]],
+            [symbol],
+            [new_ticker],
+            [valid_to],
+            [None],
+            [listed["id"]],
+            [
+                canonical_json(
+                    {
+                        "renamed_from": {
+                            "ticker": ticker,
+                            "replaces": row["id"],
+                            "matched_on": listed["scheme"],
+                        }
+                    }
+                )
+            ],
+        )
     raw = canonical = []
     if valid_to is not None:
         raw = await conn.fetch(_RAW_FROM_SQL, symbol, valid_to)
@@ -2122,13 +2185,13 @@ async def _end_span(
     }
 
 
-def read_span_ends(path: Path, sha256: str) -> list[tuple[str, str, date, str]]:
-    """The (symbol, ticker, valid_to, reason) rows of a pinned ends.csv."""
+def read_span_ends(path: Path, sha256: str) -> list[tuple[str, str, date, str, str]]:
+    """The (symbol, ticker, valid_to, reason, new_ticker) rows of a pinned ends.csv."""
     body = path.read_bytes()
     if (found := hashlib.sha256(body).hexdigest()) != sha256:
         raise InstallRefused(f"{path} hashes to {found}, --end-spans-sha256 says {sha256}")
     rows = [
-        (r["symbol"], r["ticker"], date.fromisoformat(r["valid_to"]), r["reason"])
+        (r["symbol"], r["ticker"], date.fromisoformat(r["valid_to"]), r["reason"], r["new_ticker"])
         for r in csv.DictReader(io.StringIO(body.decode()))
     ]
     if not rows:
@@ -2137,21 +2200,21 @@ def read_span_ends(path: Path, sha256: str) -> list[tuple[str, str, date, str]]:
 
 
 async def end_spans_in_transaction(
-    conn: asyncpg.Connection, rows: Sequence[tuple[str, str, date, str]]
+    conn: asyncpg.Connection, rows: Sequence[tuple[str, str, date, str, str]]
 ) -> dict[str, Any]:
     """The body of ``--end-spans``, inside the caller's transaction: one lock, one quiet check."""
     await conn.execute(_LOCK_SQL)
     await require_massive_quiet(conn)
     stored: dict[str, Any] = {}
-    for symbol, ticker, valid_to, reason in rows:
-        report = await _end_span(conn, symbol, ticker, valid_to, reason)
+    for symbol, ticker, valid_to, reason, new_ticker in rows:
+        report = await _end_span(conn, symbol, ticker, valid_to, reason, new_ticker)
         if bars := report["raw_from_valid_to"] or report["canonical_from_valid_to"]:
             stored[symbol] = bars
     if stored:
         raise InstallRefused(f"bars are stored after the end of {len(stored)} name(s): {stored}")
     return {
         "ended": len(rows),
-        "by_reason": dict(Counter(reason.split(":")[0] for *_, reason in rows)),
+        "by_reason": dict(Counter(row[3].split(":")[0] for row in rows)),
     }
 
 

@@ -17,7 +17,17 @@ def _delisted(day, **changes):
     return {**GONE, "delisted_utc": f"{day}T00:00:00Z", **changes}
 
 
-def _plan(delisted=None, listing=None, last=LAST, ids=IDS, raw_after=(), listed=None, first=None):
+def _plan(
+    delisted=None,
+    listing=None,
+    last=LAST,
+    ids=IDS,
+    raw_after=(),
+    listed=None,
+    first=None,
+    ratio=1.0,
+    ruled=None,
+):
     delisted = [_delisted(LAST + timedelta(days=1))] if delisted is None else delisted
     return plan_span_ends(
         [OpenSpanRecord("ZZZ~1", "ZZZ", date(2020, 1, 2))],
@@ -32,6 +42,9 @@ def _plan(delisted=None, listing=None, last=LAST, ids=IDS, raw_after=(), listed=
         wait_sessions=5,
         max_lag_days=10,
         raw_after=lambda symbol, day: symbol in raw_after,
+        price_ratio=lambda old, new: ratio,
+        max_price_jump=1.5,
+        ruled=ruled or {},
     )
 
 
@@ -54,7 +67,6 @@ def test_a_listed_name_is_left_alone():
 @pytest.mark.parametrize(
     ("changes", "word"),
     [
-        ({"listing": {"NEW": {**GONE, "ticker": "NEW"}}}, "renamed to NEW"),
         ({"delisted": []}, "no delisted record"),
         ({"last": None}, "no trade"),
         ({"last": SESSIONS[-3]}, "waits"),
@@ -104,6 +116,43 @@ def test_a_trusts_next_fund_is_no_successor():
     day = LAST + timedelta(days=1)
     (end,) = _plan([_delisted(day, type="ETF")], listing={"NEW": new}, first={"NEW": day}).ends
     assert end.reason == "delisted"
+
+
+RENAMED = {"NEW": {**GONE, "ticker": "NEW"}}
+NEXT = {"NEW": LAST + timedelta(days=1)}
+
+
+def test_a_renamed_name_goes_on_under_the_new_ticker_the_day_it_first_trades():
+    plan = _plan(listing=RENAMED, first=NEXT)
+    assert plan.ends == (SpanEndRecord("ZZZ~1", "ZZZ", NEXT["NEW"], "renamed", "NEW"),)
+    assert plan.review == {}
+
+
+@pytest.mark.parametrize(
+    ("changes", "word"),
+    [
+        ({"first": {}}, "do not follow"),
+        ({"first": {"NEW": LAST}}, "do not follow"),
+        ({"last": None}, "do not follow"),
+        ({"first": {"NEW": SESSIONS[17]}}, "long after"),
+        ({"last": FLOOR - timedelta(days=1), "first": {"NEW": FLOOR}}, "closed list"),
+        ({"raw_after": ("ZZZ~1",)}, "raw bars"),
+        ({"ratio": 1.6}, "the price moves"),
+        ({"ratio": 0.5}, "the price moves"),
+        ({"ruled": {"ZZZ~1": "its own instrument"}}, "ruled"),
+        ({"listing": {**RENAMED, "TWO": {**GONE, "ticker": "TWO"}}}, "more than one"),
+        (
+            {
+                "ids": {**IDS, "share_class_figi": {"BBG7"}},
+                "listing": {"NEW": {**GONE, "ticker": "NEW", "share_class_figi": "BBG8"}},
+            },
+            "share class differs",
+        ),
+    ],
+)
+def test_a_rename_that_does_not_line_up_goes_to_review(changes, word):
+    plan = _plan(**{"listing": RENAMED, "first": NEXT, **changes})
+    assert plan.ends == () and word in plan.review["ZZZ~1"]
 
 
 def test_a_cik_is_compared_when_there_is_no_figi():

@@ -4,17 +4,23 @@ Nothing ended a span after the archive end, so a delisted name stayed open, ever
 as unresolved, and the month-end universe build refused once enough had piled up (142 names in
 November 2026). A span ends only when three things agree: the ticker left the active listing, the
 delisted listing holds the same security with a date just after the last trade, and the ticker has
-not traded for some sessions. Everything else, a rename included, is listed for a person.
+not traded for some sessions.
+
+A renamed name's span ends too, and one under the new ticker takes over the same day: the active
+listing holds the same security under one other ticker, which first trades within a few sessions of the
+old one's last, at a price the vendor's splits explain. Everything else is listed for a person.
 """
 
 from __future__ import annotations
 
+from bisect import bisect_left
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Any
 
 DELISTED = "delisted"
+RENAMED = "renamed"
 # Days after the end in which an issuer's new ticker still counts as the name's successor.
 _SUCCESSOR_DAYS = 7
 # One trust's CIK covers many unrelated funds, so it names no successor.
@@ -33,12 +39,14 @@ class OpenSpanRecord:
 
 @dataclass(frozen=True)
 class SpanEndRecord:
-    """`valid_to` is the first day the ticker is no longer the name's."""
+    """`valid_to` is the first day the ticker is no longer the name's; `new_ticker`, if any, is the
+    name's from that day."""
 
     symbol: str
     ticker: str
     valid_to: date
     reason: str
+    new_ticker: str = ""
 
 
 @dataclass(frozen=True)
@@ -101,11 +109,16 @@ def plan_span_ends(
     wait_sessions: int,
     max_lag_days: int,
     raw_after: Callable[[str, date], bool],
+    price_ratio: Callable[[str, str], float],
+    max_price_jump: float,
+    ruled: Mapping[str, str],
 ) -> SpanEndResult:
     """`listing` is the newest active capture by ticker, `delisted` every delisted record by ticker,
     `last_listed` its record in the newest active capture that still held it, which names the security
     when the delisted record carries no identifier, `first_traded` and `last_traded` the first and last session each ticker is in the day files, which cover `sessions`
-    (ascending). An end must be after `floor`, the last day of the closed candidate list."""
+    (ascending). An end must be after `floor`, the last day of the closed candidate list.
+    `price_ratio(old, new)` is the new ticker's first close over the old one's last with the vendor's
+    splits divided out; `ruled` holds the names a ruling keeps out, with the ruling."""
     now_under: dict[tuple[str, str], set[str]] = {}
     for ticker, row in listing.items():
         for scheme in ("share_class_figi", "composite_figi"):
@@ -127,8 +140,31 @@ def plan_span_ends(
             )
         )
         last = last_traded.get(span.ticker)
+        if span.symbol in ruled:
+            review[span.symbol] = f"ruled: {ruled[span.symbol]}"
+            continue
         if renamed:
-            review[span.symbol] = f"renamed to {', '.join(renamed)}"
+            new = renamed[0]
+            first = first_traded.get(new)
+            why = None
+            if len(renamed) > 1:
+                why = "more than one ticker"
+            elif not _same_security(own, listing[new]):
+                why = "the share class differs"
+            elif last is None or first is None or first <= last:
+                why = "the two tickers do not follow each other"
+            elif bisect_left(sessions, first) - bisect_left(sessions, last) > wait_sessions:
+                why = f"{new} first trades {first}, long after {last}"
+            elif first <= floor:
+                why = f"on {first}, inside the closed list at {floor}"
+            elif raw_after(span.symbol, first):
+                why = f"raw bars are stored from {first} on"
+            elif not 1 / max_price_jump < (ratio := price_ratio(span.ticker, new)) < max_price_jump:
+                why = f"the price moves x{ratio:.2f} after the vendor's splits"
+            if why:
+                review[span.symbol] = f"renamed to {', '.join(renamed)}: {why}"
+            else:
+                ends.append(SpanEndRecord(span.symbol, span.ticker, first, RENAMED, new))
             continue
         if last is None:
             review[span.symbol] = "no trade in the day files read"

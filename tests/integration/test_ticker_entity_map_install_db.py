@@ -584,9 +584,9 @@ async def _end_spans(rows):
 async def test_end_spans_ends_every_name_or_none(db, quiet):
     _exec(_END_SPAN_TABLES)
     before = await _live_hash()
-    good = ("ZZZ", "ZZZ", D("2026-12-01"), "delisted")
+    good = ("ZZZ", "ZZZ", D("2026-12-01"), "delisted", "")
     with pytest.raises(InstallRefused, match="0 spans to end"):
-        await _end_spans([good, ("NOPE", "NOPE", D("2026-12-01"), "delisted")])
+        await _end_spans([good, ("NOPE", "NOPE", D("2026-12-01"), "delisted", "")])
     assert await _live_hash() == before
     _exec("INSERT INTO ohlcv_raw VALUES ('alpaca', 'ZZZ', '1d', '2026-12-02')")
     with pytest.raises(InstallRefused, match="bars are stored"):
@@ -596,6 +596,49 @@ async def test_end_spans_ends_every_name_or_none(db, quiet):
     assert (await _end_spans([good]))["ended"] == 1
     (row,) = await _fetch(_ZZZ_SQL)
     assert row["valid_to"] == D("2026-12-01")
+
+
+def _list_active(ticker: str, figi: str) -> None:
+    body = json.dumps({"results": [{"ticker": ticker, "composite_figi": figi}]})
+    with psycopg.connect(DSN, autocommit=True) as conn:
+        conn.execute(
+            """INSERT INTO reference_raw (vendor, endpoint, request_key, page, url, http_status,
+                   body, served_at, manifest_path, manifest_line, file_path, file_sha256)
+               VALUES ('massive', 'tickers_active', 'all', 1, 'https://u', 200, %s, now(),
+                       'active', 1, 'f', %s)""",
+            (body, "0" * 64),
+        )
+
+
+async def test_a_rename_carries_the_name_to_the_new_ticker_and_a_reopen_undoes_it(db, quiet):
+    _exec(_END_SPAN_TABLES)
+    before = await _live_hash()
+    rename = ("ZZZ", "ZZZ", D("2026-12-01"), "renamed", "NEW")
+    with pytest.raises(InstallRefused, match="no loaded tickers_active page"):
+        await _end_spans([rename])
+    _list_active("NEW", "BBG000000099")  # another security under that ticker
+    with pytest.raises(InstallRefused, match="no loaded tickers_active page"):
+        await _end_spans([rename])
+    _exec(
+        "ALTER TABLE reference_raw DISABLE TRIGGER USER; DELETE FROM reference_raw"
+        " WHERE endpoint = 'tickers_active'; ALTER TABLE reference_raw ENABLE TRIGGER USER"
+    )
+    assert await _live_hash() == before
+    _list_active("NEW", FIGI["ZZZ"])
+    assert (await _end_spans([rename]))["by_reason"] == {"renamed": 1}
+    rows = await _fetch(
+        "SELECT ticker, valid_from, valid_to, security_identifier_id AS i, evidence"
+        " FROM ticker_event_current WHERE symbol = 'ZZZ' ORDER BY valid_from"
+    )
+    assert [tuple(r)[:3] for r in rows] == [
+        ("ZZZ", D("2010-01-04"), D("2026-12-01")),
+        ("NEW", D("2026-12-01"), None),
+    ]
+    assert rows[0]["i"] == rows[1]["i"]
+    assert rows[1]["evidence"]["renamed_from"]["ticker"] == "ZZZ"
+
+    await _end_span("ZZZ", "ZZZ", None, "the ruling was wrong")
+    assert await _live_hash() == before
 
 
 async def test_rollback_refuses_while_a_span_is_ended_and_succeeds_after_the_reopen(run, quiet):

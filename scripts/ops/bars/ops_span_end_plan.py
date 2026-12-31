@@ -1,11 +1,11 @@
-"""Plan the ends of open Massive ticker spans whose name was delisted (todo 857). Read-only: the
+"""Plan the ends of open Massive ticker spans whose name was delisted or renamed (todo 857). Read-only: the
 newest ``tickers_active`` and ``tickers_delisted`` captures, the day files and SELECTs in; two CSVs
 out. ``ticker_entity_map_writer --end-spans`` applies ``ends.csv``.
 
     python -m scripts.ops.bars.ops_span_end_plan --data-root data/massive --out DIR
 
-``review.csv`` lists every other open span that the active listing does not hold, with the reason;
-a rename is there, because it also needs a span under the new ticker.
+``ends.csv`` names the new ticker of a renamed name. ``review.csv`` lists every other open span that
+the active listing does not hold, with the reason.
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ import argparse
 import csv
 import hashlib
 import json
+import math
 import re
 from collections import Counter
 from datetime import UTC, date, datetime, time, timedelta
@@ -34,7 +35,9 @@ from src.intelligence.universe_membership import LAST_LIST_DATE
 
 # The delisted date is the day after the last trade, or a few sessions later after a halt.
 MAX_LAG_DAYS = 10
-END_FIELDS = ("symbol", "ticker", "valid_to", "reason")
+END_FIELDS = ("symbol", "ticker", "valid_to", "reason", "new_ticker")
+# Names a ruling keeps out of the batch.
+RULED = {"BKH": "HZN is its own instrument (ledger 2026-11-24h)"}
 
 _SPANS_SQL = (
     "SELECT symbol, ticker, valid_from FROM ticker_event_current "
@@ -66,6 +69,16 @@ def read_last_listed(reference_root: Path, wanted: set[str]) -> dict[str, dict]:
     return found
 
 
+def read_split_factors(reference_root: Path) -> dict[tuple[str, date], float]:
+    """{(ticker, execution date): new price over old price} from the newest splits capture."""
+    found: dict[tuple[str, date], float] = {}
+    for page in rc.newest_list_capture(reference_root, "splits").pages:
+        for row in json.loads(rc.read_page(page))["results"]:
+            key = (row["ticker"], date.fromisoformat(row["execution_date"]))
+            found[key] = row["split_from"] / row["split_to"]
+    return found
+
+
 def build_plan(data_root: Path) -> SpanEndResult:
     floor = LAST_LIST_DATE
     listing = identity.read_listing(data_root / "reference")
@@ -73,6 +86,17 @@ def build_plan(data_root: Path) -> SpanEndResult:
     days = identity.read_day_closes(data_root / "files", floor - timedelta(days=30))
     last_traded = {ticker: day for day in sorted(days) for ticker in days[day]}
     first_traded = {ticker: day for day in sorted(days, reverse=True) for ticker in days[day]}
+    splits = read_split_factors(data_root / "reference")
+
+    def price_ratio(old: str, new: str) -> float:
+        was, now = last_traded[old], first_traded[new]
+        # a split is listed under either ticker; one listed under both is the same split
+        by_day: dict[date, float] = {}
+        for (ticker, day), factor in splits.items():
+            if ticker in (old, new) and was < day <= now:
+                by_day[day] = factor
+        return days[now][new] / days[was][old] / math.prod(by_day.values())
+
     with psycopg.connect(get_settings().database_url) as conn:
         conn.read_only = True
         spans = [OpenSpanRecord(*row) for row in conn.execute(_SPANS_SQL)]
@@ -99,6 +123,9 @@ def build_plan(data_root: Path) -> SpanEndResult:
         floor=floor,
         wait_sessions=identity.GAP_SESSIONS,
         max_lag_days=MAX_LAG_DAYS,
+        price_ratio=price_ratio,
+        max_price_jump=identity.PRICE_JUMP,
+        ruled=RULED,
         raw_after=lambda symbol, day: newest_raw.get(symbol, date.min) >= day,
     )
 
@@ -109,7 +136,9 @@ def write_plan(plan: SpanEndResult, out: Path) -> str:
     with (out / "ends.csv").open("w", newline="") as handle:
         writer = csv.writer(handle)
         writer.writerow(END_FIELDS)
-        writer.writerows((e.symbol, e.ticker, e.valid_to.isoformat(), e.reason) for e in plan.ends)
+        writer.writerows(
+            (e.symbol, e.ticker, e.valid_to.isoformat(), e.reason, e.new_ticker) for e in plan.ends
+        )
     with (out / "review.csv").open("w", newline="") as handle:
         writer = csv.writer(handle)
         writer.writerow(("symbol", "why"))
@@ -126,7 +155,9 @@ def main() -> int:
     digest = write_plan(plan, args.out)
     print(f"{len(plan.ends)} spans to end, sha256 {digest}")
     for end in plan.ends:
-        if end.reason != DELISTED:
+        if end.new_ticker:
+            print(f"      {end.symbol} is {end.new_ticker} from {end.valid_to}")
+        elif end.reason != DELISTED:
             print(
                 f"      {end.symbol} ends {end.valid_to}, {end.reason}: check for a missing continuation"
             )

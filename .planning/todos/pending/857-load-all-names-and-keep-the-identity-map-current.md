@@ -49,12 +49,15 @@ Dry run of the existing point-in-time planner with the 12-02 and 12-24 `tickers_
 
 Nothing ended a span after the archive end, so a delisted name stays open and unresolved: 377 names in December's load record, and
 142 of November's candidates excused against a limit of 60. `ops_span_end_plan` proposes an end when the active list, the delisted
-list, the identifiers and the day files agree; `ticker_entity_map_writer --end-spans` applies it. The 12-31 plan ends 211 spans and
-leaves 24 excused in November. November stays refused for other causes: 14 identity doubts, 27 split doubts (limit 0) and 20 names
+list, the identifiers and the day files agree; `ticker_entity_map_writer --end-spans` applies it. The 12-31 plan ends 211 delisted
+spans (24 names stay excused in November) and carries 17 renames. November stays refused for other causes: 14 identity doubts, 27 split doubts (limit 0) and 20 names
 with no identity.
 
-- [ ] In the quiet window: load the listings, apply the ends and the increment, load November and December again, derive.
-- [ ] A batch for renames (20 names on 12-31): end the span and add one under the new ticker on the same symbol.
+- [ ] Between 442's dry S0 and its read: load the listings and install the increment (shown to touch nothing 442 reads; repeat the
+  check on the day).
+- [ ] After the segment replay's S0: apply the ends and renames, load November and December again, derive, then the month-end.
+- [x] A batch for renames: the same plan and command end the span and open one under the new ticker. Of 20 names on 12-31, 17 are
+  in the plan; BKH is ruled out (HZN is its own instrument), FULC and RLYB move in price more than the vendor's splits explain.
 - [ ] Rule on the 14 identity doubts and the split doubts.
 - [ ] Call the plan, the ends and the increment from the nightly, so none of this is by hand again.
 
