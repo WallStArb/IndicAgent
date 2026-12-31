@@ -77,8 +77,10 @@ and `logs/lead/handoff-current.md` (host only). Finished items are cut from this
       Proposed 2026-12-30, not built or ruled: a `--reselect-stale-splits` mode of `ops_source_policy`, run by the grid
       unit before `bar_derivation`. It takes the names whose newest `split_horizon_fresh` verdict fails and calls
       `reselect_series` over their whole 5m; the grid's `--changed-only` then re-derives them, their 5m digests having
-      moved. Over an APR cap of names it writes nothing and fails. A name that still fails after a re-selection is
-      reported, not retried nightly. Dry run by default. Candidates come from the verdict, not from `recorded_at`: that
+      moved. Over an APR cap of names it writes nothing and fails. Its failure never blocks the grid: the grid runs
+      whatever the step returns, and the step reports its own failure (a failed job metric and an error line). A name
+      "still fails" only when a failing verdict is newer than its last re-selection; it is then reported, not retried
+      nightly. An older verdict says nothing about the re-selected bars. Dry run by default. Candidates come from the verdict, not from `recorded_at`: that
       stamp is the vendor's serve time, so rows added on 12-28 carry 12-24.
 - [ ] AAOX has no canonical 5m from 11-16 to 11-30: policy row b2274110 holds it as a hole (ledger 2026-12-17a) and its
       close condition, the split recorded, was met 12-28. Do not only close the row: selection would take the Alpaca bars,
