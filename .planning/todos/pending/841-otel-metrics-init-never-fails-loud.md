@@ -19,3 +19,8 @@ degradation is intended and a collector-down alert exists.
 
 The nearest alert cannot tell either: `indicagent-service-auditor` is disabled, so `ServiceDown` cannot fire (deferred
 693; turning it on needs the owner's sudo, action sheet 9).
+
+- [ ] 2026-12-30 review of `wip/841-otel` (7e8395ab5): with a dead collector init takes about 15 s to raise, and
+      `indicagent-compression-auditor.service` (restart 10 s, five starts in 300 s) then stops retrying. Relax its start limit
+      (`StartLimitIntervalSec=0`, as the service auditor) in the same landing; restart the auditor in a window where every
+      `otel.py` importer is quiet.
