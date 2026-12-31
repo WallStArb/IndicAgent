@@ -99,7 +99,7 @@ Deleted (local and origin) on the owner's ruling of 18:52 EST. Every tip is in `
 
 - `wip/0f-etf-direxion` 7022d7ecd (NOTE)
 - `wip/709-calendar-axis` 515fc0153 (NOTE)
-- `wip/753-grid-budget` 4e4178485 (NOTE). Todo 753 dropped 2026-12-31: the grid job ends in about 2 h 40 min (12-27, 12-28) against its 6 h cap. If it nears the cap again, rebuild from here: stop at a time budget, store a cursor, clear it when a crash finished no chunk.
+- `wip/753-grid-budget` 4e4178485 (NOTE). Todo 753 dropped 2026-12-31: the grid job ends in 2 h 40 min to 3 h 34 min (12-25 to 12-31) against its 6 h cap; the recheck is in todo 650. If it nears the cap again, rebuild from here: stop at a time budget, store a cursor, clear it when a crash finished no chunk.
 - `wip/457-passrule-loosening` 5488d753d (NOTE)
 - `wip/family1-wiring` e44d0e553 (NOTE)
 - `wip/head-quant-open-check` e1538367e (NOTE)

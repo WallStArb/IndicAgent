@@ -2,7 +2,7 @@ Status (landing note 2026-12-19): design record of todo 746 (closed 2026-12-31, 
 
 # The K-head determinism proof: design for todo 746
 
-Status: design draft by indicagent-0f for the lead, 2026-12-10. Nothing is built, no ledger entry is drafted, and the owner rules on the mechanism before it lands. It makes the recommendation of `docs/plans/2026-12-05-determinism-proof-after-the-frozen-verdict-void.md` ("capture first, rebuild to verify") concrete for the slot K landing (T9b S0 streaming, 442 plan 2, short interest, 747 tasks 5 and 6; `docs/plans/archive/2026-12-10-slot-k-runbook.md`).
+Status: design draft by indicagent-0f for the lead, 2026-12-10. Nothing is built, no ledger entry is drafted, and the owner rules on the mechanism before it lands. It makes the recommendation of the 2026-12-05 comparison (deleted 2026-12-31, `git show 257c90429:docs/plans/2026-12-05-determinism-proof-after-the-frozen-verdict-void.md`; "capture first, rebuild to verify") concrete for the slot K landing (T9b S0 streaming, 442 plan 2, short interest, 747 tasks 5 and 6; `docs/plans/archive/2026-12-10-slot-k-runbook.md`).
 
 ## What has to be proved
 
