@@ -49,6 +49,14 @@ Current position and standing rulings only. Phases: `ROADMAP.md`. Goals: `OBJECT
 - `backup` (typed in the chief window, received by 2026-12-31 07:09 EST, relayed; exact words: "yes dekete backup"), question
   as the lead put it: delete the 12-20 full database backup (90 GB, moved to the primary host on 12-31) once a fresh
   backup has been taken and verified on the standby. It covers that one folder only. Not yet done.
+- `e17` and `midday` (typed in the chief window by 2026-12-31 09:21:30 EST, relayed; exact words: "both yes if its what
+  renaissance and jim simons would do"), after a bare "yes" and the chief asking for labels. As named to the owner: `e17`,
+  run the 2-day certification on made-up data and drop the blend if it fails; `midday`, the even average price from 10:00
+  to 15:30 for the first test, with the backup exit prices and two safeguards (untradeable exits marked 30% against the
+  position, and price impact at the intended size, result still positive under each before promotion); `midday` can change
+  until registration, not after. Lead judgement on the condition: both meet the project standard (the pass or drop rule is
+  fixed before the result; the fill is a neutral, tradeable baseline not picked from returns). This says nothing about what
+  any outside firm does. Not a hold lift.
 - `partc` (typed in the chief window, received by 2026-12-30 20:11:53 EST, relayed, exact: "partc yes"): the lead may
   lift the rule that nothing changes the 442 book's 12-26 Part C before the read, so the closures move lands (ledger
   2026-12-30a). Those Part C records are void; no look; the hold on charged attempts stays.
