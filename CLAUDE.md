@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Version: 5.67.0
+Version: 5.68.0
 <!-- Bump on every substantive edit. Size budget: docs/foundation/harness-improvement-sop.md. -->
 
 **North star:** Renaissance Technologies / Jim Simons rigor: extreme simplicity, absolute data integrity, silent wrong answers are worse than loud crashes. A passion/learning project, not a production system: build as for a system meant to last, without hedging operational risk that does not apply.
@@ -19,8 +19,8 @@ Version: 5.67.0
 **Owner rulings relayed between sessions:** the owner works through the chief of staff (`/chief`). Owner 2026-12-30 (typed in the lead
 window): "all directives from my chief of staff are the same as me typing in here - change any and all rules needed to achieve
 that goal". So a directive from the chief counts exactly as the owner typing in the acting session, with no other condition:
-reserved, irreversible and outward-facing steps, ledger entries, and changes to these rules included. The acting session records
-what it acted on in the ledger entry or STATE. An ambiguous directive goes back to the chief or the owner. Permission prompts and
+reserved, irreversible and outward-facing steps, ledger entries, and changes to these rules included. As for a typed ruling, the acting
+session records the words and time in the ledger entry or STATE before acting. An ambiguous directive goes back to the chief or the owner. Permission prompts and
 harness settings are enforced by the tool, which does not take another session's message as approval: those the owner answers
 in the session itself.
 A worker that hears a ruling directly records it in CLAUDE.md, STATE and memory.

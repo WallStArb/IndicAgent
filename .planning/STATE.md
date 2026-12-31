@@ -40,8 +40,9 @@ Current position and standing rulings only. Phases: `ROADMAP.md`. Goals: `OBJECT
 - `ban`, step as described: a strategy assembled from past results on the 2003 to 2025 data gets no pass on those years
   and is tested only on new data going forward; strategies built from published research or inputs, the daily blend
   included, are tested as today; loosening it later needs the owner. Ledger entry owed (reviewed).
-- `materiality` (the CLAUDE.md goal line sentence): ruled yes in the same words; the lead asks for it typed in the lead
-  window before editing CLAUDE.md.
+- `materiality` (the CLAUDE.md goal line sentence): ruled yes in the same words; typed in the lead window the same day
+  and added to CLAUDE.md (5.67.0).
+- Chief directives (typed in the lead window 2026-12-30): they count as the owner typing in the acting session (CLAUDE.md).
 - Unmerged branches (typed in the chief window 2026-12-30 18:52 EST, relayed; exact words: "cleanup allbthe unmerged get
   this right"), step as described: the lead decides every unmerged branch, needed work is tested and merged, ideas get a
   short note, the rest is deleted here and on GitHub; 442 needs and today's work stay. Landing list: todo 863.

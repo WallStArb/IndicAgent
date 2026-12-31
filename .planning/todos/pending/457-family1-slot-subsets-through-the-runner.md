@@ -67,6 +67,8 @@ own 96 checks (16 gating cells x 2 members x 3 levels, bound quantile 1 - 0.01 /
 77 / 24 / 8; a configuration oversized by 6 percent passes with probability 0.66 instead of 0.44 (5.5 percent: 0.94
 against 0.87); false failure of one sound configuration 0.0064 instead of 0.019, of any of seven 0.044 against 0.124.
 Scope is this battery only.
+  Caveat to carry with the question: the figures treat checks as independent; shared panels make them positively
+  dependent, so real rates differ.
 
 Landing window: the rule in `PRIORITIES.md`; never between Part C and the read, and before the intraday measure (824 moves
 `ic_measure` keys). 820 now lands alone first, so this lands on top of it. Owed at landing: an independent re-check of

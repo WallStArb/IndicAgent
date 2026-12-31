@@ -17,8 +17,7 @@ tested. Each landing passes the Done-Coding SOP, and the branch is deleted after
 - [ ] `wip/hq-442-cost-correction` (6a8ab0de9; 442, 437). Fix line 91 first: the window price is the mean of minute
       closes from raw minute bars (ruling 12-28 14:10), not of 5-minute closes. Docs only. Main's half-spread table is wrong.
 - [ ] `wip/hq-858-revision` (eb16814df; 858, gates the next feature rebuild). Docs only.
-- [ ] `wip/hq-overlap-screen` (915254f09; 442, 847). Targeted tests and lint; no suite record for that head. Then
-      `backup/hq-overlap-6b55d1a9c` goes too.
+- [ ] `wip/hq-overlap-screen` (915254f09; 442, 847). Targeted tests and lint; no suite record for that head. 
 - [ ] `wip/166a8e-650-heldcount-1226` (acbd52b6b; 650). Report the sessions the selection gate drops. Review owed.
 - [ ] `wip/166a8e-846-t7` (0d552c9bb; 846). The csv only: the 130 withdrawn events of ledger 25c, as a record or as the
       fixture of the open `massive_dividends_v2` fix (the merge conflicts). Keep its worktree until the 442 read.
@@ -38,6 +37,9 @@ tested. Each landing passes the Done-Coding SOP, and the branch is deleted after
 
 ## After the 442 read
 
+`457-824-rebased-1223`, `166a8e-dividend-step6`, `dividend-scoring` and `184-batch-prebuilt` were removed from GitHub on
+2026-12-30; restore from `~/backups/backed-out-20261230.bundle` (refs/keep/<sha>): 9185d87c6, 2dedfafc0, c80e23ddd, a3562b395.
+
 - [ ] `wip/457-824-rebased-1223` (9185d87c6; 457, then 801 and 832). Re-check of the head, `tools/gate.py`, ledger
       disclosure; conflicts with the 442 rebuild in `spec.py`. About a day plus the proof run.
 - [ ] `wip/166a8e-dividend-step6` (2dedfafc0; 846 step 6, cannot be skipped). Migration 697 not applied. Review, suite,
@@ -45,4 +47,5 @@ tested. Each landing passes the Done-Coding SOP, and the branch is deleted after
 - [ ] `wip/dividend-scoring` (c80e23ddd; 846 step 4). Review owed; V5 is expected to fail, so a note may do instead.
 - [ ] `wip/827-dead-code-1224`, part two: `load_scrub_params` and `open_batch_sync`/`close_batch_sync` (feature rebuild
       closure).
+- [ ] `wip/184-batch-prebuilt` (a3562b395; 184-13 and 184-14): land or drop when phase 184 is scheduled.
 - [ ] Todo 833: see the private runbook.
