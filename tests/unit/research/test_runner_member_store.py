@@ -41,7 +41,7 @@ def test_the_book_test_on_the_store_equals_the_in_memory_stack(
     stored = _store(null_book["stack"], tmp_path / "s")
     book = _book(_family(), combiner=_combiner(min_members=nb.spec_for(_CELL).min_members))
     combiner = runner_mod._stored_combiner(
-        runner_mod._combiner(book, [], 1, nb.HORIZON), block_rows
+        runner_mod._combiner(book, [], 1, nb.SPAN_HORIZON), block_rows
     )
     got, series_g, fields_g = runner_mod._book_test(
         book,

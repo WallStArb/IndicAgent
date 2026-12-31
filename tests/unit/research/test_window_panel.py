@@ -9,6 +9,7 @@ import pytest
 
 from src.intelligence.research import dividends, guards, runner, transforms
 from src.intelligence.research import panel as panel_mod
+from src.intelligence.research.spec import TargetWindow
 from src.intelligence.research.window_target import target_span
 
 _N, _M, _WAIT, _H = 40, 3, 2, 2
@@ -85,7 +86,7 @@ def test_the_causality_probe_needs_the_whole_span():
     span = target_span(_H, _WAIT)
     guards.causality_probe(fwd, panel, rows, seed=0, reach=span)
     with pytest.raises(Exception):
-        guards.causality_probe(fwd, panel, rows, seed=0, reach=span - 2)
+        guards.causality_probe(fwd, panel, rows, seed=0, reach=span - 1)
 
 
 def test_the_loadings_lag_behind_the_exit_wait(monkeypatch):
@@ -98,3 +99,20 @@ def test_the_loadings_lag_behind_the_exit_wait(monkeypatch):
     monkeypatch.setattr(transforms, "residual_returns", record)
     _target(_panel())
     assert seen["horizon"] == _H + _WAIT
+
+
+def test_the_panel_is_refused_over_a_ceiling_and_records_what_it_found():
+    window = TargetWindow(
+        rule="session_window",
+        min_bar_share=0.2,
+        exit_wait_sessions=_WAIT,
+        max_late_exit_share=0.005,
+    )
+    spec = SimpleNamespace(horizon=_H, panel=SimpleNamespace(target_window=window))
+    out = runner._window_availability(spec, _panel())
+    assert out.manifest["window_availability"]["by_year"]["2000"]["late_exit_share"] == 0.0
+    panel = _panel()
+    w, close = panel.window_price.copy(), panel.close.copy()
+    w[10 : 10 + _WAIT, 0] = close[10 : 10 + _WAIT, 0] = np.nan
+    with pytest.raises(runner.RunRefused, match="late exit share"):
+        runner._window_availability(spec, dataclasses.replace(panel, window_price=w, close=close))

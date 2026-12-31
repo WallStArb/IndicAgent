@@ -80,12 +80,19 @@ class TargetWindow(BaseModel):
     """The book's target on the session window price (todo 442; lead rulings 2026-12-30,
     research/window_target.py). min_bar_share: a name-day with fewer of the window's 5m bars has
     no price. exit_wait_sessions: how far a missing exit price waits; it adds to the target's
-    span (FamilySpec.span_horizon)."""
+    span (FamilySpec.span_horizon). The two ceilings are availability limits per year
+    (window_target.over_ceiling); a counted run needs max_unpriced_share declared."""
 
     model_config = _STRICT
     rule: Literal["session_window"]
     min_bar_share: float = Field(gt=0, le=1)
     exit_wait_sessions: int = Field(ge=0)
+    max_late_exit_share: float = Field(gt=0, le=1)
+    max_unpriced_share: float | None = Field(default=None, gt=0, le=1)
+
+    def target(self) -> dict:
+        """The fields that define the target, which a book shares with its certificate."""
+        return self.model_dump(include={"rule", "min_bar_share", "exit_wait_sessions"})
 
 
 class Eligibility(BaseModel):

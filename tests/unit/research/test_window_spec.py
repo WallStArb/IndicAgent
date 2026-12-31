@@ -12,7 +12,9 @@ _PANEL = dict(
     start="2007-05-01",
     end_exclusive="2025-12-01",
 )
-_WINDOW = dict(rule="session_window", min_bar_share=0.2, exit_wait_sessions=5)
+_WINDOW = dict(
+    rule="session_window", min_bar_share=0.2, exit_wait_sessions=5, max_late_exit_share=0.005
+)
 
 
 def test_a_daily_panel_may_declare_the_window_target():

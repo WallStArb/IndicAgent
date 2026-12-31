@@ -58,6 +58,12 @@ from src.intelligence.research.timing_persistence import persistent_book_timing
 RIDGE_WINDOW_SESSIONS = 252
 RIDGE_REFIT_SESSIONS = 21
 HORIZON = 5
+# The registered target (todo 442; lead rulings 2026-12-30): the session window price, whose exit
+# may wait 5 sessions. The cells' returns stay open to open (no measurable change in the null
+# rate, note logs/lead/window-target-null-1230.md, which did not simulate late exits); the purge,
+# embargo and E17 memory take the wait.
+TARGET_WINDOW = {"rule": "session_window", "min_bar_share": 0.2, "exit_wait_sessions": 5}
+SPAN_HORIZON = HORIZON + TARGET_WINDOW["exit_wait_sessions"]
 MEMBERS = (
     199  # the plan's declared set: the default of a cell and the fallback of `active_member_set`
 )
@@ -324,7 +330,7 @@ def spec_for(sc: CombinedScenario) -> MultiInputRidgeSpec:
     return MultiInputRidgeSpec(
         window_rows=RIDGE_WINDOW_SESSIONS,
         refit_rows=RIDGE_REFIT_SESSIONS,
-        embargo=HORIZON + 1,
+        embargo=SPAN_HORIZON + 1,
         lambda_grid=LAMBDA_GRID,
         inner_blocks=INNER_BLOCKS,
         min_obs_fraction=MIN_OBS_FRACTION,
@@ -339,7 +345,7 @@ def cell_memory_sessions(sc: CombinedScenario) -> int:
     return book_memory(
         [sc.max_member_memory],
         [sc.max_member_memory],
-        HORIZON,
+        SPAN_HORIZON,
         spec_for(sc),
         HorizonRule(),
         1,
@@ -511,7 +517,10 @@ def simulate_detail(sc: CombinedScenario, seed: int) -> dict[str, tuple[float, f
             stack, target, vol, trade, combiner=spec, **common
         ).timing.hac
         fold = SignFold(
-            RIDGE_WINDOW_SESSIONS, RIDGE_REFIT_SESSIONS, HORIZON + 1, refit_anchor=_REFIT_ANCHOR
+            RIDGE_WINDOW_SESSIONS,
+            RIDGE_REFIT_SESSIONS,
+            SPAN_HORIZON + 1,
+            refit_anchor=_REFIT_ANCHOR,
         )
         arms["report_equal_infold"] = book_timing(
             stack,
@@ -536,6 +545,7 @@ def certified_inputs() -> dict:
     """The member count and the cell's L the certificate binds (the active member set)."""
     ms = active_member_set()
     return {
+        "target_window": dict(TARGET_WINDOW),
         "members": ms.members,
         "max_member_memory": ms.max_member_memory,
         "memory_sessions": cell_memory_sessions(
@@ -601,6 +611,10 @@ def inputs_mismatch(spec) -> list[str]:
                 f"(missing {missing[:5]}, extra {extra[:5]}, or out of the set's order)"
             )
         out += [r for m in spec.members if (r := member_route_mismatch(m, memory)) is not None]
+    window = spec.panel.target_window
+    declared = None if window is None else window.target()
+    if declared != TARGET_WINDOW:
+        out.append(f"target_window: spec has {declared}, battery has {TARGET_WINDOW}")
     c = spec.construction
     checks = {
         "construction": (CONSTRUCTION, c.name),

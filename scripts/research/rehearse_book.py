@@ -764,7 +764,7 @@ async def preflight_memory(book: BookSpec, family: FamilySpec, ctx: runner.RunCo
         m,
         len(family.members),
         family.panel.bars_per_session,
-        family.horizon,
+        family.span_horizon,
         ctx,
         s0_names=basis["universe"],
         s0_read=(basis["chunk"], basis["column_block"]),

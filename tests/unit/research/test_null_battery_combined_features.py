@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 
 from src.intelligence.research import null_battery_combined_features as nb
+from src.intelligence.research.spec import TargetWindow
 
 _SMALL = dict(sessions=900, names=25, members=10, max_member_memory=10)
 
@@ -77,7 +78,7 @@ def test_a_path_built_member_reads_returns_up_to_t_minus_one_only() -> None:
 
 
 def test_the_book_arm_is_scored_on_the_669_statistic_at_the_declared_L(monkeypatch) -> None:
-    assert nb.cell_memory_sessions(nb.CombinedScenario("x")) == 1164 + 5 + 258
+    assert nb.cell_memory_sessions(nb.CombinedScenario("x")) == 1164 + 10 + 263
     seen: dict = {}
     real = nb.persistent_book_timing
 
@@ -130,7 +131,9 @@ def test_the_old_set_is_the_199_members_at_memory_1164_with_no_resolved_file() -
     assert (nb.LEGACY_MEMBER_SET.members, nb.LEGACY_MEMBER_SET.max_member_memory) == (199, 1164)
     for sc in nb.scenarios(nb.LEGACY_MEMBER_SET):
         assert (sc.members, sc.max_member_memory) == (199, 1164)
-    assert nb.cell_memory_sessions(nb.scenarios(nb.LEGACY_MEMBER_SET)[0]) == 1427  # 1164 + 5 + 258
+    assert (
+        nb.cell_memory_sessions(nb.scenarios(nb.LEGACY_MEMBER_SET)[0]) == 1437
+    )  # 1164 + span 10 + training 263
 
 
 def test_a_larger_member_set_flows_into_every_cell_and_the_admission_check(monkeypatch) -> None:
@@ -142,6 +145,7 @@ def test_a_larger_member_set_flows_into_every_cell_and_the_admission_check(monke
     assert len(taus) == 240 and set(taus) == {1, 5, 20, 60, 200}
     assert set(nb._taus(cells[2])) == {200}  # cfr_slow stays tau 200 at any count
     assert nb.certified_inputs() == {
+        "target_window": nb.TARGET_WINDOW,
         "members": 240,
         "max_member_memory": 1500,
         "memory_sessions": nb.cell_memory_sessions(cells[0]),
@@ -326,8 +330,15 @@ def _family_spec(columns=_COLUMNS):
         }
     )
     scoring = spec.scoring.model_copy(update={"warmup_sessions": nb._WARMUP_SESSIONS})
+    window = TargetWindow(**nb.TARGET_WINDOW, max_late_exit_share=0.005)
+    panel = spec.panel.model_copy(update={"target_window": window})
     return spec.model_copy(
-        update={"members": members, "construction": construction, "scoring": scoring}
+        update={
+            "panel": panel,
+            "members": members,
+            "construction": construction,
+            "scoring": scoring,
+        }
     )
 
 

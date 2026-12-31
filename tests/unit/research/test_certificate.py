@@ -178,7 +178,7 @@ def test_required_cells_for_ridge_multi_are_the_gating_cells():
 
 def test_a_ridge_multi_book_of_another_width_or_reach_is_refused():
     assert {"members", "max_member_memory", "memory_sessions"} <= set(MULTI_RIDGE)
-    assert MULTI_RIDGE["members"] == 199 and MULTI_RIDGE["memory_sessions"] == 1427
+    assert MULTI_RIDGE["members"] == 199 and MULTI_RIDGE["memory_sessions"] == 1437
     for key, value in (("members", 240), ("memory_sessions", 1600), ("max_member_memory", 1500)):
         other = {**MULTI_RIDGE, key: value}
         refusal = cert.fitted_book_refusal("ridge_multi", None, "real", MULTI_GOOD, FP, other)

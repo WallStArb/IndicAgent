@@ -72,6 +72,7 @@ from src.intelligence.research import (
     synthetic,
     synthetic_members,
     transforms,
+    window_target,
 )
 from src.intelligence.research import panel as panel_mod
 from src.intelligence.research import recipe as recipe_mod
@@ -1075,7 +1076,9 @@ def _ridge_multi_settings(
         bps,
         book.construction.vol_window_sessions,
     )
+    window = spec.panel.target_window
     return {
+        "target_window": None if window is None else window.target(),
         "members": len(spec.members),
         "max_member_memory": max(sessions),
         "memory_sessions": mem.sessions,
@@ -1860,6 +1863,32 @@ def _check_prices(panel: Panel) -> None:
             )
 
 
+def _window_availability(spec: FamilySpec, panel: Panel) -> Panel:
+    """What the exit rule does to this panel, recorded in its manifest and refused over the
+    spec's ceilings (todo 442; availability only, no return is read)."""
+    window = spec.panel.target_window
+    member = np.ones(panel.close.shape, dtype=bool) if panel.member is None else panel.member
+    report = window_target.availability(
+        panel.window_price,
+        panel.close,
+        member,
+        snapshot.session_dates(panel),
+        horizon=spec.horizon,
+        exit_wait=window.exit_wait_sessions,
+        dollar_volume=panel.dollar_volume,
+        symbols=panel.symbols,
+    )
+    over = window_target.over_ceiling(
+        report, late=window.max_late_exit_share, unpriced=window.max_unpriced_share
+    )
+    unreachable = {y: r["no_exit"] for y, r in report["by_year"].items() if r["no_exit"]}
+    if unreachable:
+        over.append(f"entries with no exit price at all, which cannot happen: {unreachable}")
+    if over:
+        raise RunRefused(f"the window target is refused: {over}; availability {report}")
+    return dataclasses.replace(panel, manifest={**panel.manifest, "window_availability": report})
+
+
 def _prepare_panel(
     spec: FamilySpec,
     source: Panel,
@@ -1909,6 +1938,8 @@ def _prepare_panel(
         )
     elif source.window_price is not None:
         raise RunRefused("the panel carries window_price and the spec declares no target_window")
+    if spec.panel.target_window is not None:
+        source = _window_availability(spec, source)
     transform = transforms.resolve(spec.panel.transform)
     probe = None if transform.probe is None else _sub_panel(source, spec.guards.s1_probe_sessions)
     return transform.apply(source, source_hash), probe
@@ -2029,6 +2060,10 @@ async def _load_panel(spec: FamilySpec, ctx: RunContext) -> tuple[Panel, str, st
         "universe_exclusion": (
             (manifest.get("membership") or {}).get("exclusion"),
             spec.panel.universe_exclusion,
+        ),
+        "min_bar_share": (
+            (manifest.get("window_price") or {}).get("min_bar_share"),
+            (None if spec.panel.target_window is None else spec.panel.target_window.min_bar_share),
         ),
         "eligibility": (
             (manifest.get("membership") or {}).get("eligibility"),
@@ -2339,7 +2374,7 @@ async def run_family(
                 warmup_sessions=cfg.warmup_sessions,
                 memory_sessions=e17_memory(
                     memories[m.name].sessions,
-                    spec.horizon,
+                    spec.span_horizon,
                     bps,
                     spec.construction.vol_window_sessions,
                 ),
@@ -2821,6 +2856,9 @@ async def run_book(
         raise RunRefused(f"book families differ in horizon: {[f.horizon for f in families]}")
     fam0 = families[0]
     check_family_plant(families, book.power)  # before the ledger: a refusal is never charged
+    window = fam0.panel.target_window
+    if real and window is not None and window.max_unpriced_share is None:
+        raise RunRefused("a counted run needs target_window.max_unpriced_share declared")
     if real and fam0.panel.eligibility is not None:
         if book.position_limit is None or ctx.net_expectation is None:
             raise RunRefused(

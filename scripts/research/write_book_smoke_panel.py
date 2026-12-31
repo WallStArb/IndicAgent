@@ -140,6 +140,8 @@ def build(
         grid,
         closes_at=clock.closes_at(grid.timestamps, grid.valid, TF, grid.bars_per_session),
         manifest=manifest,
+        # a synthetic stand-in: a smoke reads no session_window_price
+        window_price=None if family.panel.target_window is None else grid.close.copy(),
     )
     arrays = {}
     for column in columns:

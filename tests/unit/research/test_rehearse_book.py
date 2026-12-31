@@ -21,11 +21,17 @@ from threadpoolctl import threadpool_limits
 from scripts.research import rehearse_book as rb
 from scripts.research import run_spec
 from scripts.research import write_book_smoke_panel as wp
+from src.intelligence.research import null_battery_combined_features as nb
 from src.intelligence.research import panel as panel_mod
 from src.intelligence.research import recipe as recipe_mod
 from src.intelligence.research import runner, snapshot
 from src.intelligence.research.ledger import LedgerRefusal, PinnedRun, jsonable
-from src.intelligence.research.spec import LoadedSpec, PowerSpec, load_spec_from_file
+from src.intelligence.research.spec import (
+    LoadedSpec,
+    PowerSpec,
+    TargetWindow,
+    load_spec_from_file,
+)
 from src.intelligence.statistics.feature_coverage import SymbolCounts
 from tests.unit.research.test_run_spec_book import _real_ctx
 from tests.unit.research.test_runner_feature_spec import BLOCK, CONFIG
@@ -51,6 +57,10 @@ def loaded(family) -> LoadedSpec:  # noqa: F811 - the fixture
         signal_share=0.5,
     )
     # the battery certifies min_members 100; four members need a floor they can reach
+    window = TargetWindow(**nb.TARGET_WINDOW, max_late_exit_share=1.0, max_unpriced_share=1.0)
+    family = family.model_copy(
+        update={"panel": family.panel.model_copy(update={"target_window": window})}
+    )
     book = _book(family, combiner=_combiner(min_members=2)).model_copy(update={"power": power})
     fam = LoadedSpec("f.yaml", family, "", "f" * 64, "0" * 40)
     return LoadedSpec("b.yaml", book, "", "b" * 64, "0" * 40, families=(fam,))
@@ -91,7 +101,10 @@ def _split_first(panel):
         out[half:, 0] = np.nan
         return out
 
-    fields = {f: cut(getattr(panel, f)) for f in ("open", "close", "volume", "high", "low")}
+    fields = {
+        f: cut(getattr(panel, f))
+        for f in ("open", "close", "volume", "high", "low", "window_price")
+    }
     splits = [[name, str(panel.timestamps[half])[:10]]]
     manifest = panel.manifest | {"total_return": {"splits": splits}}
     return dataclasses.replace(panel, symbols=(*panel.symbols, name), manifest=manifest, **fields)
@@ -132,6 +145,11 @@ def rehearse_once(loaded, monkeypatch, tmp_path):
             panel,
             close=np.where(np.isfinite(panel.close), close, np.nan),
             open=np.where(np.isfinite(panel.open), close * np.exp(-0.4 * returns), np.nan),
+        )
+        priced = dataclasses.replace(
+            priced,
+            window_price=priced.close,
+            manifest={**priced.manifest, "target_window": fam.panel.target_window.model_dump()},
         )
         path = panel_mod.save(priced, tmp_path / f"panel{seed}", arrays)
         sources = runner.InputSources(path, tuple(priced.symbols), {})

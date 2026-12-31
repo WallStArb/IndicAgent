@@ -18,6 +18,10 @@ from __future__ import annotations
 
 import numpy as np
 
+# Dollar volume under which a name's late exits are printed on their own line (lead 2026-12-30).
+THIN_DOLLAR_VOLUME = 2_500_000.0
+SEGMENT = "~"  # dividends.SEGMENT_SEPARATOR: a total-return split names its later segment
+
 (
     ON_TIME,
     SAME_DAY_CLOSE,
@@ -66,3 +70,90 @@ def window_returns(
         ret[:rows] = np.where(filled, np.log(exit_price / entry), np.nan)
     branch[:rows] = np.where(filled, codes, NO_ENTRY)
     return ret, branch
+
+
+def availability(
+    window: np.ndarray,
+    close: np.ndarray,
+    member: np.ndarray,
+    dates: np.ndarray,
+    *,
+    horizon: int,
+    exit_wait: int,
+    dollar_volume: np.ndarray | None,
+    symbols: tuple[str, ...],
+) -> dict:
+    """What the exit rule does to the members' entries, by year: availability only, no return.
+
+    A last-close exit is split by why: the column is a total-return segment that ends, the name
+    trades again after the span (halted), or it never does (stopped). `late_exit_share` is the
+    entries that are really out later than due: waited for, or halted past the wait."""
+    branch = window_returns(window, close, horizon=horizon, exit_wait=exit_wait)[1]
+    n = len(dates)
+    rows = max(n - target_span(horizon, exit_wait), 0)
+    traded = np.isfinite(close)
+    # any close strictly after the span of row t
+    later = np.zeros(close.shape, dtype=bool)
+    seen = np.maximum.accumulate(traded[::-1], axis=0)[::-1]
+    later[:rows] = seen[target_span(horizon, exit_wait) : rows + target_span(horizon, exit_wait)]
+    ends = np.array(
+        [any(o == f"{_base(s)}{SEGMENT}{_part(s) + 1}" for o in symbols) for s in symbols]
+    )
+    last = branch == LAST_CLOSE
+    cases = {
+        "on_time": branch == ON_TIME,
+        "same_day_close": branch == SAME_DAY_CLOSE,
+        "delayed_close": branch == DELAYED_CLOSE,
+        "split_segment_end": last & ends,
+        "halted_trades_again": last & ~ends & later,
+        "stopped_trading": last & ~ends & ~later,
+    }
+    late = cases["delayed_close"] | cases["halted_trades_again"]
+    # the entry is the session after the signal row
+    entered = np.zeros(close.shape, dtype=bool)
+    entered[:rows] = member[:rows]
+    entry_priced = entered & (branch != NO_ENTRY)
+    thin = None if dollar_volume is None else dollar_volume < THIN_DOLLAR_VOLUME
+    years = dates.astype("datetime64[Y]").astype(int) + 1970
+
+    def share(hit: np.ndarray, of: np.ndarray) -> float | None:
+        total = int(of.sum())
+        return None if total == 0 else int((hit & of).sum()) / total
+
+    by_year = {}
+    for year in np.unique(years):
+        here = (years == year)[:, None]
+        of = entry_priced & here
+        held = member & traded & here
+        by_year[str(year)] = {
+            "entered": int(of.sum()),
+            "no_entry_share": share(branch == NO_ENTRY, entered & here),
+            "no_exit": int(((branch == NO_EXIT) & of).sum()),
+            "exits": {name: int((hit & of).sum()) for name, hit in cases.items()},
+            "late_exit_share": share(late, of),
+            "late_exit_share_under_thin_floor": None if thin is None else share(late, of & thin),
+            "member_days_without_window_price": share(~np.isfinite(window), held),
+        }
+    return {"by_year": by_year}
+
+
+def over_ceiling(report: dict, *, late: float, unpriced: float | None) -> list[str]:
+    """The years that break the spec's declared ceilings (`unpriced` None: not yet declared)."""
+    out = []
+    for year, row in report["by_year"].items():
+        if (row["late_exit_share"] or 0.0) > late:
+            out.append(f"{year}: late exit share {row['late_exit_share']:.4f} over {late}")
+        missing = row["member_days_without_window_price"] or 0.0
+        if unpriced is not None and missing > unpriced:
+            out.append(
+                f"{year}: {missing:.4f} of member days without a window price, over {unpriced}"
+            )
+    return out
+
+
+def _base(symbol: str) -> str:
+    return symbol.split(SEGMENT)[0]
+
+
+def _part(symbol: str) -> int:
+    return int(symbol.split(SEGMENT)[1]) if SEGMENT in symbol else 0

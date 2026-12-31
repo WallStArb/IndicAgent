@@ -29,7 +29,7 @@ from src.intelligence.research.runner import (
     RunContext,
     RunRefused,
 )
-from src.intelligence.research.spec import CombinerSpec, parse_spec_text
+from src.intelligence.research.spec import CombinerSpec, TargetWindow, parse_spec_text
 from tests.unit.research.test_runner_feature_spec import (
     CONFIG,
     feature_in,
@@ -67,7 +67,11 @@ def _family(columns=COLUMNS, *, horizon: int = nb.HORIZON, **member_kw):
     scoring = spec.scoring.model_copy(
         update={"warmup_sessions": nb._WARMUP_SESSIONS, "timing_statistic": "e17_persistent"}
     )
-    return spec.model_copy(update={"construction": construction, "scoring": scoring})
+    window = TargetWindow(**nb.TARGET_WINDOW, max_late_exit_share=0.005, max_unpriced_share=1.0)
+    panel = spec.panel.model_copy(update={"target_window": window})
+    return spec.model_copy(
+        update={"panel": panel, "construction": construction, "scoring": scoring}
+    )
 
 
 def _combiner(**overrides) -> CombinerSpec:
@@ -608,7 +612,7 @@ def test_the_book_builds_the_cells_combiner():
     book = _book(family)
     assert runner_mod._combiner_kind(book) == "ridge_multi"
     assert runner_mod._combiner_features(book) == ()
-    built = runner_mod._combiner(book, [], 1, nb.HORIZON)
+    built = runner_mod._combiner(book, [], 1, nb.SPAN_HORIZON)
     assert isinstance(built, MultiInputRidgeSpec)
     assert built == nb.spec_for(nb.CombinedScenario("certified", members=nb.MIN_MEMBERS))
     assert built.refit_anchor == date(2004, 1, 2)
@@ -670,7 +674,7 @@ def _runner_book_test(null_book):
         null_book["target"],
         null_book["vol"],
         null_book["trade"],
-        combiner=runner_mod._combiner(book, [], 1, nb.HORIZON),
+        combiner=runner_mod._combiner(book, [], 1, nb.SPAN_HORIZON),
         bps=1,
         warmup_sessions=book.scoring.warmup_sessions,
         memory_sessions=null_book["memory"],

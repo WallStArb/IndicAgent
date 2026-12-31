@@ -510,6 +510,7 @@ def _late_event_case():
         open=walk,
         close=walk * 1.001,
         volume=np.ones((12, 2)),
+        window_price=walk,
     )
     span = {"covered_from": date(2024, 1, 1), "covered_to": date(2024, 1, 12)}
     event = {"ex_date": date(2024, 1, 4), "dividend_yield": 0.5, "declared_on": date(2024, 1, 5)}
