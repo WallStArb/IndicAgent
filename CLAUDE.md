@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Version: 5.68.0
+Version: 5.68.1
 <!-- Bump on every substantive edit. Size budget: docs/foundation/harness-improvement-sop.md. -->
 
 **North star:** Renaissance Technologies / Jim Simons rigor: extreme simplicity, absolute data integrity, silent wrong answers are worse than loud crashes. A passion/learning project, not a production system: build as for a system meant to last, without hedging operational risk that does not apply.
@@ -55,7 +55,7 @@ Dashboard: `cd dashboard && npx tsc --noEmit && npm run lint && npm test`; after
 ## Architecture
 
 **Stack:** Python 3.14 (CI lint 3.13), TimescaleDB, Redpanda, Docker Compose + systemd, FastAPI, Next/React/TypeScript dashboard (`dashboard/`).
-**Pipeline (v3.5, E18):** `ingest (Massive archive + Alpaca -> ohlcv_raw -> market_data_ohlcv) -> feature (feature_vectors, market_regimes) -> measure (ic_measure) -> research (S0 panel -> S1 target -> S2 families -> S3 guards -> S7 combiner -> construction rule -> S8 book test; the S6 ledger is the sole writer of research_run) -> frozen book -> forward runner (BookTracker/BookPositionWriter, sealed shadow; not built, phase 188 deferred) -> capital`. The v2.x I1-I8 path (`src/intelligence/CLAUDE.md`) and the old ensemble, `ic_engine`, alpha-publisher and forward-returns chain are deleted: build nothing on them.
+**Pipeline (v3.5, E18):** `ingest (Massive archive + Alpaca -> ohlcv_raw -> market_data_ohlcv) -> feature (feature_vectors, market_regimes) -> measure (ic_measure) -> research (S0 panel -> S1 target -> S2 families -> S3 guards -> S7 combiner -> construction rule -> S8 book test; the S6 ledger is the sole writer of research_run) -> frozen book -> forward runner (BookTracker/BookPositionWriter, sealed shadow; not built; phase 188's minimum slice is active, todo 745; its capital part waits for a confirmed book) -> capital`. The v2.x I1-I8 path (`src/intelligence/CLAUDE.md`) and the old ensemble, `ic_engine`, alpha-publisher and forward-returns chain are deleted: build nothing on them.
 **Service DAG:** registry `production/dag_manifest.yaml`; live state `systemctl list-units --all | grep indicagent` (oneshot batch units are `inactive (dead)` between runs); Grafana `:3001`. No streaming path: data arrives by nightly batch backfill.
 
 ## Core runtime
