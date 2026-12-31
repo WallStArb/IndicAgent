@@ -52,6 +52,15 @@ def _in_order[T: (str, date)](keys: list[T]) -> bool:
     return all(a < b for a, b in pairwise(keys))
 
 
+def _loss_z(breach_rate: float) -> float:
+    """A quarter of the breach rate in the upper tail; 2.81 at 1 percent (ruling 1)."""
+    return NormalDist().inv_cdf(1 - breach_rate / 4)
+
+
+def _loss_limit(z: float, sigma_lr: float, horizon: int) -> float:
+    return z * sigma_lr * math.sqrt(horizon)
+
+
 class _Frozen(BaseModel):
     model_config = ConfigDict(
         extra="forbid", strict=True, frozen=True, allow_inf_nan=False, hide_input_in_errors=True
@@ -181,6 +190,19 @@ class FreezeRecord(_FreezeFacts):
     # The drawdown from peak that latches the breach flag (ruling 1 of 188-CONTEXT).
     loss_limit: float = Field(gt=0)
 
+    @model_validator(mode="after")
+    def _derived(self) -> Self:
+        """The stored values agree with each other; no calendar is read."""
+        if self.forward_start <= self.freeze_session:
+            raise ValueError("the forward start is not after the freeze")
+        limit = _loss_limit(self.loss_z, self.loss.sigma_lr, self.loss_horizon_sessions)
+        if not (
+            math.isclose(self.loss_z, _loss_z(self.loss.breach_rate), rel_tol=1e-9)
+            and math.isclose(self.loss_limit, limit, rel_tol=1e-9)
+        ):
+            raise ValueError("the stored loss limit does not follow from its own facts")
+        return self
+
     def promotion_blocks(self) -> tuple[str, ...]:
         """What in this record bars promotion. Empty is not permission: net expectation on the
         shrunk gross figure (ledger 2026-12-23b) and the loss-limit flag are judged elsewhere."""
@@ -243,12 +265,11 @@ class FreezeRequestRecord(_FreezeFacts):
         start = self._forward_start()
         # The forward start session itself holds no position yet.
         horizon = len(nyse_sessions(start, self.test_date)) - 1
-        # A quarter of the breach rate in the upper tail; 2.81 at 1 percent (ruling 1).
-        z = NormalDist().inv_cdf(1 - self.loss.breach_rate / 4)
+        z = _loss_z(self.loss.breach_rate)
         return FreezeRecord(
             **{name: getattr(self, name) for name in type(self).model_fields},
             forward_start=start,
             loss_horizon_sessions=horizon,
             loss_z=z,
-            loss_limit=z * self.loss.sigma_lr * math.sqrt(horizon),
+            loss_limit=_loss_limit(z, self.loss.sigma_lr, horizon),
         )

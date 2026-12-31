@@ -65,8 +65,8 @@ def test_a_late_row_with_weights_contributes_nothing():
 
 
 def test_a_single_missing_open_carries_the_last_value_and_is_counted():
-    opens = _opens(A=[100, 100, None, 98, 98], B=[10] * 5)
-    got = _check(_one_signal({"A": 1.0}), opens)
+    opens = _opens(A=[100, 100, None, 98, 98], C=[100] * 5)
+    got = _check(_one_signal({"A": 0.5, "C": 0.5}), opens)
     assert got.evaluated and not got.breached and got.n_carried == 1
 
 
@@ -78,11 +78,59 @@ def test_a_delisting_is_booked_at_the_frozen_return():
     assert not _check(rows, opens, limit=0.0601, delistings=gone).breached
 
 
-def test_a_session_without_any_price_is_not_evaluated_and_not_no_breach():
-    opens = _opens(A=[100, 100, None, 100, 100])
+def test_a_session_without_any_needed_price_is_not_evaluated_and_not_no_breach():
+    # B has a price that day, but the book does not hold B.
+    opens = _opens(A=[100, 100, None, 100, 100], B=[10] * 5)
     got = _check(_one_signal({"A": 1.0}), opens)
     assert (got.evaluated, got.breached) == (False, None)
     assert _check(_one_signal({"A": 1.0}), opens, already_breached=True).breached is True
+
+
+def test_a_session_without_prices_does_not_hide_a_breach_elsewhere():
+    for prices in ([100, 100, 10, 10, None], [100, 100, None, 10, 10]):
+        got = _check(_one_signal({"A": 1.0}), _opens(A=prices))
+        assert (got.evaluated, got.breached) == (False, True)
+
+
+def test_a_flat_book_needs_no_prices():
+    got = _check(_one_signal({}), {})
+    assert (got.evaluated, got.breached) == (True, False)
+
+
+@pytest.mark.parametrize("bad", [None, float("nan"), float("inf"), 0.0, -5.0])
+def test_a_bad_open_is_carried_and_neither_hides_nor_makes_a_breach(bad):
+    rows = _one_signal({"A": 0.5, "C": 0.5})
+    calm = _check(rows, _opens(A=[100, 100, bad, 100, 100], C=[100] * 5))
+    assert (calm.evaluated, calm.breached, calm.n_carried) == (True, False, 1)
+    fall = _check(rows, _opens(A=[100, 100, bad, 100, 100], C=[100, 100, 100, 10, 10]))
+    assert fall.breached
+
+
+def test_a_name_without_an_entry_open_is_not_bought_at_a_stale_price():
+    opens = _opens(A=[100, None, 50, 50, 50], C=[100] * 5)
+    got = _check(_one_signal({"A": 0.5, "C": 0.5}), opens)
+    assert (got.evaluated, got.breached, got.n_not_entered) == (True, False, 1)
+
+
+@pytest.mark.parametrize("delisting_return", [-1.0, -0.3])
+def test_a_name_delisted_before_its_entry_is_not_bought(delisting_return):
+    gone = {"A": DelistingRecord(last_session=START)}
+    got = _check(
+        _one_signal({"A": 0.5, "C": 0.5}),
+        _opens(A=[100], C=[100] * 5),
+        delistings=gone,
+        delisting_return=delisting_return,
+    )
+    assert (got.evaluated, got.breached, got.n_not_entered) == (True, False, 1)
+
+
+def test_a_delisting_held_by_two_tranches_books_both_once():
+    rows = _one_signal({"A": 1.0})
+    rows[DAYS[1]] = _row(DAYS[1], {"A": 1.0})
+    gone = {"A": DelistingRecord(last_session=DAYS[2])}
+    opens = _opens(A=[100] * 3)
+    assert _check(rows, opens, limit=0.399, delistings=gone, delisting_return=-1.0).breached
+    assert not _check(rows, opens, limit=0.401, delistings=gone, delisting_return=-1.0).breached
 
 
 def test_the_last_tranche_is_followed_to_its_exit():
@@ -93,10 +141,9 @@ def test_the_last_tranche_is_followed_to_its_exit():
     assert got.evaluated and got.breached
 
 
-def test_a_name_never_priced_refuses_without_its_name():
-    with pytest.raises(ValueError) as error:
-        _check(_one_signal({"QQXX": 1.0}), _opens(B=[10] * 5))
-    assert "QQXX" not in str(error.value)
+def test_a_name_never_priced_is_counted_and_not_bought():
+    got = _check(_one_signal({"A": 0.5, "C": 0.5}), _opens(C=[100] * 5))
+    assert (got.evaluated, got.breached, got.n_not_entered) == (True, False, 1)
 
 
 @pytest.mark.parametrize("limit", [0.0, -1.0, float("nan")])
@@ -112,5 +159,6 @@ def test_the_result_holds_no_profit():
         "breached",
         "n_sessions",
         "n_carried",
+        "n_not_entered",
         "n_late",
     }

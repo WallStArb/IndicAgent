@@ -10,10 +10,10 @@ confirmation reads signal rows only; the held book is for the loss limit.
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime, timedelta
-from functools import cached_property
+from datetime import UTC, date, datetime
+from functools import cached_property, lru_cache
 from types import MappingProxyType
 from typing import TypeGuard
 
@@ -24,8 +24,13 @@ from src.intelligence.forward.input_digest import table_digest
 
 # The holding period and the number of tranches are one number, fixed by the frozen book kind.
 _TRANCHES = 5
-# No five or six consecutive sessions span more calendar days than this.
-_WINDOW = timedelta(days=21)
+
+
+@lru_cache(maxsize=16)
+def _sessions_around(year: int) -> tuple[tuple[date, datetime], ...]:
+    """(session, open) of a year with a month either side, read from the calendar once."""
+    sessions = nyse_sessions(date(year - 1, 12, 1), date(year + 1, 1, 31))
+    return tuple((day, sessions[day][0]) for day in sorted(sessions))
 
 
 @dataclass(frozen=True)
@@ -63,8 +68,7 @@ class SignalRowRecord:
         is counted there instead."""
         if self.inputs_captured_at is None:
             return False
-        after = nyse_sessions(self.session + timedelta(days=1), self.session + _WINDOW)
-        entry_open, _ = after[min(after)]
+        entry_open = next(o for day, o in _sessions_around(self.session.year) if day > self.session)
         return self.inputs_captured_at >= entry_open
 
     @property
@@ -78,6 +82,7 @@ def held_weights(
     last_scored_session: date,
     rows: Mapping[date, SignalRowRecord],
     opens: Mapping[str, Mapping[date, float]],
+    not_entered: Collection[tuple[str, date]] = frozenset(),
 ) -> dict[str, float]:
     """The book's weights at the open of `day` by database symbol, each tranche drifted by its
     prices since entry.
@@ -85,9 +90,10 @@ def held_weights(
     `opens` are opens by database symbol on one price scale (splits applied by the caller, who also
     carries a missing price and books a delisting; a total loss is a price of 0). A flat, late or
     uncovered row is a zero tranche and still counts in the divisor. A session of the span without
-    a row refuses: it never ran, which is not flat. Before the forward start and after the last
+    a row refuses: it never ran, which is not flat. `not_entered` lists the (database symbol, entry
+    session) pairs that could not be bought; that name is absent from that tranche. Before the forward start and after the last
     scored signal there is no tranche, so the book ramps up and runs off."""
-    window = sorted(nyse_sessions(day - _WINDOW, day))
+    window = [session for session, _ in _sessions_around(day.year) if session <= day]
     if not window or window[-1] != day or day < forward_start:
         raise ValueError(f"{day} is not a session of the span from {forward_start}")
     held: dict[str, float] = {}
@@ -100,11 +106,13 @@ def held_weights(
         if not row.held:
             continue
         for segment, weight in row.weights.items():
-            prices = opens.get(row.db_symbols[segment], {})
+            symbol = row.db_symbols[segment]
+            if (symbol, entry) in not_entered:
+                continue
+            prices = opens.get(symbol, {})
             at_entry, now = prices.get(entry), prices.get(day)
             if not _usable(at_entry) or not at_entry or not _usable(now):
                 raise ValueError(f"a held name has no usable open on {entry} or {day}")
-            symbol = row.db_symbols[segment]
             held[symbol] = held.get(symbol, 0.0) + weight * (now / at_entry) / _TRANCHES
     return held
 

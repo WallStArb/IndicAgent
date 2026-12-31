@@ -8,9 +8,11 @@ prices were. No return, drawdown or distance to the limit leaves this module.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
+from itertools import pairwise
 
 from src.intelligence.bars.sessions import nyse_sessions
 from src.intelligence.forward.positions import SignalRowRecord, held_weights
@@ -27,13 +29,15 @@ class DelistingRecord:
 
 @dataclass(frozen=True)
 class LossLimitResult:
-    """`breached` is None when a session had no price at all and no earlier run had breached:
-    not evaluated is a different answer from no breach."""
+    """`evaluated` is False when on some session no name the book needed had an open. Then
+    `breached` is True if the other sessions show a breach and None if not: not evaluated is a
+    different answer from no breach. `n_not_entered` counts names that had no open to enter at."""
 
     evaluated: bool
     breached: bool | None
     n_sessions: int
     n_carried: int
+    n_not_entered: int
     n_late: int
 
 
@@ -52,57 +56,82 @@ def loss_limit_check(
     """Check the book from its forward start to the open of `through`.
 
     `opens` are by database symbol on one price scale: the caller applies splits by the rule of
-    188-02. A single missing open carries the last value and is counted."""
+    188-02. An open that is missing, zero, negative or not finite is no open. A held name without
+    one carries its last value and is counted; a name due to enter without one is not bought."""
     if not loss_limit > 0:  # NaN fails this too
         raise ValueError("the loss limit must be positive")
     sessions = sorted(nyse_sessions(forward_start, through))
-    n_late = sum(row.late for day, row in rows.items() if day in set(sessions))
-    names = {symbol for row in rows.values() if row.held for symbol in row.db_symbols.values()}
-    if any(not any(series.get(day) for series in opens.values()) for day in sessions):
-        return LossLimitResult(False, already_breached or None, len(sessions), 0, n_late)
-    marks, carried = _marks(names, opens, sessions, delistings, delisting_return)
+    n_late = sum(rows[day].late for day in sessions if day in rows)
+    entering = {
+        entry: set(rows[signal].db_symbols.values())
+        for signal, entry in pairwise(sessions)
+        if signal <= last_scored_session and signal in rows and rows[signal].held
+    }
+    real = {
+        symbol: {
+            day: price
+            for day, price in opens.get(symbol, {}).items()
+            if price is not None and math.isfinite(price) and price > 0
+            if symbol not in delistings or day <= delistings[symbol].last_session
+        }
+        for symbol in set().union(*entering.values())
+    }
+    not_entered = {
+        (symbol, entry)
+        for entry, names in entering.items()
+        for symbol in names
+        if entry not in real[symbol]
+    }
+    marks = {
+        symbol: _marks(series, sessions, delistings.get(symbol), delisting_return)
+        for symbol, series in real.items()
+    }
     total = peak = worst = 0.0
     n_carried = 0
-    for today, following in zip(sessions, sessions[1:], strict=False):
-        held = held_weights(today, forward_start, last_scored_session, rows, marks)
+    evaluated = True
+    held: dict[str, float] = {}  # over the interval that ends at `day`
+    previous = forward_start
+    for day in sessions:
         for symbol, weight in held.items():
-            now, after = marks[symbol][today], marks[symbol].get(following)
-            if after is None:
-                raise ValueError(f"a held name has no open or earlier value on {following}")
-            n_carried += (symbol, following) in carried
-            if now > 0:  # a total loss stays at zero
-                total += weight * (after / now - 1)
+            before = marks[symbol][previous]
+            if before > 0:  # a booked total loss stays at zero
+                total += weight * (marks[symbol][day] / before - 1)
         peak = max(peak, total)
         worst = max(worst, peak - total)
+        needed = {
+            symbol
+            for symbol in held.keys() | entering.get(day, set())
+            if symbol not in delistings or day <= delistings[symbol].last_session
+        }
+        n_carried += sum(day not in real[symbol] for symbol in held.keys() & needed)
+        if needed and not any(day in real[symbol] for symbol in needed):
+            evaluated = False
+        held = held_weights(day, forward_start, last_scored_session, rows, marks, not_entered)
+        previous = day
     breached = already_breached or worst >= loss_limit
-    return LossLimitResult(True, breached, len(sessions), n_carried, n_late)
+    return LossLimitResult(
+        evaluated=evaluated,
+        breached=breached if evaluated else breached or None,
+        n_sessions=len(sessions),
+        n_carried=n_carried,
+        n_not_entered=len(not_entered),
+        n_late=n_late,
+    )
 
 
 def _marks(
-    names: set[str],
-    opens: Opens,
+    real: Mapping[date, float],
     sessions: list[date],
-    delistings: Mapping[str, DelistingRecord],
+    gone: DelistingRecord | None,
     delisting_return: float,
-) -> tuple[dict[str, dict[date, float]], set[tuple[str, date]]]:
-    """Each name's value per session: its open, else its last value carried (listed in the second
-    result), else after its last session the frozen delisting value. Before a first open: absent."""
-    marks: dict[str, dict[date, float]] = {}
-    carried: set[tuple[str, date]] = set()
-    for symbol in names:
-        series, gone = opens.get(symbol, {}), delistings.get(symbol)
-        value: float | None = None
-        ended = False
-        marks[symbol] = {}
-        for day in sessions:
-            if gone is not None and day > gone.last_session:
-                if value is not None and not ended:
-                    value *= 1 + delisting_return
-                ended = True
-            elif series.get(day) is not None:
-                value = series[day]
-            elif value is not None:
-                carried.add((symbol, day))
-            if value is not None:
-                marks[symbol][day] = value
-    return marks, carried
+) -> dict[date, float]:
+    """One name's value per session: its open, else its last value; after its last session, that
+    value with the frozen delisting return applied once. Absent before its first open."""
+    marks: dict[date, float] = {}
+    value: float | None = None
+    for day in sessions:
+        value = real.get(day, value)
+        if value is not None:
+            ended = gone is not None and day > gone.last_session
+            marks[day] = value * (1 + delisting_return) if ended else value
+    return marks

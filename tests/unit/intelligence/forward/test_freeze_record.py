@@ -202,6 +202,14 @@ def test_a_stored_record_never_asks_the_calendar_again(monkeypatch):
     assert FreezeRecord.model_validate_json(stored).promotion_blocks() == ()
 
 
+@pytest.mark.parametrize(
+    "change", [{"loss_limit": 1e9}, {"loss_z": 1.0}, {"forward_start": date(2020, 1, 2)}]
+)
+def test_a_stored_record_that_contradicts_itself_refuses(change):
+    with pytest.raises(ValidationError):
+        FreezeRecord.model_validate({**_record().model_dump(), **change})
+
+
 def test_a_refusal_does_not_print_the_loss_sigma():
     with pytest.raises(ValidationError) as error:
         _record(loss={"sigma_lr": -0.0123, "breach_rate": 0.01})
