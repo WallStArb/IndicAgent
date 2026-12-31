@@ -112,6 +112,7 @@ def load_inputs(root: Path, grid: Path, mask_dir: Path) -> Inputs:
         "grid_sha256": masks.grid_hash(sessions, symbols),
         "shape": [len(sessions), len(symbols)],
         "horizon": nb.HORIZON,
+        "exit_wait_sessions": nb.TARGET_WINDOW["exit_wait_sessions"],
         "coverage_floor": nb.COVERAGE_FLOOR,
         "s0": s0,
     }

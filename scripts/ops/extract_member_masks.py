@@ -109,7 +109,7 @@ _S1_NOT_APPLIED = (
     "finite member"
 )
 TARGET_MASK_NOTE = (
-    "upper bound: tradeable 1d bar presence at the entry and exit opens, point-in-time membership "
+    "upper bound: tradeable 1d bar presence at the entry session, point-in-time membership "
     "at the decision session, S1 forward-target warm-up from presence and the coverage floor; "
     + _S1_NOT_APPLIED
 )
@@ -172,7 +172,7 @@ def s1_presence(
     min_rows: int = S1_MIN_SESSIONS,
 ) -> np.ndarray:
     """bool [n, m]: the cells `factors.residual_returns` leaves finite for a 1d return panel whose
-    finite cells are `present`; `lag` is 0 for bar returns and 1 + horizon for forward returns. A
+    finite cells are `present`; `lag` is 0 for bar returns and the target span for forward returns. A
     row counts for a name only when another name is present (the leave-one-out market). At each
     refit row p a name has loadings when `min_rows` rows count in [p-lag-window+1, p-lag]; they
     hold to the next refit, and rows before the first refit have none."""
@@ -187,6 +187,7 @@ def s1_presence(
 def s1_masks(
     bar_present: np.ndarray,
     horizon: int,
+    exit_wait: int,
     *,
     member: np.ndarray,
     window: int = S1_WINDOW_SESSIONS,
@@ -195,40 +196,46 @@ def s1_masks(
 ) -> tuple[np.ndarray, np.ndarray]:
     """(residual bar, residual forward target) availability, bool [n, m], from bar presence. S1
     sees a name's prices from its first membership session on (`runner._s1_input`), so a bar
-    return at t needs bars at t and t-1, and a forward return bars at t+1 and t+horizon+1, all on
-    seen sessions."""
+    return at t needs bars at t and t-1, and a forward return an entry bar at t+1 on a seen
+    session: a missing exit takes a later or earlier price (research/window_target)."""
     held = bar_present & np.maximum.accumulate(member, axis=0)
     n = len(held)
     bar_return = np.zeros_like(held)
     bar_return[1:] = held[1:] & held[:-1]
     forward = np.zeros_like(held)
-    if n > horizon + 1:
-        forward[: n - horizon - 1] = held[1 : n - horizon] & held[horizon + 1 :]
+    span = 1 + horizon + exit_wait  # window_target.target_span, restated (module doc)
+    if n > span:
+        forward[: n - span] = held[1 : n - span + 1]
     shape = {"window": window, "refit": refit, "min_rows": min_rows}
-    return s1_presence(bar_return, 0, **shape), s1_presence(forward, 1 + horizon, **shape)
+    return s1_presence(bar_return, 0, **shape), s1_presence(forward, span, **shape)
 
 
 def target_presence(
     bar_present: np.ndarray,
     horizon: int,
+    exit_wait: int,
     coverage_floor: int,
     *,
     member: np.ndarray,
     fitted: np.ndarray | None = None,
 ) -> np.ndarray:
-    """bool [n, m]: a target exists at (t, i) when bars exist at t+1 and t+h+1, the entry and exit
-    opens of the executable target, and i is a member at t (`compute_residuals` masks the target
+    """bool [n, m]: a target exists at (t, i) when a bar exists at t+1, the entry session of the
+    window target (its exit always resolves, research/window_target), and i is a member at t (`compute_residuals` masks the target
     by `member`) and `fitted` (S1's forward availability, `s1_masks`) allows it; a session with
-    fewer than `coverage_floor` such names has no target at all (the coverage rule). The last h+1
-    sessions have none. An upper bound on the run's target availability (`TARGET_MASK_NOTE`)."""
-    if horizon < 1 or coverage_floor < 0:
-        raise MaskExtractionRefused(f"horizon {horizon} and coverage {coverage_floor} are invalid")
+    fewer than `coverage_floor` such names has no target at all (the coverage rule). The last
+    1 + h + wait sessions have none. An upper bound on the run's target availability (`TARGET_MASK_NOTE`).
+    """
+    if horizon < 1 or exit_wait < 0 or coverage_floor < 0:
+        raise MaskExtractionRefused(
+            f"horizon {horizon}, exit wait {exit_wait} and coverage {coverage_floor} are invalid"
+        )
     if member.shape != bar_present.shape:
         raise MaskExtractionRefused(f"member {member.shape} and bars {bar_present.shape} differ")
     n = bar_present.shape[0]
     out = np.zeros_like(bar_present, dtype=bool)
-    if n > horizon + 1:
-        out[: n - horizon - 1] = bar_present[1 : n - horizon] & bar_present[horizon + 1 :]
+    span = 1 + horizon + exit_wait
+    if n > span:
+        out[: n - span] = bar_present[1 : n - span + 1]
     out &= member
     if fitted is not None:  # before the floor, which counts only names that keep a target
         out &= fitted
@@ -328,6 +335,7 @@ def write_manifest(
     member_set_sha256: str,
     commit: str,
     horizon: int,
+    exit_wait: int,
     coverage_floor: int,
     memory_bars: dict[str, int],
     s0: dict[str, Any],
@@ -340,6 +348,7 @@ def write_manifest(
         "files": {name: files[name] for name in sorted(files)},
         "grid_sha256": grid_hash(sessions, symbols),
         "horizon": horizon,
+        "exit_wait_sessions": exit_wait,
         "member_set_sha256": member_set_sha256,
         "memory_bars": {c: memory_bars[c] for c in sorted(memory_bars)},
         "s0": s0,
@@ -486,13 +495,18 @@ async def extract(args: argparse.Namespace) -> dict[str, Any]:
         if not chunk or chunk < 1:
             raise ValueError(f"{_CHUNK_KEY} is not set")  # APR: no silent fallback
         bars = await _read_presence(conn, _BAR_SQL, sessions, symbols, start, end, chunk)
-        resid_bar, fitted = s1_masks(bars, args.horizon, member=member)
+        resid_bar, fitted = s1_masks(bars, args.horizon, args.exit_wait, member=member)
         files[RESID_BAR_NAME] = _write_or_verify(
             out, RESID_BAR_NAME, resid_bar, shape, args.verify_existing
         )
         del resid_bar
         target = target_presence(
-            bars, args.horizon, args.coverage_floor, member=member, fitted=fitted
+            bars,
+            args.horizon,
+            args.exit_wait,
+            args.coverage_floor,
+            member=member,
+            fitted=fitted,
         )
         del bars, fitted
         files[TARGET_NAME] = _write_or_verify(out, TARGET_NAME, target, shape, args.verify_existing)
@@ -527,6 +541,7 @@ async def extract(args: argparse.Namespace) -> dict[str, Any]:
         member_set_sha256=hashlib.sha256(member_set_raw).hexdigest(),
         commit=commit,
         horizon=args.horizon,
+        exit_wait=args.exit_wait,
         coverage_floor=args.coverage_floor,
         memory_bars=memory,
         s0=s0,
@@ -546,6 +561,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--grid", required=True, help="the S0 grid .npz build_s0_grid.py wrote")
     parser.add_argument("--out", required=True)
     parser.add_argument("--horizon", type=int, required=True)
+    parser.add_argument("--exit-wait", type=int, required=True, help="the spec's target_window")
     parser.add_argument("--coverage-floor", type=int, required=True)
     parser.add_argument(
         "--batch-columns",

@@ -81,6 +81,7 @@ def world(tmp_path, monkeypatch, _resolved):
         member_set_sha256=hashlib.sha256(member_path.read_bytes()).hexdigest(),
         commit="abc",
         horizon=nb.HORIZON,
+        exit_wait=nb.TARGET_WINDOW["exit_wait_sessions"],
         coverage_floor=nb.COVERAGE_FLOOR,
         memory_bars=memory,
         s0=s0,

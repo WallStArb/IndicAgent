@@ -90,18 +90,16 @@ def test_target_presence_needs_entry_and_exit_bars_and_the_coverage_floor():
     bars = np.ones((6, 3), dtype=bool)
     bars[3, 2] = False
     everyone = np.ones((6, 3), dtype=bool)
-    got = em.target_presence(bars, horizon=2, coverage_floor=0, member=everyone)
-    # t has a target when bars exist at t+1 and t+3; the last h+1 = 3 sessions have none.
+    got = em.target_presence(bars, horizon=2, exit_wait=0, coverage_floor=0, member=everyone)
+    # t has a target when a bar exists at t+1 (the exit always resolves); the last 3 have none.
     expected = np.zeros((6, 3), dtype=bool)
     expected[:3] = True
-    expected[0, 2] = False  # exit bar at t+3 = 3 missing
     expected[2, 2] = False  # entry bar at t+1 = 3 missing
     assert np.array_equal(got, expected)
-    floored = em.target_presence(bars, horizon=2, coverage_floor=3, member=everyone)
-    assert np.array_equal(floored[[0, 2]], np.zeros((2, 3), dtype=bool))
-    assert floored[1].all()
+    floored = em.target_presence(bars, horizon=2, exit_wait=0, coverage_floor=3, member=everyone)
+    assert floored[:2].all() and not floored[2].any()  # session 2 has two entries
     with pytest.raises(em.MaskExtractionRefused):
-        em.target_presence(bars, horizon=0, coverage_floor=0, member=everyone)
+        em.target_presence(bars, horizon=0, exit_wait=0, coverage_floor=0, member=everyone)
 
 
 def test_target_presence_is_membership_gated_before_the_coverage_floor():
@@ -109,12 +107,12 @@ def test_target_presence_is_membership_gated_before_the_coverage_floor():
     bars = np.ones((6, 3), dtype=bool)
     member = np.ones((6, 3), dtype=bool)
     member[0, 0] = member[1, :2] = False
-    got = em.target_presence(bars, horizon=2, coverage_floor=2, member=member)
+    got = em.target_presence(bars, horizon=2, exit_wait=0, coverage_floor=2, member=member)
     assert not got[0, 0] and got[0, 1:].all()  # one non-member; two members still meet the floor
     assert not got[1].any()  # one member left: below the floor
     assert got[2].all()
     with pytest.raises(em.MaskExtractionRefused, match="member"):
-        em.target_presence(bars, horizon=2, coverage_floor=0, member=member[:2])
+        em.target_presence(bars, horizon=2, exit_wait=0, coverage_floor=0, member=member[:2])
 
 
 def test_pack_round_trip_on_odd_shapes():
@@ -153,6 +151,7 @@ def test_write_masks_manifest_hashes_each_file_and_is_deterministic(tmp_path):
         member_set_sha256="m",
         commit="c",
         horizon=5,
+        exit_wait=5,
         coverage_floor=20,
         memory_bars={"a_col": 3},
         s0={"membership": {"rule_id": "r"}},
@@ -290,6 +289,7 @@ def _args(tmp_path, columns=("a_col", "b_col")):
         grid=str(grid),
         out=str(tmp_path / "out"),
         horizon=2,
+        exit_wait=1,
         coverage_floor=0,
         batch_columns=em.DEFAULT_BATCH_COLUMNS,
         verify_existing=False,
@@ -340,8 +340,8 @@ PINNED_SHA256 = {
     "b_col.bits": "53994763327f7aa348a694c555e297a4940314a641bd20e9d6451698cea3af9b",
     "c_col.bits": "24f22c00ae73ee219f9cb7a5e3d3948473ab6d519263d1511d25466335ea38ea",
     "resid_bar.bits": "df03757830390fdee0e57234a7c27d587a4f9d1a0cd360108bdf8d35a29c87d1",
-    "manifest.json": "bae83d68893cac22c08aaf5a86a68a405c1d347ce67bc1af091bcc554fb53998",
-    "target.bits": "9fe07ac0db8185f9a60dc2e86e93e03d88e345cd1c14d35b2a0eefa6d816fad5",
+    "manifest.json": "4f1faae703d527d9bdaab8a44bb8278a996c49d95f8eb6a11efdc357e2f83a0d",
+    "target.bits": "fed51a4acd8903dfd3d0c5c621c0ddb9627b22867a8d176e10aeb4c1ef83d06a",
 }
 
 
@@ -391,6 +391,7 @@ def _pinned_case(tmp_path, monkeypatch):
         grid=str(grid),
         out=str(tmp_path / "out"),
         horizon=2,
+        exit_wait=1,
         coverage_floor=2,
         batch_columns=em.DEFAULT_BATCH_COLUMNS,
         verify_existing=False,
@@ -561,6 +562,7 @@ def test_masks_equal_s0_availability_bit_for_bit(tmp_path, monkeypatch):
         grid=str(tmp_path / "grid.npz"),
         out=str(tmp_path / "out"),
         horizon=2,
+        exit_wait=1,
         coverage_floor=0,
         batch_columns=em.DEFAULT_BATCH_COLUMNS,
         verify_existing=False,
@@ -609,7 +611,7 @@ def test_s1_masks_equal_compute_residuals_availability():
     from src.intelligence.research.panel import Panel
     from src.intelligence.research.runner import compute_residuals
 
-    n, m, h = 120, 9, 5
+    n, m, h, wait = 120, 9, 5, 2
     rng = np.random.default_rng(442)
     bars = rng.random((n, m)) < 0.9
     bars[:, :2] = True  # the leave-one-out market is always there
@@ -630,17 +632,18 @@ def test_s1_masks_equal_compute_residuals_availability():
         volume=np.ones((n, m)),
         valid=np.ones(n, dtype=bool),
         bars_per_session=1,
-        manifest={},
+        manifest={"target_window": {"exit_wait_sessions": wait}},
         member=member,
+        window_price=close,
     )
     spec = FactorSpec(window_sessions=20, refit_sessions=5, min_finite_sessions=10, n_components=2)
     residuals = compute_residuals(panel, horizon=h, factor_spec=spec)
-    resid_bar, fitted = em.s1_masks(bars, h, member=member, window=20, refit=5, min_rows=10)
-    target = em.target_presence(bars, h, 0, member=member, fitted=fitted)
+    resid_bar, fitted = em.s1_masks(bars, h, wait, member=member, window=20, refit=5, min_rows=10)
+    target = em.target_presence(bars, h, wait, 0, member=member, fitted=fitted)
     assert np.array_equal(resid_bar, np.isfinite(residuals.bar))
     assert np.array_equal(target, np.isfinite(residuals.fwd))
     # the warm-up bites: both are strictly narrower than presence alone
-    assert 0 < target.sum() < em.target_presence(bars, h, 0, member=member).sum()
+    assert 0 < target.sum() < em.target_presence(bars, h, wait, 0, member=member).sum()
     assert not resid_bar[:19].any() and resid_bar[60:].any()
 
 
