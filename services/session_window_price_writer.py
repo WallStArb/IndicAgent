@@ -37,7 +37,7 @@ from services.bar_selection import (
     session_window,
 )
 from services.ohlcv_ingress_contract import read_raw_params
-from src.config.apr_read import read_apr_value
+from src.config.apr_read import read_apr
 from src.config.settings import get_settings
 from src.core.agent.base_batch import BaseBatch
 from src.intelligence.bars.selection import session_date
@@ -131,8 +131,8 @@ def to_build(symbols: Sequence[str], built: set[str], *, named: bool) -> list[st
 
 
 def read_params(cur: Any) -> WindowParams:
-    values = {name: read_apr_value(cur, key) for name, key in PARAM_KEYS.items()}
-    return WindowParams(**values)
+    values = read_apr(cur, list(PARAM_KEYS.values()))
+    return WindowParams(**{name: values[key] for name, key in PARAM_KEYS.items()})
 
 
 def record_refusal(record: Any, code_key: str, params: Mapping, *, named: bool) -> str | None:
@@ -281,7 +281,8 @@ class SessionWindowPriceWriter(BaseBatch):
             refusal = record_refusal(cur.fetchone(), code_key, stored, named=named)
             if self._apply and refusal is not None:  # a dry run writes nothing
                 raise RuntimeError(refusal)
-            if self._apply and not named:
+            records = self._apply and not named  # only a full build opens and closes one
+            if records:
                 cur.execute(_OPEN_SQL, (*span, code_key, Jsonb(stored), symbols))
             cur.execute(_BUILT_SQL, span)
             built = {row[0] for row in cur.fetchall()}
@@ -310,7 +311,7 @@ class SessionWindowPriceWriter(BaseBatch):
                     with self._report_path.open("a") as out:
                         out.write(report.to_json() + "\n")
             # every name has been through: the record closes, off-basis names listed
-            if self._apply and not named:
+            if records:
                 cur.execute(_CLOSE_SQL, (failed, *span))
         if failed:
             raise RuntimeError(f"{len(failed)} names off one split basis, none written: {failed}")

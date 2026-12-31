@@ -177,7 +177,7 @@ def test_a_dry_run_writes_no_record(monkeypatch):
     assert writer._OPEN_SQL not in statements and writer._CLOSE_SQL not in statements
 
 
-def test_the_record_holds_the_source_ranking_and_hashes_every_file_that_moves_the_price(
+def test_the_record_holds_the_source_ranking_and_the_key_covers_the_listed_files(
     monkeypatch,
 ):
     assert {"sessions.py", "split_rescale.py"} <= {p.rsplit("/", 1)[1] for p in CODE_FILES}
