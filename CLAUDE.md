@@ -1,10 +1,10 @@
 # CLAUDE.md
 
-Version: 5.66.0
+Version: 5.67.0
 <!-- Bump on every substantive edit. Size budget: docs/foundation/harness-improvement-sop.md. -->
 
 **North star:** Renaissance Technologies / Jim Simons rigor: extreme simplicity, absolute data integrity, silent wrong answers are worse than loud crashes. A passion/learning project, not a production system: build as for a system meant to last, without hedging operational risk that does not apply.
-**Goal (owner 2026-10-28):** test hypotheses on features, signals, regimes and factors fast and count them honestly, to find statistically significant edge that survives costs. The research machine is the product. Rank work by whether it shortens the path to a counted test or protects its integrity (`.planning/todos/PRIORITIES.md`); the rest waits.
+**Goal (owner 2026-10-28):** test hypotheses on features, signals, regimes and factors fast and count them honestly, to find statistically significant edge that survives costs. The research machine is the product. Rank work by whether it shortens the path to a counted test or protects its integrity (`.planning/todos/PRIORITIES.md`); the rest waits. Before starting anything, ask whether it is material to the goal; if not, do not do it (owner 2026-12-30).
 **Principles** (`docs/foundation/principles.md`): instrument everything · shadow mode first · data quality over model complexity · never drop data that could contain signal · earn capital through proof (count every look at the vintage, select with StepM, promote only with positive net expectation, confirm once on each book's own unsearched forward span; `docs/plans/2026-09-24-evidence-framework.md`, `docs/plans/2026-09-26-unified-research-to-production-design.md` E15-E18) · segment by regime · automate manual tasks · empirical over theoretical · resist overfitting.
 **Design mindset:** think as a council of senior quantitative architects at Renaissance; eliminate complexity, manual steps, hidden bias and edge-case failures; every line balances efficiency, minimal compute, clarity and maintainability. Deterministic DAG (each node does one thing, one direction, no cycles), modular small services, async-first, compute ≠ persistence ≠ transport. Before committing to a design: survives 10x volume? what fails silently or biases? does the DAG hold? what manual step goes away?
 **5-Step mandate (Musk, `docs/foundation/musk-5-step-process.md`):** make requirements less dumb → delete → simplify → accelerate → automate, in that order. Don't optimize what should be deleted or automate what isn't proven.
