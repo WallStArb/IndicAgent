@@ -49,7 +49,7 @@ Why the sources differ:
 | Raw daily bars | 12,842 names loaded in the week of 12-14 | None: Massive ships one file a day for the whole market |
 | Canonical daily bars | 12,990 names to 11-13, then active names only | Todo 650 (T5): about 2.5 h a night at 11,400 names, scaled from 1,500 |
 | Daily features | 6,832 names in the week of 11-09; 8,556 eligible-type securities, dead ones included, were never members and have none | About a third more rows (January 2025 bar counts): roughly 10 GB on 29 GB |
-| 5m bars and features | `tier_5m` only | Unchanged; 837 sets those floors |
+| 5m bars and features | `tier_5m` only | Bars for every name (owner 2026-12-31, todo 857); features unchanged, 837 sets those floors |
 | Membership rows | 223 MB | Under 1 GB |
 | Splits, identity | 650 lists the open defects | More names to rule each month |
 

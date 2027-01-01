@@ -7,7 +7,7 @@ Owner 2026-12-23: Massive is the only data feed for now. Scope and rulings: lead
 Order, lanes and gates: T3 to T9 of `docs/plans/2026-12-05-path-to-first-frozen-book.md`. Parts A (nightly, identity
 check, split gap tool) and B (1d raw catch-up) are done; their numbers are in this file's git history.
 
-Rulings: Massive from 11-16 for every name; 5m stays `tier_5m` only; splits come from Massive's splits REST and are
+Rulings: Massive from 11-16 for every name; 5m for every name after the 442 replay (owner 2026-12-31, todo 857; was `tier_5m` only); splits come from Massive's splits REST and are
 recorded only in part C; a name under a doubtful span is never loaded; no canonical write before the 442 read unless
 a dry run shows zero change before 11-16; the lead is told before any migration or timer stop.
 

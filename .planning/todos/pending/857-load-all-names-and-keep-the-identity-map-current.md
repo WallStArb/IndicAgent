@@ -113,26 +113,31 @@ The twelve preferred classes held on a CIK change wait on [851](851-identity-hol
 - [ ] First run: report any canonical row that changes value (SITM 2026-12-01 expected, a 3:1 rescale; say which side is
       right).
 
-## 5m, 15m and 1h for every name (owner 2026-12-31; after the 442 read, raw load by 01-22)
+## 5m, 15m and 1h for every name (owner 2026-12-31; after the 442 read and its segment replay, raw load by 01-22)
 
+The minute files are read once. That pass writes raw 5m for every remaining name; canonical 5m, then 15m and 1h, are built from
+the database, never re-read from files (owner, STATE "Load all names").
 
-- [ ] Load `ohlcv_raw` 5m for names with daily bars that were never a universe member (owner 2026-12-26, load all names;
-  lead 2026-12-31: after the 442 read). Full-year query 2003-2025: 19,315 names, 89,199 name-years with no 5m. None is on
-  the 442 study grid. `ops_massive_load` refuses a name with no membership row, so the loader needs that gate widened.
-  The minute files are on disk (5,864 sessions, 2003-09-10 to 2026-12-30, names and sizes match the manifest; sha256 not
-  rehashed), so this does not depend on the vendor plan. Lists:
-  `logs/lead/price-table-1230/supplement_name_years.csv`.
-- [ ] The nightly loads 5m for every placed name too. Today it passes the `tier_5m` names, and `--all-tickers` refuses 5m.
-- [ ] Canonical: select 5m from raw for every loaded name, then derive 15m and 1h from it (`bar_derivation --stage grid`, which
-  reads stored 5m, never the files). It writes `market_data_ohlcv`, so it starts after the 442 replay's S0. Disk is not
-  measured: 3ad58d sizes it on both hosts first, and the load does not start without room for it.
+- [ ] One pass over the minute files for every placed name and year with no raw 5m, members included, 2026 to date too.
+  Full-year query 2003-2025: 19,315 names never in a universe month, 89,199 name-years; 2026 is not counted yet. None is on
+  the 442 study grid. Lists: `logs/lead/price-table-1230/supplement_name_years.csv`. It runs `--raw-only`, which today takes
+  only names with a membership row, so that gate is widened. The files are on disk (5,864 sessions, 2003-09-10 to
+  2026-12-30, names and sizes match the manifest; sha256 not rehashed), so this does not depend on the vendor plan. Disk is not
+  measured: 3ad58d sizes raw and canonical on both hosts first, and the load does not start without room.
+- [ ] The nightly loads raw 5m for every placed name. Today it passes the `tier_5m` names and `--all-tickers` refuses 5m.
+  Names outside the tier load raw only until the canonical step below; `--raw-only` refuses `--identity-file`, which the
+  nightly passes, so this needs code.
+- [ ] Canonical: select 5m from raw for every loaded name, then `bar_derivation --stage grid` for 15m and 1h.
 - [ ] Nightly after that: canonical 5m is Alpaca's after 2026-11-16 and the Alpaca nightly pulls active names only, so the rest
   need the Massive 5m policy change ([650](650-forward-feed-covers-a-quarter-of-the-stage-2-members.md)).
-- [ ] Completeness check of raw 5m against the minute files, and of canonical 5m, 15m and 1h against it, every name and year. `slot_coverage`
-  (`services/bar_integrity_intraday.py`) judges only the months a name is in `tier_5m`, and the scrub judges only bars that
-  exist, so neither could show this gap. Shape: start from the files; for each (ticker, session) compare the 5-minute slots
-  that traded with the raw Massive 5m rows of the security holding the ticker that day; count each as loaded, explained (no
-  span, held, excluded) or missing, by name and year, with no remainder. Then, for each (name, session), count canonical 5m
-  against raw 5m in the regular session (extended hours stay raw only), and 15m and 1h against the edges that 5m implies. Look first at extending
-  `scripts/ops/bars/ops_unloaded_days.py`, which does this for 1d. It is a disclosure: it gates nothing in 442 and fails no data
-  gate. Run it after the load and report the missing count beside the load's.
+- [ ] Completeness check, every name and year. `slot_coverage` (`services/bar_integrity_intraday.py`) judges only the months a
+  name is in `tier_5m`, and the scrub judges only bars that exist, so neither could show this gap.
+  - Raw: start from the files. For each (ticker, session), compare the 5-minute slots that traded with the raw Massive 5m
+    rows of the security holding the ticker that day. Each slot is loaded, explained (no span, excluded by list, outside the hours
+    the loader keeps) or missing, with no remainder. A held name still loads raw, so a hold explains nothing here.
+  - Canonical: for each (name, session), 5m against raw 5m in the regular session, and 15m and 1h against the edges that
+    5m implies. A hold is a written reason here.
+  - Extend `scripts/ops/bars/ops_unloaded_days.py` if it fits: it compares canonical 1d by day and exits 1 on unexplained
+    rows; the 5m mode reads `ohlcv_raw` by slot and only reports.
+  - A disclosure: it gates nothing in 442 and fails no data gate. Done when missing is zero or each remainder is listed
+    with its reason.
