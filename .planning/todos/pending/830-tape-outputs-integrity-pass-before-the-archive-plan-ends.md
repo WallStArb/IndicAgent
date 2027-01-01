@@ -32,6 +32,10 @@ twice (sha256, then `gzip -t`), so run it as the one heavy job.
 
 - [x] Second copy of `data/massive/tapes`: ruled no. Owner, typed in the lead window about 07:58 EST 2026-12-28: "tapes
       no". The question was whether to buy about 2 TB of storage for the standby. Do not ask again unless the owner raises it.
+- [x] Second copy of `data/massive/tape_extracts` (the tape summaries): yes. Owner, chief window 2027-01-01, "copy yes"
+      (STATE `copy`); it replaces the 12-28 ruling for these files only. First copy verified that day by sha256 on the
+      standby: 116 files, 4,981,586,752 bytes, 0 mismatches. A quote day goes on a delete list only when its three extract
+      files are verified on both hosts; the standby's nightly mirror also takes the directory.
 
 Exposure accepted (disk read 2026-12-30): 593 GB on one disk of the primary host, 93 full trade days (243 GB) and 33 full
 quote days (350 GB), 2025-09-29 to 2026-12-03. A disk failure before 2027-01-09 costs a re-pull; after it the files are gone.

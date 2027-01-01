@@ -121,3 +121,49 @@ tests:
             exp_annotations:
               summary: "massive-nightly refused or stopped part way: excluded_names"
               description: "Read logs/ops_massive_nightly.log and journalctl -u indicagent-massive-nightly.service; the statuses are described in scripts/ops/bars/ops_massive_nightly.py."
+  # MassiveFinalChain (todo 843): silent before 01-07 12:00 UTC; with nothing reported it is "never ran"
+  - interval: 1m
+    start_timestamp: 1799319600
+    input_series: []
+    alert_rule_test:
+      - {eval_time: 50m, alertname: MassiveFinalChainNeverRan, exp_alerts: []}
+      - eval_time: 70m
+        alertname: MassiveFinalChainNeverRan
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: "The 01-06 Massive capture chain has reported nothing: it did not run or did not finish"
+              description: "Run logs/lead/843-final-0106.sh now (a rerun within 3 days resumes); the vendor plan ends 01-09. Its log is beside it."
+      - {eval_time: 70m, alertname: MassiveFinalChainUnverified, exp_alerts: []}
+  # a chain that ran and failed is "unverified", not "never ran"
+  - interval: 1m
+    start_timestamp: 1799319600
+    input_series:
+      - series: 'job_completed_total{job_name="massive-final-chain", status="failure"}'
+        values: '1x120'
+    alert_rule_test:
+      - {eval_time: 50m, alertname: MassiveFinalChainUnverified, exp_alerts: []}
+      - eval_time: 70m
+        alertname: MassiveFinalChainUnverified
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: "The 01-06 Massive capture chain ran and failed: a capture is missing or unverified"
+              description: "The last line of logs/lead/843-final-0106.log names the failed steps; rerun the chain, it resumes. The vendor plan ends 01-09."
+      - {eval_time: 70m, alertname: MassiveFinalChainNeverRan, exp_alerts: []}
+  # a verified chain raises neither
+  - interval: 1m
+    start_timestamp: 1799319600
+    input_series:
+      - series: 'job_completed_total{job_name="massive-final-chain", status="success"}'
+        values: '1x120'
+    alert_rule_test:
+      - {eval_time: 70m, alertname: MassiveFinalChainNeverRan, exp_alerts: []}
+      - {eval_time: 70m, alertname: MassiveFinalChainUnverified, exp_alerts: []}
+  # both are silent once the plan is over
+  - interval: 1m
+    start_timestamp: 1799542800
+    input_series: []
+    alert_rule_test:
+      - {eval_time: 10m, alertname: MassiveFinalChainNeverRan, exp_alerts: []}
+      - {eval_time: 10m, alertname: MassiveFinalChainUnverified, exp_alerts: []}

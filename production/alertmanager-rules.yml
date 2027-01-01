@@ -194,6 +194,31 @@ groups:
           summary: "No alpaca-borrow-capture completion in 26h (today's borrow flags are not on file)"
           description: "Check indicagent-alpaca-borrow-capture.timer and journalctl -u indicagent-alpaca-borrow-capture.service; run the service by hand the same day, the flags cannot be fetched later."
 
+      # The last captures before the vendor plan ends (todo 843), a hand-started chain of 2027-01-06 that counts one
+      # completion: success only if every capture verified. Dated: silent before 01-07 12:00 UTC and from 01-10.
+      - alert: MassiveFinalChainNeverRan
+        expr: >-
+          (vector(time()) > 1799323200 < 1799539200)
+          unless on() count_over_time(job_completed_total{job_name="massive-final-chain"}[4d])
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "The 01-06 Massive capture chain has reported nothing: it did not run or did not finish"
+          description: "Run logs/lead/843-final-0106.sh now (a rerun within 3 days resumes); the vendor plan ends 01-09. Its log is beside it."
+
+      - alert: MassiveFinalChainUnverified
+        expr: >-
+          (vector(time()) > 1799323200 < 1799539200)
+          and on() count_over_time(job_completed_total{job_name="massive-final-chain", status="failure"}[4d])
+          unless on() count_over_time(job_completed_total{job_name="massive-final-chain", status="success"}[4d])
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "The 01-06 Massive capture chain ran and failed: a capture is missing or unverified"
+          description: "The last line of logs/lead/843-final-0106.log names the failed steps; rerun the chain, it resumes. The vendor plan ends 01-09."
+
       # Split feed auditor (todo 649), a daily 07:45 UTC oneshot. The 26 h window is literal: a day plus the
       # timer's jitter, the same as NightlyCaptureMissed. The auditor exits 1 with status gap_found, or writes
       # candidates under logs/split_candidates/ with status candidates; neither is `failure`, so
