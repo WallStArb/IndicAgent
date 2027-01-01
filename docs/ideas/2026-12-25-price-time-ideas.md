@@ -457,3 +457,5 @@ Published figures only; no data of ours, no look. Power at z 4.04. The bar is 0.
 - **Nearest to divergence:** Lou, Polk and Skouras find overnight and intraday returns continue within their own period and reverse across, over months.
   That is the night persistence idea, already listed.
 - **Reopens:** pairs, on a gross Sharpe for years after 2003; the cross-timeframe family, on the paper's own large-stock figures after 2000; divergence, on any published size.
+- **Parked here is not ruled out.** A missing published figure is no evidence against an idea. All three stay on the owner's retest list
+  (2026-12-26), which opens once the data and the process are settled, with or without a published size.
