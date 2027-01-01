@@ -138,13 +138,16 @@ def check(massive: Path, day: date) -> None:
     print(f"checked {day}: {want[0]} rows equal")
 
 
-def standing(massive: Path, family: str) -> tuple[list[dict], dict[str, str]]:
-    """(the recorded full days of `family` that may go, {key: why not} of the others still held)."""
+def standing(
+    massive: Path, family: str, days: set[str] | None = None
+) -> tuple[list[dict], dict[str, str]]:
+    """(the recorded full days of `family` that may go, {key: why not} of the others still held);
+    of `days` only when given."""
     checks, ready, held_back = newest(massive / quotes.CHECKS), [], {}
     cuts = newest(massive / WINDOWS_DIR / "manifest.jsonl")
     for key, record in sorted(newest(massive / "tapes/manifest.jsonl").items()):
         source = _path(massive / "tapes", key)
-        if f"/{family}/" not in key:
+        if f"/{family}/" not in key or (days and source.name.split(".")[0] not in days):
             continue
         if record.get("status") == DELETED and not source.exists():
             continue
@@ -168,8 +171,8 @@ def standing(massive: Path, family: str) -> tuple[list[dict], dict[str, str]]:
     return ready, held_back
 
 
-def delete(massive: Path, family: str, expect: int) -> int:
-    ready, held_back = standing(massive, family)
+def delete(massive: Path, family: str, expect: int, days: set[str] | None = None) -> int:
+    ready, held_back = standing(massive, family, days)
     if held_back or len(ready) != expect:
         print(f"nothing deleted: {len(ready)} may go, {expect} expected, {len(held_back)} may not")
         return 1
@@ -180,7 +183,7 @@ def delete(massive: Path, family: str, expect: int) -> int:
             _append(
                 massive / "tapes/manifest.jsonl",
                 record | {"status": DELETED, "recorded_at": format_iso_ts(datetime.now(UTC)),
-                          "reason": "checked extract kept (owner 2026-12-31, todo 830)"},
+                          "reason": "checked extract kept (todo 830)"},
             )  # fmt: skip
         freed += source.stat().st_size
         source.unlink()
@@ -194,7 +197,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("mode", choices=("cut", "check", "list", "delete"))
     parser.add_argument("--data-root", type=Path, required=True, help="the checkout holding data/")
-    parser.add_argument("--days", help="comma-separated YYYY-MM-DD full trade days")
+    parser.add_argument(
+        "--days", help="comma-separated YYYY-MM-DD; with list and delete, only these"
+    )
     parser.add_argument("--family", choices=tape.FAMILIES, help="with list and delete")
     parser.add_argument("--expect", type=int, help="how many files must be ready to delete")
     args = parser.parse_args(argv)
@@ -207,11 +212,12 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if not args.family:
         parser.error(f"{args.mode} needs --family")
+    days = set(args.days.split(",")) if args.days else None
     if args.mode == "delete":
         if not args.expect:
             parser.error("delete needs --expect")
-        return delete(massive, args.family, args.expect)
-    ready, held_back = standing(massive, args.family)
+        return delete(massive, args.family, args.expect, days)
+    ready, held_back = standing(massive, args.family, days)
     print(f"{len(ready)} may go, {sum(r['size'] for r in ready) / 2**30:.1f} GiB")
     for key, why in held_back.items():
         print(f"KEEP {key}: {why}")

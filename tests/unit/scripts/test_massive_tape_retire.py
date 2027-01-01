@@ -147,3 +147,13 @@ def test_quote_days_go_alone_and_their_extract_is_then_guarded(massive, capsys):
     assert "DEFECT sha256" in printed and "MOVE ASIDE" not in printed
     extract.unlink()
     assert _integrity(massive) == 1
+
+
+def test_days_limits_a_delete_to_those_named(massive):
+    source, _ = _quote_day(massive)
+    other = quotes._key(date(2025, 12, 23))
+    with (massive / "tapes/manifest.jsonl").open("a") as manifest:
+        manifest.write(json.dumps({"key": other, "size": 1, "sha256": "x"}) + "\n")
+    assert retire.delete(massive, "quotes_v1", 1) == 1  # the other day is held back
+    assert retire.delete(massive, "quotes_v1", 1, {"2025-12-23"}) == 1 and source.exists()
+    assert retire.delete(massive, "quotes_v1", 1, {str(DAY)}) == 0 and not source.exists()

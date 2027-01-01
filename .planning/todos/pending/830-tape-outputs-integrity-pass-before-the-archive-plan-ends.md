@@ -53,6 +53,11 @@ standby's partial files are not covered. Runs as one heavy job, before the `--ha
 - [ ] Quote days: `massive_quote_spread_extract extract` and `check` for 33 days, `verify`, then
       `massive_tape_retire delete --family quotes_v1 --expect 33`.
 - [ ] Trade days: `massive_tape_retire cut` and `check` for 93 days, then `delete --family trades_v1 --expect 93`.
+- [ ] Historical quote days for the named cost check, 442's (ledger 2027-01-01a; lead 2027-01-01): 44 days, two a year 2004 to 2025,
+      01-03 to 01-07, one stream, never beside a heavy job, 300 GB floor. Run `quote_day_picks` once after the entry is on main and
+      add its days to the entry; then per day `massive_tape_slice --families quotes_v1 --days <day> --apply`, `extract`, `check`,
+      `massive_tape_retire delete --family quotes_v1 --days <day> --expect 1`.
+- [ ] Report summary against full size per day to the lead after the first full day.
 - [ ] Record the space freed here and in 827, and correct the exposure paragraph above.
 
 Quotes: only this per-minute summary is kept. No new quote pull or storage unless a named cost check needs one (owner 2027-01-01
