@@ -83,7 +83,8 @@ DERIVED = 10  # derivatively priced: so many that an excluded or late one is not
 PRIOR_REFERENCE = 22
 # The vendor makes no bar for a name none of whose prints may set a high or low by its list (odd lots, extended hours, ...).
 NO_HIGH_LOW = frozenset((2, 7, 12, 13, 15, 16, 20, 21, 29, 37, 52, 53))
-DAY_BARS = ("data/massive/files_repost/day_aggs_v1", "data/massive/files/day_aggs_v1")
+# The day bars as first posted. The later posting (files_repost) revises volumes that the trade files do not carry.
+DAY_BARS = Path("data/massive/files/day_aggs_v1")
 # Limits set 2027-01-01 from three days (2004, 2007, 2009): 0.08 to 0.17% of names, under 0.004% of volume, unexplained.
 UNEXPLAINED = ("no_vendor_bar", "not_in_summary", "differs")
 MAX_UNEXPLAINED_NAMES, MAX_UNEXPLAINED_VOLUME = 0.005, 1e-3  # shares of names and of the day's volume
@@ -616,9 +617,7 @@ def unchecked(data_root: Path, key: str, source_sha256: str, checks: dict[str, d
 
 
 def day_bar_path(data_root: Path, day: dt.date) -> Path:
-    """The vendor's day bars of `day`, its later posting when it has one."""
-    paths = [data_root / d / f"{day:%Y/%m}" / f"{day}.csv.gz" for d in DAY_BARS]
-    return next((p for p in paths if p.is_file()), paths[-1])
+    return data_root / DAY_BARS / f"{day:%Y/%m}" / f"{day}.csv.gz"
 
 
 def unpriced_volume(rows: pl.DataFrame, open_ns: int) -> pl.DataFrame:
