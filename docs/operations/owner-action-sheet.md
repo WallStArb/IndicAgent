@@ -71,6 +71,8 @@ Done 2026-11-28: the regime coverage auditor unit runs as `bg`.
 
 ## 9. Service auditor start and parity auditor removal (todo 841, 2026-11-28)
 
+Done 2027-01-01: the auditor runs and is enabled, and `indicagent_service_up` lists the enabled daemons.
+
 Step 1 needs sudo; run it from the main checkout after `git pull`. On 2026-12-26 the unit is installed and disabled.
 
 1. Install and start the report-only service auditor (127955ee6). It is the only exporter of `indicagent_service_up`, so `ServiceDown` cannot fire until it runs; the new `ServiceUpAbsent` rule is loaded only after this step.
@@ -87,6 +89,8 @@ Verify: `systemctl is-active indicagent-service-auditor` prints `active`, and wi
 2. Done: the deleted feature parity auditor's unit and timer are no longer installed (checked 2026-12-26 with `systemctl list-unit-files`).
 
 ## 10. Forward-span read guard hook (todo 745, 2026-11-29)
+
+Done 2027-01-01, on the owner's word: installed in `.claude/settings.json`; an unbounded read of a listed table is refused.
 
 No session edits its own hooks or settings, so this one is yours. It installs `tools/forward_span_guard.py` as a PreToolUse hook on Bash for every Claude Code session in this project: a tripwire against careless reads: a command naming a signal-side table is refused unless its reads are bounded below `alpha.validation.oos_start`, and a declared look (`-- forward_look: <reason>`) runs and leaves a row in `forward_span_look`. Run it after migration 635 is applied (the lead confirms).
 
