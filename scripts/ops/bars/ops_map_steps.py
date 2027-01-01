@@ -16,7 +16,7 @@ import subprocess
 import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -228,7 +228,3 @@ def _open_spans(data_root, map_root, out, limits, today, result, step) -> None:
         ],
     )
     result.opened = new
-
-
-def utc_today() -> date:
-    return datetime.now(UTC).date()
