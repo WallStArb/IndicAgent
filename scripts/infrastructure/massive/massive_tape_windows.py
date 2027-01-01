@@ -63,11 +63,14 @@ _TAIL = "sip_timestamp,size,tape,trf_id,trf_timestamp"
 _QUOTE_TAIL = "sip_timestamp,tape,trf_timestamp"
 
 # sip_timestamp is the fifth field from the end; the quoted conditions field holds commas, so
-# fields are only counted from the right.
+# fields are only counted from the right. Times are compared as text of equal length: awk's numbers are
+# doubles, which round 19 digits to 256 ns. Captures recorded before 2027-01-01 and the quote filter below
+# have that rounding at their edges.
 _FILTER = f"""
 NR == 1 {{ if ($0 !~ /,{_TAIL}\\r?$/) {{ bad = 1; exit 3 }} print; next }}
-{{ t = $(NF-4) + 0
-   if (t >= a && t < b) {{ print; n[$1]++; o++ }} else if (t >= c && t < d) {{ print; n[$1]++; k++ }} }}
+{{ t = $(NF-4) ""
+   if (length(t) != 19) {{ bad = 1; exit 3 }}
+   if (t >= a "" && t < b "") {{ print; n[$1]++; o++ }} else if (t >= c "" && t < d "") {{ print; n[$1]++; k++ }} }}
 END {{ if (bad) exit 3
       print "open", o + 0 > counts; print "close", k + 0 > counts
       for (s in n) print "name", s, n[s] > counts }}

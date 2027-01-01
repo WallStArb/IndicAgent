@@ -30,3 +30,5 @@ combined_features_power_study             # the 442 power study (about 14 GiB a 
 scan_auction_gaps                         # the auction-hold step 1 tape scan (about 13 GB gz a session plus a database read)
 research[./]rehearse_book                 # the book rehearsal (S0 and every member input at full width)
 replay_segment_table                      # the 747 replay: one full-width run of the counted book (ledger 2026-12-25h)
+massive_quote_spread_extract              # the quote-day spread extract and its check (about 10 GB gz a day)
+massive_tape_retire                       # the trade-day window cut and its check (about 3 GB gz a day)

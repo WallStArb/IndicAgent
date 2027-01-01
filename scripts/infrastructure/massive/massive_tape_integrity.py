@@ -6,7 +6,7 @@ landed), every ``.csv.gz`` is checked for a record, and every NYSE session of th
 checked for trades coverage: a full day, or a window capture made with the current windows. Holidays
 are not sessions. Part files and ``staging/`` count as absent. Quote tapes are a chosen slice, so
 they are verified but have no expected session list; a defective quote capture is listed to
-capture again.
+capture again. A full day recorded as deleted (``massive_tape_retire``) is not expected.
 
 Read only. It never takes ``run.lock`` (a pull holds it without waiting) and never moves or deletes
 a file. ``--hash`` reads every file, so run it when nothing heavy is running; it writes the
@@ -57,6 +57,8 @@ def check_dir(root: Path, deep: bool) -> tuple[list[Held], list[Path]]:
     records = {r["key"]: r for r in windows._records(root / "manifest.jsonl")}
     held = []
     for key, r in records.items():
+        if r.get("status") == "deleted":  # massive_tape_retire: a file still there is unrecorded
+            continue
         path = root / key.removeprefix("us_stocks_sip/")
         size = r["size"] if full else r["bytes"]  # a capture's "size" is the vendor's source
         defect = None
