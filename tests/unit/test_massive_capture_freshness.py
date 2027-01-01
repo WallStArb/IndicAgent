@@ -137,7 +137,8 @@ def test_the_listing_is_read_from_the_newest_capture_whichever_way_it_is_named(t
 def test_the_unit_captures_both_lists_and_the_nightly_waits_for_it():
     service = (UNIT_DIR / "indicagent-massive-reference-capture.service").read_text()
     only = re.search(r"massive_reference_capture --only (\S+)$", service, re.MULTILINE)
-    assert only and set(only.group(1).split(",")) == set(cap.FEED_ENDPOINTS)
+    # the delisted list is captured for the span ends (todo 857); no load waits on it
+    assert only and set(only.group(1).split(",")) == {*cap.FEED_ENDPOINTS, "tickers_delisted"}
     assert "Type=oneshot" in service
     timer = (UNIT_DIR / "indicagent-massive-reference-capture.timer").read_text()
     assert re.search(r"^OnCalendar=\*-\*-\* 11:\d\d:00 UTC$", timer, re.MULTILINE)
