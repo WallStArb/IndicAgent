@@ -155,6 +155,7 @@ def render(report: Report, data_root: Path) -> list[str]:
         f"MOVE ASIDE BEFORE PULLING {h.path}"
         for h in report.defects
         if h.defect in ("sha256", "gzip")
+        and h.path.suffix != ".npz"  # an extract has no second source
     ]
     pull = f"massive_tape_windows --data-root {data_root} --apply"
     if report.missing:

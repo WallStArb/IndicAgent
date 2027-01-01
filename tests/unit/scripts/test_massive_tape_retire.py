@@ -135,7 +135,7 @@ def test_a_quote_day_without_a_check_of_every_name_stays(massive, checked):
     assert retire.delete(massive, "quotes_v1", 1) == 1 and source.exists()
 
 
-def test_quote_days_go_alone_and_their_extract_is_then_guarded(massive):
+def test_quote_days_go_alone_and_their_extract_is_then_guarded(massive, capsys):
     source, extract = _quote_day(massive)
     assert retire.delete(massive, "quotes_v1", 1) == 0 and not source.exists()
     assert _source(massive).exists()  # the unchecked trade day is another family
@@ -143,5 +143,7 @@ def test_quote_days_go_alone_and_their_extract_is_then_guarded(massive):
     assert extract.name in (massive / "tape_sha256.txt").read_text()
     extract.write_bytes(b"bad")
     assert _integrity(massive) == 1
+    printed = capsys.readouterr().out
+    assert "DEFECT sha256" in printed and "MOVE ASIDE" not in printed
     extract.unlink()
     assert _integrity(massive) == 1

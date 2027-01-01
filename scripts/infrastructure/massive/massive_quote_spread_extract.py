@@ -51,6 +51,7 @@ SECOND = 10**9
 DAY_SECONDS = reader.SLOTS * reader.SLOT_NS // SECOND
 MAX_NAMES = 20_000
 MINUTES = DAY_SECONDS // 60
+BLOCK_ROWS = 50_000  # rows x minutes held at once for a name out of time order
 PRICES = ("bid_price", "ask_price", "bid_size", "ask_size")
 COLUMNS = ("sip_timestamp", *PRICES)
 INVALID = ("LOCKED_1M", "CROSSED_1M", "WIDE_1M", "ONE_SIDED_1M")
@@ -168,6 +169,13 @@ def _chunks(source: Path) -> Iterator[pd.DataFrame]:
             raise RuntimeError(f"{source}: pigz exited {unzip.returncode}")
 
 
+def _guarded[T](parts: Iterator[T], min_free_gib: float) -> Iterator[T]:
+    for part in parts:
+        if mem_available_bytes() < min_free_gib * 2**30:
+            raise SystemExit(f"under {min_free_gib} GiB of memory free: stopped")
+        yield part
+
+
 def _open_ns(day: dt.date) -> int:
     opened = dt.datetime.combine(day, dt.time(9, 30), reader.NEW_YORK)
     return int(opened.timestamp()) * SECOND
@@ -200,9 +208,7 @@ def extract(data_root: Path, day: dt.date, min_free_gib: float) -> None:
     if source_sha256 != vendor["sha256"]:
         raise RuntimeError(f"{source} is not the file recorded when it was downloaded")
     sums, rows = DaySpread(_open_ns(day)), 0
-    for chunk in _chunks(source):
-        if mem_available_bytes() < min_free_gib * 2**30:
-            raise SystemExit(f"under {min_free_gib} GiB of memory free: stopped")
+    for chunk in _guarded(_chunks(source), min_free_gib):
         rows += len(chunk)
         sums.add(chunk)
     arrays = sums.finish()
@@ -257,10 +263,17 @@ def minute_sums(
         "WIDE_1M": (two & (ask > bid) & ~ok) * 1.0,
         "ONE_SIDED_1M": ~two * 1.0,
     }
+    # a quote that stood for no time counts for nothing, whatever its fields hold
+    values = {f: np.where(end > start, v, 0.0) for f, v in values.items()}
     if (np.diff(at) < 0).any():
-        lo = np.maximum(start[:, None], edges[None, :-1])
-        held = np.clip(np.minimum(end[:, None], edges[None, 1:]) - lo, 0.0, None)
-        return {f: v @ held for f, v in values.items()}
+        out = {f: np.zeros(MINUTES) for f in values}
+        for i in range(0, len(at), BLOCK_ROWS):
+            part = slice(i, i + BLOCK_ROWS)
+            lo = np.maximum(start[part, None], edges[None, :-1])
+            held = np.clip(np.minimum(end[part, None], edges[None, 1:]) - lo, 0.0, None)
+            for f, v in values.items():
+                out[f] += v[part] @ held
+        return out
     row = np.searchsorted(start, edges, side="right") - 1  # the quote standing at each edge
     into = np.where(row >= 0, edges - start[row], 0.0)
     out = {}
@@ -334,8 +347,12 @@ def compare(extract: dict[str, np.ndarray], names, open_ns: int) -> tuple[int, i
         if set(minutes) != set(MINUTE_FIELDS):
             raise ValueError("the check does not cover every minute array")
         for field, want in minutes.items():
-            # a running total carries its own rounding, in proportion to the day's total
+            # a running total carries its own rounding, in proportion to the day's total; a time in
+            # float seconds is good to about 4e-12 s, which counts when a large size stood for microseconds
             atol = 1e-9 * max(1.0, float(np.abs(want).sum()))
+            if field in ("BID_SIZE_1M", "ASK_SIZE_1M"):
+                sizes = c["bid_size" if field == "BID_SIZE_1M" else "ask_size"]
+                atol += 1e-10 * float(np.nanmax(np.abs(sizes), initial=0.0))
             if not np.allclose(extract[field][at], want, rtol=1e-9, atol=atol):
                 raise ValueError(f"{name}: {field} differs from its second computation")
     if not seen or seen != set(index):
@@ -343,14 +360,16 @@ def compare(extract: dict[str, np.ndarray], names, open_ns: int) -> tuple[int, i
     return len(seen), rows
 
 
-def check(data_root: Path, day: dt.date) -> None:
+def check(data_root: Path, day: dt.date, min_free_gib: float) -> None:
     """Recompute every name from the full file and compare; then record that it passed."""
     path, record = data_root / OUT / f"q_{day}.npz", records(data_root / OUT)[str(day)]
     if md.sha256_file(path) != record["sha256"]:
         raise SystemExit(f"{path} is not the recorded extract")
     with np.load(path, allow_pickle=False) as held:
         extract = {k: held[k] for k in held.files}
-    names, rows = compare(extract, _names(_source(data_root, day)), _open_ns(day))
+    names, rows = compare(
+        extract, _guarded(_names(_source(data_root, day)), min_free_gib), _open_ns(day)
+    )
     if rows != int(extract["rows"]):
         raise SystemExit(f"{day}: {rows} rows in the file, {int(extract['rows'])} in the extract")
     line = check_record(_key(day), record["source_sha256"], record["sha256"], rows, names)
@@ -385,7 +404,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.mode == "extract":
         extract(args.data_root, args.day, args.min_free_gib)
     else:
-        check(args.data_root, args.day)
+        check(args.data_root, args.day, args.min_free_gib)
     return 0
 
 

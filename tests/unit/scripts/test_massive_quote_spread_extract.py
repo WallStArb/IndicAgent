@@ -98,7 +98,7 @@ def _passed(root) -> bool:
 
 def test_the_check_covers_every_name_and_records_how_many(held):
     root, day = held
-    x.check(root, day)
+    x.check(root, day, 0.0)
     (line,) = (root / "data/massive" / x.CHECKS).read_text().splitlines()
     assert json.loads(line)["names"] == 4 and json.loads(line)["rows"] == 3101
     assert x.verify(root) == 0
@@ -115,7 +115,7 @@ def test_any_array_changed_for_one_name_fails_the_check(held, field, damage):
     arrays[field][2] = arrays[field][2] * 1.0001 if damage == "scaled" else arrays[field][2][::-1]
     _rewrite(root, day, arrays)
     with pytest.raises(ValueError, match="NA: "):
-        x.check(root, day)
+        x.check(root, day, 0.0)
     assert not _passed(root)
 
 
@@ -126,12 +126,12 @@ def test_a_missing_or_an_extra_name_fails_the_check(held):
     keep = [0, 1, 3]
     _rewrite(root, day, {k: v if k == "rows" else v[keep] for k, v in whole.items()})
     with pytest.raises(ValueError, match="NA: "):
-        x.check(root, day)
+        x.check(root, day, 0.0)
     extra = {k: v if k == "rows" else np.concatenate([v, v[:1]]) for k, v in whole.items()}
     extra["tick"] = np.array([*whole["tick"], "GHOST"])
     _rewrite(root, day, extra)
     with pytest.raises(ValueError, match="4 names in the day file, 5"):
-        x.check(root, day)
+        x.check(root, day, 0.0)
     assert not _passed(root)
 
 
@@ -141,3 +141,45 @@ def _rewrite(root, day, arrays) -> None:
     np.savez_compressed(path, **arrays)
     line = x.records(root / x.OUT)[str(day)] | {"sha256": x.md.sha256_file(path)}
     (root / x.OUT / "manifest.jsonl").write_text(json.dumps(line) + "\n")
+
+
+def _agrees(rows: pd.DataFrame) -> bool:
+    got = _extract(rows, 10_000) | {"rows": len(rows)}
+    columns = {c: rows[c].to_numpy() for c in x.COLUMNS}
+    return x.compare(got, [(rows.ticker[0], columns)], OPEN) == (1, len(rows))
+
+
+def test_a_right_extract_passes_when_large_sizes_stood_for_microseconds():
+    rng = np.random.default_rng(1)
+    for _ in range(300):
+        at = OPEN + int(rng.integers(0, 23_000 * x.SECOND))
+        held = int(rng.integers(1_000, 2_000_000))
+        rows = pd.DataFrame(
+            {"ticker": ["A", "A"], "sip_timestamp": [at, at + held], "bid_price": [10.0, 0.0],
+             "ask_price": [10.1, 0.0], "bid_size": [500.0, 1.0], "ask_size": [1200.0, 1.0]}
+        )  # fmt: skip
+        assert _agrees(rows)
+
+
+def test_a_quote_without_a_size_that_never_stood_in_the_session_is_ignored():
+    rows = pd.DataFrame(
+        {"ticker": ["A"] * 3, "sip_timestamp": [OPEN - 9, OPEN - 5, OPEN + 60 * x.SECOND],
+         "bid_price": [10.0] * 3, "ask_price": [10.1] * 3, "bid_size": [np.nan, 2.0, 3.0],
+         "ask_size": [np.nan, 2.0, 3.0]}
+    )  # fmt: skip
+    assert _agrees(rows)
+
+
+def test_rows_out_of_time_order_are_summed_in_blocks(monkeypatch):
+    rows = _rows()
+    rows = rows[rows.ticker == "ZZZ"].sample(frac=1.0, random_state=2).reset_index(drop=True)
+    monkeypatch.setattr(x, "BLOCK_ROWS", 64)
+    assert _agrees(rows)
+
+
+def test_the_check_stops_when_memory_is_short(held, monkeypatch):
+    root, day = held
+    monkeypatch.setattr(x, "mem_available_bytes", lambda: 2**30)
+    with pytest.raises(SystemExit, match="memory"):
+        x.check(root, day, 12.0)
+    assert not _passed(root)

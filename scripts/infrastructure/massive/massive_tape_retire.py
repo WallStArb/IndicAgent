@@ -87,9 +87,9 @@ def cut(massive: Path, day: date) -> None:
     print(f"cut {day}: {counts}, {record['bytes'] / 2**30:.2f} GiB")
 
 
-def row_digest(path: Path, edges: tuple[int, int, int, int] | None) -> tuple[int, str]:
-    """(rows, sha256 of every column of them in file order), of the rows inside `edges` or of all."""
-    digest, rows = hashlib.sha256(), 0
+def row_digest(path: Path, edges: tuple[int, int, int, int] | None) -> tuple[int, int, str]:
+    """(rows, names, sha256 of every column of them in file order), of the rows inside `edges` or of all."""
+    digest, rows, names = hashlib.sha256(), 0, set()
     a, b, c, d = edges or (0, 0, 0, 0)
     with subprocess.Popen(["pigz", "-dc", str(path)], stdout=subprocess.PIPE) as unzip:
         header = unzip.stdout.readline().decode().strip().split(",")  # type: ignore[union-attr]
@@ -113,9 +113,10 @@ def row_digest(path: Path, edges: tuple[int, int, int, int] | None) -> tuple[int
                 lines = pc.binary_join_element_wise(*batch.columns, "\x1f")
                 digest.update("\n".join(lines.to_pylist()).encode() + b"\n")
                 rows += batch.num_rows
+                names.update(pc.unique(batch["ticker"]).to_pylist())
         if unzip.wait():
             raise RuntimeError(f"{path}: pigz exited {unzip.returncode}")
-    return rows, digest.hexdigest()
+    return rows, len(names), digest.hexdigest()
 
 
 def check(massive: Path, day: date) -> None:
@@ -132,7 +133,7 @@ def check(massive: Path, day: date) -> None:
         raise RuntimeError(f"{day}: a sha256 differs from its manifest")
     _append(
         massive / quotes.CHECKS,
-        quotes.check_record(key, vendor["sha256"], held["sha256"], want[0], held["names"]),
+        quotes.check_record(key, vendor["sha256"], held["sha256"], want[0], want[1]),
     )
     print(f"checked {day}: {want[0]} rows equal")
 
