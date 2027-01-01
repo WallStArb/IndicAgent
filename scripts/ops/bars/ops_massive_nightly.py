@@ -49,8 +49,9 @@ and published as ``raw_only unmarked``: add them to the file by hand. The names
 identity was unresolved that night (``ohlcv_feed_load``), and the month-end guard refuses on them. A month whose last session is loaded while the map update refused is recorded on the old map and
 no later night asks for it again. It is written to ``stale_map_months.json`` with the refusal and
 the tickers of its day files that had no span, and every night names it, publishes the gauge and
-exits 1 until each timeframe loaded that way has a newer recorded load (a hand load, tier and
-raw-only, once the map is current).
+exits 1 until each timeframe loaded that way is recorded again after a night on which the map
+updated (a hand load, tier and raw-only). The test is the time of that update, not whether every
+listed ticker has a span: some rightly never get one (a test symbol, a held preferred).
 
 The load uses the newest installed identity map (the loader's default); this leaf never picks a
 map. Disk headroom: ``--min-free-gb`` for the download, the loader's own APR floor for the load.
@@ -205,6 +206,7 @@ class Steps:
     unspanned: Callable[[int, int], list[str]]  # day-file tickers of a month with no span
     read_stale_months: Callable[[], StaleMonths]  # ValueError if unreadable
     write_stale_months: Callable[[StaleMonths], None]
+    now: Callable[[], datetime]
 
 
 def _pending(
@@ -393,6 +395,8 @@ def run_night(
             f"map: {result.ends} spans ended, {result.opened} securities opened, "
             f"{result.renames} renames proposed, {result.review} spans for review"
         )
+        if not result.refused:
+            note_map_updated()
         if result.held:
             out(f"map: held by rule {result.held}")
         if result.refused:
@@ -435,14 +439,22 @@ def run_night(
             )
             out(f"FAILED: stale-map months {sorted(on_stale_map)} not written: {error}")
 
+    def note_map_updated() -> None:
+        waiting = [entry for entry in on_stale_map.values() if "map_ok" not in entry]
+        for entry in waiting:
+            entry["map_ok"] = steps.now().isoformat()
+        if waiting:
+            save_stale()
+
     def clear_reloaded() -> None:
-        """A timeframe leaves the list once a newer load of its month is recorded."""
+        """A timeframe leaves the list once its month is loaded again on a map that updated
+        after the entry: a hand load while the map still refuses misses the same tickers."""
         changed = False
         recorded = {tf: steps.recorded_at(tf) for tf in _LOAD_ORDER} if on_stale_map else {}
         for month, entry in list(on_stale_map.items()):
-            for tf, at in list(entry["loaded"].items()):
+            for tf in list(entry["loaded"]):
                 newer = recorded[tf].get(month)
-                if newer and newer > datetime.fromisoformat(at):
+                if newer and "map_ok" in entry and newer > datetime.fromisoformat(entry["map_ok"]):
                     del entry["loaded"][tf]
                     changed = True
             if not entry["loaded"]:
@@ -466,6 +478,7 @@ def run_night(
                 tickers = []
             entry = on_stale_map[month] = {"reason": reason, "tickers": tickers, "loaded": {}}
         entry["loaded"][tf] = steps.recorded_at(tf)[month].isoformat()
+        entry.pop("map_ok", None)
         save_stale()
 
     try:
@@ -591,7 +604,12 @@ def read_stale_months(path: Path) -> StaleMonths:
             first = datetime.strptime(key, "%Y-%m")
             for at in entry["loaded"].values():
                 datetime.fromisoformat(at)
-            months[first.year, first.month] = {k: entry[k] for k in ("reason", "tickers", "loaded")}
+            if "map_ok" in entry:
+                datetime.fromisoformat(entry["map_ok"])
+            keys = ("reason", "tickers", "loaded", "map_ok")
+            months[first.year, first.month] = {k: entry[k] for k in keys if k in entry}
+            if not {"reason", "tickers", "loaded"} <= months[first.year, first.month].keys():
+                raise ValueError(f"{key}: incomplete entry")
     except FileNotFoundError:
         return {}
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
@@ -871,6 +889,7 @@ def build_steps(args: argparse.Namespace) -> Steps:
             today=datetime.now(UTC).date(),
         ),
         recorded_at=recorded_at,
+        now=lambda: datetime.now(UTC),
         unspanned=lambda year, month: unspanned_tickers(args.data_root / "files", year, month),
         read_stale_months=lambda: read_stale_months(manifest_dir / _STALE_FILE),
         write_stale_months=lambda months: write_stale_months(manifest_dir / _STALE_FILE, months),

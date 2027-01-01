@@ -77,9 +77,12 @@ class Fake:
                 if newest and day <= newest:
                     self.done[tf].setdefault((day.year, day.month), set()).add(day)
 
-    def record(self, tf, month):
+    def tick(self):
         self.clock += 1
-        self.recorded[tf, month] = datetime(2026, 12, 1, tzinfo=UTC) + timedelta(minutes=self.clock)
+        return datetime(2026, 12, 1, tzinfo=UTC) + timedelta(minutes=self.clock)
+
+    def record(self, tf, month):
+        self.recorded[tf, month] = self.tick()
 
     def run(self):
         return nightly.run_night(self.steps(), apply=True)
@@ -175,6 +178,7 @@ class Fake:
             unspanned=lambda year, month: ["NEWCO"],
             read_stale_months=read_stale_months,
             write_stale_months=write_stale_months,
+            now=self.tick,
         )
 
 
@@ -935,9 +939,24 @@ def test_the_gauge_names_each_month_still_listed(monkeypatch, tmp_path):
     fake = _month_end_night("brake")
     _main(monkeypatch, tmp_path, fake)
     assert seen == {"stale_map_month 2026-11": 1, "stale_map_month unreadable": 0}
+    fake.map_result = nightly.maps.MapResult()
+    _main(monkeypatch, tmp_path, fake)
     fake.record("1d", (2026, 11))
     fake.record("5m", (2026, 11))
-    fake.map_result = nightly.maps.MapResult()
     seen.clear()
     _main(monkeypatch, tmp_path, fake)
     assert seen == {"stale_map_month 2026-11": 0, "stale_map_month unreadable": 0}
+
+
+def test_a_hand_load_while_the_map_still_refuses_does_not_clear_the_month():
+    fake = _month_end_night("brake")
+    fake.run()
+    fake.record("1d", (2026, 11))
+    fake.record("5m", (2026, 11))
+    assert fake.run() == (1, "map_stale")  # still refusing: those loads missed NEWCO too
+    assert set(fake.stale_months[2026, 11]["loaded"]) == {"1d", "5m"}
+    fake.map_result = nightly.maps.MapResult()
+    assert fake.run() == (1, "map_stale")  # the map updates; the earlier loads predate it
+    fake.record("1d", (2026, 11))
+    fake.record("5m", (2026, 11))
+    assert fake.run() == (0, "success") and fake.stale_months == {}
