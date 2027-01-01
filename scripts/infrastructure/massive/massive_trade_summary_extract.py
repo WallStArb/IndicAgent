@@ -87,6 +87,9 @@ NOT_VOLUME = frozenset((15, 16, 38))
 NOT_PRICED = NOT_VOLUME | {2, 5, 7, 10, 13, 20, 21, 22, 29, 30, 31, 32, 33, 35, 52, 53}
 AUCTION = frozenset((8, 9, 15, 16, 17, 18, 19, 25, 28, 38, 55))
 RECIPE = 4  # raise when a column changes meaning: a summary of another recipe is not a checked one
+CHECK_RULE = (
+    2  # raise when `check` gets stricter: a pass under an older rule does not stand for a deletion
+)
 STANDING = (0,)  # the only records counted: never corrected, cancelled or marked wrong
 UNCORRECTED = ("", "0", "00")
 DERIVED = 10  # derivatively priced: so many that an excluded or late one is not kept row for row
@@ -622,6 +625,7 @@ def unchecked(data_root: Path, key: str, source_sha256: str, checks: dict[str, d
         passed is None
         or passed["source_sha256"] != source_sha256
         or passed.get("recipe") != RECIPE
+        or passed.get("check_rule") != CHECK_RULE
         or "vendor" not in passed
     ):
         return "no passed check of its summary"
@@ -894,6 +898,7 @@ def check(data_root: Path, day: dt.date, min_free_gib: float) -> None:
                     "prints_sha256": record["a_sha256"],
                     "quotes_sha256": record["quotes_sha256"],
                     "recipe": RECIPE,
+                    "check_rule": CHECK_RULE,
                     "vendor": vendor,
                     "vendor_unexplained": stray,
                 }
