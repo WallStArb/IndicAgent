@@ -19,16 +19,20 @@ features, borrow strength across stocks and time, sensible default weights. No r
 
 - [x] The mark on past data stays as it is, t about 5.56 (lead 2027-01-01). A lower mark for each book, about 4.6, would pass a worthless
       book whose return drifts for months about 10 times too often; a mark that covers it is about 5.5, so nothing is gained.
-- [ ] The forward test's mark is raised by simulation: the same drifting book passes today's three-year test about 10 to 12% of the time,
-      not 5% (by formula). Ledger entry, one review.
+- [ ] The forward test's mark is raised by simulation: the same drifting book passes today's three-year test 10 to 13% of the time,
+      not 5%. The size of the drift is measured on public factor returns first. Ledger entry, one review.
 - [ ] Then the owner's question: may a forward test run up to five years instead of three. If yes, first money is sized from the forward
       test alone. Settled before this book's specification is frozen.
-- [ ] Learning comparison on made-up data, with the real covariance of the features and several kinds of planted weights. Learning is the
-      largest loss known so far; its size is not settled, and step 0 explains 442's measured Sharpe of 0.85 before methods are compared.
+- [ ] Learning comparison on made-up data, with the real covariance of the features (199 members act like 28) and seven kinds of planted
+      weights. Learning is 442's largest loss: the ridge keeps 0.31 of the Sharpe of perfect weights on the study's panel. A penalty
+      fixed beforehand gains nothing on the real covariance (1.00 to 1.01).
+- [ ] Shorter memory rule: a limit of 252 sessions gives 1.40 times the t on 442's panels; what an allowed rule gives is to be simulated.
 - [ ] Holding-period study on made-up data, holds of 1 to 10 sessions at several trading
       speeds, at measured spreads; the break-even part runs first. First estimate: cost and strength meet near four
       days; 442's residual target already gives about 691 independent bets of 1,026 liquid names.
 - [ ] The best design's power study, starting with a zero-signal check at its own settings. Under 50% at the mark in force, it stops.
+      It plants all seven kinds of weights at the name count of the real target: 442's study planted one kind, and the mean t at the
+      same accuracy runs from 1.0 to 8.1 by kind.
 - [ ] Inputs: one-to-two-day residual reversal is not new (the 197 features explain 0.76 to 0.86 of it); neighbours' returns may be a member
       (0.46); close against the day's average price is still to be checked.
 
