@@ -354,3 +354,66 @@ def test_a_summary_with_rows_past_the_full_files_fails_the_check(root, kind):
     (root / x.OUT / "manifest.jsonl").write_text(json.dumps(line) + "\n")
     with pytest.raises(SystemExit, match="same rows"):
         x.check(root, DAY, 0.0)
+
+
+# A day bar that counts the code-1 record, as the vendor built 2025-10-06 and 2025-04-24
+CORRECTED = [
+    _trade("A", 1 * S, 10.0, 100),
+    _trade("A", 2 * S, 10.0, 40, "22"),
+    _trade("A", 3 * S, 10.2, 700, correction="1"),
+    _trade("A", 90 * S, 10.2, 500, correction="12"),
+    *(_trade(f"N{i}", 1 * S, 10.0, 100) for i in range(5)),
+]
+
+
+def _minute_bars(root, volumes):
+    """{(ticker, minutes from the open): volume} as the vendor's minute bars."""
+    path = x.minute_bar_path(root, DAY)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    rows = ["ticker,volume,window_start"]
+    rows += [f"{t},{v},{OPEN + at * 60 * S}" for (t, at), v in volumes.items()]
+    path.write_bytes(gzip.compress(("\n".join(rows) + "\n").encode()))
+
+
+def _corrected_day(tmp_path, day_volume, minute_volume=None):
+    _put(tmp_path, x, [HEAD, *CORRECTED])
+    _extract(tmp_path)
+    _set_bar(tmp_path, {"A": day_volume, **{f"N{i}": 100 for i in range(5)}})
+    if minute_volume is not None:
+        _minute_bars(tmp_path, {("A", 0): minute_volume})
+    return tmp_path
+
+
+def _line(root):
+    return json.loads((root / "data/massive" / quotes.CHECKS).read_text())
+
+
+@pytest.mark.parametrize("minute", [140, 100])  # with and without the code-22 print
+def test_a_day_bar_that_counts_the_code_1_record_is_recorded_with_both_volumes(tmp_path, minute):
+    x.check(_corrected_day(tmp_path, 840, minute), DAY, 0.0)
+    line = _line(tmp_path)
+    assert line["vendor_counts_code1"] == [
+        {"ticker": "A", "ours": 140.0, "vendor": 840.0, "code1": 700.0}
+    ]
+    assert line["vendor"] == {"vendor_counts_code1": 1, "equal": 5}
+
+
+@pytest.mark.parametrize(
+    ("day_volume", "minute_volume"),
+    [
+        (
+            840,
+            840,
+        ),  # the minute bar counts it too: then the vendor counts the trade and our rule is wrong
+        (840, None),  # no minute bars to hold it against
+        (840, 141),  # the minute bar fits neither reading
+        (841, 140),  # a made-up volume: one share more than the code-1 record
+        (640, 140),  # the code-12 shares, not the code-1 ones
+        (1340, 140),  # both records
+        (-560, 140),  # under ours by the code-1 shares
+    ],
+)
+def test_any_other_difference_on_a_corrected_name_still_fails(tmp_path, day_volume, minute_volume):
+    with pytest.raises(SystemExit, match="vendor"):
+        x.check(_corrected_day(tmp_path, day_volume, minute_volume), DAY, 0.0)
+    assert not (tmp_path / "data/massive" / quotes.CHECKS).exists()

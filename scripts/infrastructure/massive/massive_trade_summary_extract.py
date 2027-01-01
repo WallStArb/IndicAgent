@@ -26,7 +26,10 @@ not a measurement; nor is ``late_shares`` on a day whose file has no participant
 counted, in the manifest. Corrections: only records with correction code 0 are counted. A late-corrected trade is two records (1 and 12), and neither
 counts: the vendor's own minute and day bars leave both out (24 held days 2004 to 2015: its day volume counts neither in
 any name), and which of the two is right is not clean enough in the prices to rest a deletion on. Their shares are in the
-manifest. The check also holds every name's volume against the vendor's day bar.
+manifest. The check also holds every name's volume against the vendor's day bar. On some days (first seen 2025-04-24 and
+2025-10-06) that bar does count the code-1 record while the vendor's minute bars do not: such a name passes only when its
+day bar is over by exactly those shares and its minute bars agree with ours, and it is written to the day's check record with
+both volumes.
 
 Kept as they came, in ``a_<day>.parquet``: the auction and official prints, every record with a correction code, and every
 print that sets no price or was reported over 10 s late, except derivatively priced ones (10). With them the price columns
@@ -88,6 +91,7 @@ PRIOR_REFERENCE = 22
 NO_HIGH_LOW = frozenset((2, 7, 12, 13, 15, 16, 20, 21, 29, 37, 52, 53))
 # The day bars as first posted. The later posting (files_repost) revises volumes that the trade files do not carry.
 DAY_BARS = Path("data/massive/files/day_aggs_v1")
+MINUTE_BARS = Path("data/massive/files/minute_aggs_v1")
 # Limits set 2027-01-01 from three days (2004, 2007, 2009): 0.08 to 0.17% of names, under 0.004% of volume, unexplained.
 UNEXPLAINED = ("no_vendor_bar", "not_in_summary", "differs")
 MAX_UNEXPLAINED_NAMES, MAX_UNEXPLAINED_VOLUME = (
@@ -628,6 +632,66 @@ def day_bar_path(data_root: Path, day: dt.date) -> Path:
     return data_root / DAY_BARS / f"{day:%Y/%m}" / f"{day}.csv.gz"
 
 
+def minute_bar_path(data_root: Path, day: dt.date) -> Path:
+    return data_root / MINUTE_BARS / f"{day:%Y/%m}" / f"{day}.csv.gz"
+
+
+def code1_minutes(rows: pl.DataFrame, want: pl.DataFrame, open_ns: int) -> pl.DataFrame:
+    """Each minute that holds a code-1 record with volume: our shares in it, and the prior-reference part of them.
+    A record outside the minutes kept gets a null minute, which nothing can confirm."""
+    unique = rows["conditions"].unique().to_list()
+
+    def codes(u: str) -> set[int]:
+        return {int(c) for c in u.split(",") if c}
+
+    volume = [u for u in unique if not codes(u) & NOT_VOLUME]
+    minute = (pl.col("sip_timestamp").cast(pl.Int64) - open_ns).floordiv(MINUTE_NS) + OPEN_MINUTE
+    timed = rows.filter(pl.col("conditions").is_in(volume)).with_columns(
+        minute=pl.when(minute.is_between(0, MINUTES - 1)).then(minute).cast(pl.Int16)
+    )
+    ones = timed.filter(pl.col("correction").is_in(["1", "01"])).select("ticker", "minute").unique()
+    prior = (
+        timed.filter(
+            pl.col("correction").is_in(UNCORRECTED)
+            & pl.col("conditions").is_in([u for u in volume if PRIOR_REFERENCE in codes(u)])
+        )
+        .group_by("ticker", "minute")
+        .agg(prior=pl.col("size").cast(pl.Float64).sum())
+    )
+    return (
+        ones.join(want.select("ticker", "minute", "shares"), on=["ticker", "minute"], how="left")
+        .join(prior, on=["ticker", "minute"], how="left")
+        .with_columns(pl.col("shares", "prior").cast(pl.Float64).fill_null(0.0))
+    )
+
+
+def _confirmed_by_minute_bars(
+    minutes: pl.DataFrame, tickers: list[str], data_root: Path, day: dt.date
+) -> set[str]:
+    """Of `tickers`, those whose minute bars leave the code-1 record out in every minute that holds one."""
+    path = minute_bar_path(data_root, day)
+    if not tickers or not path.is_file():
+        return set()
+    bars = pl.read_csv(gzip.decompress(path.read_bytes()), infer_schema_length=0)
+    open_ns = quotes._open_ns(day)
+    bars = bars.filter(pl.col("ticker").is_in(tickers)).select(
+        "ticker",
+        minute=(
+            (pl.col("window_start").cast(pl.Int64) - open_ns).floordiv(MINUTE_NS) + OPEN_MINUTE
+        ).cast(pl.Int16),
+        theirs=pl.col("volume").cast(pl.Float64),
+    )
+    held = minutes.filter(pl.col("ticker").is_in(tickers)).join(
+        bars, on=["ticker", "minute"], how="left"
+    )
+    theirs = pl.col("theirs").fill_null(0.0)
+    agrees = pl.col("minute").is_not_null() & (
+        ((theirs - pl.col("shares")).abs() < 1)
+        | ((theirs - pl.col("shares") + pl.col("prior")).abs() < 1)
+    )
+    return set(held.group_by("ticker").agg(ok=agrees.all()).filter("ok")["ticker"])
+
+
 def unpriced_volume(rows: pl.DataFrame, open_ns: int) -> pl.DataFrame:
     """Per name, what explains a volume that is not the vendor's: prior-reference prints inside the minutes kept, prints
     outside them, and whether any print may set a price there."""
@@ -656,9 +720,12 @@ def unpriced_volume(rows: pl.DataFrame, open_ns: int) -> pl.DataFrame:
     )
 
 
-def against_vendor(ours: pl.DataFrame, data_root: Path, day: dt.date) -> dict[str, int]:
+def against_vendor(
+    ours: pl.DataFrame, minutes: pl.DataFrame, data_root: Path, day: dt.date
+) -> tuple[dict[str, int], list[dict]]:
     """Every name's volume against the vendor's day bar, counted by cause: an outside source, which neither route of the
-    check is."""
+    check is. Also the names whose day bar counts the code-1 record although their minute bars do not.
+    """
     path = day_bar_path(data_root, day)
     if not path.is_file():
         raise SystemExit(f"{day}: no vendor day bar to check volume against, {path}")
@@ -668,7 +735,25 @@ def against_vendor(ours: pl.DataFrame, data_root: Path, day: dt.date) -> dict[st
     causes: dict[str, int] = {}
     wrong: list[str] = []
     gap = 0.0
-    for r in both.iter_rows(named=True):
+    rows_ = both.to_dicts()
+
+    def over_by_code1(r: dict) -> bool:
+        one, theirs = r["corrected_1"] or 0.0, r["volume"]
+        shares, prior, outside = r["shares"] or 0.0, r["prior"] or 0.0, r["outside"] or 0.0
+        outside_prior = r["outside_prior"] or 0.0
+        known = (shares, shares - prior, shares + outside, shares - prior + outside - outside_prior)
+        return (
+            one > 0
+            and theirs is not None
+            and all(abs(theirs - v) >= 1 for v in known)
+            and any(abs(theirs - v - one) < 1 for v in known)
+        )
+
+    confirmed = _confirmed_by_minute_bars(
+        minutes, [r["ticker"] for r in rows_ if over_by_code1(r)], data_root, day
+    )
+    counted: list[dict] = []
+    for r in rows_:
         shares, prior, outside = r["shares"] or 0.0, r["prior"] or 0.0, r["outside"] or 0.0
         theirs, outside_prior = r["volume"], r["outside_prior"] or 0.0
         for cause, value in (
@@ -680,6 +765,17 @@ def against_vendor(ours: pl.DataFrame, data_root: Path, day: dt.date) -> dict[st
             if abs((theirs or 0.0) - value) < 1:
                 break
         else:
+            if r["ticker"] in confirmed:
+                causes["vendor_counts_code1"] = causes.get("vendor_counts_code1", 0) + 1
+                counted.append(
+                    {
+                        "ticker": r["ticker"],
+                        "ours": shares,
+                        "vendor": theirs,
+                        "code1": r["corrected_1"],
+                    }
+                )
+                continue
             if theirs is None and r["pricing"] is False:
                 causes["no_bar_no_price_print"] = causes.get("no_bar_no_price_print", 0) + 1
                 continue
@@ -714,7 +810,7 @@ def against_vendor(ours: pl.DataFrame, data_root: Path, day: dt.date) -> dict[st
             f"{day}: volume differs from the vendor's day bars, unexplained for {names:.2%} of names and "
             f"{volume:.4%} of volume: {causes}"
         )
-    return causes
+    return causes, sorted(counted, key=lambda c: c["ticker"])
 
 
 def check(data_root: Path, day: dt.date, min_free_gib: float) -> None:
@@ -728,6 +824,7 @@ def check(data_root: Path, day: dt.date, min_free_gib: float) -> None:
     held, prints = pl.read_parquet(paths["t"]), pl.read_parquet(paths["a"])
     rows, names, at, seen = 0, 0, 0, 0
     volumes: list[pl.DataFrame] = []
+    minutes: list[pl.DataFrame] = []
     lost = [0, 0.0]
     derived, excluded = (
         rf"(?:^|,){DERIVED}(?:,|$)",
@@ -743,6 +840,7 @@ def check(data_root: Path, day: dt.date, min_free_gib: float) -> None:
         if field:
             raise SystemExit(f"{day}: {field} differs from its second computation")
         at += len(want)
+        minutes.append(code1_minutes(block, want, quotes._open_ns(day)))
         shares = want.group_by("ticker").agg(pl.col("shares").sum())
         volumes.append(
             unpriced_volume(block, quotes._open_ns(day))
@@ -776,7 +874,7 @@ def check(data_root: Path, day: dt.date, min_free_gib: float) -> None:
         raise SystemExit(
             f"{day}: the derivatively priced prints left out are not those the manifest counts"
         )
-    vendor = against_vendor(pl.concat(volumes), data_root, day)
+    vendor, code1 = against_vendor(pl.concat(volumes), pl.concat(minutes), data_root, day)
     if record["quotes"] != (_quote_side(data_root, day) is not None):
         raise SystemExit(f"{day}: summarised with quotes or without, and the day is the other")
     if record["quotes"]:
@@ -794,6 +892,14 @@ def check(data_root: Path, day: dt.date, min_free_gib: float) -> None:
                     "recipe": RECIPE,
                     "vendor": vendor,
                 }
+                | (
+                    {
+                        "vendor_counts_code1": code1,
+                        "note": "vendor day bar counts code-1 corrected records; its minute bars do not",
+                    }
+                    if code1
+                    else {}
+                )
             )
             + "\n"
         )
