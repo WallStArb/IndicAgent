@@ -1,5 +1,5 @@
 [Unit]
-Description=IndicAgent daily Massive active-ticker and split list capture (scripts/infrastructure/massive/massive_reference_capture.py)
+Description=IndicAgent daily Massive active-ticker, delisted-ticker and split list capture (scripts/infrastructure/massive/massive_reference_capture.py)
 After=network-online.target
 Wants=network-online.target
 
@@ -7,7 +7,7 @@ Wants=network-online.target
 Type=oneshot
 User=bg
 WorkingDirectory=/home/bg/dev/indicagent
-ExecStart=/home/bg/dev/indicagent/.venv/bin/python -m scripts.infrastructure.massive.massive_reference_capture --only tickers_active,splits
+ExecStart=/home/bg/dev/indicagent/.venv/bin/python -m scripts.infrastructure.massive.massive_reference_capture --only tickers_active,tickers_delisted,splits
 # A failed capture leaves the newest one stale or incomplete, and the massive nightly then refuses to
 # load. A rerun the same UTC day resumes it.
 TimeoutStartSec=30min

@@ -6,7 +6,9 @@ import pytest
 
 from scripts.infrastructure.massive.massive_download import KeyEntry
 from scripts.ops.bars import ops_massive_nightly as nightly
+from scripts.ops.bars.ops_identity_refresh import Refreshed
 from services.ticker_entity_map_writer import InstallRefused
+from src.intelligence.bars.ticker_entity_map_pit import PitSpan
 
 D = date.fromisoformat
 
@@ -57,6 +59,7 @@ class Fake:
         self.fail_once, self.load_fail = set(fail_once), set(load_fail)
         self.held: list[str] = []
         self.stale: str | None = None
+        self.refreshed: Refreshed | InstallRefused = Refreshed(0, 0, 0, 0, ())
         self.calls: list = []
         self.archive_end = D(archive_end)
         self.done: dict = {tf: {} for tf in self.raw}
@@ -94,6 +97,12 @@ class Fake:
             if not self.quiet or (self.quiet_after and self.quiet_calls > self.quiet_after):
                 raise InstallRefused("loader running")
 
+        def refresh_identity(first):
+            self.calls.append(("identity", first))
+            if isinstance(self.refreshed, InstallRefused):
+                raise self.refreshed
+            return self.refreshed
+
         def write_report(name, rows):
             self.calls.append(("write_report", name, len(rows)))
             return "report.json"
@@ -112,6 +121,7 @@ class Fake:
             require_quiet=require_quiet,
             download=download,
             load=load,
+            refresh_identity=refresh_identity,
             held_in_use=lambda: self.held,
         )
 
@@ -169,6 +179,7 @@ def test_a_new_day_downloads_each_dataset_then_loads_1d_before_5m():
         ("download", "day_aggs_v1", window),
         ("download", "minute_aggs_v1", window),
         ("quiet",),
+        ("identity", D("2026-11-01")),
         ("load", "1d", 2026, 11),
         ("load", "5m", 2026, 11),
     ]
@@ -213,6 +224,7 @@ def test_a_load_left_by_an_earlier_night_heals_without_a_download():
     assert fake.calls == [
         ("quiet",),
         ("quiet",),
+        ("identity", D("2026-11-01")),
         ("load", "1d", 2026, 11),
         ("load", "5m", 2026, 11),
     ]
@@ -555,3 +567,42 @@ def test_only_an_applied_night_reports_a_completion(monkeypatch, tmp_path, argv,
     )
     assert nightly.main([*argv, "--data-root", str(tmp_path)]) == 0
     assert seen == counted
+
+
+def _new_day() -> Fake:
+    return Fake(both("2026-11-13") + both("2026-11-16"), ARCHIVED, RAW)
+
+
+def test_the_map_is_refreshed_after_the_download_and_before_the_first_load():
+    fake = _new_day()
+    assert nightly.run_night(fake.steps(), apply=True) == (0, "success")
+    kinds = [c[0] for c in fake.calls]
+    assert kinds == ["quiet", "download", "download", "quiet", "identity", "load", "load"]
+    assert ("identity", D("2026-11-01")) in fake.calls
+
+
+def test_a_dry_run_or_a_current_night_leaves_the_map_alone():
+    fake = _new_day()
+    nightly.run_night(fake.steps(), apply=False)
+    current = Fake(both("2026-11-13"), ARCHIVED, RAW)
+    nightly.run_night(current.steps(), apply=True)
+    assert not [c for c in fake.calls + current.calls if c[0] == "identity"]
+
+
+def test_a_refused_refresh_loads_nothing_and_the_next_night_loads_the_month():
+    fake = _new_day()
+    fake.refreshed = InstallRefused("too many")
+    assert nightly.run_night(fake.steps(), apply=True) == (1, "identity_refresh")
+    assert not [c for c in fake.calls if c[0] == "load"]
+    fake.refreshed = Refreshed(0, 0, 1, 0, ())
+    assert nightly.run_night(fake.steps(), apply=True) == (0, "success")
+    assert ("load", "1d", 2026, 11) in fake.calls
+
+
+def test_a_name_placed_after_its_month_closed_is_reported_and_asks_for_a_hand_load():
+    fake = _new_day()
+    span = PitSpan("NEW", "NEW", D("2026-10-30"), None, "r", "{}")
+    fake.refreshed = Refreshed(0, 0, 1, 0, (span,))
+    assert nightly.run_night(fake.steps(), apply=True) == (1, "manual_load")
+    assert ("write_report", "late_names", 1) in fake.calls
+    assert ("load", "5m", 2026, 11) in fake.calls

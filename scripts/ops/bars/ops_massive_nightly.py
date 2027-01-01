@@ -9,6 +9,10 @@ The window is derived, never remembered, so a missed night heals itself:
 - fetch: every vendor key absent from the manifest, whatever its date, one day at a time. A day
   with no key (weekend, holiday, a file not yet posted) is not an error.
   A failed download leaves the manifest where it was, so the same window is asked again.
+- identity: before a load, ``ops_identity_refresh`` ends the spans of delisted and renamed names and
+  places the new ones, so tonight's load already covers a name's first day. A refusal there stops the night before
+  the load (status ``identity_refresh``). A name placed with days in a month the night no longer
+  loads is written to ``late_names_<UTC date>.json`` and the night exits 1 with ``manual_load``.
 - load: per timeframe, every month from the first one after the archive end with an archived day
   that no recorded whole load holds (``months_to_load``). The record is ``ohlcv_feed_load``, written
   by the loader on exit 0 only, so a load that failed or stopped part way is asked again whatever
@@ -58,6 +62,7 @@ import psycopg
 import structlog
 
 from scripts.infrastructure.massive import massive_download as md
+from scripts.ops.bars import ops_identity_refresh
 from scripts.ops.bars import ops_massive_identity_check as identity
 from scripts.ops.bars import ops_massive_load as loader
 from services import feed_load
@@ -162,6 +167,8 @@ class Steps:
     require_quiet: Callable[[], None]  # raises InstallRefused
     download: Callable[[str, Window], int]  # (dataset, days) -> 0 on success
     load: Callable[[str, int, int], int]  # (timeframe, year, month) -> 0 on success
+    # brings the ticker map up to date for a load from that day on; raises InstallRefused
+    refresh_identity: Callable[[date], ops_identity_refresh.Refreshed]
     held_in_use: Callable[[], list[str]]  # active or tier_5m names held from compute
 
 
@@ -214,12 +221,18 @@ def _refused_not_quiet(steps: Steps, out: Callable[[str], None], at: str) -> boo
 
 # Statuses of a night that exits 1; none is "failure", so OneshotJobFailed is silent on them and
 # MassiveNightlyRefused (production/alertmanager-rules.yml) lists them.
-REFUSAL_STATUSES = ("manual_load", "stale_captures", "excluded_names", "partial")
+REFUSAL_STATUSES = (
+    "manual_load",
+    "stale_captures",
+    "identity_refresh",
+    "excluded_names",
+    "partial",
+)
 
 
 class Night(NamedTuple):
     """The night's exit code and its metric status (success, drift, manual_load, stale_captures,
-    excluded_names, partial)."""
+    identity_refresh, excluded_names, partial)."""
 
     code: int
     status: str
@@ -290,6 +303,28 @@ def run_night(steps: Steps, *, apply: bool, out: Callable[[str], None] = print) 
         # The download can take hours; a map install may have started since the first check.
         if any(pending.values()) and _refused_not_quiet(steps, out, "before load"):
             return Night(1, "partial")
+        late_names = False
+        if any(pending.values()):
+            first = date(*min(m for months in pending.values() for m in months), 1)
+            try:
+                refreshed = steps.refresh_identity(first)
+            except InstallRefused as error:
+                log.error("night.refused_identity_refresh", error=str(error))
+                out(f"REFUSING (identity): {error}")
+                return Night(1, "identity_refresh")
+            out(
+                f"identity: {refreshed.ended} ended, {refreshed.renamed} renamed, "
+                f"{refreshed.placed} placed, {refreshed.review} for review"
+            )
+            if refreshed.late:
+                late_names = True
+                rows = [
+                    {"symbol": s.symbol, "ticker": s.ticker, "valid_from": f"{s.start}"}
+                    for s in refreshed.late
+                ]
+                report = steps.write_report("late_names", rows)
+                log.error("night.names_placed_late", n=len(rows), report=str(report))
+                out(f"load by hand before {first}: {len(rows)} names; report {report}")
         failed = False
         for tf in _LOAD_ORDER:
             for year, month in pending[tf]:
@@ -301,7 +336,7 @@ def run_night(steps: Steps, *, apply: bool, out: Callable[[str], None] = print) 
                     break  # no later month may load before one that did not
         if failed:
             return Night(1, "partial")
-        if _late(steps, completed, fetched):
+        if late_names or _late(steps, completed, fetched):
             return Night(1, "manual_load")
         if held := steps.held_in_use():
             out(
@@ -479,6 +514,7 @@ def build_steps(args: argparse.Namespace) -> Steps:
         require_quiet=require_quiet,
         download=download,
         load=load,
+        refresh_identity=lambda first: ops_identity_refresh.refresh(args.data_root, first),
         held_in_use=held_in_use,
     )
 

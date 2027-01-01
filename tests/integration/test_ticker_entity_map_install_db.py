@@ -674,3 +674,81 @@ async def test_end_span_refuses_and_writes_nothing(db, quiet, symbol, valid_to, 
     with pytest.raises(InstallRefused, match=message):
         await _end_span(symbol, symbol, valid_to, "r")
     assert await _live_hash() == before
+
+
+async def test_the_nightly_refresh_renames_places_and_then_has_nothing_to_do(
+    db, quiet, monkeypatch, tmp_path
+):
+    """ops_identity_refresh on the real writers: the rename keeps its instrument, the new listing
+    gets one, and a second run the same day writes nothing."""
+    from scripts.ops.bars import ops_identity_refresh as step
+    from src.intelligence.bars.span_end_plan import SpanEndRecord, SpanEndResult
+
+    _exec(_END_SPAN_TABLES)
+    _exec(
+        "ALTER TABLE corporate_action ADD symbol text, ADD effective_date date, ADD action_type text"
+    )
+    listed = [
+        {"ticker": "NEW", "composite_figi": FIGI["ZZZ"], "type": "CS", "name": "Zed"},
+        {"ticker": "IPO", "composite_figi": "BBG000000077", "type": "CS", "name": "Fresh"},
+    ]
+
+    class Raw:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def execute(self, pool):
+            if await pool.fetchval(
+                "SELECT count(*) FROM reference_raw WHERE endpoint = 'tickers_active'"
+            ):
+                return
+            await pool.execute(
+                """INSERT INTO reference_raw (vendor, endpoint, request_key, page, url, http_status,
+                       body, served_at, manifest_path, manifest_line, file_path, file_sha256)
+                   VALUES ('massive', 'tickers_active', 'all', 1, 'https://u', 200, $1,
+                           '2026-12-16 11:00+00', 'active', 1, 'f', $2)""",
+                {"status": "OK", "results": listed}, "0" * 64,
+            )  # fmt: skip
+
+    ends = [SpanEndRecord("ZZZ", "ZZZ", D("2026-12-15"), "renamed", "NEW")]
+    closes = {
+        D("2026-12-14"): {"ZZZ": 10.0},
+        D("2026-12-15"): {"NEW": 10.0, "IPO": 20.0},
+    }
+    gap = b"symbol\n"
+    pinned = tmp_path / "out" / f"20261121_{hashlib.sha256(gap).hexdigest()[:12]}"
+    pinned.mkdir(parents=True)
+    (pinned / "gap_list.csv").write_bytes(gap)
+    monkeypatch.setattr(writer, "_OUT_ROOT", tmp_path / "out")
+    monkeypatch.setattr(
+        writer.TickerEntityMapPitInstaller.__init__, "__defaults__", (tmp_path / "out",)
+    )
+    monkeypatch.setattr(writer.identity, "read_day_closes", lambda *a: closes)
+    monkeypatch.setattr(step, "ReferenceRawWriter", Raw)
+    monkeypatch.setattr(step.span_ends, "build_plan", lambda root: SpanEndResult(tuple(ends), {}))
+
+    async def refresh():
+        pool = await create_pool(DSN, pool_name="refresh-test", min_size=1, max_size=4)
+        try:
+            return await step._refresh(pool, DSN, tmp_path, D("2026-12-01"))
+        finally:
+            await pool.close()
+
+    assert await refresh() == step.Refreshed(0, 1, 1, 0, ())
+    rows = await _fetch(
+        "SELECT symbol, ticker, valid_from, valid_to FROM ticker_event_current"
+        " WHERE symbol IN ('ZZZ', 'NEW', 'IPO') ORDER BY symbol, valid_from"
+    )
+    assert [tuple(r) for r in rows] == [
+        ("IPO", "IPO", D("2026-12-15"), None),
+        ("ZZZ", "ZZZ", D("2010-01-04"), D("2026-12-15")),
+        ("ZZZ", "NEW", D("2026-12-15"), None),
+    ]
+    maps = sorted(p.name for p in (tmp_path / "out").iterdir())
+    assert len(maps) == 2 and pinned.name == maps[0]
+
+    ends.clear()
+    before = await _live_hash()
+    assert await refresh() == step.Refreshed(0, 0, 0, 0, ())
+    assert await _live_hash() == before
+    assert sorted(p.name for p in (tmp_path / "out").iterdir()) == maps

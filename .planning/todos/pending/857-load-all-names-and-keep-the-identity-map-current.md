@@ -60,7 +60,12 @@ with no identity.
 - [x] A batch for renames: the same plan and command end the span and open one under the new ticker. Of 20 names on 12-31, 17 are
   in the plan; BKH is ruled out (HZN is its own instrument), FULC and RLYB move in price more than the vendor's splits explain.
 - [ ] Rule on the 14 identity doubts and the split doubts.
-- [ ] Call the plan, the ends and the increment from the nightly, so none of this is by hand again.
+- [ ] Call the plan, the ends and the increment from the nightly, so none of this is by hand again. Built 2026-12-31
+      (`scripts/ops/bars/ops_identity_refresh.py`, before the night's load); lands after the 442 read. Then reinstall the
+      `indicagent-massive-reference-capture` unit, which now also takes `tickers_delisted`, and load the alert rules. The first
+      backlog is applied by hand before it: a night stops above 120 changes.
+- [ ] `build_increment_map` reads every loaded `tickers_active` capture at once. At one a day, make it stream before
+      about 2027-06; the nightly fails loudly, not silently, if memory runs out.
 
 ## Guards
 
