@@ -130,6 +130,23 @@ about 40%, rough true count about 350); sizes are in that file. Also found: 87 u
 Done when: the action type is applied and read by the research layer, or the count shows it is immaterial and that is
 recorded.
 
+### Lead ruling on the list, 2027-01-01 (`logs/lead/516-list-0101/list.csv`)
+
+Build after 857: migration and research reader on one branch, `tools/gate.py`, independent review. The load is a canonical
+write: counts by group before it, and the way back. Name the type for what it is, a distribution in kind, spin-off its
+main case (check the glossary first).
+
+1. Proven with a ratio (70): valued only if parent return plus distribution is inside that name's ordinary one-day range,
+   the range and its width fixed in writing before computing. Outside: unknown, listed. This replaces the unread filings.
+2. Proven without a ratio (32): unknown across the day, never zero.
+3. The 16 on a vendor split record alone: same security handed out (BBVA, SAN) joins the stock dividends; another security
+   is unknown unless a second record names it.
+4. FLNA (warrants): a distribution of another security, valued from the warrant's first close like the rest.
+5. day_uncertain (17): unknown from the filing's completion date for 2 sessions, and the step's own session if outside.
+6. Unproven (13): not loaded, listed.
+7. Stock dividends (87): loaded as splits, volume included; show on three names that price and volume then join.
+CTVA, HON and SCCO go in the same load if they qualify by the same rules, no exceptions by name.
+
 Old text: `git show fe1ec86f3:.planning/todos/pending/516-spin-off-action-type-as-a-research-layer-distribution.md`.
 
 ## From 842: stale quarantine flags drop good daily bars
