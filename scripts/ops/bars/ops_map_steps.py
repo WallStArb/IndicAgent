@@ -9,6 +9,7 @@ is loaded by a later night's writer run: it adds records and removes none.
 
 from __future__ import annotations
 
+import argparse
 import csv
 import json
 import os
@@ -16,7 +17,7 @@ import subprocess
 import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -107,13 +108,15 @@ def update_map(
     out: Path,
     limits: Limits,
     today: date,
+    apply: bool = True,
     run: Run = run_module,
 ) -> MapResult:
-    """The night's map steps. ``out`` is a new folder for this run's plan and map files."""
+    """The night's map steps. ``out`` is a new folder for this run's plan and map files. Without
+    ``apply`` every writer rehearses and rolls back, and the accepted lists are not recorded."""
     result = MapResult()
 
     def step(name: str, argv: Sequence[str]) -> str:
-        code, output = run(argv)
+        code, output = run(argv if apply else [a for a in argv if a != "--apply"])
         if code != 0:
             raise _Refused(f"{name} exited {code}")
         return output
@@ -139,7 +142,8 @@ def update_map(
                 "--apply",
             ],
         )
-        _write_baseline(state_path, lists)
+        if apply:
+            _write_baseline(state_path, lists)
         _end_spans(data_root, out, limits, result, step)
         _open_spans(data_root, map_root, out, limits, today, result, step)
     except (_Refused, OSError, ValueError, KeyError) as error:
@@ -228,3 +232,47 @@ def _open_spans(data_root, map_root, out, limits, today, result, step) -> None:
         ],
     )
     result.opened = new
+
+
+def add_limit_arguments(parser: argparse.ArgumentParser) -> None:
+    """Brakes of the map steps: over the worst capture-to-capture change seen
+    2026-11-26..2027-01-01 (active list -0.14%, 111 new tickers, 86 gone)."""
+    parser.add_argument("--max-list-age-days", type=int, default=1)
+    parser.add_argument("--max-list-drop-share", type=float, default=0.005)
+    parser.add_argument("--max-span-ends", type=int, default=150)
+    parser.add_argument("--max-new-securities", type=int, default=150)
+
+
+def limits_from(args: argparse.Namespace) -> Limits:
+    return Limits(
+        args.max_list_age_days,
+        args.max_list_drop_share,
+        args.max_span_ends,
+        args.max_new_securities,
+    )
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--apply", action="store_true", help="write; default rehearses")
+    parser.add_argument("--data-root", type=Path, required=True)
+    parser.add_argument("--map-root", type=Path, required=True)
+    parser.add_argument("--state", type=Path, required=True, help="the accepted list sizes")
+    parser.add_argument("--out", type=Path, required=True, help="a new directory")
+    add_limit_arguments(parser)
+    args = parser.parse_args(argv)
+    result = update_map(
+        data_root=args.data_root,
+        map_root=args.map_root,
+        state_path=args.state,
+        out=args.out,
+        limits=limits_from(args),
+        today=datetime.now(UTC).date(),
+        apply=args.apply,
+    )
+    print(json.dumps(vars(result), indent=2))
+    return 1 if result.refused else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

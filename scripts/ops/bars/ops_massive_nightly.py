@@ -729,12 +729,7 @@ def build_steps(args: argparse.Namespace) -> Steps:
             map_root=md.REPO_ROOT / "data" / "ticker_entity_map",
             state_path=manifest_dir / maps.STATE_FILE,
             out=md.REPO_ROOT / "logs" / "massive_map" / f"{datetime.now(UTC):%Y%m%dT%H%M%SZ}",
-            limits=maps.Limits(
-                args.max_list_age_days,
-                args.max_list_drop_share,
-                args.max_span_ends,
-                args.max_new_securities,
-            ),
+            limits=maps.limits_from(args),
             today=datetime.now(UTC).date(),
         ),
     )
@@ -780,12 +775,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--min-free-gb", type=int, default=md.DEFAULT_MIN_FREE_GB)
     parser.add_argument("--min-standby-free-gb", type=int, default=60)
     parser.add_argument("--prometheus-url", default="http://localhost:9090/api/v1/query")
-    # Brakes of the map steps: over the worst capture-to-capture change seen 2026-11-26..2027-01-01
-    # (active list -0.14%, 111 new tickers, 86 gone).
-    parser.add_argument("--max-list-age-days", type=int, default=1)
-    parser.add_argument("--max-list-drop-share", type=float, default=0.005)
-    parser.add_argument("--max-span-ends", type=int, default=150)
-    parser.add_argument("--max-new-securities", type=int, default=150)
+    maps.add_limit_arguments(parser)
     args = parser.parse_args(argv)
     args.manifest_dir = args.manifest_dir or args.data_root / "manifest"
 

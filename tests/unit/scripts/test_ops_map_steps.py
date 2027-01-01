@@ -130,3 +130,26 @@ def test_a_map_installed_today_is_not_built_on_again(night):
     writers = Writers()
     assert "installed today" in night(writers).refused
     assert "--pit-increment" not in writers.calls
+
+
+def test_a_rehearsal_applies_nothing_and_records_no_list(night, monkeypatch):
+    seen: list[list[str]] = []
+    writers = Writers()
+    (night.root / "state.json").write_text('{"tickers_active": 13000, "tickers_delisted": 23000}')
+
+    def spy(argv):
+        seen.append(list(argv))
+        return writers(argv)
+
+    result = steps.update_map(
+        data_root=night.root,
+        map_root=night.root / "maps",
+        state_path=night.root / "state.json",
+        out=night.root / "out2",
+        limits=LIMITS,
+        today=TODAY,
+        apply=False,
+        run=spy,
+    )
+    assert result.refused == "" and not any("--apply" in argv for argv in seen)
+    assert "13000" in (night.root / "state.json").read_text()
