@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Version: 5.69.0
+Version: 5.70.0
 <!-- Bump on every substantive edit. Size budget: docs/foundation/harness-improvement-sop.md. -->
 
 **North star:** Renaissance Technologies / Jim Simons rigor: extreme simplicity, absolute data integrity, silent wrong answers are worse than loud crashes. A passion/learning project, not a production system: build as for a system meant to last, without hedging operational risk that does not apply.
@@ -42,9 +42,9 @@ A ruling is recorded once: in STATE, or in the ledger if it moves a gate, a look
 ## Done-Coding SOP
 
 Depth follows what a defect could move (owner 2026-12-01, 2026-12-08: ship when the checks that can change the decision are green; no nit chasing): a counted result, a gate or run start, a shared write, a live service.
-1. Always: `/simplify`, ruff, black, `tools/check_glossary.py`, tests exercising the touched code (docs: the test consuming them). No local pre-commit hook here, so run them yourself.
+1. Always: `/simplify` for code changes, ruff, black, `tools/check_glossary.py`, tests exercising the touched code (docs: the test consuming them). No local pre-commit hook here, so run them yourself.
 2. Independent `/review` only when a defect could move one of those (research and statistics code, launchers, guards, writers, migrations, anything a timer or unit runs, a tool used as proof), and for the harness (this file, rules, skills, PLANNING-SYSTEM.md) and any doc a gate or look count reads (ledger, preregistrations, gate-constant tables). Iterate until nothing material remains; nits go in the commit body. A runbook step a launcher or chain executes is a run start: one round.
-3. Full suite when the change touches a module several areas import, a schema, a launcher or a pinned closure, and on the final head of any rebase or stack; else targeted tests. Run it only as `tools/run_suite.sh <label> [workers]`, in the background: it holds the one-suite lock and writes `logs/lead/suites/summary.log`; pass workers `4` beside a heavy job.
+3. Full suite when the change touches a module several areas import, a schema, a launcher or a pinned closure, and on the final head of a rebase or stack, unless the diff from a head of this same change that already ran green to the final head holds only documents (no code, test, migration or config; owner 2026-12-31); else targeted tests. Run it only as `tools/run_suite.sh <label> [workers]`, in the background: it holds the one-suite lock and writes `logs/lead/suites/summary.log`; pass workers `4` beside a heavy job.
 4. Determinism proof: edits under `src/intelligence/research/` or `statistics/` run `.venv/bin/python tools/gate.py` (rules and waivers: `.claude/rules/research.md`).
 5. Before a commit leaves the session, whoever pushes it: `tools/lint_env_check.sh` on that head; judge it by exit code.
 6. Commit on main: `git commit -m "..." -- <paths>`, no AI attribution lines, never chaining `git push` with a first-time commit. Branch switching moves HEAD for every session: with a peer's WIP dirty, `git fetch`, read `git status -sb`, and work in a detached worktree off `origin/main` (no `.venv` there; `docs/reference/gotchas.md`).
@@ -78,19 +78,16 @@ Open the rule file before designing in its area: `apr.md` (parameters), `registr
 
 ## DAG Invariants
 
-Non-negotiable. Any violation is wrong regardless of whether it works locally.
+Non-negotiable. Any violation is wrong regardless of whether it works locally. Files cite the numbers: 3 is part of 2, 7 is retired.
 
 1. **`market.bars` and the streaming daemons are removed** (audit A1); any future live feed has a single writer to its bar topic
-2. **Compute stages run in-process**: feature computation publishes to Kafka; Kafka is a sink, not an inter-stage pipe. Compute daemons may hold a DB handle for their own reads (warmup history, ConfigService) and one-time schema bootstrap, but never persist their own output rows.
-3. **A compute daemon never writes its own computed output**: persistence goes through a dedicated `BaseWriter`/`BaseBatch` subclass (e.g. `DividendEventWriter`). Auditors extend `BaseDaemon` directly.
+2. **A compute component never writes its own output rows**: a `BaseWriter` or `BaseBatch` subclass does. It may read the database for its inputs.
 4. **All topic keys via `stream_keys.py`**, no hardcoded topic strings.
-5. **No agent calls another agent directly**: topics are the only coupling. Exception (owner 2026-12-23): people, agents and screens may use read APIs, and may send requests to the service that owns a record.
+5. **Services meet at tables and topics, never by calling each other.** Exception (owner 2026-12-23): people, agents and screens may use read APIs, and may send requests to the service that owns a record.
 6. **All timestamps UTC**: `datetime.now(UTC)` only; never `datetime.now()` or `datetime.utcnow()`.
-7. **Scaling via systemd + Prometheus lag**, no Kubernetes HPA.
 
 ## Key rules
 
-- Kafka is transport, not a state store: hot state in a local checkpoint file, bar history in TimescaleDB.
 - ProcessPoolExecutor workers are compute-only: all DB writes go through one serial connection in main (concurrent hypertable writers deadlock). Workers return serializable results to main. Killing such a service orphans workers: follow the kill procedure in `docs/reference/gotchas.md`.
 - Never edit a module a fingerprinted batch writer imports while its run is live or resumable: one edit discards every completed cell (`code_content_key`; kill-and-resume with the same command is safe). The import closure reaches outside `research/` (`src/intelligence/bars/`, `src/core`, `src/config`): check `code_identity.import_closure` before editing or deleting there while a counted run is pending.
 - A migration applied live via `psql -f` is committed in the same breath. A compressed-hypertable column type change ends with a bare `VACUUM <table>;` (CI-enforced, `docs/foundation/timescaledb-compressed-column-migration.md`).
