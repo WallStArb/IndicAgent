@@ -678,8 +678,9 @@ async def test_end_span_refuses_and_writes_nothing(db, quiet, symbol, valid_to, 
 # -- --open-span and --retract-span ---------------------------------------------------------------
 
 
-def _active_page(ticker: str, figi: str | None, **listed: str) -> str:
-    """A loaded tickers_active page listing ``ticker``, under ``figi`` when given."""
+def _active_page(ticker: str, figi: str | None, capture: str = "a", **listed: str) -> str:
+    """A loaded tickers_active capture listing ``ticker``, under ``figi`` when given. A later
+    ``capture`` name is a newer capture."""
     entry = {"ticker": ticker, **listed} | ({"composite_figi": figi} if figi else {})
     body = json.dumps({"status": "OK", "results": [entry]})
     with psycopg.connect(DSN, autocommit=True) as conn:
@@ -687,9 +688,9 @@ def _active_page(ticker: str, figi: str | None, **listed: str) -> str:
             conn.execute(
                 """INSERT INTO reference_raw (vendor, endpoint, request_key, page, url, http_status,
                        body, served_at, manifest_path, manifest_line, file_path, file_sha256)
-                   VALUES ('massive', 'tickers_active', %s, 1, 'u', 200, %s, now(), 'a', 1, 'f', %s)
+                   VALUES ('massive', 'tickers_active', %s, 1, 'u', 200, %s, now(), %s, 1, 'f', %s)
                    RETURNING reference_raw_id""",
-                (f"{ticker}@1", body, "0" * 64),
+                (f"{ticker}@1", body, capture, "0" * 64),
             ).fetchone()[0]
         )
 
@@ -857,3 +858,29 @@ async def test_a_written_proof_does_not_override_a_listing_under_another_figi(db
     _active_page("RGA", FIGI["ZZZ"])
     with pytest.raises(InstallRefused, match="another security"):
         await _in_txn(open_span_in_transaction, "RGA", "RGA", D("2015-05-15"), "r", "proof")
+
+
+async def test_open_span_refuses_a_ticker_the_newest_capture_no_longer_lists(db, quiet):
+    _closed_name("CLS", {"composite_figi": "BBG000000044"})
+    _active_page("CLSN", "BBG000000044")
+    _active_page("OTHER", "BBG000000077", capture="b")
+    with pytest.raises(InstallRefused, match="newest tickers_active capture does not list CLSN"):
+        await _in_txn(open_span_in_transaction, "CLS", "CLSN", D("2026-12-01"), "back")
+
+
+@pytest.mark.parametrize(
+    "listed",
+    [{"share_class_figi": "BBG000000088"}, {"cik": "0000000099"}],
+)
+async def test_one_contradicting_identifier_refuses_though_another_matches(db, quiet, listed):
+    _closed_name(
+        "CLS",
+        {
+            "composite_figi": "BBG000000044",
+            "share_class_figi": "BBG000000066",
+            "cik_ticker": "0000000044:CLS",
+        },
+    )
+    _active_page("CLSN", "BBG000000044", **listed)
+    with pytest.raises(InstallRefused, match="another security"):
+        await _in_txn(open_span_in_transaction, "CLS", "CLSN", D("2026-12-01"), "back")
