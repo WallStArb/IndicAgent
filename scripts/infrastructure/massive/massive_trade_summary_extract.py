@@ -702,7 +702,8 @@ def _confirmed_by_minute_bars(
 
 def unpriced_volume(rows: pl.DataFrame, open_ns: int) -> pl.DataFrame:
     """Per name, what explains a volume that is not the vendor's: prior-reference prints inside the minutes kept, prints
-    outside them, and whether any print may set a price there."""
+    outside them, whether any print may set a price there, and whether the name has a corrected record at any hour.
+    """
     unique = rows["conditions"].unique().to_list()
     volume = [u for u in unique if not codes(u) & NOT_VOLUME]
     minute = (pl.col("sip_timestamp").cast(pl.Int64) - open_ns).floordiv(MINUTE_NS) + OPEN_MINUTE
@@ -714,6 +715,7 @@ def unpriced_volume(rows: pl.DataFrame, open_ns: int) -> pl.DataFrame:
     pricing = pl.col("conditions").is_in([u for u in unique if not codes(u) & NO_HIGH_LOW])
     return rows.group_by("ticker").agg(
         pricing=(pl.col("correction").is_in(UNCORRECTED) & pricing).any(),
+        has_corrected=pl.col("correction").is_in(["1", "01", "12"]).any(),
         prior=size.filter(counted & inside & prior).sum(),
         outside=size.filter(counted & ~inside).sum(),
         outside_prior=size.filter(counted & ~inside & prior).sum(),
@@ -789,7 +791,7 @@ def against_vendor(
             if theirs is None and r["pricing"] is False:
                 causes["no_bar_no_price_print"] = causes.get("no_bar_no_price_print", 0) + 1
                 continue
-            if r["corrected_1"] or r["corrected_12"]:
+            if r["has_corrected"]:
                 wrong.append(r["ticker"])  # the rule under test: no tolerance applies to it
             cause = (
                 "no_vendor_bar"

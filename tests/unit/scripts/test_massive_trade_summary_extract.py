@@ -468,3 +468,19 @@ def test_a_stray_volume_on_a_name_without_a_pair_passes_and_is_listed(tmp_path, 
         {"ticker": "N007", "ours": 100.0, "vendor": 101.0, "cause": "differs"}
     ]
     assert "1 names unexplained" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(("at", "conditions"), [(-400 * 60 * S, ""), (2 * S, "16")])
+def test_a_corrected_record_outside_the_hours_or_without_volume_still_bars_the_tolerance(
+    tmp_path, at, conditions
+):
+    lines = [
+        _trade("A", 1 * S, 10.0, 100),
+        _trade("A", at, 10.2, 700, conditions, correction="1"),
+        *(_trade(f"N{i:03d}", 1 * S, 10.0, 100) for i in range(400)),
+    ]
+    _put(tmp_path, x, [HEAD, *lines])
+    _extract(tmp_path)
+    _set_bar(tmp_path, {"A": 101, **{f"N{i:03d}": 100 for i in range(400)}})
+    with pytest.raises(SystemExit, match="correction rule is wrong"):
+        x.check(tmp_path, DAY, 0.0)
