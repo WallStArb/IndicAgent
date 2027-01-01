@@ -48,6 +48,7 @@ from services.ticker_entity_map_writer import (
     rollback_in_transaction,
     write_map_files,
 )
+from src.core.agent import base_batch
 from src.core.database_manager import connect_with_codecs, create_pool
 from src.intelligence.bars import ticker_entity_map_pit as pit
 from tests.integration.db import MAINTENANCE_URL, url_for
@@ -1037,3 +1038,19 @@ def test_the_span_arguments_are_refused_before_anything_runs(monkeypatch, argv):
     with pytest.raises(SystemExit) as stop:
         writer.main()
     assert stop.value.code == 2
+
+
+@pytest.mark.parametrize(("apply", "statuses"), [(False, []), (True, ["failure"])])
+def test_a_refused_rehearsal_publishes_no_job_and_a_refused_write_a_failure(
+    db, span_run, monkeypatch, apply, statuses
+):
+    seen: list[str] = []
+    monkeypatch.setattr(
+        base_batch.JOB_COMPLETED_TOTAL, "add", lambda _n, attrs: seen.append(attrs["status"])
+    )
+    monkeypatch.setattr(base_batch, "flush_and_shutdown_metrics", lambda: None)
+    args = _span_args(open_span="ZZZ", ticker="NOPE", apply=apply, pit_anchor=None,
+                      pit_increment=False, documentary=None)  # fmt: skip
+    with pytest.raises(InstallRefused):
+        writer.run_batch(writer.TickerEntityMapSpanOpen(DSN, args), args)
+    assert seen == statuses
