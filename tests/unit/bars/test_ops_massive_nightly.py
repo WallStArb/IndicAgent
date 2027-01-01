@@ -1,7 +1,7 @@
 """The Massive nightly leaf: window arithmetic, the no-op night, the quiet refusal, exit codes."""
 
 import io
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
@@ -66,6 +66,9 @@ class Fake:
         self.stale: str | None = None
         self.map_result = nightly.maps.MapResult()
         self.map_runs, self.log_map = 0, False
+        self.stale_months: dict = {}
+        self.recorded: dict = {}  # (timeframe, month) -> when its newest whole load was recorded
+        self.stale_unreadable, self.clock = False, 0
         self.calls: list = []
         self.archive_end = D(archive_end)
         self.done: dict = {tf: {} for tf in self.raw}
@@ -73,6 +76,10 @@ class Fake:
             for day in self.archived(nightly._TIMEFRAME_DATASET[tf]):
                 if newest and day <= newest:
                     self.done[tf].setdefault((day.year, day.month), set()).add(day)
+
+    def record(self, tf, month):
+        self.clock += 1
+        self.recorded[tf, month] = datetime(2026, 12, 1, tzinfo=UTC) + timedelta(minutes=self.clock)
 
     def run(self):
         return nightly.run_night(self.steps(), apply=True)
@@ -98,7 +105,16 @@ class Fake:
                 self.done[tf][(year, month)] = {
                     d for d in days if (d.year, d.month) == (year, month)
                 }
+                self.record(tf, (year, month))
             return code
+
+        def read_stale_months():
+            if self.stale_unreadable:
+                raise ValueError("stale_map_months.json: bad")
+            return {m: dict(v) for m, v in self.stale_months.items()}
+
+        def write_stale_months(months):
+            self.stale_months = dict(months)
 
         def require_quiet():
             self.calls.append(("quiet",))
@@ -155,6 +171,10 @@ class Fake:
             read_raw_pending=read_raw_pending,
             write_raw_pending=write_raw_pending,
             update_map=update_map,
+            recorded_at=lambda tf: {m: at for (t, m), at in self.recorded.items() if t == tf},
+            unspanned=lambda year, month: ["NEWCO"],
+            read_stale_months=read_stale_months,
+            write_stale_months=write_stale_months,
         )
 
 
@@ -847,3 +867,77 @@ def test_the_gauge_shows_a_stale_map_and_waiting_renames(monkeypatch, tmp_path):
     fake.map_result = nightly.maps.MapResult(renames=3)
     assert _main(monkeypatch, tmp_path, fake) == 0
     assert (seen["map stale"], seen["renames proposed"]) == (0, 3)
+
+
+def _month_end_night(refused):
+    """The night that loads November's last session, on a map that did or did not update."""
+    fake = Fake(
+        both("2026-11-30"),
+        {"day_aggs_v1": D("2026-11-27"), "minute_aggs_v1": D("2026-11-27")},
+        {"1d": D("2026-11-27"), "5m": D("2026-11-27")},
+    )
+    fake.map_result = nightly.maps.MapResult(refused=refused)
+    return fake
+
+
+def test_a_month_closed_on_a_stale_map_stays_listed_until_a_hand_load():
+    fake = _month_end_night("brake")
+    assert fake.run() == (1, "map_stale")
+    entry_ = fake.stale_months[2026, 11]
+    assert (entry_["reason"], entry_["tickers"]) == ("brake", ["NEWCO"])
+    assert set(entry_["loaded"]) == {"1d", "5m"}
+
+    fake.listed += both("2026-12-01")
+    fake.map_result, fake.calls = nightly.maps.MapResult(), []
+    assert fake.run() == (1, "map_stale")  # good map, December only: November is still owed
+    assert (2026, 11) in fake.stale_months
+    assert [c for c in fake.calls if c[0] == "load" and c[3] == 11] == []
+
+    fake.record("1d", (2026, 11))  # a hand load of each timeframe
+    assert fake.run() == (1, "map_stale") and set(fake.stale_months[2026, 11]["loaded"]) == {"5m"}
+    fake.record("5m", (2026, 11))
+    assert fake.run() == (0, "success") and fake.stale_months == {}
+
+
+def test_a_stale_map_before_the_months_last_session_lists_nothing():
+    fake = Fake(both("2026-11-13"), ARCHIVED, RAW)
+    fake.map_result = nightly.maps.MapResult(refused="brake")
+    assert fake.run() == (1, "map_stale") and fake.stale_months == {}
+
+
+def test_an_unreadable_stale_month_file_fails_the_night_and_is_not_overwritten():
+    fake = _month_end_night("")
+    fake.stale_unreadable = True
+    fake.stale_months = {(2026, 9): {}}
+    assert fake.run() == (1, "map_stale")
+    assert fake.stale_months == {(2026, 9): {}}
+
+
+def test_the_stale_month_file_round_trips(tmp_path):
+    months = {
+        (2026, 11): {
+            "reason": "brake",
+            "tickers": ["A"],
+            "loaded": {"1d": "2026-12-01T12:00:00+00:00"},
+        }
+    }
+    path = tmp_path / "stale_map_months.json"
+    assert nightly.read_stale_months(path) == {}
+    nightly.write_stale_months(path, months)
+    assert nightly.read_stale_months(path) == months
+    path.write_text("[]")
+    with pytest.raises(ValueError):
+        nightly.read_stale_months(path)
+
+
+def test_the_gauge_names_each_month_still_listed(monkeypatch, tmp_path):
+    seen = _gauge(monkeypatch, item="stale_map_month")
+    fake = _month_end_night("brake")
+    _main(monkeypatch, tmp_path, fake)
+    assert seen == {"stale_map_month 2026-11": 1, "stale_map_month unreadable": 0}
+    fake.record("1d", (2026, 11))
+    fake.record("5m", (2026, 11))
+    fake.map_result = nightly.maps.MapResult()
+    seen.clear()
+    _main(monkeypatch, tmp_path, fake)
+    assert seen == {"stale_map_month 2026-11": 0, "stale_map_month unreadable": 0}
