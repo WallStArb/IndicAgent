@@ -47,6 +47,11 @@ Current position and standing rulings only. Phases: `ROADMAP.md`. Goals: `OBJECT
 - `backup` ("yes dekete backup") and `backup2` ("delete all old backups we can start fresh later when things are
   cleaned", 12-31 10:01 EST): delete the 12-20 and 12-27 database backups after a fresh one verifies; bundles and
   `refs/keep` not covered.
+- cleanse (chief window 12-31 evening): "we need to cleanse our disk of anythingbthat doesntbearn its keep"; "we have
+  1.6tb of shit". A direction to clean, not a yes to delete a named item; tick files stay until asked (no re-fetch
+  after 01-09).
+- rules review (same evening): "i mrant refine but we have many things that are rules which mught be unaligbed and in
+  conflict with my goals and what is realistic and efficiebt".
 
 ## Strategic plan (read first)
 
