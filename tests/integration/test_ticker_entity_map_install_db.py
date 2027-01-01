@@ -857,11 +857,13 @@ async def test_open_span_reopens_the_identifiers_of_a_closed_name_and_retract_re
 
 async def test_a_listing_without_identifiers_opens_a_span_only_on_a_written_proof(db, quiet):
     _active_page("RGA", None, cik="0000000033")
-    with pytest.raises(InstallRefused, match="--proven-by"):
+    with pytest.raises(InstallRefused, match="--identity-proof"):
         await _open("RGA", "RGA", D("2015-05-15"), "r")
-    report = await _open("RGA", "RGA", D("2015-05-15"), "r", "closes match the incumbent")
+    report = await _open(
+        "RGA", "RGA", D("2015-05-15"), "r", "closes match the incumbent", "the same comparison"
+    )
     assert report["evidence"]["span_open"]["matched_on"] == "hand_proof"
-    assert report["evidence"]["span_open"]["proven_by"] == "closes match the incumbent"
+    assert report["evidence"]["span_open"]["identity_proof"] == "closes match the incumbent"
 
 
 async def test_a_written_proof_does_not_override_a_listing_under_another_figi(db, quiet):
@@ -906,9 +908,17 @@ async def test_one_contradicting_identifier_refuses_though_another_matches(db, q
 async def test_a_cik_alone_opens_only_the_ticker_it_was_keyed_with(db, quiet, listed):
     _closed_name("CLS", {"cik_ticker": "0000000044:CLS"})
     _active_page("CLSW", listed["figi"], cik="0000000044")
-    with pytest.raises(InstallRefused, match="--proven-by"):
+    with pytest.raises(InstallRefused, match="--identity-proof"):
         await _open("CLS", "CLSW", D("2026-12-01"), "back")
-    report = await _open("CLS", "CLSW", D("2026-12-01"), "back", "read the filing")
+    # a proof of the date is not a proof of identity
+    with pytest.raises(InstallRefused, match="--identity-proof"):
+        await _open("CLS", "CLSW", D("2026-12-01"), "back", "", "traded since 11-01")
+    if listed["figi"]:
+        with pytest.raises(InstallRefused, match=listed["figi"]):
+            await _open("CLS", "CLSW", D("2026-12-01"), "back")
+    with pytest.raises(InstallRefused, match="--start-proof"):
+        await _open("CLS", "CLSW", D("2026-12-01"), "back", "read the filing")
+    report = await _open("CLS", "CLSW", D("2026-12-01"), "back", "read the filing", "day files")
     unmatched = report["evidence"]["span_open"]["unmatched"]
     assert unmatched.get("composite_figi") == listed["figi"]
 
@@ -948,9 +958,11 @@ async def test_a_rename_reopen_sees_loads_made_before_the_new_span_was_ended(db,
 async def test_a_start_before_the_first_capture_that_confirms_needs_a_proof(db, quiet):
     _closed_name("CLS", {"composite_figi": "BBG000000044"})
     _active_page("CLSN", "BBG000000044")
-    with pytest.raises(InstallRefused, match="first capture that confirms it .2026-11-10"):
+    with pytest.raises(InstallRefused, match="--start-proof"):
         await _open("CLS", "CLSN", D("2026-11-09"), "back")
-    await _open("CLS", "CLSN", D("2026-11-09"), "back", "the delisted record")
+    with pytest.raises(InstallRefused, match="--start-proof"):
+        await _open("CLS", "CLSN", D("2026-11-09"), "back", "a proof of identity")
+    await _open("CLS", "CLSN", D("2026-11-09"), "back", "", "the delisted record")
 
 
 async def test_a_capture_older_than_the_newest_day_file_is_refused(db, quiet):
@@ -963,7 +975,7 @@ async def test_a_capture_older_than_the_newest_day_file_is_refused(db, quiet):
 def _span_args(**over) -> argparse.Namespace:
     args = {
         "open_span": None, "retract_span": None, "ticker": "ZZN", "valid_from": "2026-12-01",
-        "reason": "r", "proven_by": None, "apply": False, "accept_loaded_rows": False,
+        "reason": "r", "identity_proof": None, "start_proof": None, "apply": False, "accept_loaded_rows": False,
         "data_root": Path("unused"),
     }  # fmt: skip
     return argparse.Namespace(**{**args, **over})
@@ -1026,7 +1038,8 @@ async def test_the_span_run_refuses_what_moves_the_closed_list(db, span_run, ret
         ["--retract-span", "A", "--ticker", "B"],
         ["--open-span", "A", "--retract-span", "A", "--ticker", "B", "--reason", "r",
          "--valid-from", "2026-12-01"],
-        ["--retract-span", "A", "--ticker", "B", "--reason", "r", "--proven-by", "x"],
+        ["--retract-span", "A", "--ticker", "B", "--reason", "r", "--identity-proof", "x"],
+        ["--retract-span", "A", "--ticker", "B", "--reason", "r", "--start-proof", "x"],
         ["--end-span", "A", "--ticker", "B", "--reason", "r", "--valid-to", "2026-12-01",
          "--accept-loaded-rows"],
         ["--open-span", "A", "--ticker", "B", "--reason", "r", "--valid-from", "2026-12-01",
@@ -1054,3 +1067,13 @@ def test_a_refused_rehearsal_publishes_no_job_and_a_refused_write_a_failure(
     with pytest.raises(InstallRefused):
         writer.run_batch(writer.TickerEntityMapSpanOpen(DSN, args), args)
     assert seen == statuses
+
+
+async def test_another_holder_in_a_capture_since_the_start_refuses_even_with_proofs(db, quiet):
+    _closed_name("CLS", {"composite_figi": "BBG000000044"})
+    _active_page("CLSN", "BBG000000077", capture="b", served="2026-11-12")
+    _active_page("CLSN", "BBG000000044", capture="a", served="2026-11-10")
+    _active_page("CLSN", "BBG000000044", capture="c", served="2026-11-20")
+    with pytest.raises(InstallRefused, match="another holder.*2026-11-12"):
+        await _open("CLS", "CLSN", D("2026-11-11"), "back", "x", "y", newest_day=D("2026-11-20"))
+    await _open("CLS", "CLSN", D("2026-11-13"), "back", "", "y", newest_day=D("2026-11-20"))
