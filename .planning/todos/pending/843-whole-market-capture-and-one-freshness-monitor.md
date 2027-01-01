@@ -96,7 +96,7 @@ vendor's pages, not probed. Sizes are compressed. Ticker keys are ticker plus de
 | Crypto daily bars | 0 of 625 pairs | tiny, 2.3 h | same |
 | Open and close trades, every name | 132 of 402 planned sessions | 220 to 320 GB more, ends about 12-26 (830) | Developer or Advanced |
 | Full trades | 93 session files | whole history 4.1 TB: does not fit | Developer or Advanced |
-| Full quotes | 33 session files | whole history 15 TB: does not fit | Advanced |
+| Full quotes | 33 session files, to be replaced by a per-minute summary (830) | none: no new quote pull or storage unless a named cost check needs one (owner and lead 2027-01-01) | Advanced |
 | 10-Q text | none | not from Massive; SEC section below | n/a |
 
 Not available to us: the Benzinga feeds, indices and options snapshots answer 403, and so did TMX corporate events. ETF
@@ -285,7 +285,7 @@ and, through 12-22, on ubuntu2 (2026-12-24).
 
 - [ ] Weekly pulls through the last session the plan serves, each verified, the last one close to the deadline.
 
-Daily pulls while 442 keeps the writing timers stopped (lead 2026-12-31; owner session 059cd5). From runbook step 13 until the plan
+Daily pulls while 442 keeps the writing timers stopped (lead 2026-12-31; owner session 059cd5). No quotes (830). From runbook step 13 until the plan
 lapses, the nightly neither downloads nor loads, so each day by hand, files only:
 
 1. Steps 1 and 2 above, from the session after the newest day file. The vendor posts a session's files the next calendar day.

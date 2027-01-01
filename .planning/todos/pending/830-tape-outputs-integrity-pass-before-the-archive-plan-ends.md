@@ -55,6 +55,9 @@ standby's partial files are not covered. Runs as one heavy job, before the `--ha
 - [ ] Trade days: `massive_tape_retire cut` and `check` for 93 days, then `delete --family trades_v1 --expect 93`.
 - [ ] Record the space freed here and in 827, and correct the exposure paragraph above.
 
+Quotes: only this per-minute summary is kept. No new quote pull or storage unless a named cost check needs one (owner 2027-01-01
+in the chief window: "we dont need quotes at all in my opinion but up to you"; lead's decision the same day).
+
 Kept for every name of a quote day: spread, mid, quote sizes and seconds of invalid quotes by minute. Gone for good: single
 quotes, quotes outside 09:30 to 16:00 New York, and trades outside the open and close windows on those days.
 
