@@ -90,3 +90,12 @@ The twelve preferred classes held on a CIK change wait on [851](851-identity-hol
 - [x] November 2026 5m loaded and recorded 2026-12-30, AAOX excluded (its hole: todo 650).
 - [ ] First run: report any canonical row that changes value (SITM 2026-12-01 expected, a 3:1 rescale; say which side is
       right).
+
+## 5m raw for names never in universe_membership (noted 2026-12-31, after the 442 read)
+
+- [ ] Load `ohlcv_raw` 5m for names with daily bars that were never a universe member (owner 2026-12-26, load all names;
+  lead 2026-12-31: after the 442 read). Full-year query 2003-2025: 19,315 names, 89,199 name-years with no 5m. None is on
+  the 442 study grid. `ops_massive_load` refuses a name with no membership row, so the loader needs that gate widened.
+  The minute files are on disk (5,864 sessions, 2003-09-10 to 2026-12-30, names and sizes match the manifest; sha256 not
+  rehashed), so this does not depend on the vendor plan. Lists:
+  `logs/lead/price-table-1230/supplement_name_years.csv`.
