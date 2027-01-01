@@ -61,6 +61,10 @@ What it stops is under "From 536".
 - [ ] `BookTracker` runs a frozen book forward on the code that tested it; `BookPositionWriter` is its only writer and compute
       never persists its own rows.
 - [ ] Positions parity: replay the frozen book's last in-sample sessions through the forward path and match the research positions.
+- [ ] Forward window prices, checked before the forward start (442; lead 2026-12-31): every entered name gets 5m bars for
+      each forward session and the session window price build runs nightly. Neither holds on 2026-12-31: the Massive
+      nightly loads 5m for `tier_5m` names only, and no timer runs `session_window_price_writer`. Whether another feed
+      covers the other entered names is not checked.
 - [ ] `book_position` readable only for loss-limit monitoring until each book's test date, with the loss-limit alarm.
 - [ ] A `production/dag_manifest.yaml` row and the `alert.lag.*` seed for the new service.
 - [ ] (644) The freeze record and every confirmation disclose the member count and the excluded newcomers per month-end after L
