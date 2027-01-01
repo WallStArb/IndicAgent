@@ -1,5 +1,6 @@
 """The Massive nightly leaf: window arithmetic, the no-op night, the quiet refusal, exit codes."""
 
+import io
 from datetime import UTC, date, datetime
 
 import pytest
@@ -60,6 +61,8 @@ class Fake:
         self.written: list = []
         self.raw_fail: set = set()
         self.raw_unreadable = False
+        self.raw_raise: set = set()
+        self.writes, self.write_fails = 0, set()
         self.stale: str | None = None
         self.calls: list = []
         self.archive_end = D(archive_end)
@@ -107,6 +110,8 @@ class Fake:
 
         def load_raw(year, month):
             self.calls.append(("load_raw", year, month))
+            if (year, month) in self.raw_raise:
+                raise RuntimeError("loader crashed")
             if (year, month) in self.raw_fail:
                 return 1, 7
             return 0, 7
@@ -117,6 +122,9 @@ class Fake:
             return dict(self.owed)
 
         def write_raw_pending(owed):
+            self.writes += 1
+            if self.writes in self.write_fails:
+                raise OSError("disk full")
             self.owed = dict(owed)
             self.written.append(dict(owed))
 
@@ -578,8 +586,8 @@ def test_only_an_applied_night_reports_a_completion(monkeypatch, tmp_path, argv,
     monkeypatch.setattr(nightly, "init_otel_providers", lambda _name: None)
     monkeypatch.setattr(nightly, "setup_service_logging", lambda _path: None)
     monkeypatch.setattr(nightly, "flush_and_shutdown_metrics", lambda: None)
-    monkeypatch.setattr(nightly, "build_steps", lambda _args: None)
-    monkeypatch.setattr(nightly, "run_night", lambda _s, *, apply: nightly.Night(0, "success"))
+    monkeypatch.setattr(nightly, "build_steps", lambda _args: Fake(*CURRENT).steps())
+    monkeypatch.setattr(nightly, "run_night", lambda _s, **_k: nightly.Night(0, "success"))
     monkeypatch.setattr(
         nightly.JOB_COMPLETED_TOTAL, "add", lambda _n, attrs: seen.append(attrs["status"])
     )
@@ -664,3 +672,108 @@ def test_a_raw_only_load_passes_the_loader_a_month_list_that_records_nothing(mon
     monkeypatch.setattr(nightly, "standby_free_gb", lambda _url: 20.0)
     seen.clear()
     assert steps.load_raw(2026, 12) == (2, 9) and not seen
+
+
+def _gauge(monkeypatch):
+    seen: dict = {}
+    monkeypatch.setattr(
+        nightly.JOB_PENDING_ITEMS, "set", lambda v, attrs: seen.update({attrs["item"]: v})
+    )
+    return seen
+
+
+def _main(monkeypatch, tmp_path, fake):
+    monkeypatch.setattr(nightly, "init_otel_providers", lambda _name: None)
+    monkeypatch.setattr(nightly, "setup_service_logging", lambda _path: None)
+    monkeypatch.setattr(nightly, "flush_and_shutdown_metrics", lambda: None)
+    monkeypatch.setattr(nightly, "build_steps", lambda _args: fake.steps())
+    return nightly.main(["--apply", "--data-root", str(tmp_path)])
+
+
+def test_a_crashing_raw_only_load_stays_owed_and_the_tier_is_recorded():
+    fake = Fake(NEXT, ARCHIVED, RAW)
+    fake.raw_raise = {(2026, 11)}
+    assert fake.run() == (1, "raw_only_pending")
+    assert fake.owed == {(2026, 11): None}
+    assert D("2026-11-16") in fake.done["5m"][2026, 11]
+
+
+@pytest.mark.parametrize("failing", [1, 2])  # the mark before the loads, the save after them
+def test_a_failed_pending_write_stops_no_load_and_turns_the_night_red(failing):
+    fake = Fake(NEXT, ARCHIVED, RAW)
+    fake.write_fails = {failing}
+    assert fake.run() == (1, "raw_only_pending")
+    assert [c for c in fake.calls if c[0] == "load"] == [
+        ("load", "1d", 2026, 11),
+        ("load", "5m", 2026, 11),
+    ]
+    assert ("load_raw", 2026, 11) in fake.calls
+
+
+def test_the_gauge_shows_an_owed_month_when_another_status_hides_it(monkeypatch, tmp_path):
+    seen = _gauge(monkeypatch)
+    fake = Fake(NEXT, ARCHIVED, RAW)
+    fake.raw_raise, fake.held = {(2026, 11)}, ["BIP"]
+    assert _main(monkeypatch, tmp_path, fake) == 1
+    assert seen == {"raw_only 2026-11": 1, "raw_only unreadable": 0}
+
+
+def test_the_gauge_clears_a_month_loaded_tonight_and_shows_one_on_a_refused_night(
+    monkeypatch, tmp_path
+):
+    seen = _gauge(monkeypatch)
+    fake = Fake(*CURRENT)
+    fake.owed = {(2026, 11): 9}
+    assert _main(monkeypatch, tmp_path, fake) == 0
+    assert seen == {"raw_only 2026-11": 0, "raw_only unreadable": 0}
+    fake = Fake(*CURRENT, quiet=False)
+    fake.owed = {(2026, 11): 9}
+    assert _main(monkeypatch, tmp_path, fake) == 1
+    assert seen["raw_only 2026-11"] == 9
+
+
+def test_months_loaded_while_the_file_is_unreadable_are_named(monkeypatch, tmp_path):
+    seen = _gauge(monkeypatch)
+    fake = Fake(NEXT, ARCHIVED, RAW)
+    fake.raw_unreadable = True
+    assert _main(monkeypatch, tmp_path, fake) == 1
+    assert seen == {"raw_only unmarked 2026-11": 1, "raw_only unreadable": 1}
+
+
+def test_a_5m_file_posted_late_into_a_closed_month_owes_that_month():
+    listed = both("2026-11-13") + both("2026-11-12") + both("2026-12-01")
+    through = {"1d": D("2026-12-01"), "5m": D("2026-12-01")}
+    archived = {"day_aggs_v1": D("2026-12-01"), "minute_aggs_v1": D("2026-12-01")}
+    fake = Fake(listed, archived, through, absent=("2026-11-12",))
+    assert fake.run() == (1, "manual_load")
+    assert ("load_raw", 2026, 11) in fake.calls
+
+
+class _Answer:
+    def __init__(self, body):
+        self.body = body
+
+    def __enter__(self):
+        return io.BytesIO(self.body)
+
+    def __exit__(self, *exc):
+        return False
+
+
+def test_the_standby_query_asks_for_a_recent_probe_and_reads_the_answer(monkeypatch):
+    # the live answer's shape, 2027-01-01, labels replaced
+    answer = (
+        b'{"status":"success","data":{"resultType":"vector","result":[{"metric":'
+        b'{"__name__":"standby_filesystem_avail_bytes","instance":"i","job":"j",'
+        b'"mountpoint":"/","path":"/"},"value":[1798830959.792,"210130829312"]}]}}'
+    )
+    urls = []
+    monkeypatch.setattr(
+        nightly.urllib.request, "urlopen", lambda url, timeout: urls.append(url) or _Answer(answer)
+    )
+    assert nightly.standby_free_gb("http://p/q") == pytest.approx(210.13, abs=0.01)
+    assert "standby_probe_timestamp_seconds" in urls[0]
+    empty = b'{"status":"success","data":{"resultType":"vector","result":[]}}'
+    monkeypatch.setattr(nightly.urllib.request, "urlopen", lambda url, timeout: _Answer(empty))
+    with pytest.raises(ValueError):
+        nightly.standby_free_gb("http://p/q")

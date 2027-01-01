@@ -38,10 +38,13 @@ nothing, and prints the window.
 span in the month gets its 5m as raw only (no canonical, no month record; todo 857). That raw-only
 load runs after the tier loads and cannot stop them. Its months are written to
 ``raw_only_pending.json`` beside the manifest before any load and leave it only when their raw-only
-load exits 0, so a failed or killed one is asked again every night, closed month or not. While one is
-left the night exits 1 (status ``raw_only_pending``, gauge ``job_pending_items`` with the month and
-its name count); if it keeps failing, load that month by hand with ``--raw-only``. An unreadable
-file is a failure, never an empty list, and is not overwritten. The names
+load exits 0, so a failed or killed one is asked again every night, closed month or not. A 5m file
+posted late into a closed month owes that month too. While one is left the night exits 1 (status
+``raw_only_pending``); every applied night publishes the gauge ``job_pending_items`` for each month
+in the file (its name count, 1 if unknown). If a month keeps failing, load it by hand with
+``--raw-only``. An unreadable file is a failure, never an empty list, and is not overwritten; nor
+does a failed write stop the other loads. Months that could not be written to the file are logged
+and published as ``raw_only unmarked``: add them to the file by hand. The names
 ``ops_massive_identity_check`` flags at that load still load raw and are held from compute. Each load that exits 0 records the names whose
 identity was unresolved that night (``ohlcv_feed_load``), and the month-end guard refuses on them. The load uses the newest installed identity map (the loader's default); this leaf never picks a
 map. Disk headroom: ``--min-free-gb`` for the download, the loader's own APR floor for the load.
@@ -247,7 +250,12 @@ class Night(NamedTuple):
     status: str
 
 
-def _load_owed(steps: Steps, owed: dict[Month, int | None], out: Callable[[str], None]) -> None:
+def _load_owed(
+    steps: Steps,
+    owed: dict[Month, int | None],
+    save: Callable[[], None],
+    out: Callable[[str], None],
+) -> None:
     """The raw-only load of every month owed, closed ones too; a month leaves ``owed`` (and the
     file) only when its load exits 0. Nothing raised here reaches the rest of the night."""
     for month in sorted(owed):
@@ -264,12 +272,19 @@ def _load_owed(steps: Steps, owed: dict[Month, int | None], out: Callable[[str],
             owed[month] = names
             log.error("night.raw_only_owed", month=f"{year}-{number:02d}", names=names)
             out(f"FAILED: raw-only 5m {year}-{number:02d} ({names} names) exit {code}; asked again")
-        steps.write_raw_pending(owed)
+        save()
 
 
-def run_night(steps: Steps, *, apply: bool, out: Callable[[str], None] = print) -> Night:
+def run_night(
+    steps: Steps,
+    *,
+    apply: bool,
+    out: Callable[[str], None] = print,
+    unmarked: set[Month] | None = None,
+) -> Night:
     """One night; code 0 when current or done (status drift when the vendor changed a key already
-    archived), 1 on any refusal or partial result."""
+    archived), 1 on any refusal or partial result. ``unmarked`` collects the months owed a raw-only
+    load that the pending file could not take."""
     try:
         entries = steps.vendor_entries()
         drift = steps.drift(entries)
@@ -314,10 +329,34 @@ def run_night(steps: Steps, *, apply: bool, out: Callable[[str], None] = print) 
         return Night(0, status)
 
     fetched: set[str] = set()
+    unmarked = set() if unmarked is None else unmarked
+    write_errors: list[str] = []
 
     def done(night: Night) -> Night:
         """The night's result, never a success while a raw-only month is owed or unknown."""
-        return Night(1, "raw_only_pending") if night.code == 0 and (owed or unreadable) else night
+        left = owed or unreadable or unmarked or write_errors
+        return Night(1, "raw_only_pending") if night.code == 0 and left else night
+
+    def save() -> None:
+        try:
+            steps.write_raw_pending(owed)
+        except OSError as error:
+            write_errors.append(str(error))
+            unmarked.update(owed)
+            log.error("night.raw_pending_not_written", months=sorted(owed), error=str(error))
+            out(f"FAILED: raw-only months {sorted(owed)} not written: {error}")
+
+    def mark(months: Iterable[Month]) -> None:
+        new = [m for m in months if m not in owed]
+        if not new:
+            return
+        if unreadable:
+            unmarked.update(new)
+            log.error("night.raw_months_unmarked", months=sorted(new))
+            out(f"FAILED: raw-only months {sorted(new)} cannot be marked; add them by hand")
+            return
+        owed.update(dict.fromkeys(new))
+        save()
 
     try:
         if not todo and not any(pending.values()) and not owed:
@@ -341,6 +380,15 @@ def run_night(steps: Steps, *, apply: bool, out: Callable[[str], None] = print) 
                 out(f"FAILED: {e.key} download exit {code}, unverified {len(bad)}; no load")
                 return done(Night(1, "partial"))
             fetched.add(e.key)
+            # A 5m file posted late into a closed month: the tier waits for a hand load, the
+            # other names would never be asked.
+            month = month_of(day)
+            if (
+                e.dataset == _TIMEFRAME_DATASET["5m"]
+                and month in closed_months(completed["5m"])
+                and month >= month_of(steps.archive_end)
+            ):
+                mark([month])
         pending = _pending(steps, completed)
         loading = any(pending.values()) or bool(owed)
         if loading and (stale := steps.stale_captures()):
@@ -352,9 +400,7 @@ def run_night(steps: Steps, *, apply: bool, out: Callable[[str], None] = print) 
             return done(Night(1, "partial"))
         # Marked before any load: a night killed after the tier load records a month must still
         # owe its raw-only load.
-        if not unreadable and (new := [m for m in pending["5m"] if m not in owed]):
-            owed.update(dict.fromkeys(new))
-            steps.write_raw_pending(owed)
+        mark(pending["5m"])
         failed = False
         for tf in _LOAD_ORDER:
             for year, month in pending[tf]:
@@ -366,7 +412,7 @@ def run_night(steps: Steps, *, apply: bool, out: Callable[[str], None] = print) 
                     break  # no later month may load before one that did not
         if failed:
             return done(Night(1, "partial"))
-        _load_owed(steps, owed, out)
+        _load_owed(steps, owed, save, out)
         if _late(steps, completed, fetched):
             return done(Night(1, "manual_load"))
         if held := steps.held_in_use():
@@ -438,13 +484,20 @@ def write_raw_only_symbols(manifest_dir: Path, year: int, month: int) -> tuple[P
     return path, len(symbols)
 
 
+_STANDBY_FREE_QUERY = (
+    'standby_filesystem_avail_bytes{path="/"} '
+    "and on() (time() - standby_probe_timestamp_seconds < 900)"
+)
+
+
 def standby_free_gb(prometheus_url: str) -> float:
-    """Free space on ubuntu2's root filesystem as its probe last reported it."""
-    query = urllib.parse.urlencode({"query": 'standby_filesystem_avail_bytes{path="/"}'})
+    """Free space on ubuntu2's root filesystem as its probe reported it in the last 15 minutes
+    (the age StandbyProbeFailing alerts on)."""
+    query = urllib.parse.urlencode({"query": _STANDBY_FREE_QUERY})
     with urllib.request.urlopen(f"{prometheus_url}?{query}", timeout=10) as response:
         result = json.load(response)["data"]["result"]
     if not result:
-        raise ValueError("no standby_filesystem_avail_bytes sample")
+        raise ValueError("no recent standby_filesystem_avail_bytes sample")
     return float(result[0]["value"][1]) / 1e9
 
 
@@ -585,8 +638,6 @@ def build_steps(args: argparse.Namespace) -> Steps:
                         last_day=check.newest_day,  # no file the identity check did not see
                     )
                 )
-        item = f"raw_only {first:%Y-%m}"
-        JOB_PENDING_ITEMS.set(0 if code == 0 else names, {"job": _JOB, "item": item})
         return code, names
 
     def load(timeframe: str, year: int, month: int) -> int:
@@ -640,6 +691,29 @@ def build_steps(args: argparse.Namespace) -> Steps:
     )
 
 
+def _pending_state(steps: Steps) -> dict[Month, int | None] | None:
+    """The pending file as it stands; None if unreadable."""
+    try:
+        return steps.read_raw_pending()
+    except ValueError:
+        return None
+
+
+def publish_owed(
+    before: dict[Month, int | None] | None,
+    after: dict[Month, int | None] | None,
+    unmarked: Collection[Month],
+) -> None:
+    """The gauge of one applied night: every month in the file (1 if its count is unknown), 0 for
+    one that left it tonight, an item for an unreadable file and one for each unmarked month."""
+    values = {f"raw_only {y}-{m:02d}": 0 for y, m in before or {}}
+    values |= {f"raw_only {y}-{m:02d}": names or 1 for (y, m), names in (after or {}).items()}
+    values |= {f"raw_only unmarked {y}-{m:02d}": 1 for y, m in unmarked}
+    values["raw_only unreadable"] = int(after is None)
+    for item, value in values.items():
+        JOB_PENDING_ITEMS.set(value, {"job": _JOB, "item": item})
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--apply", action="store_true", help="write; default is a dry run")
@@ -660,8 +734,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         # A night must not die with its collector; the miss shows as an absent completion.
         print(f"otel init failed, running without metrics: {error}", file=sys.stderr)
     started, status, code = time.monotonic(), "failure", 1
+    steps, before, unmarked = None, None, set()
     try:
-        code, status = run_night(build_steps(args), apply=args.apply)
+        steps = build_steps(args)
+        before = _pending_state(steps) if args.apply else None
+        code, status = run_night(steps, apply=args.apply, unmarked=unmarked)
         if status in REFUSAL_STATUSES:
             log.error("night.refused", status=status)
     except Exception:
@@ -669,6 +746,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         raise
     finally:
         if args.apply:  # a dry run did no work: its "success" must not clear MassiveNightlyRefused
+            if steps is not None:
+                publish_owed(before, _pending_state(steps), unmarked)
             attrs = {"job": _JOB, "status": status}
             JOB_COMPLETED_TOTAL.add(1, attrs)
             JOB_DURATION_SECONDS.record(time.monotonic() - started, attrs)
