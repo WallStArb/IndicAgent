@@ -202,3 +202,11 @@ segment chosen for promotion is declared before the read that chose it, or it is
       (`logs/lead/747-task7-todo-drafts-0f.md`).
 
 Old text: `git show fe1ec86f3:.planning/todos/pending/747-segment-disclosure-liquidity-size-idiosyncratic-volatility.md`.
+
+## Report known spin-off parents in the next book's test (lead ruling 2027-01-01, from todo 516)
+
+- [ ] The book's average weight on known spin-off parents in the 5 sessions before and on the ex-date, against the base
+      chance of holding a name. At 2.6 times the base chance, stop for a look: the bound on missed spin-offs (error under
+      0.1 in t at 10% yearly volatility) holds only below that.
+- [ ] Disclose: 200 to 440 member spin-offs estimated over 2004-2025, not all recorded. The features are not covered by
+      the bound: a parent's step enters reversal and volatility features until the one rebuild.
