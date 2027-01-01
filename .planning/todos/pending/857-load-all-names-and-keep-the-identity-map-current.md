@@ -164,3 +164,11 @@ the database, never re-read from files (owner, STATE "Load all names").
 - [ ] CRH and FTAI (ruling 1c) are typed by hand with the same mode.
 - [ ] `ops_massive_reference_capture` accepts a dashed `--captured-at`, and the raw writer then skips the folder without a
       word (it reads 8-digit manifest names only). Refuse the dashed form.
+
+## The freshness guard stays (lead ruling 2027-01-01)
+
+A night with no list, or a refused key, ends `stale_captures`: no load, no identity change, files kept, and the next good
+night loads the backlog. A day loaded against a list older than it can miss a new name for good.
+
+- [ ] If the vendor still serves day files after 01-09 but no lists, loading stops every night until another list source
+      is in. Compare Alpaca's list with Massive's on 2027-01-08; the ruling on what the nightly then trusts is due that day.

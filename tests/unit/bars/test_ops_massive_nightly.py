@@ -566,6 +566,24 @@ def test_a_stale_capture_refuses_every_load_after_the_files_are_fetched(capsys):
     assert [c[1] for c in fake.calls if c[0] == "load"] == ["1d", "5m"]
 
 
+def test_no_list_keeps_two_days_waiting_and_the_next_good_night_loads_both():
+    """The vendor serves no list (lead ruling 2027-01-01): the freshness guard loads nothing, no
+    span changes, the files stay, and the backlog needs no hand."""
+    fake = Fake(both("2026-11-16"), ARCHIVED, RAW)
+    fake.stale = "tickers_active was fetched before the newest session"
+    fake.map_result = nightly.maps.MapResult(refused="tickers_active: no whole capture")
+    assert fake.run() == (1, "stale_captures")
+    fake.listed = both("2026-11-16") + both("2026-11-17")
+    assert fake.run() == (1, "stale_captures")
+    assert not [c for c in fake.calls if c[0] in ("load", "load_raw")] and fake.owed == {}
+    waiting = {D("2026-11-16"), D("2026-11-17")}
+    assert all(waiting <= set(fake.archived(ds)) for ds in ARCHIVED)
+    fake.stale, fake.map_result, fake.calls = None, nightly.maps.MapResult(), []
+    assert fake.run() == (0, "success")
+    assert not [c for c in fake.calls if c[0] == "download"]
+    assert all(waiting <= fake.done[tf][(2026, 11)] for tf in ("1d", "5m"))
+
+
 def test_a_held_name_is_reported_after_its_flag_stops(monkeypatch, tmp_path):
     # holds are sticky: a name no longer flagged but still held stays out of compute (todo 857)
     seen = []
