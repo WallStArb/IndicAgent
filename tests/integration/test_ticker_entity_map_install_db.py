@@ -678,9 +678,10 @@ async def test_end_span_refuses_and_writes_nothing(db, quiet, symbol, valid_to, 
 # -- --open-span and --retract-span ---------------------------------------------------------------
 
 
-def _active_page(ticker: str, figi: str) -> str:
-    """A loaded tickers_active page listing ``ticker`` under ``figi``."""
-    body = json.dumps({"status": "OK", "results": [{"ticker": ticker, "composite_figi": figi}]})
+def _active_page(ticker: str, figi: str | None, **listed: str) -> str:
+    """A loaded tickers_active page listing ``ticker``, under ``figi`` when given."""
+    entry = {"ticker": ticker, **listed} | ({"composite_figi": figi} if figi else {})
+    body = json.dumps({"status": "OK", "results": [entry]})
     with psycopg.connect(DSN, autocommit=True) as conn:
         return str(
             conn.execute(
@@ -721,7 +722,9 @@ async def test_open_span_writes_one_open_span_and_retract_takes_it_back(db, quie
         " ticker_event_id::text AS id FROM ticker_event_current WHERE ticker = 'ZZN'"
     )
     assert (row["valid_from"], row["valid_to"], row["ref"]) == (D("2026-12-02"), None, page)
-    assert row["evidence"] == {"span_open": {"reason": "renamed", "matched_on": "composite_figi"}}
+    assert row["evidence"] == {
+        "span_open": {"reason": "renamed", "matched_on": "composite_figi", "identifiers_opened": []}
+    }
     assert report["ticker_event_id"] == row["id"]
 
     await _in_txn(retract_span_in_transaction, "ZZZ", "ZZN", "wrong", False)
@@ -731,7 +734,7 @@ async def test_open_span_writes_one_open_span_and_retract_takes_it_back(db, quie
 @pytest.mark.parametrize(
     ("ticker", "listed_figi", "start", "message"),
     [
-        ("ZZN", FIGI["RGA"], "2026-12-02", "no loaded tickers_active page"),
+        ("ZZN", FIGI["RGA"], "2026-12-02", "another security"),
         ("ZZN", FIGI["ZZZ"], "2026-12-02", "overlaps"),  # ZZZ's own span is still open
         ("ZZN", FIGI["ZZZ"], "2999-01-01", "after today"),
     ],
@@ -774,3 +777,83 @@ async def test_a_loaded_rename_reopens_only_when_its_rows_are_accepted(db, quiet
     assert [load["caller"] for load in report["loaded_rows"]] == ["massive_nightly"]
     (row,) = await _fetch(_ZZZ_SQL)
     assert row["valid_to"] is None and row["evidence"] == {"seed": 1}
+
+
+_IDENTIFIERS_SQL = """
+SELECT symbol, scheme, value, valid_from, valid_to FROM security_identifier_current
+ ORDER BY symbol, scheme, valid_from
+"""
+
+
+def _closed_name(symbol: str, identifiers: dict[str, str]) -> None:
+    """A name whose identifiers and span both ended on 2025-01-02."""
+    with psycopg.connect(DSN, autocommit=True) as conn:
+        conn.execute("INSERT INTO instruments VALUES (%s)", (symbol,))
+        raw = conn.execute("SELECT reference_raw_id FROM reference_raw LIMIT 1").fetchone()[0]
+        ids = [
+            conn.execute(
+                """INSERT INTO security_identifier
+                       (symbol, scheme, value, valid_from, valid_to, reference_raw_id)
+                   VALUES (%s, %s, %s, '2010-01-04', '2025-01-02', %s)
+                   RETURNING security_identifier_id""",
+                (symbol, scheme, value, raw),
+            ).fetchone()[0]
+            for scheme, value in identifiers.items()
+        ]
+        conn.execute(
+            """INSERT INTO ticker_event (security_identifier_id, symbol, vendor, ticker,
+                   valid_from, valid_to, reference_raw_id, evidence)
+               VALUES (%s, %s, 'massive', %s, '2010-01-04', '2025-01-02', %s, '{"seed": 1}')""",
+            (ids[0], symbol, symbol, raw),
+        )
+
+
+@pytest.mark.parametrize(
+    ("identifiers", "figi", "listed", "matched_on"),
+    [
+        (
+            {"composite_figi": "BBG000000044", "share_class_figi": "BBG000000066"},
+            "BBG000000044",
+            {"share_class_figi": "BBG000000066"},
+            "composite_figi",
+        ),
+        ({"cik_ticker": "0000000044:CLSN"}, None, {"cik": "0000000044"}, "cik_ticker"),
+    ],
+)
+async def test_open_span_reopens_the_identifiers_of_a_closed_name_and_retract_retires_them(
+    db, quiet, identifiers, figi, listed, matched_on
+):
+    _closed_name("CLS", identifiers)
+    _active_page("CLSN", figi, **listed)
+    spans, before = await _live_hash(), [tuple(r) for r in await _fetch(_IDENTIFIERS_SQL)]
+
+    report = await _in_txn(open_span_in_transaction, "CLS", "CLSN", D("2026-12-01"), "back")
+    opened = await _fetch(
+        "SELECT scheme, value, valid_from, valid_to FROM security_identifier_current"
+        " WHERE symbol = 'CLS' AND valid_to IS NULL"
+    )
+    assert {r["scheme"]: r["value"] for r in opened} == identifiers
+    assert {r["valid_from"] for r in opened} == {D("2026-12-01")}
+    assert report["evidence"]["span_open"]["matched_on"] == matched_on
+    assert len(report["evidence"]["span_open"]["identifiers_opened"]) == len(identifiers)
+
+    await _in_txn(retract_span_in_transaction, "CLS", "CLSN", "wrong", False)
+    assert await _live_hash() == spans
+    assert [tuple(r) for r in await _fetch(_IDENTIFIERS_SQL)] == before
+
+
+async def test_a_listing_without_identifiers_opens_a_span_only_on_a_written_proof(db, quiet):
+    _active_page("RGA", None, cik="0000000033")
+    with pytest.raises(InstallRefused, match="--proven-by"):
+        await _in_txn(open_span_in_transaction, "RGA", "RGA", D("2015-05-15"), "r")
+    report = await _in_txn(
+        open_span_in_transaction, "RGA", "RGA", D("2015-05-15"), "r", "closes match the incumbent"
+    )
+    assert report["evidence"]["span_open"]["matched_on"] == "hand_proof"
+    assert report["evidence"]["span_open"]["proven_by"] == "closes match the incumbent"
+
+
+async def test_a_written_proof_does_not_override_a_listing_under_another_figi(db, quiet):
+    _active_page("RGA", FIGI["ZZZ"])
+    with pytest.raises(InstallRefused, match="another security"):
+        await _in_txn(open_span_in_transaction, "RGA", "RGA", D("2015-05-15"), "r", "proof")

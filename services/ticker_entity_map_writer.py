@@ -66,10 +66,11 @@ the ticker under a FIGI the name holds. Reopening its old span retires the new o
 ``--apply``.
 
 ``--open-span SYMBOL --ticker T --valid-from DAY --reason TEXT`` opens one span by hand on an
-identifier the name already holds: a closed name that trades under a new ticker, or a name with a
-verified span the map never had. A loaded ``tickers_active`` page must list the ticker under that
-identifier, no live span of the name or the ticker may overlap, and the closed list's candidates
-must not move. The way back is ``--retract-span SYMBOL --ticker T --reason TEXT``, which refuses
+identifier the name holds or held: a closed name that is back, or a name with a verified span the
+map never had. The newest loaded ``tickers_active`` page that lists the ticker must confirm it by
+FIGI or CIK; a listing that carries neither needs ``--proven-by TEXT``, and one under another FIGI
+refuses. Closed identifiers it confirms are opened again. No live span of the name or the ticker
+may overlap and the closed list's candidates must not move. The way back is ``--retract-span SYMBOL --ticker T --reason TEXT``, which refuses
 when loads cite the span unless ``--accept-loaded-rows`` (``--valid-to open`` takes the same flag
 for a rename that has loaded). Rehearsal unless ``--apply``; the output is the row.
 
@@ -2062,7 +2063,7 @@ SELECT timeframe, count(*)::int AS bars
 
 # The newest loaded active page that lists the ticker under an identifier the name holds.
 _LISTED_AS_SQL = """
-SELECT r.reference_raw_id::text AS id, i.scheme, i.security_identifier_id
+SELECT r.reference_raw_id::text AS id, i.scheme
   FROM reference_raw r
   CROSS JOIN LATERAL jsonb_array_elements(r.body->'results') AS listed
   JOIN security_identifier_current i
@@ -2118,26 +2119,107 @@ async def _loaded_under(
     return rows
 
 
+_LISTING_SQL = """
+SELECT r.reference_raw_id::text AS id, listed->>'composite_figi' AS composite_figi,
+       listed->>'share_class_figi' AS share_class_figi, listed->>'cik' AS cik
+  FROM reference_raw r
+  CROSS JOIN LATERAL jsonb_array_elements(r.body->'results') AS listed
+ WHERE r.vendor = 'massive' AND r.endpoint = 'tickers_active' AND listed->>'ticker' = $1
+ ORDER BY r.served_at DESC
+ LIMIT 1
+"""
+_NAME_IDENTIFIERS_SQL = """
+SELECT security_identifier_id, scheme, value, valid_to FROM security_identifier_current
+ WHERE symbol = $1 ORDER BY valid_from
+"""
+_OPEN_IDENTIFIER_SQL = """
+INSERT INTO security_identifier (symbol, scheme, value, valid_from, reference_raw_id)
+VALUES ($1, $2, $3, $4, $5) RETURNING security_identifier_id
+"""
+_RETIRE_IDENTIFIERS_BY_ID_SQL = """
+UPDATE security_identifier SET retired_reason = $2
+ WHERE security_identifier_id = ANY($1::uuid[]) AND retired_at IS NULL
+"""
+# the scheme a span hangs on, most specific first
+_ATTACH_ORDER = (SPAN_SCHEME, "share_class_figi", pit.CIK_TICKER)
+
+
+def match_listing(
+    listed: Mapping[str, Any],
+    held: Collection[Mapping[str, Any]],
+    ticker: str,
+    proven_by: str,
+) -> tuple[list[Mapping[str, Any]], str]:
+    """(the name's identifiers the listing confirms, what matched). A listed FIGI the name does
+    not hold means another security, and no proof overrides it. A listing with no FIGI and no
+    CIK match needs a written proof, and hangs on the open composite FIGI."""
+    newest = {r["scheme"]: r for r in held}  # held is in valid_from order
+    figis = {k: listed[k] for k in ("composite_figi", "share_class_figi") if listed[k]}
+    cik = f"{int(listed['cik']):010d}:{ticker}" if str(listed["cik"] or "").isdigit() else None
+    if figis:
+        found = [newest[k] for k, v in figis.items() if k in newest and newest[k]["value"] == v]
+        if not found:
+            raise InstallRefused(f"{ticker} is listed under {figis}: another security")
+    else:
+        found = [r for k, r in newest.items() if k == pit.CIK_TICKER and cik and r["value"] == cik]
+    if found:
+        found.sort(key=lambda r: _ATTACH_ORDER.index(r["scheme"]))
+        return found, found[0]["scheme"]
+    own = newest.get(SPAN_SCHEME)
+    if not proven_by or own is None or own["valid_to"] is not None:
+        raise InstallRefused(
+            f"{ticker} is listed with no identifier the name holds: a hand comparison opens it "
+            "on the name's open composite FIGI, write it in --proven-by"
+        )
+    return [own], "hand_proof"
+
+
 async def open_span_in_transaction(
-    conn: asyncpg.Connection, symbol: str, ticker: str, valid_from: date, reason: str
+    conn: asyncpg.Connection,
+    symbol: str,
+    ticker: str,
+    valid_from: date,
+    reason: str,
+    proven_by: str = "",
 ) -> dict[str, Any]:
     """The body of ``--open-span``, inside the caller's transaction: one open span of ``ticker``
-    for the name, on an identifier it already holds, on the evidence of a loaded active page that
-    lists the ticker under that identifier."""
+    for the name, on the newest loaded active page listing it. A closed identifier the listing
+    confirms is opened again from ``valid_from``, since the identity check reads open ones."""
     await conn.execute(_LOCK_SQL)
+    await conn.execute(_PIT_LOCK_IDENTIFIERS_SQL)
     await require_massive_quiet(conn)
     if valid_from > (today := datetime.now(UTC).date()):
         raise InstallRefused(f"--valid-from {valid_from} is after today {today}")
-    listed = await conn.fetchrow(_LISTED_AS_SQL, symbol, ticker)
+    listed = await conn.fetchrow(_LISTING_SQL, ticker)
     if listed is None:
-        raise InstallRefused(
-            f"{symbol}: no loaded tickers_active page lists {ticker} under an identifier it holds"
-        )
-    evidence = {"span_open": {"reason": reason, "matched_on": listed["scheme"]}}
+        raise InstallRefused(f"no loaded tickers_active page lists {ticker}")
+    found, matched_on = match_listing(
+        listed, await conn.fetch(_NAME_IDENTIFIERS_SQL, symbol), ticker, proven_by
+    )
+    ids: list[Any] = []
+    opened: list[str] = []
     try:
+        for row in found:
+            identifier = row["security_identifier_id"]
+            if row["valid_to"] is not None:
+                identifier = await conn.fetchval(
+                    _OPEN_IDENTIFIER_SQL,
+                    symbol,
+                    row["scheme"],
+                    row["value"],
+                    valid_from,
+                    listed["id"],
+                )
+                opened.append(str(identifier))
+            ids.append(identifier)
+        evidence: dict[str, Any] = {
+            "span_open": {"reason": reason, "matched_on": matched_on, "identifiers_opened": opened}
+        }
+        if matched_on == "hand_proof":
+            evidence["span_open"]["proven_by"] = proven_by
         span_id = await conn.fetchval(
             _INSERT_SPANS_SQL + " RETURNING ticker_event_id::text",
-            [listed["security_identifier_id"]],
+            [ids[0]],
             [symbol],
             [ticker],
             [valid_from],
@@ -2147,7 +2229,8 @@ async def open_span_in_transaction(
         )
     except asyncpg.exceptions.ExclusionViolationError as error:
         raise InstallRefused(
-            f"{symbol} {ticker} from {valid_from} overlaps a live span: {error.detail}"
+            f"{symbol} {ticker} from {valid_from} overlaps a live span or identifier: "
+            f"{error.detail}"
         ) from error
     return {
         "symbol": symbol,
@@ -2155,7 +2238,7 @@ async def open_span_in_transaction(
         "valid_from": valid_from.isoformat(),
         "valid_to": "",
         "ticker_event_id": span_id,
-        "security_identifier_id": str(listed["security_identifier_id"]),
+        "security_identifier_id": str(ids[0]),
         "reference_raw_id": listed["id"],
         "evidence": evidence,
     }
@@ -2173,7 +2256,12 @@ async def retract_span_in_transaction(
     if len(found) != 1:
         raise InstallRefused(f"{symbol} {ticker}: {len(found)} hand-opened spans, need exactly one")
     loaded = await _loaded_under(conn, symbol, ticker, found[0]["id"], accept_loaded_rows)
-    await _retire(conn, [found[0]["id"]], [f"{SPAN_END_REASON}: retracted: {reason}"])
+    why = f"{SPAN_END_REASON}: retracted: {reason}"
+    await _retire(conn, [found[0]["id"]], [why])
+    # the identifiers the open wrote go with it; the trigger refuses one another span now uses
+    await conn.execute(
+        _RETIRE_IDENTIFIERS_BY_ID_SQL, found[0]["evidence"]["span_open"]["identifiers_opened"], why
+    )
     return {
         "symbol": symbol,
         "ticker": ticker,
@@ -2413,6 +2501,7 @@ class TickerEntityMapSpanOpen(BaseBatch):
                             args.ticker,
                             date.fromisoformat(args.valid_from),
                             args.reason,
+                            args.proven_by or "",
                         )
                         if candidates_digest(await candidates_at_l(conn)) != before:
                             raise InstallRefused(
@@ -3290,6 +3379,9 @@ def main() -> None:
     )
     parser.add_argument("--valid-from", help="--open-span: the span's first day (YYYY-MM-DD)")
     parser.add_argument(
+        "--proven-by", help="--open-span: the comparison that stands in for a listed identifier"
+    )
+    parser.add_argument(
         "--ticker", help="--end-span, --open-span, --retract-span: the span's ticker"
     )
     parser.add_argument(
@@ -3320,6 +3412,8 @@ def main() -> None:
         parser.error("--end-span and --valid-to go together")
     if bool(args.valid_from) != bool(args.open_span):
         parser.error("--open-span and --valid-from go together")
+    if args.proven_by and not args.open_span:
+        parser.error("--proven-by belongs to --open-span")
     if args.end_spans or args.end_spans_sha256:
         if one_span or args.attach_cik or any(getattr(args, n) for n in others):
             parser.error("--end-spans is a run of its own")
