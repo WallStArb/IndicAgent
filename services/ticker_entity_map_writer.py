@@ -67,8 +67,8 @@ the ticker under a FIGI the name holds. Reopening its old span retires the new o
 
 ``--open-span SYMBOL --ticker T --valid-from DAY --reason TEXT`` opens one span by hand on an
 identifier the name holds or held: a closed name that is back, or a name with a verified span the
-map never had. The newest loaded ``tickers_active`` page that lists the ticker must confirm it by
-FIGI or CIK; a listing that carries neither needs ``--proven-by TEXT``, and one under another FIGI
+map never had. The newest loaded ``tickers_active`` capture must list the ticker and confirm it by
+FIGI or CIK with nothing that differs; a listing with nothing to compare needs ``--proven-by TEXT``, and one under another FIGI
 refuses. Closed identifiers it confirms are opened again. No live span of the name or the ticker
 may overlap and the closed list's candidates must not move. The way back is ``--retract-span SYMBOL --ticker T --reason TEXT``, which refuses
 when loads cite the span unless ``--accept-loaded-rows`` (``--valid-to open`` takes the same flag
@@ -2125,7 +2125,10 @@ SELECT r.reference_raw_id::text AS id, listed->>'composite_figi' AS composite_fi
   FROM reference_raw r
   CROSS JOIN LATERAL jsonb_array_elements(r.body->'results') AS listed
  WHERE r.vendor = 'massive' AND r.endpoint = 'tickers_active' AND listed->>'ticker' = $1
- ORDER BY r.served_at DESC
+   AND r.manifest_path = (
+       SELECT manifest_path FROM reference_raw
+        WHERE vendor = 'massive' AND endpoint = 'tickers_active'
+        ORDER BY served_at DESC LIMIT 1)
  LIMIT 1
 """
 _NAME_IDENTIFIERS_SQL = """
@@ -2150,23 +2153,25 @@ def match_listing(
     ticker: str,
     proven_by: str,
 ) -> tuple[list[Mapping[str, Any]], str]:
-    """(the name's identifiers the listing confirms, what matched). A listed FIGI the name does
-    not hold means another security, and no proof overrides it. A listing with no FIGI and no
-    CIK match needs a written proof, and hangs on the open composite FIGI."""
+    """(the name's identifiers the listing confirms, what matched). Any identifier both sides
+    carry that differs means another security, and no proof overrides it. A listing with no FIGI
+    and no CIK match needs a written proof, and hangs on the open composite FIGI."""
     newest = {r["scheme"]: r for r in held}  # held is in valid_from order
     figis = {k: listed[k] for k in ("composite_figi", "share_class_figi") if listed[k]}
-    cik = f"{int(listed['cik']):010d}:{ticker}" if str(listed["cik"] or "").isdigit() else None
-    if figis:
-        found = [newest[k] for k, v in figis.items() if k in newest and newest[k]["value"] == v]
-        if not found:
-            raise InstallRefused(f"{ticker} is listed under {figis}: another security")
-    else:
-        found = [r for k, r in newest.items() if k == pit.CIK_TICKER and cik and r["value"] == cik]
+    says = dict(figis)
+    if str(listed["cik"] or "").isdigit():
+        says[pit.CIK_TICKER] = f"{int(listed['cik']):010d}"
+    # a held cik_ticker is ``cik:ticker``; a rename keeps the CIK
+    differs = {
+        k: v for k, v in says.items() if k in newest and newest[k]["value"].split(":")[0] != v
+    }
+    if differs:
+        raise InstallRefused(f"{ticker} is listed under {differs}: another security")
+    found = [newest[k] for k in _ATTACH_ORDER if k in says and k in newest]
     if found:
-        found.sort(key=lambda r: _ATTACH_ORDER.index(r["scheme"]))
         return found, found[0]["scheme"]
     own = newest.get(SPAN_SCHEME)
-    if not proven_by or own is None or own["valid_to"] is not None:
+    if figis or not proven_by or own is None or own["valid_to"] is not None:
         raise InstallRefused(
             f"{ticker} is listed with no identifier the name holds: a hand comparison opens it "
             "on the name's open composite FIGI, write it in --proven-by"
@@ -2183,7 +2188,7 @@ async def open_span_in_transaction(
     proven_by: str = "",
 ) -> dict[str, Any]:
     """The body of ``--open-span``, inside the caller's transaction: one open span of ``ticker``
-    for the name, on the newest loaded active page listing it. A closed identifier the listing
+    for the name, on the newest loaded active capture, which must list it. A closed identifier the listing
     confirms is opened again from ``valid_from``, since the identity check reads open ones."""
     await conn.execute(_LOCK_SQL)
     await conn.execute(_PIT_LOCK_IDENTIFIERS_SQL)
@@ -2192,7 +2197,7 @@ async def open_span_in_transaction(
         raise InstallRefused(f"--valid-from {valid_from} is after today {today}")
     listed = await conn.fetchrow(_LISTING_SQL, ticker)
     if listed is None:
-        raise InstallRefused(f"no loaded tickers_active page lists {ticker}")
+        raise InstallRefused(f"the newest tickers_active capture does not list {ticker}")
     found, matched_on = match_listing(
         listed, await conn.fetch(_NAME_IDENTIFIERS_SQL, symbol), ticker, proven_by
     )
