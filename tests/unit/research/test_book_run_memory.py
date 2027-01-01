@@ -147,6 +147,7 @@ def test_the_replicate_term_bounds_one_member_plant_replicate(case, monkeypatch)
         cfg=_Cfg(),
         memory_sessions=120,
         bar=0.05,
+        unequal=None,
     )
     with threadpool_limits(1):
         got = _traced_peak(lambda: power.run_member_replicate(problem, 7))
@@ -169,6 +170,7 @@ def test_the_calibration_term_bounds_calibrate(case) -> None:
             seed=9,
             coverage_floor=10,
             block_rows=BLOCK,
+            unequal=None,
         )
     )
     _bounds(ms.calibration_peak_bytes(N, M, K, panels=panels, block_rows=BLOCK), got)

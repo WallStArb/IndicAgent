@@ -2700,6 +2700,7 @@ def _member_power_problem(
         seed=p.calibration_seed,
         coverage_floor=c.coverage_floor,
         block_rows=block_rows,
+        unequal=None,  # the counted book's plant: every name the same volatility
     )
     del member_mask
     window, min_finite = vol_window(c, bps)
@@ -2718,6 +2719,7 @@ def _member_power_problem(
         cfg=book.scoring.evaluation_config(),
         memory_sessions=memory_sessions,
         bar=bar,
+        unequal=None,
         horizon_rule=horizon_rule,
         row_session_dates=row_session_dates,
         scored_names_only=bool(c.scored_names_only),

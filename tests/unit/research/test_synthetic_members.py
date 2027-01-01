@@ -43,7 +43,7 @@ def test_members_are_independent_of_the_target_at_plant_coef_zero():
     n, m = 300, 500
     finite = np.ones((n, m, len(TAUS)), dtype=bool)
     target_mask = np.ones((n, m), dtype=bool)
-    rep = sm.replicate(_plant(), finite, target_mask, seed=5, block_rows=64)
+    rep = sm.replicate(_plant(), finite, target_mask, seed=5, block_rows=64, unequal=None)
     y = rep.target(0.0, target_mask)
     assert np.array_equal(y, sm.null_target(5, n, m))
     members, _ = sm.MemberRows(_plant(), finite, seed=5).rows(0, n)
@@ -55,7 +55,7 @@ def test_members_are_independent_of_the_target_at_plant_coef_zero():
 def test_streamed_oracle_effect_equals_a_direct_in_memory_computation():
     finite, target_mask = _masks()
     plant = _plant()
-    rep = sm.replicate(plant, finite, target_mask, seed=9, block_rows=13)
+    rep = sm.replicate(plant, finite, target_mask, seed=9, block_rows=13, unequal=None)
     members, f = sm.MemberRows(plant, finite, seed=9).rows(0, N)
     w = plant.oracle_weights()
     direct = np.einsum("nmk,k->nm", np.nan_to_num(members), w)
@@ -81,9 +81,14 @@ def test_the_oracle_weights_are_the_conditional_expectation():
 def test_calibration_converges_on_a_fixture():
     finite, target_mask = _masks()
     kw = dict(n_panels=3, seed=21, coverage_floor=10, block_rows=40)
-    cal = sm.calibrate(_plant(), finite, target_mask, target_ic=0.05, tolerance=0.002, **kw)
+    cal = sm.calibrate(
+        _plant(), finite, target_mask, target_ic=0.05, tolerance=0.002, **kw, unequal=None
+    )
     coef = cal.plant_coef
-    reps = [sm.replicate(_plant(), finite, target_mask, s, 40) for s in sm.calibration_seeds(21, 3)]
+    reps = [
+        sm.replicate(_plant(), finite, target_mask, s, 40, unequal=None)
+        for s in sm.calibration_seeds(21, 3)
+    ]
     got = np.mean([sm.planted_effect(r, coef, target_mask, 10) for r in reps])
     assert got == pytest.approx(0.05, abs=0.002)
 
@@ -172,7 +177,7 @@ def test_calibration_and_replicate_seed_ranges_cannot_overlap(seed):
 def test_calibrate_draws_from_the_calibration_seeds(monkeypatch):
     seen = []
 
-    def fake_replicate(plant, finite_mask, target_mask, seed, block_rows):
+    def fake_replicate(plant, finite_mask, target_mask, seed, block_rows, *, unequal):
         seen.append(seed)
         raise StopIteration
 
@@ -188,6 +193,7 @@ def test_calibrate_draws_from_the_calibration_seeds(monkeypatch):
             seed=5,
             coverage_floor=2,
             block_rows=10,
+            unequal=None,
         )
     assert seen == [5 + sm.SEED_RANGE]
 
@@ -214,7 +220,7 @@ def _digest(a: np.ndarray) -> str:
 def test_r11_existing_outputs_are_bit_identical_to_values_captured_before_the_edit():
     """Captured on 1818c0c08, before R11 reopened the module: every existing draw is unchanged."""
     finite, target_mask = _masks()
-    rep = sm.replicate(_plant(), finite, target_mask, 7, 13)
+    rep = sm.replicate(_plant(), finite, target_mask, 7, 13, unequal=None)
     assert _digest(sm.null_target(5, 40, 9)) == "0af1ce949165edb1"
     assert _digest(rep.combined) == "ce480e5d4414e5cf"
     assert _digest(rep.signal) == "fa04bddb546c35e0"
@@ -230,6 +236,7 @@ def test_r11_existing_outputs_are_bit_identical_to_values_captured_before_the_ed
         seed=21,
         coverage_floor=10,
         block_rows=40,
+        unequal=None,
     )
     assert cal.plant_coef == 0.1484375
 
@@ -260,8 +267,13 @@ def test_shock_vol_is_rs_trailing_vol_of_the_shocks_and_causal():
 def test_calibrate_reports_achieved_ic_se_and_iterations():
     finite, target_mask = _masks()
     kw = dict(n_panels=3, seed=21, coverage_floor=10, block_rows=40)
-    cal = sm.calibrate(_plant(), finite, target_mask, target_ic=0.05, tolerance=0.002, **kw)
-    reps = [sm.replicate(_plant(), finite, target_mask, s, 40) for s in sm.calibration_seeds(21, 3)]
+    cal = sm.calibrate(
+        _plant(), finite, target_mask, target_ic=0.05, tolerance=0.002, **kw, unequal=None
+    )
+    reps = [
+        sm.replicate(_plant(), finite, target_mask, s, 40, unequal=None)
+        for s in sm.calibration_seeds(21, 3)
+    ]
     values = [sm.planted_effect(r, cal.plant_coef, target_mask, 10) for r in reps]
     assert cal.achieved_ic == float(np.mean(values))
     assert cal.ic_se == pytest.approx(np.std(values, ddof=1) / np.sqrt(3), rel=1e-12)

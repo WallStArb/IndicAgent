@@ -102,6 +102,43 @@ class _Ar1Stream:
         return self.state
 
 
+VOL_FORMS = ("score", "score_times_vol")
+
+
+@dataclasses.dataclass(frozen=True)
+class VolPlant:
+    """Names with unequal volatility (todo 442 plan B): each name's null moves are scaled by one
+    lognormal `exp(log_vol_spread * z)`, drawn per seed. `form` says what the planted signal is
+    proportional to, in return units: the score alone, or the score times the name's volatility.
+    Which form the market has is not known, so a caller names it; there is no default. Each form
+    is calibrated to the same rank IC of the score against the raw target."""
+
+    form: str
+    log_vol_spread: float
+
+    def __post_init__(self) -> None:
+        if self.form not in VOL_FORMS:
+            raise ValueError(f"form must be one of {VOL_FORMS}: {self.form!r}")
+        if not (np.isfinite(self.log_vol_spread) and self.log_vol_spread >= 0):
+            raise ValueError(f"log_vol_spread must be finite and >= 0: {self.log_vol_spread}")
+
+
+def name_vol(unequal: VolPlant, seed: int, m: int) -> np.ndarray:
+    """Each name's volatility scale of a seed."""
+    return np.exp(unequal.log_vol_spread * row_normals(seed, "target/vol", 0, m))
+
+
+def target_parts(
+    unequal: VolPlant | None, seed: int, signal: np.ndarray, null: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """(the term the plant coefficient multiplies, the null term) of the target `[n, m]`. The one
+    place the two meet the volatility scale, for the calibration and the power run alike."""
+    if unequal is None:
+        return signal, null
+    scale = name_vol(unequal, seed, signal.shape[1])
+    return (signal * scale if unequal.form == "score_times_vol" else signal), null * scale
+
+
 @dataclasses.dataclass(frozen=True)
 class MemberPlant:
     """The plant's fixed design: each member's tau class and loading. `rho` is drawn once."""
@@ -267,7 +304,7 @@ class Replicate:
     """One seed's plant-coefficient-free pieces (members fixed, the target linear in the coef)."""
 
     combined: np.ndarray
-    signal: np.ndarray
+    signal: np.ndarray  # the plant coefficient's term (`target_parts`)
     null: np.ndarray
     valid: np.ndarray  # names with any member present and a target allowed
 
@@ -282,12 +319,15 @@ def replicate(
     target_mask: np.ndarray,
     seed: int,
     block_rows: int,
+    *,
+    unequal: VolPlant | None,
 ) -> Replicate:
     rows = MemberRows(plant, finite_mask, seed)
     combined, signal = oracle_forecast(rows, plant.oracle_weights(), block_rows)
     n, m, _ = finite_mask.shape
     valid = finite_mask.any(axis=2) & target_mask
-    return Replicate(combined, signal, null_target(seed, n, m), valid)
+    planted, null = target_parts(unequal, seed, signal, null_target(seed, n, m))
+    return Replicate(combined, planted, null, valid)
 
 
 def planted_effect(
@@ -310,6 +350,7 @@ def calibrate(
     seed: int,
     coverage_floor: int,
     block_rows: int,
+    unequal: VolPlant | None,
     max_iterations: int = 60,
 ) -> Calibration:
     """Bisection on plant_coef with common random numbers (the same n_panels replicates at every
@@ -317,7 +358,7 @@ def calibrate(
     replicates draw from the run's calibration seeds, never its power replicates' (the seed rule).
     """
     reps = [
-        replicate(plant, finite_mask, target_mask, s, block_rows)
+        replicate(plant, finite_mask, target_mask, s, block_rows, unequal=unequal)
         for s in calibration_seeds(seed, n_panels)
     ]
 

@@ -115,6 +115,7 @@ class MemberPowerProblem:
     cfg: Any  # an evaluate.EvaluationConfig
     memory_sessions: int
     bar: float
+    unequal: sm.VolPlant | None  # None: every name has the same volatility
     horizon: int = sm.HORIZON
     horizon_rule: HorizonRule = HorizonRule()
     row_session_dates: np.ndarray | None = None
@@ -139,18 +140,28 @@ def plant_signal(seed: int, n: int, m: int) -> np.ndarray:
 
 
 def masked_shock_vol(
-    seed: int, bar_mask: np.ndarray, *, window_rows: int, min_finite: int
+    seed: int,
+    bar_mask: np.ndarray,
+    *,
+    window_rows: int,
+    min_finite: int,
+    unequal: sm.VolPlant | None,
 ) -> np.ndarray:
     """R1's trailing vol of the plant's null shocks (R11) where the real residual bar return is
     available, NaN elsewhere before the window, so a name in S1 warm-up gets NaN vol as in the
-    real R1. The same `portfolio.trailing_vol` the construction rule uses."""
+    real R1. The same `portfolio.trailing_vol` the construction rule uses. Under unequal
+    volatility each name's shocks carry its scale, so the book estimates it from noisy moves."""
     from src.intelligence.research.portfolio import trailing_vol
 
     n, m = bar_mask.shape
-    if bar_mask.all():  # nothing to mask: R11's unmasked shock vol, no copy
+    if bar_mask.all() and unequal is None:  # nothing to mask or scale: no copy
         return sm.shock_vol(seed, n, m, window_rows=window_rows, min_finite=min_finite)
-    shocks = np.where(bar_mask, sm.null_shocks(seed, n, m), np.nan)
-    return trailing_vol(shocks, window_rows=window_rows, min_finite=min_finite)
+    shocks = sm.null_shocks(seed, n, m)
+    if unequal is not None:
+        shocks *= sm.name_vol(unequal, seed, m)  # in place: the replicate's memory budget
+    return trailing_vol(
+        np.where(bar_mask, shocks, np.nan), window_rows=window_rows, min_finite=min_finite
+    )
 
 
 def power_code_key() -> str:
@@ -171,15 +182,21 @@ def run_member_replicate(problem: MemberPowerProblem, seed: int) -> ReplicateOut
     finite = np.load(problem.finite_mask_path, mmap_mode="r")
     target_mask = np.load(problem.target_mask_path, mmap_mode="r")
     n, m, _ = finite.shape
-    target = problem.plant_coef * plant_signal(seed, n, m) + sm.null_target(
-        seed, n, m, problem.horizon
+    planted, null = sm.target_parts(
+        problem.unequal,
+        seed,
+        plant_signal(seed, n, m),
+        sm.null_target(seed, n, m, problem.horizon),
     )
+    target = problem.plant_coef * planted + null
+    del planted, null  # the replicate's memory budget holds one target
     target = np.where(target_mask, target, np.nan)
     vol = masked_shock_vol(
         seed,
         np.load(problem.vol_mask_path, mmap_mode="r"),
         window_rows=problem.vol_window_rows,
         min_finite=problem.vol_min_finite,
+        unequal=problem.unequal,
     )
     trade = trade_mask(problem.dates, problem.cfg) & problem.valid
     if problem.scored_names_only:

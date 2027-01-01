@@ -11,6 +11,7 @@ from src.intelligence.research import evaluate, power
 from src.intelligence.research import synthetic_members as sm
 from src.intelligence.research.combiner_multi import MultiInputRidgeSpec
 from src.intelligence.research.construction import RankVolNeutral
+from src.intelligence.research.portfolio import trailing_vol
 from src.intelligence.research.runner import _stored_combiner
 
 N, M, TAUS = 150, 40, (5, 20, 60, 200)
@@ -43,6 +44,7 @@ def _problem(tmp_path, plant_coef: float) -> power.MemberPowerProblem:
         cfg=_Cfg(),
         memory_sessions=10,
         bar=0.05,
+        unequal=None,
     )
 
 
@@ -82,10 +84,10 @@ def test_masked_shock_vol_is_nan_where_s1_has_no_residual():
     """R1's vol on the plant is NaN for a name in S1 warm-up, as in the real R1, and equals the
     unmasked shock vol where every bar is available."""
     bar_mask = np.ones((N, M), dtype=bool)
-    full = power.masked_shock_vol(3, bar_mask, window_rows=20, min_finite=10)
+    full = power.masked_shock_vol(3, bar_mask, window_rows=20, min_finite=10, unequal=None)
     np.testing.assert_array_equal(full, sm.shock_vol(3, N, M, window_rows=20, min_finite=10))
     bar_mask[:60, 0] = False  # name 0 in S1 warm-up for 60 sessions
-    vol = power.masked_shock_vol(3, bar_mask, window_rows=20, min_finite=10)
+    vol = power.masked_shock_vol(3, bar_mask, window_rows=20, min_finite=10, unequal=None)
     assert np.isnan(vol[:60, 0]).all()
     assert np.isfinite(vol[80:, 0]).all()
     np.testing.assert_array_equal(vol[:, 1:], full[:, 1:])
@@ -144,3 +146,108 @@ def test_vol_window_matches_the_books_vol(monkeypatch, window, fraction, bps):
     c = SimpleNamespace(vol_window_sessions=window, vol_min_finite_fraction=fraction)
     runner._vol(SimpleNamespace(construction=c), np.zeros((1, 1)), bps)
     assert (seen["window_rows"], seen["min_finite"]) == runner.vol_window(c, bps)
+
+
+# Unequal volatility (todo 442 plan B, item 2): the signal is planted in two forms, the caller
+# names the form and the log-volatility spread, and equal volatility stays today's plant.
+SPREAD = 0.5  # a test setting inside the measured 0.41 to 0.55
+IC_N, IC_M = 500, 60
+
+
+def _ic_panel(seed: int, coef: float, unequal, finite, target_mask) -> float:
+    """The rank IC of the oracle forecast against the raw target the power path builds."""
+    plant = sm.MemberPlant.draw(TAUS, 0.5, seed=2)
+    rep = sm.replicate(plant, finite, target_mask, seed, 100, unequal=unequal)
+    return sm.planted_effect(rep, coef, target_mask, 10)
+
+
+def _calibrated(unequal, finite, target_mask, tolerance: float = 0.002) -> float:
+    return sm.calibrate(
+        sm.MemberPlant.draw(TAUS, 0.5, seed=2),
+        finite,
+        target_mask,
+        target_ic=0.1,
+        tolerance=tolerance,
+        n_panels=12,
+        seed=3,
+        coverage_floor=10,
+        block_rows=100,
+        unequal=unequal,
+    ).plant_coef
+
+
+def test_both_forms_plant_the_same_rank_ic():
+    rng = np.random.default_rng(4)
+    finite = rng.random((IC_N, IC_M, len(TAUS))) > 0.15
+    target_mask = rng.random((IC_N, IC_M)) > 0.05
+    forms = [sm.VolPlant(form, SPREAD) for form in sm.VOL_FORMS]
+    coefs = [_calibrated(u, finite, target_mask) for u in forms]
+    seeds = sm.replicate_seeds(500, 20)  # never the calibration seeds
+    a, b = (
+        np.array([_ic_panel(s, c, u, finite, target_mask) for s in seeds])
+        for u, c in zip(forms, coefs, strict=True)
+    )
+
+    def gap(other: np.ndarray) -> tuple[float, float]:
+        d = a - other
+        return abs(float(d.mean())), 3 * float(d.std(ddof=1) / np.sqrt(len(d))) + 0.004
+
+    got, allowed = gap(b)
+    assert got <= allowed, (got, allowed)
+    # the check can fail: one form 20 percent too strong is told apart
+    strong = np.array([_ic_panel(s, 1.2 * coefs[1], forms[1], finite, target_mask) for s in seeds])
+    got, allowed = gap(strong)
+    assert got > allowed, (got, allowed)
+
+
+@pytest.mark.parametrize("form", ["score", "score_times_vol"])
+def test_zero_spread_reproduces_the_equal_volatility_plant(form):
+    signal = power.plant_signal(7, N, M)
+    null = sm.null_target(7, N, M)
+    flat = sm.VolPlant(form, 0.0)
+    planted, noise = sm.target_parts(flat, 7, signal, null)
+    assert np.array_equal(0.3 * planted + noise, 0.3 * signal + null)
+    bar = np.random.default_rng(5).random((N, M)) > 0.1
+    for mask in (bar, np.ones((N, M), dtype=bool)):
+        old = trailing_vol(
+            np.where(mask, sm.null_shocks(7, N, M), np.nan), window_rows=20, min_finite=10
+        )
+        got = power.masked_shock_vol(7, mask, window_rows=20, min_finite=10, unequal=flat)
+        assert np.array_equal(got, old, equal_nan=True)
+
+
+def test_unequal_volatility_scales_noise_and_vol_and_only_one_form_scales_the_signal():
+    signal, null = power.plant_signal(7, N, M), sm.null_target(7, N, M)
+    scale = sm.name_vol(sm.VolPlant("score", SPREAD), 7, M)
+    assert 0.3 < np.log(scale).std() < 0.75  # the spread, on 40 names
+    for form, signal_scale in (("score", 1.0), ("score_times_vol", scale)):
+        planted, noise = sm.target_parts(sm.VolPlant(form, SPREAD), 7, signal, null)
+        assert np.array_equal(planted, signal * signal_scale)
+        assert np.array_equal(noise, null * scale)
+    mask = np.ones((N, M), dtype=bool)
+    flat = power.masked_shock_vol(7, mask, window_rows=20, min_finite=10, unequal=None)
+    got = power.masked_shock_vol(
+        7, mask, window_rows=20, min_finite=10, unequal=sm.VolPlant("score", SPREAD)
+    )
+    assert np.allclose(got[-1] / flat[-1], scale)
+
+
+def test_zero_signal_under_unequal_volatility_does_not_move_the_null_up(tmp_path, _all_rows_traded):
+    """On this small panel the persistent statistic's null t sits below zero under either plant
+    (about -0.45 at 150 sessions and 40 names), so centring on zero is not the test. It is: under
+    unequal volatility the null t is not above zero and stays near today's on the same seeds
+    (600 seeds put the shift at +0.06, se 0.03)."""
+    flat = _problem(tmp_path, 0.0)
+    unequal = dataclasses.replace(flat, unequal=sm.VolPlant("score_times_vol", SPREAD))
+    a, b = (
+        np.array([power.run_replicate(p, s).t for s in sm.replicate_seeds(2000, 200)])
+        for p in (flat, unequal)
+    )
+    assert b.mean() <= 3 * b.std(ddof=1) / np.sqrt(len(b)), b.mean()
+    assert abs(float((b - a).mean())) <= 0.25, (a.mean(), b.mean())
+
+
+@pytest.mark.parametrize("form, spread", [("both", 0.5), ("score", -0.1), ("score", float("nan"))])
+def test_vol_plant_refuses_an_unknown_form_or_a_bad_spread(form, spread):
+    with pytest.raises(ValueError):
+        sm.VolPlant(form, spread)
