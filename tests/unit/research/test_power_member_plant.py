@@ -14,7 +14,11 @@ from src.intelligence.research.construction import RankVolNeutral
 from src.intelligence.research.portfolio import trailing_vol
 from src.intelligence.research.runner import _stored_combiner
 
-N, M, TAUS = 150, 40, (5, 20, 60, 200)
+N, M, TAUS = 400, 40, (5, 20, 60, 200)
+# L must cover what the weights read, as a book's does (timing.e17_memory): the 20-row vol window,
+# the target's 5 and the ridge's 30 rows plus 6 embargo. At 10 the subtracted baseline held
+# returns the ridge was fitted on, and the null t sat below zero under any plant (todo 442).
+MEMORY = 61
 
 
 @dataclasses.dataclass(frozen=True)
@@ -42,7 +46,7 @@ def _problem(tmp_path, plant_coef: float) -> power.MemberPowerProblem:
         vol_window_rows=20,
         vol_min_finite=10,
         cfg=_Cfg(),
-        memory_sessions=10,
+        memory_sessions=MEMORY,
         bar=0.05,
         unequal=None,
     )
@@ -232,19 +236,12 @@ def test_unequal_volatility_scales_noise_and_vol_and_only_one_form_scales_the_si
     assert np.allclose(got[-1] / flat[-1], scale)
 
 
-def test_zero_signal_under_unequal_volatility_does_not_move_the_null_up(tmp_path, _all_rows_traded):
-    """On this small panel the persistent statistic's null t sits below zero under either plant
-    (about -0.45 at 150 sessions and 40 names), so centring on zero is not the test. It is: under
-    unequal volatility the null t is not above zero and stays near today's on the same seeds
-    (600 seeds put the shift at +0.06, se 0.03)."""
-    flat = _problem(tmp_path, 0.0)
-    unequal = dataclasses.replace(flat, unequal=sm.VolPlant("score_times_vol", SPREAD))
-    a, b = (
-        np.array([power.run_replicate(p, s).t for s in sm.replicate_seeds(2000, 200)])
-        for p in (flat, unequal)
+def test_zero_signal_under_unequal_volatility_gives_a_t_centred_on_zero(tmp_path, _all_rows_traded):
+    problem = dataclasses.replace(
+        _problem(tmp_path, 0.0), unequal=sm.VolPlant("score_times_vol", SPREAD)
     )
-    assert b.mean() <= 3 * b.std(ddof=1) / np.sqrt(len(b)), b.mean()
-    assert abs(float((b - a).mean())) <= 0.25, (a.mean(), b.mean())
+    t = np.array([power.run_replicate(problem, s).t for s in sm.replicate_seeds(2000, 200)])
+    assert abs(t.mean()) <= 3 * t.std(ddof=1) / np.sqrt(len(t)), t.mean()
 
 
 @pytest.mark.parametrize("form, spread", [("both", 0.5), ("score", -0.1), ("score", float("nan"))])
