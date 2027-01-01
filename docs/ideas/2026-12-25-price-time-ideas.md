@@ -389,8 +389,10 @@ official open (code 16), NYSE names the opening trade (code 17), since the NYSE 
 | 2007-11 to 2009 | 0.64 to 0.85 | 0.06 to 0.31 (18 to 459 names) |
 | 2010 to 2012 | 0.83 to 0.95 | 0.11 to 0.64 |
 | 2013 to 2016 | 0.88 to 0.93 | 0.46 to 0.77 |
-| 2017 to 2020 | 0.86 to 0.94 | 0.70 to 0.89 |
+| 2017 to 2020 | 0.86 to 0.95 | 0.70 to 0.89 |
 
+- Set aside on the NYSE rows from 2007-11 to 2012: 0 to 59 names a day, at most 14% of a day's names with a print except 23% on 2007-11-28 and 24% on
+  2009-03-23; counting them as misses lowers a share by at most 0.03.
 - On an NYSE name the 90th percentile gap is 17 to 86 bp on the days from 2009 to 2012, against the 2.9 to 4.5 bp a night that night
   persistence seeks.
 - For Nasdaq names the signed gap hardly repeats between two days of one year (correlation -0.05 to 0.13). The same test has not been
@@ -405,14 +407,18 @@ official open (code 16), NYSE names the opening trade (code 17), since the NYSE 
 | Member | Source | Gross annual Sharpe |
 |---|---|---|
 | Residual reversal, above NYSE median size | Blitz, Huij, Lansdorp and Verbeek, Table 2 | 0.71 in 2000 to 2008, 0.81 in 1990 to 2008 |
+| Residual reversal within industries | same, Table 7, Panel B (0.87% a month, t 4.48) | 1.03 in 1990 to 2008 |
 | Residual reversal, 500 largest | same, Table 3 (0.79% a month, t 3.29) | 0.75 in 1990 to 2008, from t |
 | Residual reversion, 15 factors | Avellaneda and Lee, abstract | 0.9 in 2003 to 2007, net of 5 bp a trade, filled at the signal's own close |
+| Residual reversion, sector funds, volume time | same, abstract | 1.51 in 2003 to 2007, net |
 | Residual momentum, large caps | Blitz, Huij and Martens, section 5.2 | 0.60 in 1926 to 2009 |
-| Residual momentum, all | same, Table 3 (4.65% a year, t 1.18) | 0.37 in 2000 to 2009, from t |
+| Residual momentum, all | same, Table 3 (4.65% a year, t 1.18) | not stated; that t uses volatility over 80 years, so 0.37 is a 2000s return over full-sample volatility |
 
-Power at half effect over 19 years, z 4.04: 0.006 to 0.019 for reversal alone, 0.014 to 0.042 with momentum at 0.60 and member
-correlation 0 to 0.2. The bar is 0.5, a half-effect Sharpe of 0.93. The draft's 0.36 to 0.42 took reversal at 1.22 to 1.95 gross,
-which no paper states: it added cost back to Avellaneda and Lee's net figure at an assumed turnover and volatility. Blitz and others
+Power at half effect over 19 years, z 4.04: 0.006 to 0.019 for reversal at 0.71 to 0.81, 0.014 to 0.042 with momentum at 0.60 and
+member correlation 0 to 0.2. The best long-sample row, 1.03, gives 0.04 alone and 0.06 with momentum; the best row of all, 1.51 over
+five years, 0.23. The bar is 0.5, a half-effect Sharpe of 0.93. The draft's 0.36 to 0.42 took reversal at 1.22 to 1.95 gross.
+No paper read states that for its source, the 15-factor form in 2003 to 2007 (Blitz and others print 1.28, and 1.99 within industries,
+over 1929 to 2008): the draft added cost back to Avellaneda and Lee's net figure at an assumed turnover and volatility. Blitz and others
 hold monthly decile books and ours holds 5 sessions, so this does not show that a faster form earns nothing. It reopens on a sourced
 gross Sharpe at a horizon near ours, or a lower bar.
 
