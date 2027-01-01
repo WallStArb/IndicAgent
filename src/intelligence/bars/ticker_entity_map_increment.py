@@ -38,12 +38,20 @@ from src.intelligence.bars.ticker_entity_map_pit import (
     security_key,
     symbol_tag,
 )
+from src.intelligence.bars.ticker_entity_map_refusals import (
+    NEW,
+    RENAME,
+    TEST_TICKERS,
+    rule_cik_keyed,
+)
 from src.intelligence.universe_membership import LAST_LIST_DATE
 
 INCREMENT_RULE_ID = "pit-increment-2026-12-26"
 INCREMENT_MAP_VERSION = "pit-increment-1"
 _FUND_TYPES = frozenset({"ETF", "ETN", "ETV", "ETS"})
 FLOOR = LAST_LIST_DATE + timedelta(days=1)
+_STOCK_TYPES = frozenset({"CS", "ADRC"})
+_WAITING_SESSIONS = 5  # a held stock older than this is reported for a person
 
 Capture = tuple[date, Mapping[str, PitRecord]]  # the active list of one day, {ticker: record}
 
@@ -54,8 +62,12 @@ class Increment:
     existing: tuple[tuple[str, str], ...]  # (ticker, the symbol that holds its identifier)
     unkeyed: tuple[str, ...]  # no composite FIGI and no CIK in any capture
     claimed_twice: tuple[str, ...]  # one identifier under two unplaced tickers
-    # CIK-keyed, of a symbol or issuer we already hold: placing it could mint a second instrument
-    cik_known: tuple[str, ...]
+    # CIK-keyed, of a symbol or issuer we already hold, and not admitted: (ticker, the rule)
+    cik_held: tuple[tuple[str, str], ...]
+    # CIK-keyed renames by rule 1b, for a person to apply: (ticker, the held symbol)
+    renames: tuple[tuple[str, str], ...]
+    # held common stocks and ADRs that have traded for over _WAITING_SESSIONS
+    held_stocks: tuple[str, ...]
     # (ticker, the issuer's symbol it takes over from): a rename, whatever its new FIGI
     continuations: tuple[tuple[str, str], ...]
     # placed, with earlier days left uncovered (an earlier holder, or a break)
@@ -70,6 +82,7 @@ class _Found:
     listed_on: date
     start: date
     end: date | None
+    admitted_by: str = ""  # the refusal rule that let a held issuer's ticker in
 
 
 def _key(record: PitRecord) -> tuple[str, str] | None:
@@ -127,12 +140,25 @@ def plan_increment(
     existing: list[tuple[str, str]] = []
     unkeyed: list[str] = []
     before_break: list[str] = []
-    cik_known: list[str] = []
+    cik_held: list[tuple[str, str]] = []
+    renames: list[tuple[str, str]] = []
+    held_stocks: list[str] = []
+    latest = {t: r for _, records in captures for t, r in records.items()}  # ascending: last wins
+    newest = captures[-1][1]
+    unspanned = [t for t in newest if t in closes and t not in spans]
+
+    def waiting(ticker: str, record: PitRecord) -> None:
+        traded = sum(d >= min(closes[ticker]) for d in sessions)
+        if record.type in _STOCK_TYPES and traded > _WAITING_SESSIONS:
+            held_stocks.append(ticker)
+
     continuations: list[tuple[str, str]] = []
     issuers: dict[str, set[str]] = {}  # CIK -> the symbols held under it
     for held_as, cik in live.ciks.items():
         issuers.setdefault(cik, set()).add(held_as.split()[0])
     for ticker in sorted(closes):
+        if ticker in TEST_TICKERS:
+            continue
         held = spans.get(ticker, [])
         open_days = [d for d in closes[ticker] if d >= FLOOR and not _covered(d, held)]
         if not open_days:
@@ -148,6 +174,8 @@ def plan_increment(
         key = _key(listing[1]) if listing else None
         if listing is None or key is None:
             unkeyed.append(ticker)
+            if listing is not None:
+                waiting(ticker, listing[1])
             continue
         listed_on, record = listing
         holder = live.identifiers.get(key) or live.identifiers.get(
@@ -157,12 +185,34 @@ def plan_increment(
             existing.append((ticker, holder))
             continue
         ours = key in live.stage2_symbols  # an instrument of this very key, kept by a rollback
+        admitted = ""
         if key[0] == CIK_TICKER and not ours and (ticker in live.symbols or record.cik in issuers):
-            cik_known.append(ticker)
-            continue
+            ruling = rule_cik_keyed(
+                ticker,
+                record,
+                held={
+                    s: live.tickers.get(s, s.split("~")[0])
+                    for s in issuers.get(record.cik or "", ())
+                },
+                own_symbol=ticker in live.symbols,
+                records=latest,
+                listed=newest,
+                closes=closes,
+                sessions=sessions,
+                new_tickers=unspanned,
+                price_jump=price_jump,
+            )
+            if ruling.verdict == RENAME:
+                renames.append((ticker, ruling.renamed_from))
+                continue
+            if ruling.verdict != NEW:
+                cik_held.append((ticker, ruling.rule))
+                waiting(ticker, record)
+                continue
+            admitted = ruling.rule
         before = (
             None  # a fund's CIK is its trust, shared by many products: it says nothing
-            if ours or record.type in _FUND_TYPES
+            if ours or admitted or record.type in _FUND_TYPES
             else _taken_over(ticker, issuers.get(record.cik or "", ()), closes, captures[-1][1])
         )
         if before:
@@ -201,6 +251,7 @@ def plan_increment(
                 listed_on,
                 first,
                 last + timedelta(days=1) if gone else None,
+                admitted,
             )
         )
 
@@ -211,7 +262,9 @@ def plan_increment(
         tuple(existing),
         tuple(unkeyed),
         claimed_twice,
-        tuple(cik_known),
+        tuple(cik_held),
+        tuple(renames),
+        tuple(held_stocks),
         tuple(continuations),
         tuple(before_break),
     )
@@ -253,6 +306,7 @@ def _plan(found: Sequence[_Found], live: LiveState, captures: Sequence[Capture])
                 "share_class_figi": share, "types": list(types),
                 "listed_on": f.listed_on.isoformat(), "open": f.end is None,
                 "first_snapshot_answer": ref,
+                **({"admitted_by": f.admitted_by} if f.admitted_by else {}),
             }
         )  # fmt: skip
         planned.append(PitSpan(symbol, f.ticker, f.start, f.end, ref, evidence))

@@ -128,6 +128,8 @@ class LiveState:
     span_symbols: frozenset[str] = frozenset()
     # instruments that are not equities (futures, fx): they never hold an equity pit run
     non_equity_symbols: frozenset[str] = frozenset()
+    # symbol -> the ticker of its latest span; a renamed name trades under it, not under its symbol
+    tickers: Mapping[str, str] = field(default_factory=dict)
     # equity instruments rule P1 may place spans on, and every instrument's name (for the check)
     p1_symbols: frozenset[str] = frozenset()
     names: Mapping[str, str] = field(default_factory=dict)

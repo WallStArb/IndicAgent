@@ -34,8 +34,14 @@ class Writers:
                 (out / f"{file}.csv").write_text("symbol\n" + "X\n" * n)
             return 0, f"{self.ends} spans to end, sha256 abc123\n"
         if name == "--pit-increment":
+            built = Path(argv[argv.index("--out") + 1]) / "20270103_6195ae11abff"
+            built.mkdir(parents=True)
+            rows = ("held_1b-price", "held_1b-price", "rename_proposed", "held_stock")
+            (built / "span_accounting.csv").write_text(
+                "kind,disposition\n" + "".join(f"increment,{r}\n" for r in rows)
+            )
             report = {
-                "out": "somewhere/20270103_6195ae11abff",
+                "out": str(built),
                 "map": "20270103_6195ae11abff",
                 "install_spans_sha256": "f" * 64,
                 "diff": {"new_securities": self.new},
@@ -81,7 +87,8 @@ def test_ends_run_before_the_increment_is_built(night):
         "--pit-increment",
         "--pit-install",
     ]
-    assert (result.refused, result.ends, result.opened, result.renames) == ("", 1, 1, 3)
+    assert (result.refused, result.ends, result.opened, result.renames) == ("", 1, 1, 4)
+    assert (result.held, result.held_stocks) == ({"held_1b-price": 2}, 1)
 
 
 def test_nothing_to_end_and_nothing_new_apply_nothing(night):

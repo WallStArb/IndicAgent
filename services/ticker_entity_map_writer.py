@@ -2751,6 +2751,7 @@ async def build_increment_map(
         identifiers,
         [(s.ticker, s.start, None if s.end == _OPEN else s.end) for s in old_spans],
         {(r["key_kind"], r["key"]): r["symbol"] for r in await conn.fetch(_PIT_STAGE2_SQL)},
+        tickers={s.symbol: s.ticker for s in sorted(old_spans, key=lambda s: s.start)},
         # keyed by (symbol, CIK): a symbol may carry several, and every one is an issuer we hold
         ciks={
             f"{r['symbol']} {r['cik']}": r["cik"]
@@ -2784,7 +2785,9 @@ async def build_increment_map(
             (pit.ALREADY_LIVE, got.existing),
             (pit.NO_KEY, [(t, "") for t in got.unkeyed]),
             ("continuation", list(got.continuations)),
-            ("cik_known", [(t, "") for t in got.cik_known]),
+            *((f"held_{rule}", [(t, "")]) for t, rule in got.cik_held),
+            ("rename_proposed", list(got.renames)),
+            ("held_stock", [(t, "") for t in got.held_stocks]),
             (pit.CLAIMED_TWICE, [(t, "") for t in got.claimed_twice]),
             ("before_break", [(t, "") for t in got.before_break]),
         )

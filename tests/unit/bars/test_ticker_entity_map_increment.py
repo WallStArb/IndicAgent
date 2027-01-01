@@ -178,17 +178,16 @@ def test_one_identifier_under_two_new_tickers_places_neither():
     assert got.claimed_twice == ("AAA", "BBB")
 
 
-@pytest.mark.parametrize(("symbols", "ciks"), [({"FTAI"}, {}), ({"CRMN"}, {"CRMN": "0000000123"})])
-def test_a_cik_keyed_ticker_of_a_known_symbol_or_issuer_is_reported_not_placed(symbols, ciks):
-    # its key holds the ticker, so a rename or a suffixed twin would be a second company in raw
-    live = LiveState(frozenset(symbols), {}, [], ciks=ciks)
+def test_a_cik_keyed_ticker_that_is_already_our_symbol_is_held():
+    # its key holds the ticker, so a suffixed twin would be a second company in raw
+    live = LiveState(frozenset({"FTAI"}), {}, [])
     got = _plan(
         _days(FTAI=(date(2026, 11, 18), 20.0)),
         [(LAST, {"FTAI": _rec("FTAI", figi=None, cik="0000000123")})],
         live,
     )
     assert not got.plan.spans
-    assert got.cik_known == ("FTAI",)
+    assert got.cik_held == (("FTAI", "1c-own-symbol"),)
 
 
 def test_an_earlier_capture_without_an_identifier_is_not_another_holder():
@@ -247,3 +246,14 @@ def test_a_fund_under_its_issuers_cik_is_a_new_product_not_a_rename():
     fund = inc.PitRecord("NEW", "0000000123", FIGI_A, None, "ETF", "New ETF", "ARCX", None, "r1")
     got = _plan(days, [(LAST, {"NEW": fund})], live)
     assert [s.ticker for s in got.plan.spans] == ["NEW"]
+
+
+def test_an_admitted_ticker_of_a_held_issuer_records_the_rule():
+    live = LiveState(frozenset({"CRMN"}), {}, [], ciks={"CRMN": "0000000123"})
+    got = _plan(
+        _days(CRMNW=(date(2026, 11, 18), 20.0)),
+        [(LAST, {"CRMNW": _rec("CRMNW", figi=None, cik="0000000123")})],
+        live,
+    )
+    (span,) = got.plan.spans
+    assert '"admitted_by":"1a"' in span.evidence and not got.cik_held
