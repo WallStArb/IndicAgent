@@ -910,7 +910,24 @@ def write_gap_list(proposal: Proposal, partition: dict, out_root: Path) -> Path:
     return out
 
 
-class TickerEntityMapWriter(BaseBatch):
+class _WriterBatch(BaseBatch):
+    """Every run of this writer. A rehearsal did no work, so it publishes neither success nor
+    failure: a refused one raised OneshotJobFailed."""
+
+    publishes = True
+
+    def _emit_completion(self, status: str, elapsed_s: float) -> None:
+        if self.publishes:
+            super()._emit_completion(status, elapsed_s)
+
+
+def run_batch(batch: _WriterBatch, args: argparse.Namespace) -> None:
+    # the scratch builds take no --apply and do real work
+    batch.publishes = bool(args.apply or args.pit_anchor or args.pit_increment or args.documentary)
+    asyncio.run(batch.run())
+
+
+class TickerEntityMapWriter(_WriterBatch):
     """Batch service: reference answers -> security_identifier and ticker_event."""
 
     job_name = _JOB
@@ -1039,7 +1056,7 @@ class TickerEntityMapWriter(BaseBatch):
         print(json.dumps({"outcome": outcome, "out": str(out), **report}, indent=2, default=str))
 
 
-class TickerEntityMapAmender(BaseBatch):
+class TickerEntityMapAmender(_WriterBatch):
     """The --amend run (module docstring): additive rows from the identity witness."""
 
     job_name = _JOB
@@ -1251,7 +1268,7 @@ def manifest_sha256(files: Mapping[str, bytes]) -> str:
     ).hexdigest()
 
 
-class TickerEntityMapDocumentary(BaseBatch):
+class TickerEntityMapDocumentary(_WriterBatch):
     """The --documentary run (module docstring): a new map version in a scratch directory. Reads
     the live spans; writes no table."""
 
@@ -1790,7 +1807,7 @@ def _install_report(
     }  # fmt: skip
 
 
-class TickerEntityMapInstaller(BaseBatch):
+class TickerEntityMapInstaller(_WriterBatch):
     """The --install and --rollback runs (module docstring). One transaction on one connection,
     a table lock for its whole length, rehearsal (rolled back) unless --apply."""
 
@@ -2494,7 +2511,7 @@ async def end_spans_in_transaction(
     }
 
 
-class TickerEntityMapSpanEnds(BaseBatch):
+class TickerEntityMapSpanEnds(_WriterBatch):
     """The --end-spans run: one transaction, rehearsal unless --apply."""
 
     job_name = _JOB
@@ -2520,7 +2537,7 @@ class TickerEntityMapSpanEnds(BaseBatch):
         print(json.dumps({"outcome": outcome, "apply": args.apply, **report}, indent=2))
 
 
-class TickerEntityMapSpanEnd(BaseBatch):
+class TickerEntityMapSpanEnd(_WriterBatch):
     """The --end-span run (module docstring): one transaction, rehearsal unless --apply."""
 
     job_name = _JOB
@@ -2554,13 +2571,11 @@ class TickerEntityMapSpanEnd(BaseBatch):
 
 
 def _newest_day_file(data_root: Path) -> date:
-    days = identity.read_day_closes(data_root / "files", datetime.now(UTC).date() - _DAY_LOOKBACK)
-    if not days:
-        raise InstallRefused(f"no day file of the last {_DAY_LOOKBACK.days} days under {data_root}")
-    return max(days)
+    since = datetime.now(UTC).date() - _DAY_LOOKBACK
+    return max(identity.read_day_closes(data_root / "files", since))  # none at all raises
 
 
-class TickerEntityMapSpanOpen(BaseBatch):
+class TickerEntityMapSpanOpen(_WriterBatch):
     """The --open-span and --retract-span runs: one transaction, rehearsal unless --apply. A run
     that moves the closed list's pinned candidates is refused, as every later month end would
     refuse on it."""
@@ -2713,7 +2728,7 @@ def read_name_list(path: Path) -> list[str]:
     return names
 
 
-class TickerEntityMapCikAttach(BaseBatch):
+class TickerEntityMapCikAttach(_WriterBatch):
     """The --attach-cik run: one transaction, rehearsal unless --apply."""
 
     job_name = _JOB
@@ -3152,7 +3167,7 @@ def _pit_report(build: PitBuild) -> dict[str, Any]:
     }
 
 
-class TickerEntityMapPitBuilder(BaseBatch):
+class TickerEntityMapPitBuilder(_WriterBatch):
     """The --pit-anchor run: a scratch map version from the pit capture; writes no table."""
 
     job_name = _JOB
@@ -3261,7 +3276,7 @@ async def install_pit_plan(
     }  # fmt: skip
 
 
-class TickerEntityMapPitInstaller(BaseBatch):
+class TickerEntityMapPitInstaller(_WriterBatch):
     """The --pit-install run. One transaction, both tables locked, rehearsal unless --apply."""
 
     job_name = _JOB
@@ -3558,26 +3573,28 @@ def main() -> None:
         pass
     settings = Settings()
     db_dsn = settings.database_url.replace("postgresql+asyncpg://", "postgresql://")
+    batch: _WriterBatch
     if args.end_span:
-        asyncio.run(TickerEntityMapSpanEnd(db_dsn, args).run())
+        batch = TickerEntityMapSpanEnd(db_dsn, args)
     elif args.open_span or args.retract_span:
-        asyncio.run(TickerEntityMapSpanOpen(db_dsn, args).run())
+        batch = TickerEntityMapSpanOpen(db_dsn, args)
     elif args.end_spans:
-        asyncio.run(TickerEntityMapSpanEnds(db_dsn, args).run())
+        batch = TickerEntityMapSpanEnds(db_dsn, args)
     elif args.attach_cik:
-        asyncio.run(TickerEntityMapCikAttach(db_dsn, args).run())
+        batch = TickerEntityMapCikAttach(db_dsn, args)
     elif scratch:
-        asyncio.run(TickerEntityMapPitBuilder(db_dsn, args).run())
+        batch = TickerEntityMapPitBuilder(db_dsn, args)
     elif args.pit_install:
-        asyncio.run(TickerEntityMapPitInstaller(db_dsn, args).run())
+        batch = TickerEntityMapPitInstaller(db_dsn, args)
     elif args.install or args.rollback:
-        asyncio.run(TickerEntityMapInstaller(db_dsn, args).run())
+        batch = TickerEntityMapInstaller(db_dsn, args)
     elif args.documentary:
-        asyncio.run(TickerEntityMapDocumentary(db_dsn, args).run())
+        batch = TickerEntityMapDocumentary(db_dsn, args)
     elif args.amend:
-        asyncio.run(TickerEntityMapAmender(db_dsn, args.apply, args).run())
+        batch = TickerEntityMapAmender(db_dsn, args.apply, args)
     else:
-        asyncio.run(TickerEntityMapWriter(db_dsn, args.apply).run())
+        batch = TickerEntityMapWriter(db_dsn, args.apply)
+    run_batch(batch, args)
 
 
 if __name__ == "__main__":
