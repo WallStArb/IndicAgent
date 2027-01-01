@@ -10,9 +10,9 @@ Where each kind of planning fact lives, and how an idea, a plan and a todo begin
 
 The owner gives the system objectives; the lead turns each into todos and phases and assigns or spawns the workers.
 
-- The owner writes OBJECTIVES.md: each objective has an id (`O1`, `O2`, ...), an outcome, a measurable done-criterion, constraints and vetoes, a priority, a status and its source. The lead proposes a new or changed objective in a commit for the owner to confirm; it never invents one.
-- Every todo names the objective it serves: `objective: O<n>` as a top-level key of its line-1 frontmatter. Required on every todo numbered above 687 (the highest number when the layer landed, `OBJECTIVE_REQUIRED_AFTER` in `tools/todo_claims.py`), optional on older ones, and checked wherever it is set. A todo that serves no objective is a question for the owner, not a todo.
-- Enforced by `tests/unit/test_todo_priorities_link_integrity.py` through `tools/todo_claims.py`: ids unique in OBJECTIVES.md, one `objective:` line per todo, its value an id of the table.
+- The owner sets objectives; the lead proposes a new or changed one in a commit for the owner to confirm, never invents one.
+- Every todo numbered above 687 names the objective it serves (`objective: O<n>` in its line-1 frontmatter). A todo that serves no objective is a question for the owner, not a todo.
+- Enforced by `tests/unit/test_todo_priorities_link_integrity.py` through `tools/todo_claims.py`.
 
 ---
 
@@ -37,8 +37,8 @@ DATE" and point at `STATE.md`. Being unblocked makes a phase eligible, not impor
 the dependency graph alone. A plan that names a ROADMAP phase number is no registration; the ROADMAP entry lands in the same
 commit.
 
-`logs/lead/` is scratch and private notes. Evidence may be cited there; an order, a ruling or an idea is never held only
-there. `tests/unit/test_planning_one_home.py` holds what a test can see; its `HELD` numbers only go down.
+`logs/lead/` is scratch and private notes. Evidence may be cited there; an order, an owner ruling or
+an idea is never held only there; a routine lead decision may be. `tests/unit/test_planning_one_home.py` holds what a test can see; its `HELD` numbers only go down.
 
 ---
 
@@ -92,9 +92,6 @@ A todo has a known problem, a known solution and steps to do. Without steps it i
 
 ### Filing rule (retro 2026-12-03)
 
-Todo churn (`tools/todo_churn.py`): 39% of the todos filed in November closed the day they were filed
-and 57% within a day. Those were one-commit changes that paid for a file, a PRIORITIES row and a claim.
-
 - Work that is unfrozen and takes under about an hour is done in the current commit. Name the finding
   in the commit body; no todo. A review nit follows the same rule.
 - A finding that waits on a frozen window (a live run, the recorder freeze, the next re-pin batch) is
@@ -105,11 +102,10 @@ and 57% within a day. Those were one-commit changes that paid for a file, a PRIO
 - Numbers are never reused or reassigned (1,000+ files cite them); consolidate by merging into a
   survivor and deleting the rest, naming the survivor in the closure note.
 - Retro signal: same-day close share from `tools/todo_churn.py`, read beside critical-path landings.
-  Target: below 15% by 2026-12-31; if it has not moved, the rule is replaced, not argued.
 
 ### Removal rule (owner 2026-12-13)
 
-The backlog is refined as work goes, so it shrinks: 88 open on 2026-11-15, 130 on 2026-12-13.
+The backlog is refined as work goes, so it shrinks.
 
 - A landing that closes, supersedes or makes a todo irrelevant deletes that todo and its PRIORITIES
   row in the same commit. Git holds the history; an idea worth keeping goes to its home.
@@ -130,18 +126,17 @@ The backlog is refined as work goes, so it shrinks: 88 open on 2026-11-15, 130 o
   - It also reads each `## From N` section inside a merged todo: done, stale or due, the same as a todo of its own.
   - It ends with a short note to the chief: closed, added, re-ranked, stuck and why.
 - Retro signal: open count at most the previous week's, read with the deferred count so that moving
-  a file is not read as progress. Target: under 90 open by 2026-12-20.
+  a file is not read as progress.
 
 ### Claiming a todo (idle workers)
 
-An idle worker session claims light work itself instead of waiting for the lead.
+An idle worker takes light work itself instead of waiting for the lead.
 
-- Who marks work claimable: only the lead, by adding `claimable: true` to a todo's frontmatter. It fits a todo that is light, outside every pin closure (no module a live or resumable run imports), needs no heavy job and no owner ruling. Heavy, pinned or owner-ruled work stays lead-assigned.
-- A claimed todo is unavailable: a todo carries at most one `claimed_by` line, and a claim commit only adds the two fields to an unclaimed todo; it never edits or replaces someone else's claim (only its holder or the lead changes it; this is procedure, since one valid line after an overwrite looks like any other claim).
-- How to claim: `git fetch --prune`, run `.venv/bin/python tools/todo_claims.py --built <number>` (exit 1 means the todo is closed or has work on an `origin/wip/*` branch, a partial landing included: do not start it, ask the lead), check that the todo on `origin/main` has no `claimed_by`, then in a detached worktree off `origin/main` (never on the shared checkout's main) add `claimed_by: <your ListAgents name, without the [ref]>` and `claimed_at: <UTC ISO time, e.g. 2026-11-27T08:00:00+00:00>` as top-level keys of the frontmatter block that starts on line 1 (a claim field anywhere else is no claim), commit only that file and `git push origin HEAD:main`. If the push is rejected, drop your commit and start again from the fetch; never rebase or merge a claim, since resolving that conflict is how two names end up on one todo.
-- How to renew or release: a holder still on the work after three days rewrites `claimed_at`; a release removes both fields (finished work closes the todo instead, and a todo in `deferred/` carries no claim). A claim whose `claimed_at` is more than three days old is stale and is released by its holder or the lead. A claim whose holder is no longer a live session is orphaned and reported at once by the same tool; the lead releases it.
-- Landing: every claimed landing still passes the Done-Coding SOP, is reviewed by an independent reviewer session and is reported to the lead with its sha and that reviewer's session name. Timer-run code is still edited only in a detached worktree off `origin/main`.
-- Enforced by `tests/unit/test_todo_priorities_link_integrity.py` through `tools/todo_claims.py`: claim fields only as top-level keys of the line-1 frontmatter, one of each, only on a pending `claimable: true` todo, `claimed_by` a session name as ListAgents shows it, without the [ref], `claimed_at` in UTC and not in the future. Staleness is not tested, so an abandoned claim never turns an unrelated worker's suite red: `.venv/bin/python tools/todo_claims.py` lists every claim with its age and exits 1 on a stale or broken one, and the lead runs it in the orient step (1) of every lead-loop cycle and releases or reassigns what it flags.
+- Only the lead sets `claimable: true`: light, outside every pin closure, no heavy job, no owner ruling.
+- To claim: `git fetch --prune`; `.venv/bin/python tools/todo_claims.py --built <N>` (exit 1: do not start, ask the lead); in a detached worktree off `origin/main` add `claimed_by: <ListAgents name, without the [ref]>` and `claimed_at: <UTC ISO time>` to the line-1 frontmatter; commit only that file and push. If the push is rejected, drop the commit and start again from the fetch; never rebase or merge a claim.
+- Only the holder or the lead changes a claim; never overwrite another's. Renew by rewriting `claimed_at` after three days; release by removing both fields; finished work closes the todo.
+- A claimed landing passes the Done-Coding SOP, is reviewed by an independent reviewer session before it is pushed, and is reported to the lead with its sha and that reviewer's session name.
+- `tools/todo_claims.py` checks the format and lists stale and orphaned claims; the lead runs it each cycle and releases what it flags.
 
 ### Spawning workers (lead)
 

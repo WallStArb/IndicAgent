@@ -46,7 +46,10 @@ Current position and standing rulings only. Phases: `ROADMAP.md`. Goals: `OBJECT
   close into their idea homes. The guard (owner action sheet, section 10) is the owner's own install step, still open.
 - `backup` ("yes dekete backup") and `backup2` ("delete all old backups we can start fresh later when things are
   cleaned", 12-31 10:01 EST): delete the 12-20 and 12-27 database backups after a fresh one verifies; bundles and
-  `refs/keep` not covered.
+  `refs/keep` not covered. `archives` ("arcjives delete yes unless its something absolutely necessary materiality test",
+  12-31 about 13:00 EST): the `~/backups` bundles and log archives are deleted; `oldregimes-20261226` stays, `refs/keep` was
+  not asked about.
+- `alerts` ("alerts no", 12-31): no outward notification; the lead reads firing alerts at each heartbeat.
 - cleanse (chief window 12-31 evening): "we need to cleanse our disk of anythingbthat doesntbearn its keep"; "we have
   1.6tb of shit". A direction to clean, not a yes to delete a named item; tick files stay until asked (no re-fetch
   after 01-09).
@@ -63,7 +66,7 @@ Current position and standing rulings only. Phases: `ROADMAP.md`. Goals: `OBJECT
 - Research record: `docs/research/construction-verdict-ledger.md` (frozen 2026-10-28; later attempts are in `research_run`); check both before recommending a candidate.
 - Owner rule (2026-10-30, 2026-11-04): no real-data hypothesis test and no corpus compute until the data gate passes.
 
-## Handoff (standing lead; the loop is in CLAUDE.md)
+## Handoff (standing lead; the loop is in the `lead-loop` skill)
 
 Goal (owner 2026-12-03): the counted answer at every timeframe as soon as possible; the 1d answer is the first step. Pick every assignment by whether it shortens that path. The clean-data rule (E21) holds: no real-data hypothesis test and no corpus compute until the data gate passes.
 
@@ -79,7 +82,7 @@ Position:
 - Small names (owner 2026-12-26 about 11:37 EST, typed in the chief window, relayed: "small names abodutely yes"): a book may trade names under $25M a day if its own cost and capacity clear (ledger 2026-12-26b).
 - Load all names (owner 2026-12-26, typed in the chief window, relayed: "load all names now, flag only gates compute but i have instructed this many times"; earlier 12-24: "we want complete data across all symbols we have from massive not just ones we care about now"): price loading is for every name in the Massive files; `is_active` and the membership flags gate compute only, never which names get bars. Owner 2026-12-31 at 19:14 EST, typed in the chief window on the missing 5m history: "we should have all thatvdata in our database", "we have data scrub and sata lane gurads"; at 19:15: "we should have built andvsave all tf 5m to 1hr"; at 19:16: "wevshpuldntbneed to rebuil each tf frombfiles thatscwasteful abd takesba long tomevi assume". So raw 5m and canonical 5m, 15m and 1h are stored for every loaded name and kept current nightly (857, after the 442 read and its segment replay; the raw load by 01-22): one pass over the minute files writes raw 5m, and the rest is built from the database, never re-read from files, with a completeness check over all three, because the existing one judges `tier_5m` months only. Features and quality gates may stay on `tier_5m`.
 - Data feed (owner 2026-12-25 about 15:1x EST, relayed by the chief, exact: "we need to use both", "yes massive raw data shpuld be pulled daily as well files etc"; supersedes the 12-23 Massive-only ruling): the Alpaca nightly is re-enabled and the Massive daily raw load and files run too. That ruling ordered the raw load only. No quote downloads (840 parked). The 12-28 switch moved canonical 1d to Massive; 5m stays on Alpaca after 2026-11-16 until its own policy change, under the landing window rule in `PRIORITIES.md` (`docs/plans/2026-12-23-massive-forward-feed-plan.md`).
-- Rulings in force: Massive is the yardstick (an incumbent-defect call needs a third witness); survivorship is measured and disclosed, never a gate; extended hours are raw only; low-value names get no more effort; materiality gates data defects (CLAUDE.md).
+- Rulings in force: Massive is the yardstick (an incumbent-defect call needs a third witness); survivorship is measured and disclosed, never a gate; extended hours are raw only; low-value names get no more repair effort by hand, and still load; materiality gates data defects (CLAUDE.md).
 - Thermal limits (owner 2026-12-23: "we need to relax this - its never been an issue before there was a single incident", "ok make sure this is aligned in all our docs"; `docs/operations/guarded-run-runbook.md`): guarded launch gate 75 C, hand-run vendor pulls pause above 80 C and resume at 75 C or less, `infra.stepm_battery.workers` 8; watchdog STOP 92, CONT 80, TERM 100; DIMMs are critical at 85 C, so nothing stops a job between 85 and 92 C.
 
 Owner 2026-12-24, relayed by the chief at 21:35 EST ("yes to both and use opus to recine abswers abd begacior"): O1's
@@ -128,7 +131,7 @@ Build-ahead lanes land in slot K or after it, never inside a run's hold (owner 2
 
 Timers: heavy-slot probe every 5 min (`logs/heavy_slot.state`), Alpaca nightly, derivation grid 05:45Z and daily 12:30Z, borrow capture 12:30Z, bar audit 06:00Z and 10, 14, 18, 22Z, regime coverage auditor 06:00Z, Yahoo dividends 06:30Z, split feed auditor 07:45Z, ubuntu2 mirror pull 04:30Z (no `--delete`), Massive reference capture 11:00Z and nightly 12:00Z (todo 857). The service auditor reports health only (todo 841).
 
-Working rules (binding, beyond CLAUDE.md): while a run holds the heavy slot every other heavy job waits for a gap; a worker pushes only `wip/*`; nothing unpushed stays on shared main; every landing gets an independent review. New session: read this, `todos/PRIORITIES.md`, `ROADMAP.md`, message the lead before starting a lane; never two backfills at once; kill by PID only.
+Working rules (binding, beyond CLAUDE.md): while a run holds the heavy slot every other heavy job waits for a gap; a worker pushes only `wip/*`, except a todo claim; nothing unpushed stays on shared main; every landing gets an independent review. New session: read this, `todos/PRIORITIES.md`, `ROADMAP.md`, message the lead before starting a lane; never two backfills at once; kill by PID only.
 
 ## Decisions waiting on the owner
 
@@ -140,7 +143,7 @@ Rulings:
 - The 27 `compute_eligible_1d = false` names and the entity classes stay excluded from the E21 lift until the owner rules (ledger 2026-11-22; 2026-11-28a did not cover them). The lead first names the set: 33,886 instruments carry the flag (2026-11-28), so the ledger's 27 is a narrower list (action sheet 6.6).
 - `shadow_registry` (todo 745): lead keeps it until the first book freeze.
 - Veto windows open, no action unless vetoed: ledger 2026-11-23b (R-1, R-2) and 2026-11-25e (todo 675), plus every "owner veto reserved" entry.
-- The lead's charter rulings of 2026-12-05 (fundamentals stable-key dating is forward-only by default; a charter look stays inside the vintage_1 selection universe) get ledger entries after the owner confirms them in the lead's session.
+- The lead's charter rulings of 2026-12-05 (fundamentals stable-key dating is forward-only by default; a charter look stays inside the vintage_1 selection universe) get ledger entries after the owner's yes (typed, or through the chief).
 
 Physical or credential steps:
 

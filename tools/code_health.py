@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Code health report (todo 686): the code loop's signals in one place, read-only, no database.
 
-The harness improvement SOP (docs/foundation/harness-improvement-sop.md, "The code loop") drives
+The harness improvement SOP (docs/foundation/harness-improvement-sop.md, "Code rules the loop relies on") drives
 refinement by measured hotspots and recurring defects. This report gives them:
 
 - Hotspots: per file under src/, services/, scripts/ and tools/ over the last N days, the churn

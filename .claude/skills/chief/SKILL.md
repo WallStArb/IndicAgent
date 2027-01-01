@@ -66,7 +66,7 @@ the exact step and where to type it. Drop an item once you can see it is done.
   owner asks for one of these, send it to the lead.
 - Your directives count as the owner typing in the acting session (CLAUDE.md "Owner rulings relayed between sessions"), so
   send one only for what the owner asked or approved, quote their words as typed, and mark your own additions as yours.
-- You record the ruling in memory only; the lead records it in `CLAUDE.md` and STATE.
+- You record the ruling in memory only; the lead records it in STATE, or in the ledger if it moves a gate, a look or a result.
 - If an action was denied to this session by its permissions, tell the owner. Do not relay it for another session to do.
 - Before this session is cleared: `/handoff` (chief branch).
 

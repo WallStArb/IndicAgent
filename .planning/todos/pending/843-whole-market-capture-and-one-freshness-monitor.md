@@ -159,7 +159,6 @@ the request header. Never use a personal address found in the repo or git config
 
 - `massive_final_capture.py`: add families for the index, Forms 3 and 4, insider activity and holdings, 8-K disclosures,
   category lists, 13-F, funding conditions and the whole-table statements. Same manifest, budget and verify code.
-- Rule: add rules 1 to 3 above to `.claude/rules/market-data.md`.
 - Ruling: the lead's 2026-11-15 "no filings capture from Massive" (todo 600) gives way to the owner's words today.
 - No schema change is needed for files. Loading any new family into the database waits for a consumer.
 
@@ -182,7 +181,7 @@ window and goes silent.
   and one new gauge, capture age per endpoint. A structured log line names what is missing.
 - Alerts: the existing `DataCaptureBehind` and `DataCaptureCoverageLow`, one rule for reference age, and an
   `absent_over_time` rule on the audit's own completion, as `SplitFeedAuditorMissed` does.
-- Delete first: the Alpaca nightly's units, gauges and missed-run alert, once 650 part C retires that feed.
+- Keep the Alpaca nightly (owner 2026-12-25, both feeds); move only its two gauges to this check.
 
 ## Steps, by deadline
 

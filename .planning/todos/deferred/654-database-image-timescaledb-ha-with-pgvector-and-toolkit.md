@@ -25,8 +25,8 @@ The image is pinned, CI runs the integration tests, and the idle timeout is set.
 
 - Owner approves the window. Not before the daily residual and first counted runs finish, and not while a corpus run is
   open.
-- Rehearsal passes with counts and checksums equal; `repro_frozen` bit-identical on the restored database for a frozen
-  verdict replay. No cutover while a fingerprinted run or step window is live.
+- Rehearsal passes with counts and checksums equal; a recorded run replayed with its inputs read from the
+  restored database is bit-identical. No cutover while a fingerprinted run or step window is live.
 
 ## Move to the Debian timescaledb-ha image
 

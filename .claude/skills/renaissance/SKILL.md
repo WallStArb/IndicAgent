@@ -22,7 +22,7 @@ data: open the files the target touches before judging them.
    which manual step goes away.
 4. Reuse: find the existing module that already does part of it.
 5. Research or statistics work only: `.claude/rules/research.md` (counted looks, executable returns, controls are never
-   members) and the determinism proof, which is `.venv/bin/python tools/gate.py` (CLAUDE.md, "Determinism proof").
+   members) and the determinism proof, which is `.venv/bin/python tools/gate.py` (full rule: `.claude/rules/research.md`).
 6. Preregistration draft only: every look declared and counted (series count, where it joins the StepM universe, prior
    looks read from the ledger and disclosed with `informed_by`), no `TO FILL` past DRAFT, the sign and horizon fixed before
    any return is read, costs outside the test statistic, a register todo for the filing.

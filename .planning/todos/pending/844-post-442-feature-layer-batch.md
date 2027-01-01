@@ -134,7 +134,7 @@ reason in `infra.compression_auditor.exempt_tables`).
 
 Later note that pulls the other way (827, 2026-12-25): a pilot shrank two `feature_vectors` chunks by only about 17%
 (about 5 GB over the table), so it stays uncompressed, since a compressed chunk makes `bulk_load` refuse the later
-rebuild. The owner directive stands until one of the two is ruled.
+rebuild. The owner directive stands; option (a) sets when (lead ruling proposed 2026-12-31).
 
 - [ ] `feature_vectors`: decide between (a) keeping the factory's all-timeframe `compression_bound` (uncompressed until
       the intraday stages complete) and (b) bounding by the run's own scope and letting a later intraday stage write into

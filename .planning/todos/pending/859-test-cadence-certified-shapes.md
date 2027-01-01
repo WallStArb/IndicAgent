@@ -117,9 +117,7 @@ member today.
 - [ ] One helper builds a member's callable for any path (the family run, the power check, the book run) and binds the dates from the
   path's own panel.
 - [ ] A unit test builds a book with an H-C member on a synthetic dated panel and runs the power calibration to completion.
-- [ ] `repro_frozen` bit-identical.
-
-`repro_frozen` is now `tools/gate.py`.
+- [ ] `tools/gate.py` passes.
 
 Old text: `git show fe1ec86f3:.planning/todos/deferred/634-book-and-power-path-bind-session-dates-for-calendar-members.md`.
 

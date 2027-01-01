@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Harness signals logger (todo 685; docs/foundation/harness-improvement-sop.md, step 1 "Instrument").
+"""Harness signals logger (todo 685; docs/foundation/harness-improvement-sop.md, step 1).
 
     .venv/bin/python tools/harness_signals.py                      # one snapshot (the timer runs this)
     .venv/bin/python tools/harness_signals.py --note owner_intervention "poked an idle session"

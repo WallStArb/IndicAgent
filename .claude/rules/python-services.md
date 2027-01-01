@@ -10,8 +10,6 @@ paths:
 
 # Python and service conventions
 
-Moved from the root `CLAUDE.md`; same authority. Loads when a matching file is read.
-
 - **Parallel dicts → dataclass:** 3+ `dict[str, X]` keyed by the same ID become `dict[str, MyState]` with a `_state(key)` factory.
 - **Timestamps:** serialize with `format_iso_ts(dt)`, never inline `.isoformat().replace(...)`.
 - **asyncpg:** JSONB is a `dict` only on a pooled `BaseBatch` connection; a bare `asyncpg.connect()` needs `_setup_codecs(conn)`. Derive dtypes from `conn.prepare(sql).get_attributes()`, never from fetched rows. Details: gotchas.

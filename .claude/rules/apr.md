@@ -8,8 +8,6 @@ paths:
 
 # Adaptive Parameter Registry (APR)
 
-Moved from the root `CLAUDE.md`; same authority. Loads when a matching file is read.
-
 All tunable numeric values live in `config_state` under `<domain>.<concept>.<param>`, read via `ConfigService.get(key, default=X)`. Hard-coded thresholds, weights, periods, or counts in `src/` or `services/` are an architecture violation. Spec: `docs/foundation/adaptive-parameter-registry.md`.
 
 **Namespaces:** `threshold.*` · `weights.*` · `feature.*` · `regime.*` · `roll.*` · `ui.*` · `alpha.*` · `infra.*` · `alert.*` · `cross_asset.*` · `macro.*` (`ConfigService.OPS_PREFIXES` is authoritative). **Lifecycle:** seed → user/operator preference → ml_learned → user_override; every write is recorded in `config_history` with `changed_by` and `reason`.

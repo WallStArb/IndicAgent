@@ -55,7 +55,8 @@ WHY+WHAT: principles, naming rules, AI working rules. These change rarely.
 | `security-classification-hierarchy.md` | SCH: asset class > sector > industry group > industry, point-in-time and append-only (Layer 1 built in Phase 182) |
 | `musk-5-step-process.md` | Musk's 5-step design process: make requirements less dumb, delete, simplify, accelerate, automate |
 | `performance-investigation-sop.md` | Performance and throughput investigation SOP |
-| `harness-improvement-sop.md` | Harness improvement SOP: instrument, retro, mechanize, predict, judge, prune, recurse (core, owner 2026-11-27) |
+| `harness-improvement-sop.md` | Harness improvement SOP: signals, retro, fix, predict, judge, prune, recurse (core, owner 2026-11-27) |
+| `data-exclusion-rule.md` | When raw bars of a name may be deleted, and the guardrails (owner 2026-10-08) |
 | `timescaledb-compressed-column-migration.md` | TimescaleDB compressed-column migration pattern |
 
 ### `operations/` — stable — Sysadmin HOW

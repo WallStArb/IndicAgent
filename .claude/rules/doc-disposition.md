@@ -6,8 +6,6 @@ paths:
 
 # Doc disposition
 
-Moved from the root `CLAUDE.md`; same authority. Loads when a matching file is read.
-
 **Doc disposition (owner 2026-10-31, 2026-12-23, 2026-12-24, 2026-12-26):** keep ideas, delete plans.
 
 1. Harvest first: every idea worth keeping is in its queue row or the blueprint, improved there, and every binding rule in

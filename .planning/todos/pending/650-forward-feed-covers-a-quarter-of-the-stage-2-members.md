@@ -59,7 +59,7 @@ unmapped name is refused loudly, never read as "did not trade".
       first `--apply` waits for the split freeze to end. Then: apply 715, install the service and timer and the changed grid
       and audit units, dry run, enable the timer. The branch also edits this file.
 - [ ] Split gap script: list vendor splits from 10 days before the archive end, match, then report only the window, so a
-      later split cannot take an earlier one's stored row (c91c2069c in the `~/backups` bundles has the test).
+      later split cannot take an earlier one's stored row (`refs/keep/c91c2069c` has the test).
 - [ ] R3 Mis-stamped rows are dropped and the day still counts as loaded (`massive_flat.py`, `ops_massive_load.py`). Fail
       above a small excluded count.
 - [ ] `massive_reference` rows carry the splits page's serve time as `recorded_at`, so the membership build's stale-split
@@ -89,15 +89,15 @@ unmapped name is refused loudly, never read as "did not trade".
 
 ## 5m and names that stopped trading (T8, T9)
 
-- [ ] 5m: load the days after 12-03 and the missing tier names (`ops_massive_nightly` passes the tier file; a bare 5m
-      apply is refused), policy, grid, then the 5m flag. From 753: after the load, recheck the grid job's wall time against
+- [ ] 5m: every placed name is loaded by [857](857-load-all-names-and-keep-the-identity-map-current.md); this item keeps the policy row, the grid, the run-time check
+      and the 5m flag. From 753: after the load, recheck the grid job's wall time against
       its 6 h cap (2 h 40 min on 12-25, 12-27 and 12-28; 3 h 34 min on 12-26 and 12-31). If it nears the cap, rebuild the
       time budget from `wip/753-grid-budget` (local ref `refs/keep/4e4178485`).
 - [ ] From 753: a symbol that raises while it is read or derived stops the whole grid pass; `services/bar_derivation.py`
       isolates only the write there, while the daily stage isolates each name. Record the symbol as failed and go on.
 - [ ] 5m policy, non-tier names: a Massive-primary session with no Massive row is held even with an Alpaca fallback, so the
       186 active names outside `tier_5m` get no new canonical 5m unless each has an Alpaca-primary row or joins the Massive
-      load.
+      load. Closed by 857's canonical step once the Massive 5m policy is in force.
 - [ ] 5m policy: a Massive-primary open default row leaves `read_seam` (`ops_massive_load`) with no non-Massive seam, so a
       month with any unselected slot exits 3 and is never recorded. Settle with the policy row.
 - [ ] AAOX has no canonical 5m from 11-16 to 11-30: policy row b2274110 holds it as a hole (ledger 2026-12-17a) and its

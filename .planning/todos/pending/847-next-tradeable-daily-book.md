@@ -114,7 +114,7 @@ unbuilt; build it before this family is queued. The block-126 StepM battery cove
 `daily_s1_hostile` (the last holds todo 547's S1-drift pattern). The family's selection waits for this run. Frozen family: ledger
 2026-12-03h, specs `daily_residual_h5` and `daily_residual_h5_price_only`.
 
-- [ ] A StepM cell set (or driver option) that runs these five cells of `null_battery_daily_residual` beside the plain cells at block 126, attested at 4,000 sessions (ledger 2026-12-03f), with a pre-declared seed base and pass rule recorded in the ledger before launch. This change is under `src/intelligence/research`, so `repro_frozen` must be bit-identical (or a recorded methodology entry), the change gets an independent review, and the suite exit code is checked.
+- [ ] A StepM cell set (or driver option) that runs these five cells of `null_battery_daily_residual` beside the plain cells at block 126, attested at 4,000 sessions (ledger 2026-12-03f), with a pre-declared seed base and pass rule recorded in the ledger before launch. This change is under `src/intelligence/research`, so `tools/gate.py` must pass, the change gets an independent review, and the suite exit code is checked.
 - [ ] `select_books` (or the attestation record) refuses this family's attempts until the record covers the cells.
 - [ ] One run in the heavy slot. The estimate (prereg 11.6, one simulation per cell, busy host) is about 31 core-hours, or about 8 h at 4 workers; `daily_s1_hostile` alone is about 3.6 h.
 

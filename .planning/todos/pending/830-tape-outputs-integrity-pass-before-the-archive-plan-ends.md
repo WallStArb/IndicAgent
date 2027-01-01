@@ -47,4 +47,4 @@ Recompression (todo 827) is not a copy.
 ## Capture facts
 
 Windows are open-1 to open+46 and close-46 to close+15 minutes, in `data/massive/tapes_windows_46`. The narrow `tapes_windows`
-directory goes only after every day's wide copy is verified to contain it.
+directory goes only after every day's wide copy is verified to contain it and the owner says yes (827).

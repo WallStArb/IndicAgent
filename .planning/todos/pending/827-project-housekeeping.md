@@ -103,8 +103,7 @@ Not housekeeping, kept as a pointer: regime-conditional and incremental IC
       and planned work that names it (todos, plans). Keep and say why, or retire by migration and drop it from the
       frozen list.
 - [ ] Run between heavy runs. A one-way drop (a table with rows, or anything not rebuildable) needs the owner's
-      confirmation in
-      the lead's session; this approval does not give it.
+      yes (typed, or through the chief); this approval does not give it.
 - [ ] 34 keys retired by `production/migrations/676_retire_unread_apr_keys.sql`. HOLD: apply only after
       select_books, the trim-last check and the 746 capture and replays (lead ruling 2026-12-13).
 - [ ] 17 `alpha.{equity,rates,commodity,fx}_regime.*` keys are live: `cross_sectional_regime_model`
@@ -176,9 +175,9 @@ dispositions, area by area, are there).
 ## Database space and disk
 
 Owner cleanup request 2026-12-25 07:36 EST; inventory `logs/lead/cleanup-inventory-1225.md`. Lead-assigned, not
-claimable. Done 2026-12-25: empty indexes on compressed chunks rebuilt (database 222 to 211 GB). `feature_vectors` stays
-uncompressed: a pilot shrank two chunks by only about 17% (about 5 GB over the table), and a compressed chunk makes
-`bulk_load` refuse the later rebuild.
+claimable. Done 2026-12-25: empty indexes on compressed chunks rebuilt (database 222 to 211 GB). `feature_vectors` is
+compressed once the intraday stages complete (owner 2026-11-28; option (a) in [844](844-post-442-feature-layer-batch.md)); until
+then `bulk_load` would refuse the compressed chunks. A pilot shrank two chunks by about 17% (about 5 GB over the table).
 
 - [ ] 11 GB of relation files with no `pg_class` entry (111 files, the large sets written 2026-11-12 19:41). Find the
       cause, then reclaim by a designed procedure with a backup first. Never delete by hand on a running cluster.
@@ -235,9 +234,19 @@ Old text: `git show fe1ec86f3:.planning/todos/deferred/737-massive-tapes-lossles
 
 ## From 685: four harness fixes
 
-The signals logger, its retros and check dates are in `docs/foundation/harness-improvement-sop.md`. The context cost of a cleared
+The method is `docs/foundation/harness-improvement-sop.md`; its open checks and proposals are the first three boxes. The context cost of a cleared
 session (about 22 percent, tool and skill listings) is the owner's settings to change.
 
+- [ ] Overdue retro check dates (2026-12-27 and 12-31), for the January 2027 retro: hours a claim blocks a todo after its holder is
+      gone (`tools/todo_claims.py`), `starved` snapshots that outlive a heartbeat, hand-written waiters under `logs/lead`, reruns
+      at a stale pin (`tools/pin_drift.py`), self-matching process kills (`tools/proc.py`), migrations committed by a dry run
+      (`tools/migration_dry_run.py`), hand writes to `corpus_run`, edits to an armed script, idle minutes per covered hour. Read
+      already: December same-day closes 11% against a target under 15%, met; pull-based claiming did not lower owner
+      interventions, kept on weak evidence.
+- [ ] `/simplify` before code commits (`tools/check_simplify.py`): read `tools/simplify_rate.py` on 2027-01-02 (1 of 23 in the 7
+      days to 2026-12-26). `CLAUDE.md` size budget of 19 KB: read bytes loaded per session on 2027-01-13.
+- [ ] Two hooks proposed to the owner, whose settings they are; neither is built: refuse a Bash command whose `pgrep -f` or
+      `pkill -f` pattern can match its own shell; inject the current UTC time so clock labels are read, not guessed.
 - [ ] (A2) The landing suite must not depend on untracked files: `tests/unit/test_no_self_matching_pgrep.py` scans
       `logs/lead`, so one commit passes in a clean worktree and fails on the main checkout. Scan `scripts` and `tools`
       only; move the `logs/lead` scan to a host check run by `tools/run_suite.sh` as its own labelled line and by the
