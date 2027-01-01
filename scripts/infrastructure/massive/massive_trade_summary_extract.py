@@ -29,7 +29,10 @@ any name), and which of the two is right is not clean enough in the prices to re
 manifest. The check also holds every name's volume against the vendor's day bar. On some days (first seen 2025-04-24 and
 2025-10-06) that bar does count the code-1 record while the vendor's minute bars do not: such a name passes only when its
 day bar is over by exactly those shares and its minute bars agree with ours, and it is written to the day's check record with
-both volumes.
+both volumes. The vendor's day bars changed between those two kinds: every held day to 2023-12-14 counts neither record;
+2024-07-09, 2024-08-15, 2025-04-24, 2025-09-30, 2025-10-06, 2025-10-07, 2026-07-15 and 2026-11-23 count the code-1 one.
+A name with a corrected record and any other difference fails the day; a name without one may differ within the tolerance,
+and is written to the record too.
 
 Kept as they came, in ``a_<day>.parquet``: the auction and official prints, every record with a correction code, and every
 print that sets no price or was reported over 10 s late, except derivatively priced ones (10). With them the price columns
@@ -55,6 +58,7 @@ import argparse
 import datetime as dt
 import gzip
 import json
+import operator
 import os
 import subprocess
 import sys
@@ -726,9 +730,10 @@ def unpriced_volume(rows: pl.DataFrame, open_ns: int) -> pl.DataFrame:
 
 def against_vendor(
     ours: pl.DataFrame, minutes: pl.DataFrame, data_root: Path, day: dt.date
-) -> tuple[dict[str, int], list[dict]]:
+) -> tuple[dict[str, int], list[dict], list[dict]]:
     """Every name's volume against the vendor's day bar, counted by cause: an outside source, which neither route of the
-    check is. Also the names whose day bar counts the code-1 record although their minute bars do not.
+    check is. Also the names whose day bar counts the code-1 record although their minute bars do not, and the names no
+    cause explains. The tolerance is for names without a corrected record: with one, an unexplained volume fails the day.
     """
     path = day_bar_path(data_root, day)
     if not path.is_file():
@@ -738,6 +743,7 @@ def against_vendor(
     both = ours.join(vendor, on="ticker", how="full", coalesce=True)
     causes: dict[str, int] = {}
     wrong: list[str] = []
+    stray: list[dict] = []
     gap = 0.0
     rows_ = both.to_dicts()
 
@@ -783,28 +789,19 @@ def against_vendor(
             if theirs is None and r["pricing"] is False:
                 causes["no_bar_no_price_print"] = causes.get("no_bar_no_price_print", 0) + 1
                 continue
-            one, twelve = r["corrected_1"] or 0.0, r["corrected_12"] or 0.0
-            halves = [h for h in (one, twelve, one + twelve) if h > 0]
-            known = (
-                shares,
-                shares - prior,
-                shares + outside,
-                shares - prior + outside - outside_prior,
-            )
-            if theirs is not None and any(
-                abs(abs(theirs - v) - h) < 1 for v in known for h in halves
-            ):
-                wrong.append(r["ticker"])
+            if r["corrected_1"] or r["corrected_12"]:
+                wrong.append(r["ticker"])  # the rule under test: no tolerance applies to it
             cause = (
                 "no_vendor_bar"
                 if theirs is None
                 else "not_in_summary" if r["shares"] is None else "differs"
             )
             gap += abs((theirs or 0.0) - shares)
+            stray.append({"ticker": r["ticker"], "ours": shares, "vendor": theirs, "cause": cause})
         causes[cause] = causes.get(cause, 0) + 1
     if wrong:
         raise SystemExit(
-            f"{day}: volume differs from the vendor's by the shares of corrected records, so the correction rule is "
+            f"{day}: volume differs from the vendor's on names with corrected records with no explained reading, so the correction rule is "
             f"wrong for {len(wrong)} names: {wrong[:8]}"
         )
     unexplained = sum(causes.get(c, 0) for c in UNEXPLAINED)
@@ -814,7 +811,8 @@ def against_vendor(
             f"{day}: volume differs from the vendor's day bars, unexplained for {names:.2%} of names and "
             f"{volume:.4%} of volume: {causes}"
         )
-    return causes, sorted(counted, key=lambda c: c["ticker"])
+    by_ticker = operator.itemgetter("ticker")
+    return causes, sorted(counted, key=by_ticker), sorted(stray, key=by_ticker)
 
 
 def check(data_root: Path, day: dt.date, min_free_gib: float) -> None:
@@ -878,7 +876,7 @@ def check(data_root: Path, day: dt.date, min_free_gib: float) -> None:
         raise SystemExit(
             f"{day}: the derivatively priced prints left out are not those the manifest counts"
         )
-    vendor, code1 = against_vendor(pl.concat(volumes), pl.concat(minutes), data_root, day)
+    vendor, code1, stray = against_vendor(pl.concat(volumes), pl.concat(minutes), data_root, day)
     if record["quotes"] != (_quote_side(data_root, day) is not None):
         raise SystemExit(f"{day}: summarised with quotes or without, and the day is the other")
     if record["quotes"]:
@@ -895,6 +893,7 @@ def check(data_root: Path, day: dt.date, min_free_gib: float) -> None:
                     "quotes_sha256": record["quotes_sha256"],
                     "recipe": RECIPE,
                     "vendor": vendor,
+                    "vendor_unexplained": stray,
                 }
                 | (
                     {
@@ -907,7 +906,9 @@ def check(data_root: Path, day: dt.date, min_free_gib: float) -> None:
             )
             + "\n"
         )
-    print(f"checked {day}: {rows} rows, all {names} names equal, {seen} rows kept as they came")
+    print(
+        f"checked {day}: {rows} rows, all {names} names equal, {seen} rows kept as they came; {len(stray)} names unexplained"
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
