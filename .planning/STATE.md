@@ -53,7 +53,7 @@ Current position and standing rulings only. Phases: `ROADMAP.md`. Goals: `OBJECT
 - cleanse (chief window 12-31 evening): "we need to cleanse our disk of anythingbthat doesntbearn its keep"; "we have
   1.6tb of shit". A direction to clean, not a yes to delete a named item; tick files stay until asked (no re-fetch
   after 01-09).
-- ideas (chief window 2027-01-01, relayed about 08:35 EST): "get the lead to work on ideas". Read as designs, power checks and
+- ideas (chief window 2027-01-01, relayed shortly before 08:16 EST): "get the lead to work on ideas". Read as designs, power checks and
   uncounted screens for the next test (todo 847, head quant); not a hold lift.
 - `rules`, `ticks` (chief, 12-31 after 23:33 EST): "rules yes, ticks yes": yes to spawn, kafka, suite, planreview,
   claimreview, simplify, retro, idle, apr; delete full-day tick files after checked spread (33 quote days) and
