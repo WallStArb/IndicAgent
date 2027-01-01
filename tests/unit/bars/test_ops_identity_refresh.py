@@ -86,12 +86,13 @@ def test_an_empty_night_writes_no_span_and_no_map(monkeypatch, tmp_path):
     assert got == step.Refreshed(0, 0, 0, 1, (("CRH", "cik_known"),))
 
 
-def test_a_broken_list_changes_nothing(monkeypatch, tmp_path):
-    error, calls = run(monkeypatch, tmp_path, (GONE,) * (step.MAX_CHANGES + 1))
+def test_each_part_has_its_own_limit_so_a_refusal_holds_the_next_night(monkeypatch, tmp_path):
+    error, calls = run(monkeypatch, tmp_path, (GONE,) * (step.MAX_PER_PART + 1))
     assert "check the captures" in str(error) and calls == ["capture"]
-    many = tuple(span(f"N{i}", "2026-12-31") for i in range(step.MAX_CHANGES))
-    error, calls = run(monkeypatch, tmp_path, (GONE,), many)
-    assert "check the captures" in str(error) and "place" not in calls
+    many = tuple(span(f"N{i}", "2026-12-31") for i in range(step.MAX_PER_PART + 1))
+    for ends in ((GONE,), ()):  # the ends committed on the first night
+        error, calls = run(monkeypatch, tmp_path, ends, many)
+        assert "new names" in str(error) and "place" not in calls
 
 
 def test_a_refused_end_places_nothing(monkeypatch, tmp_path):
@@ -103,6 +104,7 @@ def test_a_refused_end_places_nothing(monkeypatch, tmp_path):
     ("raised", "message"),
     [
         (step.asyncpg.LockNotAvailableError("timeout"), "stayed locked"),
+        (step.asyncpg.ExclusionViolationError("overlap"), "one ticker"),
         (step.rc.CaptureError("page 3 missing"), "page 3 missing"),
         (step.ReferenceCaptureError("sha256 differs"), "sha256 differs"),
     ],

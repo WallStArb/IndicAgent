@@ -35,9 +35,10 @@ from src.config.settings import get_settings
 from src.core.database_manager import create_pool
 from src.intelligence.bars.massive_reference import ReferenceCaptureError
 
-# About 6 names a session end and 6 start (2026-11-10 to 12-31). Ten times the two together is a
-# broken list or weeks of missed nights: a person looks first.
-MAX_CHANGES = 120
+# About 6 names a session end and 6 start (2026-11-10 to 12-31). Ten times either is a broken list
+# or weeks of missed nights: a person looks first. Each part has its own limit: the ends commit
+# first, so a limit on the sum would pass the new names the next night with nobody having looked.
+MAX_PER_PART = 60
 _LOCK_TIMEOUT_MS = "300000"
 
 log = structlog.get_logger("ops_identity_refresh")
@@ -49,17 +50,24 @@ class Refreshed:
     renamed: int
     placed: int
     review: int  # open spans the active listing does not hold, left for a person
-    unplaced: tuple[tuple[str, str], ...]  # (ticker, why): listed, traded and given no span
+    # (ticker, why): listed and traded on days no span covers; a name placed from a later day is in it
+    unplaced: tuple[tuple[str, str], ...]
 
 
-def require_plausible(ends: int, placed: int) -> None:
-    if ends + placed > MAX_CHANGES:
+def require_plausible(count: int, what: str) -> None:
+    if count > MAX_PER_PART:
         raise writer.InstallRefused(
-            f"{ends} ends and {placed} new names in one night, more than {MAX_CHANGES}: check the "
-            "captures, then apply by hand (todo 857)"
+            f"{count} {what} in one night, more than {MAX_PER_PART}: check the captures, then apply "
+            "by hand (todo 857)"
         )
 
 
+_OLDEST_LOAD_SQL = """
+SELECT min(month)::timestamp AT TIME ZONE 'UTC' FROM ohlcv_feed_load_current
+ WHERE vendor = 'massive' AND timeframe = %(tf)s
+"""
+# ``oldest`` is a constant so the planner skips the chunks before it: the bounds from the joined row
+# alone read the whole 5m history.
 _LATE_SQL = """
 SELECT s.symbol, s.ticker, to_char(l.month, 'YYYY-MM'), ARRAY(
          SELECT d FROM unnest(l.file_days) AS d
@@ -74,6 +82,7 @@ SELECT s.symbol, s.ticker, to_char(l.month, 'YYYY-MM'), ARRAY(
    AND NOT EXISTS (
        SELECT 1 FROM ohlcv_raw r
         WHERE r.vendor = l.vendor AND r.timeframe = l.timeframe AND r.symbol = s.symbol
+          AND r."timestamp" >= %(oldest)s
           AND r."timestamp" >= greatest(s.valid_from, l.month)::timestamp AT TIME ZONE 'UTC'
           AND r."timestamp" < least(s.valid_to, (l.month + interval '1 month')::date)::timestamp
                               AT TIME ZONE 'UTC')
@@ -87,7 +96,10 @@ def late_names(data_root: Path) -> list[dict[str, str]]:
     nightly loads. A name that traded only outside the regular session has no 5m bar to load, so it
     stays listed until the month is loaded whole again."""
     with psycopg.connect(get_settings().database_url, autocommit=True) as conn:
-        found = {tf: conn.execute(_LATE_SQL, {"tf": tf}).fetchall() for tf in ("1d", "5m")}
+        found = {}
+        for tf in ("1d", "5m"):
+            oldest = conn.execute(_OLDEST_LOAD_SQL, {"tf": tf}).fetchone()[0]
+            found[tf] = conn.execute(_LATE_SQL, {"tf": tf, "oldest": oldest}).fetchall()
     days = [day for rows in found.values() for row in rows for day in row[3]]
     if not days:
         return []
@@ -132,7 +144,7 @@ async def _refresh(pool: asyncpg.Pool, dsn: str, data_root: Path) -> Refreshed:
     plan = await asyncio.to_thread(span_ends.build_plan, data_root)
     for symbol, why in sorted(plan.review.items()):
         log.info("identity.span_for_review", symbol=symbol, why=why)
-    require_plausible(len(plan.ends), 0)
+    require_plausible(len(plan.ends), "ends")
     if plan.ends:
         rows = [(e.symbol, e.ticker, e.valid_to, e.reason, e.new_ticker) for e in plan.ends]
         async with pool.acquire() as conn, conn.transaction():
@@ -148,7 +160,7 @@ async def _refresh(pool: asyncpg.Pool, dsn: str, data_root: Path) -> Refreshed:
             f"{datetime.now(UTC):%Y%m%d}", None,
         )  # fmt: skip
     spans = build.plan.spans
-    require_plausible(len(plan.ends), len(spans))
+    require_plausible(len(spans), "new names")
     if spans:
         await _place(pool, dsn, data_root, build)
         for span in spans:
@@ -174,6 +186,8 @@ def refresh(data_root: Path) -> Refreshed:
             return await _refresh(pool, dsn, data_root)
         except asyncpg.LockNotAvailableError as error:
             raise writer.InstallRefused(f"the identity tables stayed locked: {error}") from error
+        except asyncpg.ExclusionViolationError as error:
+            raise writer.InstallRefused(f"two names would hold one ticker: {error}") from error
         except (rc.CaptureError, ReferenceCaptureError) as error:
             raise writer.InstallRefused(f"a reference capture is not usable: {error}") from error
         finally:

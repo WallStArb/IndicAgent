@@ -13,7 +13,7 @@ The window is derived, never remembered, so a missed night heals itself:
   places the new ones, so tonight's load already covers a name's first day. A refusal there stops the night before
   the load (status ``identity_refresh``). A name placed after a month was loaded, with no bar there,
   is written to ``late_names_<UTC date>.json``, and every night exits 1 with ``manual_load`` until it has bars.
-  Listed tickers the step gives no span are written to ``unplaced_names_<UTC date>.json``; a night that finds
+  Listed tickers with days no span covers are written to ``unplaced_names_<UTC date>.json``; a night that finds
   one the last report lacks loads as usual and exits 1 once with ``unplaced_names``.
 - load: per timeframe, every month from the first one after the archive end with an archived day
   that no recorded whole load holds (``months_to_load``). The record is ``ohlcv_feed_load``, written
@@ -224,13 +224,15 @@ def _names_wait(steps: Steps, out: Callable[[str], None]) -> bool:
 def _new_unplaced(
     steps: Steps, unplaced: Sequence[tuple[str, str]], out: Callable[[str], None]
 ) -> bool:
-    """Report the tickers with no span; whether one of them is not in the last report."""
+    """Report the tickers with days no span covers; whether one is not in the last report. Its reason
+    may change from one night to the next, which is not news."""
     rows = [{"ticker": ticker, "why": why} for ticker, why in unplaced]
     last = steps.last_unplaced()
-    new = [row for row in rows if row not in last]
+    known = {row["ticker"] for row in last}
+    new = [row for row in rows if row["ticker"] not in known]
     if rows != last:
         report = steps.write_report("unplaced_names", rows)
-        out(f"no span: {len(rows)} listed tickers, {len(new)} new; report {report}")
+        out(f"days no span covers: {len(rows)} listed tickers, {len(new)} new; report {report}")
     if new:
         log.error("night.names_unplaced", new=new)
     return bool(new)

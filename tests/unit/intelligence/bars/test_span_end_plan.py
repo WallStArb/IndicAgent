@@ -27,10 +27,11 @@ def _plan(
     first=None,
     ratio=1.0,
     ruled=None,
+    others=(),
 ):
     delisted = [_delisted(LAST + timedelta(days=1))] if delisted is None else delisted
     return plan_span_ends(
-        [OpenSpanRecord("ZZZ~1", "ZZZ", date(2020, 1, 2))],
+        [OpenSpanRecord("ZZZ~1", "ZZZ", date(2020, 1, 2)), *others],
         {"ZZZ~1": ids},
         listing or {},
         {"ZZZ": delisted},
@@ -153,6 +154,13 @@ def test_a_renamed_name_goes_on_under_the_new_ticker_the_day_it_first_trades():
 def test_a_rename_that_does_not_line_up_goes_to_review(changes, word):
     plan = _plan(**{"listing": RENAMED, "first": NEXT, **changes})
     assert plan.ends == () and word in plan.review["ZZZ~1"]
+
+
+def test_a_rename_to_a_ticker_another_name_holds_goes_to_review():
+    """The insert would break the one-security constraint and stop the whole batch every night."""
+    held = OpenSpanRecord("NEW~0", "NEW", date(2015, 1, 2))
+    plan = _plan(listing=RENAMED, first=NEXT, others=(held,))
+    assert plan.ends == () and "NEW~0 already holds NEW" in plan.review["ZZZ~1"]
 
 
 def test_a_cik_is_compared_when_there_is_no_figi():

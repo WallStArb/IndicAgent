@@ -124,6 +124,7 @@ def plan_span_ends(
         for scheme in ("share_class_figi", "composite_figi"):
             if row.get(scheme):
                 now_under.setdefault((scheme, row[scheme]), set()).add(ticker)
+    holder = {span.ticker: span.symbol for span in spans}
     ends: list[SpanEndRecord] = []
     review: dict[str, str] = {}
     for span in spans:
@@ -149,6 +150,8 @@ def plan_span_ends(
             why = None
             if len(renamed) > 1:
                 why = "more than one ticker"
+            elif new in holder:
+                why = f"{holder[new]} already holds {new}"
             elif not _same_security(own, listing[new]):
                 why = "the share class differs"
             elif last is None or first is None or first <= last:
@@ -165,6 +168,7 @@ def plan_span_ends(
                 review[span.symbol] = f"renamed to {', '.join(renamed)}: {why}"
             else:
                 ends.append(SpanEndRecord(span.symbol, span.ticker, first, RENAMED, new))
+                holder[new] = span.symbol
             continue
         if last is None:
             review[span.symbol] = "no trade in the day files read"

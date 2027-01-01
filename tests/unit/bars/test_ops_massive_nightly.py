@@ -623,8 +623,9 @@ def test_a_ticker_with_no_span_is_said_once_after_the_load(capsys):
     assert nightly.run_night(fake.steps(), apply=True) == (1, "unplaced_names")
     assert "1 listed tickers, 1 new" in capsys.readouterr().out
     fake.done["1d"].clear()
+    fake.refreshed = Refreshed(0, 0, 0, 0, (("CRH", "already_live"),))  # the reason is not news
     assert nightly.run_night(fake.steps(), apply=True) == (0, "success")
-    assert fake.calls.count(("write_report", "unplaced_names", 1)) == 1
+    assert fake.unplaced_before == [{"ticker": "CRH", "why": "already_live"}]
 
 
 def test_the_last_unplaced_report_is_read_back(monkeypatch, tmp_path):
