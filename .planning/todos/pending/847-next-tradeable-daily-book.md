@@ -19,9 +19,8 @@ features, borrow strength across stocks and time, sensible default weights. No r
 
 - [x] The mark on past data stays as it is, t about 5.56 (lead 2027-01-01). A lower mark for each book, about 4.6, would pass a worthless
       book whose return drifts for months about 10 times too often; a mark that covers it is about 5.5, so nothing is gained.
-- [ ] The forward test's mark is raised by simulation: the same drifting book passes today's three-year test 10 to 13% of the time,
-      not 5%. Public factor returns drift about as much (measured). Lead: the lowest mark
-      at which the worst view passes at most 5% by count, about 2.55 for three and five years. Ledger entry, one review.
+- [x] The forward test's mark is t 2.50 instead of 1.645 (ledger 2027-01-01b): published factors drift enough to pass the old one up to 13%
+      of the time.
 - [ ] Then the owner's question: may a forward test run up to five years instead of three. If yes, first money is sized from the forward
       test alone. Settled before this book's specification is frozen.
 - [x] Learning comparison on made-up data, real covariance of the features (199 members act like 28), seven kinds of planted weights

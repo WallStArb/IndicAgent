@@ -367,7 +367,7 @@ statistic.
    - price-only families 1 and 2 keep the 2025-12-24 start, disclosed as adjacent to the
      `ctf_momentum` looks.
 5. **One confirmation** of the promoted book, named before its span is read, on the
-   pre-registered statistic (E16/E17 unchanged). A power-dated test date more than 3 years out
+   pre-registered statistic (E16/E17 unchanged), at t 2.50 or more (ledger 2027-01-01b). A power-dated test date more than 3 years out
    refuses promotion: a book that needs longer cannot be confirmed in useful time.
 6. **Sealed shadow.** Every book in the selection set runs forward in shadow automatically.
    `book_position` output is readable only for loss-limit monitoring until each book's power-dated

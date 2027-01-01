@@ -32,15 +32,15 @@ implements it is `docs/plans/archive/2026-09-25-alpha-research-architecture.md`.
 
 The standard error of an annualized Sharpe measured over T years is about 1/sqrt(T).
 
-| True Sharpe of the book | Years to t = 2 | Years for 80% power at one-sided 0.05 |
+| True Sharpe of the book | Years to t = 2 | Years for 80% power at the confirmation mark, t 2.50 |
 |---|---|---|
-| 0.5 | 16 | 25 |
-| 1.0 | 4 | 6.2 |
-| 2.0 | 1 | 1.5 |
-| 3.0 | 0.4 | 0.7 |
-| 4.0 | 0.25 | 0.4 |
+| 0.5 | 16 | 45 |
+| 1.0 | 4 | 11 |
+| 2.0 | 1 | 2.8 |
+| 3.0 | 0.4 | 1.2 |
+| 4.0 | 0.25 | 0.7 |
 
-Power column: T = ((1.645 + 0.842) / S)^2. No verdict rule changes these numbers. A 13-name
+Power column: T = ((2.50 + 0.842) / S)^2; the mark is from ledger 2027-01-01b and is counted for spans of three to five years. A 13-name
 daily sleeve with a modest edge sits in the first rows, in-sample and forward alike. The only
 lever that moves a book down the table is **breadth times horizon**: many independent bets per
 year, which means factor-residualized signals across the full universe at intraday horizons
@@ -53,7 +53,7 @@ unmeasured at intraday horizons (architecture plan, step 0).
 ```
 searched vintage  [2007 .. cutoff)       unsearched forward span  [cutoff .. test date]
   families -> book walk-forward            frozen book, run forward
-  screen test at alpha/M, recorded         confirmation test, alpha 0.05 one-sided, once
+  screen test at alpha/M, recorded         confirmation test, t at least 2.50, once
   (decides who spends the span)            (controls false discovery; gates capital)
 ```
 

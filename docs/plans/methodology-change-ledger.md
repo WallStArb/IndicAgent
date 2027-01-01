@@ -4213,3 +4213,55 @@ The days, from the picker's one run on 2027-01-01 at commit 87d190514 (output sh
 | 2025 | 2025-10-06 | 2025-04-24 |
 
 Looks charged: none.
+
+## 2027-01-01b: the forward confirmation passes at t 2.50 instead of 1.645, set by how much published factors drift (gate made stricter; rule changed by the lead after seeing the measurement; no look)
+
+Change. The confirmation test (evidence framework, sections 2 and 3) passes at t of 2.50 or more for spans of three years (756 sessions) to five
+(1,260), instead of one-sided 0.05 (about 1.645). A shorter span needs its own count first. Whether a span may be longer than three years is a
+separate question for the owner; this entry does not answer it.
+
+Why. At 1.645 a worthless book whose true return drifts around zero for months passes far more often than 5%. The purpose was written before any
+result: the worst kind of worthless book passes at most 5% of the time. What is shown is narrower: by point count, the worst of six groups of
+published factors does.
+
+Criterion. The lowest t, in steps of 0.05, at which the worst of six views passes at most 5% one-sided, by point count, one mark for all lengths.
+The views were listed before the data was read: 153 daily US long-short factors of the public JKP set, 1963-07 to 2024-12, each less its own mean,
+as published and less market, each for all factors, for the 15 rebuilt from the last month's data, and for the recent half. One-sided is half of
+two-sided, because a demeaned factor has no preferred sign.
+
+Procedure. Windows start every 63 sessions. t is the window's sum of demeaned daily returns over the error `persistent_total_test` gives for that
+window, at the worst of four widenings (0, 20, 67, 110 sessions). The share is taken over all factors and windows of a view. A factor needs 5,040
+days. The upper end comes from 2,000 redraws of blocks one window long, all factors together. Market beta is one regression over the whole sample.
+
+| Mark | Worst view | |
+|---|---|---|
+| 1.645, in force until now | 12.8% | three years, fast factors less market |
+| 2.45 | 5.03% | |
+| 2.50 | 4.80% | three years, fast factors less market; 4.71% at five years |
+| 2.55 | 4.53% | |
+| 3.10 and 3.25 | about 2% | the rule first written |
+
+Disclosure.
+
+1. The lead changed the rule after the result was seen. The rule written beforehand stacked the largest of the six views with their upper ends and
+   gave 3.10 at three years and 3.25 at five. The new one is looser than that and stricter than the 1.645 in force. No forward test exists, so no
+   book gains by it.
+2. The lead expected 2.55 when setting the criterion; the count gives 2.50.
+3. Before that, the analyst corrected one step after a first partial output, which lowered the stacked marks from 3.35 and 3.55.
+4. The count is an estimate and no proof. The upper 95% end of the worst view is 7.2%, and the mark is picked on the windows it is counted on,
+   which makes 4.80% somewhat optimistic.
+5. Published factors are slower than our books and not neutral to groups or styles. There are about 20 separate windows of three years and 12 of
+   five, and the factors move together.
+6. French daily short-term reversal, not among the views, drifts far more: its average return fell over the decades. A book of that kind would pass
+   more often than 5%.
+
+Cost. At half the measured strength, an 80% chance at three years needs a measured Sharpe of 3.9 instead of 2.9.
+
+Information, no change of rule: the mark of about 5.56 on the searched vintage. Ten-year windows of the same factors, less market, vary 1.57 times
+as much as a steady series (fast factors 1.73). Stretched to 16 years, which these windows do not cover, a worthless book would pass 5.56 about 0.2
+and 0.5 times as often as the 1 in 38,000 intended; at the upper end for fast factors (2.37), about 6 times. A separate lower mark for each book,
+about 4.57, would pass it 5 and 10 times as often, so the lead dropped that proposal.
+
+Effect on past results: none. No look is charged; public data only. Evidence: `logs/lead/hq-0101/next/` (`drift-measure-definition.md`,
+`drift-measure-result.md`, `drift_share2.out`). Review: Codex, `ledger-forward-mark-critique.md`: the criterion is reasonable, a point count under 5%
+does not establish 5%, and the procedure was missing from the disclosure; both are taken in.
