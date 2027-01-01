@@ -32,3 +32,4 @@ research[./]rehearse_book                 # the book rehearsal (S0 and every mem
 replay_segment_table                      # the 747 replay: one full-width run of the counted book (ledger 2026-12-25h)
 massive_quote_spread_extract              # the quote-day spread extract and its check (about 10 GB gz a day)
 massive_tape_retire                       # the trade-day window cut and its check (about 3 GB gz a day)
+massive_trade_summary_extract             # the trade-day minute summary and its check (about 3 GB gz a day, quotes beside it)

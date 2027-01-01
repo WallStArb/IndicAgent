@@ -1,7 +1,8 @@
 """Delete full-day tape files whose checked extract is kept (owner 2026-12-31, "ticks yes"; todo 830).
 
 A full quote day is replaced by its spread extract (``massive_quote_spread_extract``), a full trade day by
-the open and close windows that ``tapes_windows_46`` holds for the other sessions. Four steps, each resumable:
+the open and close windows that ``tapes_windows_46`` holds for the other sessions, and by its checked
+summary (``massive_trade_summary_extract``). Four steps, each resumable:
 
     massive_tape_retire cut --data-root <checkout> --days 2025-09-29,...     # windows of a held trade day
     massive_tape_retire check --data-root <checkout> --days 2025-09-29,...   # cut against the full file
@@ -37,6 +38,7 @@ from scripts.infrastructure.massive import massive_download as md
 from scripts.infrastructure.massive import massive_quote_spread_extract as quotes
 from scripts.infrastructure.massive import massive_tape_slice as tape
 from scripts.infrastructure.massive import massive_tape_windows as windows
+from scripts.infrastructure.massive import massive_trade_summary_extract as summary
 from src.core.service_utils import format_iso_ts
 from src.intelligence.bars.sessions import nyse_sessions
 
@@ -166,6 +168,10 @@ def standing(
             held_back[key] = "the check did not cover every name"
         elif not extract.is_file() or md.sha256_file(extract) != passed["extract_sha256"]:
             held_back[key] = "the extract is not the one checked"
+        elif family == windows.FAMILY and (
+            why := summary.unchecked(massive.parent.parent, key, record["sha256"], checks)
+        ):
+            held_back[key] = why
         else:
             ready.append(record)
     return ready, held_back
