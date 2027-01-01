@@ -35,12 +35,15 @@ is intraday and waits for the intraday gate; a daily-bar form can be declared fi
 
 ## Order and gates
 
-- Runs as one piece of work with [865](865-ucr-recipe-for-every-feature-signal-and-regime.md), after the 442 read and before
+- Runs as one piece of work with [865](865-ucr-recipe-for-every-feature-signal-and-regime.md), before
   the one feature rebuild, the second stage of [846](846-dividend-data-fix.md) (lead 2026-12-31).
 - Its column list, with [844](844-post-442-feature-layer-batch.md), is what the rebuild and, through it,
   [584](584-corpus-rerun-fix-manifest.md) technically need. It does not hold 650 or 442 (lead 2026-12-28).
 - `_hmm.py`, the persistence column lists and the rebuild closure move the rebuild key and the `ic_measure` job keys. Edit
   them only in the batch before the rebuild. Check `code_identity.import_closure` before any edit or delete.
+- The 442 read no longer holds this up (442 is parked). Owner 2027-01-01, lead window: "have we checked daily vs regimes? using regimes to
+  see when a specific regme pattern holds is some family/signals predictive?" Not properly tested to date. First a simulation of what a
+  known state is worth, and at most three states named beforehand, in the head quant's page for [847](847-next-tradeable-daily-book.md).
 - Regimes are disclosure and continuous state variables, never gating (unified design 5.2).
 - No HMM column enters the IC sweep (ledger 2026-11-25c). A regime family is tested once, through S0, with its own spec and
   look count.
