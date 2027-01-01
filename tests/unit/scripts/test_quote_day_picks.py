@@ -28,7 +28,13 @@ def test_lowest_and_highest_full_session_of_each_year_the_earlier_on_a_tie():
                 full.add(dt.date(year, 1, day))
     got = q.picks(vol, full)
     assert len(got) == 22
-    assert got[2004] == {"calm": dt.date(2004, 1, 5), "stressed": dt.date(2004, 1, 8)}
+    day = lambda *ds: [dt.date(2004, 1, d) for d in ds]  # noqa: E731
+    assert got[2004] == {"calm": day(5, 6, 7, 8, 9), "stressed": day(8, 9, 6, 7, 5)}
+
+
+def test_a_held_out_session_is_refused():
+    with pytest.raises(ValueError, match="held-out"):
+        q.picks({q.OOS_START: 0.1}, {q.OOS_START})
 
 
 def test_a_year_without_sessions_fails():

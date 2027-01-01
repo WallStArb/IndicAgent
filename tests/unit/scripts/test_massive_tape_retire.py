@@ -157,3 +157,15 @@ def test_days_limits_a_delete_to_those_named(massive):
     assert retire.delete(massive, "quotes_v1", 1) == 1  # the other day is held back
     assert retire.delete(massive, "quotes_v1", 1, {"2025-12-23"}) == 1 and source.exists()
     assert retire.delete(massive, "quotes_v1", 1, {str(DAY)}) == 0 and not source.exists()
+
+
+@pytest.mark.parametrize("days", [["--days", ""], ["--days", "2025-12-23"]])
+def test_an_empty_or_unknown_day_deletes_nothing(massive, days):
+    source, _ = _quote_day(massive)
+    (massive / "tapes/manifest.jsonl").write_text(
+        (massive / "tapes/manifest.jsonl").read_text().splitlines()[-1] + "\n"
+    )
+    root = str(massive.parent.parent)
+    args = ["delete", "--data-root", root, "--family", "quotes_v1", "--expect", "1"]
+    assert retire.main([*args, *days]) == 1 and source.exists()
+    assert retire.main(args) == 0 and not source.exists()

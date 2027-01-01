@@ -4141,7 +4141,8 @@ held-out data was read. Looks charged: none. A preregistration in those families
 
 ## 2027-01-01a: 44 historical quote days, two a year, chosen by SPY volatility before any is pulled (disclosure beside a cost check; no pass rule changed; no look)
 
-Why. The spread behind every cost figure rests on quote days from 2025-09 on. The daily blend (todo 442) is tested on years back
+Why. The spread behind the current cost figures rests on three quote days of 2026 (2026-04-15, 2026-11-17, 2026-11-24), and the 33
+held start 2026-03-11. The daily blend (todo 442) is tested on years back
 to 2004, when spreads may have been wider. Owner, chief window, 2027-01-01, as the lead relayed it: "summary? if we can use it figure
 out how much the summary uses vs quotes and if we need it do more get more size". Lead, same day: two days a year for 2004 to
 2025, one calm and one stressed, kept as per-minute summaries.
@@ -4149,20 +4150,26 @@ out how much the summary uses vs quotes and if we need it do more get more size"
 The rule, fixed before any day was chosen or pulled.
 
 1. Volatility of a session: the sample standard deviation of SPY's last 21 close-to-close log returns, that session's own
-   return included, from the closes in the vendor's day files (raw prices; SPY never split, and its dividends are left in).
+   return included, from the closes in the held day files `data/massive/files/day_aggs_v1` (raw prices; SPY never split, and its
+   dividends are left in). The vendor's 2026-12-14 rewrite in `files_repost` is not used.
 2. In each calendar year 2004 to 2025, the full session with the lowest volatility is the calm day and the one with the highest is the
    stressed day. Early closes are left out. A tie goes to the earlier session. 2025 ends at the last session before
-   `alpha.validation.oos_start` (2025-12-24), so nothing held out is read.
-3. Code: `scripts/research/quote_day_picks.py`, run once after this entry is on main. The days it prints are the days used, and the
-   list is added below.
-4. A day the vendor does not serve is replaced by the next session in the same order, and the replacement is recorded here. A day whose
+   `alpha.validation.oos_start` (2025-12-24), which the code fixes, so nothing held out is read.
+3. Code: `scripts/research/quote_day_picks.py`, run once after this entry is on main. It writes the first five sessions of each order. The
+   first is the day used, and the list is added below.
+4. A day the vendor does not serve, meaning its bucket listing has no such file, is replaced by the next full session of that year in
+   volatility order (ascending for calm, descending for stressed, a tie to the earlier), and the replacement is recorded here. A day whose
    extract or check fails is not replaced: it is reported as missing with its reason. No day is dropped or swapped for its spread.
 
 What is kept. The summary of `massive_quote_spread_extract` for every name: spread, mid, quote sizes and seconds of invalid quotes by
 minute, and the 5-minute sums of 2026-12-19a declaration 3. Each full file is deleted after its own check passes.
 
 What it is used for. A disclosure printed beside 442's cost check: the half-spread by dollar-volume bucket and window, per
-year, calm and stressed apart, median and p75, by the statistic of the fill table (2026-12-31c). It changes no pass rule, no charge and no
+year, calm and stressed apart, each day on its own. The per-name statistic and the bucket edges are the fill table's (2026-12-31c). Names:
+every common stock and ADR (`CS`, `ADRC`) of `universe_membership` at the last `as_of` before the day, no sampling, bucketed by that row's
+`median_dollar_volume`. A symbol carrying `~` is left out, as in the fill table, and so is a name absent from the day's file; both are
+counted. Windows: open, mid-session, close and all day, as the fill table defines them. Figures: the median and the p75
+across names, with the count of names. It changes no pass rule, no charge and no
 member, and it does not count toward the 30 quote days and 2 stress days that 442's registration asks for. Any later use as a cost
 charge, or a longer or different list of days, is a new entry.
 

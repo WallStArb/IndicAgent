@@ -147,7 +147,7 @@ def standing(
     cuts = newest(massive / WINDOWS_DIR / "manifest.jsonl")
     for key, record in sorted(newest(massive / "tapes/manifest.jsonl").items()):
         source = _path(massive / "tapes", key)
-        if f"/{family}/" not in key or (days and source.name.split(".")[0] not in days):
+        if f"/{family}/" not in key or (days is not None and source.name.split(".")[0] not in days):
             continue
         if record.get("status") == DELETED and not source.exists():
             continue
@@ -212,7 +212,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if not args.family:
         parser.error(f"{args.mode} needs --family")
-    days = set(args.days.split(",")) if args.days else None
+    days = None if args.days is None else set(args.days.split(","))
     if args.mode == "delete":
         if not args.expect:
             parser.error("delete needs --expect")
