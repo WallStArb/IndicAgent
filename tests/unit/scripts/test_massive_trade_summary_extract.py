@@ -215,9 +215,14 @@ def test_a_name_the_vendor_has_no_bar_for_is_explained_only_without_a_pricing_pr
 
 
 @pytest.mark.parametrize("counted", [(0, 1), (0, 12), (0, 1, 12)])
-def test_a_wrong_correction_rule_fails_against_the_vendor_however_few_names(tmp_path, monkeypatch, counted):
+def test_a_wrong_correction_rule_fails_against_the_vendor_however_few_names(
+    tmp_path, monkeypatch, counted
+):
     lines = [_trade(f"N{i}", 1 * S, 10.0, 100) for i in range(300)]
-    lines[1:1] = [_trade("N0", 2 * S, 10.0, 70, correction="1"), _trade("N0", 3 * S, 10.0, 50, correction="12")]
+    lines[1:1] = [
+        _trade("N0", 2 * S, 10.0, 70, correction="1"),
+        _trade("N0", 3 * S, 10.0, 50, correction="12"),
+    ]
     _put(tmp_path, x, [HEAD, *lines])
     monkeypatch.setattr(x, "STANDING", counted)
     _extract(tmp_path)

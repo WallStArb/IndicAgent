@@ -87,7 +87,10 @@ NO_HIGH_LOW = frozenset((2, 7, 12, 13, 15, 16, 20, 21, 29, 37, 52, 53))
 DAY_BARS = Path("data/massive/files/day_aggs_v1")
 # Limits set 2027-01-01 from three days (2004, 2007, 2009): 0.08 to 0.17% of names, under 0.004% of volume, unexplained.
 UNEXPLAINED = ("no_vendor_bar", "not_in_summary", "differs")
-MAX_UNEXPLAINED_NAMES, MAX_UNEXPLAINED_VOLUME = 0.005, 1e-3  # shares of names and of the day's volume
+MAX_UNEXPLAINED_NAMES, MAX_UNEXPLAINED_VOLUME = (
+    0.005,
+    1e-3,
+)  # shares of names and of the day's volume
 SWEEP = frozenset((14,))
 LATE_NS = 10 * quotes.SECOND
 AT_MID = 1e-6  # dollars: a mid of two prices is not exact in floating point
@@ -252,7 +255,9 @@ def _trade_names(
                 "size": pc.cast(batch["size"], pa.float64()),
             }  # fmt: skip
             sent = typed["participant_timestamp"]
-            late = pc.and_(pc.greater(sent, 0), pc.greater(pc.subtract(typed["sip_timestamp"], sent), LATE_NS))
+            late = pc.and_(
+                pc.greater(sent, 0), pc.greater(pc.subtract(typed["sip_timestamp"], sent), LATE_NS)
+            )
             odd = pc.or_(pc.is_in(table["conditions"], pa.array(excluded, pa.string())), late)
             is_derived = pc.is_in(table["conditions"], pa.array(derived, pa.string()))
             held = pc.or_(auction, corrected)
@@ -639,7 +644,9 @@ def unpriced_volume(rows: pl.DataFrame, open_ns: int) -> pl.DataFrame:
         outside_prior=size.filter(counted & ~inside & prior).sum(),
         **{
             f"corrected_{c}": size.filter(
-                pl.col("correction").is_in([str(c), f"0{c}"]) & pl.col("conditions").is_in(volume) & inside
+                pl.col("correction").is_in([str(c), f"0{c}"])
+                & pl.col("conditions").is_in(volume)
+                & inside
             ).sum()
             for c in (1, 12)
         },
@@ -675,10 +682,21 @@ def against_vendor(ours: pl.DataFrame, data_root: Path, day: dt.date) -> dict[st
                 continue
             one, twelve = r["corrected_1"] or 0.0, r["corrected_12"] or 0.0
             halves = [h for h in (one, twelve, one + twelve) if h > 0]
-            known = (shares, shares - prior, shares + outside, shares - prior + outside - outside_prior)
-            if theirs is not None and any(abs(abs(theirs - v) - h) < 1 for v in known for h in halves):
+            known = (
+                shares,
+                shares - prior,
+                shares + outside,
+                shares - prior + outside - outside_prior,
+            )
+            if theirs is not None and any(
+                abs(abs(theirs - v) - h) < 1 for v in known for h in halves
+            ):
                 wrong.append(r["ticker"])
-            cause = "no_vendor_bar" if theirs is None else "not_in_summary" if r["shares"] is None else "differs"
+            cause = (
+                "no_vendor_bar"
+                if theirs is None
+                else "not_in_summary" if r["shares"] is None else "differs"
+            )
             gap += abs((theirs or 0.0) - shares)
         causes[cause] = causes.get(cause, 0) + 1
     if wrong:
@@ -708,7 +726,10 @@ def check(data_root: Path, day: dt.date, min_free_gib: float) -> None:
     rows, names, at, seen = 0, 0, 0, 0
     volumes: list[pl.DataFrame] = []
     lost = [0, 0.0]
-    derived, excluded = rf"(?:^|,){DERIVED}(?:,|$)", rf"(?:^|,)(?:{'|'.join(map(str, sorted(NOT_PRICED)))})(?:,|$)"
+    derived, excluded = (
+        rf"(?:^|,){DERIVED}(?:,|$)",
+        rf"(?:^|,)(?:{'|'.join(map(str, sorted(NOT_PRICED)))})(?:,|$)",
+    )
     pattern = rf"(?:^|,)(?:{'|'.join(map(str, sorted(AUCTION)))})(?:,|$)"
     for block in quotes._guarded(_blocks(_source(data_root, day)), min_free_gib):
         rows, names = rows + len(block), names + block["ticker"].n_unique()
@@ -730,7 +751,10 @@ def check(data_root: Path, day: dt.date, min_free_gib: float) -> None:
         auction = block.filter(
             pl.col("conditions").str.contains(pattern)
             | ~pl.col("correction").is_in(UNCORRECTED)
-            | ((pl.col("conditions").str.contains(excluded) | late) & ~pl.col("conditions").str.contains(derived))
+            | (
+                (pl.col("conditions").str.contains(excluded) | late)
+                & ~pl.col("conditions").str.contains(derived)
+            )
         )
         gone = block.filter(
             pl.col("conditions").str.contains(derived)
@@ -743,8 +767,12 @@ def check(data_root: Path, day: dt.date, min_free_gib: float) -> None:
         seen += len(auction)
     if (rows, names, at, seen) != (record["rows"], record["names"], len(held), len(prints)):
         raise SystemExit(f"{day}: the summary and the full file do not cover the same rows")
-    if lost[0] != record["derived_prints"] or not np.isclose(lost[1], record["derived_shares"], rtol=1e-9):
-        raise SystemExit(f"{day}: the derivatively priced prints left out are not those the manifest counts")
+    if lost[0] != record["derived_prints"] or not np.isclose(
+        lost[1], record["derived_shares"], rtol=1e-9
+    ):
+        raise SystemExit(
+            f"{day}: the derivatively priced prints left out are not those the manifest counts"
+        )
     vendor = against_vendor(pl.concat(volumes), data_root, day)
     if record["quotes"] != (_quote_side(data_root, day) is not None):
         raise SystemExit(f"{day}: summarised with quotes or without, and the day is the other")
