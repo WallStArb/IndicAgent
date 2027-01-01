@@ -151,8 +151,15 @@ def _quote_day(massive, names=2, checked=2, signed=True):
     (extract.parent / "manifest.jsonl").write_text(json.dumps(held) + "\n")
     if checked is not None:
         line = quotes.check_record(key, record["sha256"], held["sha256"], 1, checked)
-        trades = quotes.check_record(f"{KEY}#summary", "s", "t", 1, 1)
-        trades["quotes_sha256"] = record["sha256"] if signed else None
+        paths = summary.files(massive.parent.parent, str(DAY))
+        paths["t"].parent.mkdir(parents=True)
+        for path in paths.values():
+            path.write_bytes(b"summary")
+        sha256 = md.sha256_file(paths["t"])
+        trades = quotes.check_record(
+            f"{KEY}#summary", md.sha256_file(_source(massive)), sha256, 1, 1
+        )
+        trades |= {"prints_sha256": sha256, "quotes_sha256": record["sha256"] if signed else None}
         (massive / quotes.CHECKS).write_text(json.dumps(line) + "\n" + json.dumps(trades) + "\n")
     return source, extract
 
@@ -190,9 +197,6 @@ def test_days_limits_a_delete_to_those_named(massive):
 @pytest.mark.parametrize("days", [["--days", ""], ["--days", "2025-12-23"]])
 def test_an_empty_or_unknown_day_deletes_nothing(massive, days):
     source, _ = _quote_day(massive)
-    (massive / "tapes/manifest.jsonl").write_text(
-        (massive / "tapes/manifest.jsonl").read_text().splitlines()[-1] + "\n"
-    )
     root = str(massive.parent.parent)
     args = ["delete", "--data-root", root, "--family", "quotes_v1", "--expect", "1"]
     assert retire.main([*args, *days]) == 1 and source.exists()
@@ -203,6 +207,14 @@ def test_a_quote_day_waits_for_the_summary_of_its_trades(massive):
     source, _ = _quote_day(massive, signed=False)
     assert retire.delete(massive, "quotes_v1", 1) == 1 and source.exists()
     assert "not summarised" in next(iter(retire.standing(massive, "quotes_v1")[1].values()))
+
+
+@pytest.mark.parametrize("damage", ["gone", "changed"])
+def test_a_quote_day_stays_when_that_summary_is_gone_or_changed(massive, damage):
+    source, _ = _quote_day(massive)
+    path = summary.files(massive.parent.parent, str(DAY))["t"]
+    path.unlink() if damage == "gone" else path.write_bytes(b"another")
+    assert retire.delete(massive, "quotes_v1", 1) == 1 and source.exists()
 
 
 def test_a_trade_day_summarised_without_its_quotes_stays(massive):

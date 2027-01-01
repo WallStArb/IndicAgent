@@ -141,7 +141,9 @@ def check(massive: Path, day: date) -> None:
     print(f"checked {day}: {want[0]} rows equal")
 
 
-def _quotes_kept(data_root: Path, key: str, record: dict, checks: dict[str, dict]) -> str | None:
+def _quotes_kept(
+    data_root: Path, key: str, record: dict, checks: dict[str, dict], held: dict
+) -> str | None:
     """Why a full quote day may not go yet, or None. Its day's trades are signed against it first."""
     day = key.rsplit("/", 1)[1].split(".")[0]
     out, passed = data_root / quotes.OUT, checks.get(key)
@@ -152,8 +154,12 @@ def _quotes_kept(data_root: Path, key: str, record: dict, checks: dict[str, dict
         return "the check did not cover every name"
     if not extract.is_file() or md.sha256_file(extract) != passed["extract_sha256"]:
         return "the extract is not the one checked"
-    signed = checks.get(f"{key.replace(windows.QUOTES, windows.FAMILY)}#summary")
-    if signed is None or signed["quotes_sha256"] != record["sha256"]:
+    trades = key.replace(windows.QUOTES, windows.FAMILY)
+    if (
+        trades not in held
+        or summary.unchecked(data_root, trades, held[trades]["sha256"], checks)
+        or checks[f"{trades}#summary"]["quotes_sha256"] != record["sha256"]
+    ):
         return "the trades of its day are not summarised against it"
     return None
 
@@ -205,7 +211,7 @@ def standing(
             held_back[key] = "the full file is missing or not its recorded size"
             continue
         why = (
-            _quotes_kept(massive.parent.parent, key, record, checks)
+            _quotes_kept(massive.parent.parent, key, record, checks, held)
             if family == windows.QUOTES
             else _trades_kept(massive, key, record, checks, held)
         )

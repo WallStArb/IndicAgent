@@ -23,7 +23,8 @@ York; only minutes with a trade have a row. ``t_<day>.parquet`` holds, per ``tic
 
 ``a_<day>.parquet`` holds every opening, closing, reopening and cross print and the official open and close prices, all
 columns as text. Before 2013-12 the tape carries no odd lots, and before about 2006 no off-exchange code: zero there is
-not a measurement. Corrections follow the tape's codes: 0, 1 and 2 stand, the rest are cancelled or duplicate records.
+not a measurement; nor is ``late_shares`` on a day whose file has no participant time. Trades outside the 16 hours are only
+counted, in the manifest. Corrections follow the tape's codes: 0, 1 and 2 stand, the rest are cancelled or duplicate records.
 
     massive_trade_summary_extract extract --data-root <checkout> --day 2026-04-15
     massive_trade_summary_extract check --data-root <checkout> --day 2026-04-15    # from the full file, by another route
@@ -122,7 +123,7 @@ def name_rows(
     step = np.diff(np.log(price[sided]), prepend=np.nan) * 1e4
     move[sided] = np.nan_to_num(step)
     before[sided] = np.r_[0.0, move[sided][:-1]] if sided.any() else 0.0
-    # hundredths of a cent, the tape's own precision, so the fraction is exact
+    # in hundredths of a cent; a finer off-exchange price is rounded to one first
     part = np.rint(price * 1e4) % 100
     retail = sided & off & (price >= 1)
     values = {
@@ -285,16 +286,18 @@ class QuoteSide:
 def summarise(
     names: Iterator[tuple[str, dict[str, np.ndarray]]], open_ns: int, large: float, block: float,
     side: QuoteSide | None,
-) -> tuple[pl.DataFrame, int, int]:  # fmt: skip
-    """(the summary, names, rows of the file)."""
+) -> tuple[pl.DataFrame, int, int, int]:  # fmt: skip
+    """(the summary, names, rows of the file, rows outside the minutes kept)."""
     parts: list[pl.DataFrame] = []
     seen: set[str] = set()
-    rows = 0
+    rows = outside = 0
     for ticker, columns in names:
         if ticker in seen:
             raise ValueError(f"{ticker}: its rows are not together in the file")
         seen.add(ticker)
         rows += len(columns["price"])
+        minute = (columns["sip_timestamp"] - open_ns) // MINUTE_NS + OPEN_MINUTE
+        outside += int(((minute < 0) | (minute >= MINUTES)).sum())
         got = name_rows(columns, open_ns, large, block, side.of(ticker) if side else None)
         if len(got["minute"]):
             parts.append(pl.DataFrame(got).insert_column(0, pl.lit(ticker).alias("ticker")))
@@ -302,7 +305,7 @@ def summarise(
         raise ValueError("no trade in the file")
     if side:
         side.finish()
-    return pl.concat(parts), len(seen), rows
+    return pl.concat(parts), len(seen), rows, outside
 
 
 def _vendor(data_root: Path, key: str) -> dict:
@@ -334,13 +337,13 @@ def extract(data_root: Path, day: dt.date, large: float, block: float, min_free_
         raise RuntimeError(f"{source} is not the file recorded when it was downloaded")
     prints: list[pa.Table] = []
     held = _quote_side(data_root, day)
-    frame, names, rows = summarise(
+    frame, names, rows, outside = summarise(
         quotes._guarded(_trade_names(source, prints), min_free_gib),
         quotes._open_ns(day), large, block, held[0] if held else None,
     )  # fmt: skip
     out.mkdir(parents=True, exist_ok=True)
     auction = pl.from_arrow(pa.concat_tables(prints))
-    line = {"day": str(day), "source_sha256": sha, "rows": rows, "names": names,
+    line = {"day": str(day), "source_sha256": sha, "rows": rows, "names": names, "rows_outside": outside,
             "minutes": len(frame), "prints": len(auction), "large_shares": large, "block_dollars": block,
             "quotes": held is not None, "quotes_sha256": held[1] if held else None,
             "shares": float(frame["shares"].sum())}  # fmt: skip
@@ -465,6 +468,12 @@ def differs(got: pl.DataFrame, want: pl.DataFrame) -> str | None:
         b = np.nan_to_num(b, nan=0.0) if field not in PRICES else b
         if field in PRICES:
             if not np.array_equal(a, b, equal_nan=True):
+                return field
+        elif field == "move_lag":  # its terms may cancel; they are no larger than move_sq's
+            if (
+                np.abs(a - b)
+                > 1e-6 + 1e-9 * (np.abs(b) + want["move_sq"].fill_null(0.0).to_numpy())
+            ).any():
                 return field
         elif not np.allclose(a, b, rtol=1e-9, atol=1e-6):
             return field
