@@ -4246,6 +4246,9 @@ What changes:
 - **On "exceeds".** Before E17, the battery does not start and the E17 declaration lapses unrun. At a later check, a
   running battery is stopped, the E17 and Part C records stay as records, the book is not launched, and a lift already
   given is not used. Either way 26c's consequences apply.
+- **The last check (after the final rerun of the 1d member verdicts, before the counted run).** An "exceeds" there is as
+  final as any other, with E17 and Part C already spent: the counted run does not start, no look is charged, their records
+  stay as records, the route below applies, and it is not argued again from what was already spent.
 - **Route after an "exceeds"** (26c leaves it to the owner; chosen before any verdict): [BLANK: owner's ruling, retire
   this version, or one certificate with static cells at twice today's (static sd 0.076, market mean 0.08), declared by its
   own entry, with one check of the book against those values by a script pinned there, before the hold-lift ask, and no
