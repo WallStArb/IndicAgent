@@ -145,6 +145,8 @@ def test_a_split_on_a_rename_day_maps_once_to_the_renamed_name():
     records = [VendorSplitRecord(t, day, 30, 1, "reverse_split") for t in ("OLD", "NEW")]
     mapped, unmapped = map_splits(records, spans, {})
     assert [m.symbol for m in mapped] == ["AAA~1"] and not unmapped
+    reused = [("BBB", "OLD", day, None), *spans]
+    assert [m.symbol for m in map_splits(records[:1], reused, {})[0]] == ["AAA~1"]
     mapped, unmapped = map_splits(records[:1], spans[:1], {})
     assert not mapped and unmapped == records[:1]
 

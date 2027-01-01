@@ -640,6 +640,9 @@ async def test_a_rename_carries_the_name_to_the_new_ticker_and_a_reopen_undoes_i
     _exec("""INSERT INTO ohlcv_load (symbol, caller, loaded_at, detail)
            SELECT 'ZZZ', 'massive-1d-load', now() - interval '2 hours', ticker_event_id::text
              FROM ticker_event WHERE ticker = 'NEW'""")
+    # the load keeps the first row's id when the new span is ended and reopened
+    await _end_span("ZZZ", "NEW", D("2026-12-15"), "r")
+    await _end_span("ZZZ", "NEW", None, "r")
     with pytest.raises(InstallRefused, match="1 loads used its NEW span"):
         await _end_span("ZZZ", "ZZZ", None, "the ruling was wrong")
     _exec("DELETE FROM ohlcv_load")

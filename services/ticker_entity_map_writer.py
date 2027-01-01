@@ -2051,6 +2051,10 @@ SELECT timeframe, count(*)::int AS bars
 """
 
 
+_SPAN_IDS_SQL = """
+SELECT ticker_event_id::text AS id FROM ticker_event
+ WHERE vendor = 'massive' AND symbol = $1 AND ticker = $2 AND valid_from = $3
+"""
 # The newest loaded active page that lists the ticker under an identifier the name holds.
 _LISTED_AS_SQL = """
 SELECT r.reference_raw_id::text AS id, i.scheme
@@ -2125,7 +2129,9 @@ async def _end_span(
         ]
         if len(after) != 1 or after[0]["valid_to"] is not None:
             raise InstallRefused(f"{symbol} {renamed_to}: no open renamed span to retire")
-        if loads := await loads_citing(conn, [(symbol, after[0]["id"])]):
+        # every row the span ever had: an end and a reopen give it a new id, its loads keep the old
+        ids = await conn.fetch(_SPAN_IDS_SQL, symbol, renamed_to, row["valid_to"])
+        if loads := await loads_citing(conn, [(symbol, r["id"]) for r in ids]):
             raise InstallRefused(
                 f"{symbol}: {loads[symbol]} loads used its {renamed_to} span; their bars would stay "
                 f"under the name as {ticker}"

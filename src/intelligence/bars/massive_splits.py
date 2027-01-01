@@ -73,10 +73,10 @@ def split_holder(
     ends that day still holds it when the same name goes on from there. A name that just ends does
     not."""
     held = spans.get(ticker, ())
-    for symbol, first, end in held:
-        if first <= day and (end is None or day < end):
+    for symbol, _, end in held:  # first: another name may take the old ticker the same day
+        if end == day and (symbol, day) in starts:
             return symbol
-    return next((s for s, _, end in held if end == day and (s, day) in starts), None)
+    return next((s for s, first, end in held if first <= day and (end is None or day < end)), None)
 
 
 def map_splits(
