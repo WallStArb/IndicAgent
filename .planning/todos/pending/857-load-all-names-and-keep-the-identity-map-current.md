@@ -136,6 +136,8 @@ the database, never re-read from files (owner, STATE "Load all names").
   reconciliation audit and its checks, `ops_canonical_summary_card.py` (it counts rows by rule). The table stays for real quality flags. Compare old and new answers on
   every stored bar before the rows go. Room for the bars themselves: about 90 GB (estimate from 14 sample days).
 - [ ] Canonical: select 5m from raw for every loaded name, then `bar_derivation --stage grid` for 15m and 1h.
+  November 2026 raw for names outside the tier (seeded at the nightly's landing) has sessions before 11-16, where the 5m
+  policy still gives Massive: early November becomes selectable for those names here.
 - [ ] Nightly after that: canonical 5m is Alpaca's after 2026-11-16 and the Alpaca nightly pulls active names only, so the rest
   need the Massive 5m policy change ([650](650-forward-feed-covers-a-quarter-of-the-stage-2-members.md)).
 - [ ] Completeness check, every name and year. `slot_coverage` (`services/bar_integrity_intraday.py`) judges only the months a
