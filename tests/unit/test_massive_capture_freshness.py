@@ -114,7 +114,9 @@ def test_every_refusal_status_of_the_nightly_is_alerted():
     rules = read_source(UNIT_DIR.parent / "alertmanager-rules.yml")
     alert = rules.split("- alert: MassiveNightlyRefused")[1].split("- alert:")[0]
     listed = re.search(r'status=~"([\w|]+)"', alert).group(1)
-    assert set(listed.split("|")) == set(nightly.REFUSAL_STATUSES)
+    # a stale map has its own alert on the gauge, which also fires when another status wins
+    assert set(listed.split("|")) == set(nightly.REFUSAL_STATUSES) - {"map_stale"}
+    assert 'item="map stale"' in rules.split("- alert: MassiveMapStale")[1].split("- alert:")[0]
 
 
 def test_no_capture_and_a_loose_file_refuse(tmp_path):
