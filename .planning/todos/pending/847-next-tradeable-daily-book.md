@@ -21,26 +21,35 @@ features, borrow strength across stocks and time, sensible default weights. No r
       book whose return drifts for months about 10 times too often; a mark that covers it is about 5.5, so nothing is gained.
 - [x] The forward test's mark is t 2.50 instead of 1.645 (ledger 2027-01-01b): published factors drift enough to pass the old one up to 13%
       of the time.
-- [ ] Then the owner's question: may a forward test run up to five years instead of three. If yes, first money is sized from the forward
-      test alone. Settled before this book's specification is frozen.
+- [x] The forward test may run five years at an even chance or better, first money sized from it alone (owner 2027-01-01, ledger 2027-01-01c).
 - [x] Learning comparison on made-up data, real covariance of the features (199 members act like 28), seven kinds of planted weights
       (2027-01-01): no method reaches the bar of 1.15 set beforehand. Two years 1.10, toward older weights 1.07, half equal weights
       0.99, 28 components 0.91, family pooling 0.90, published signs 0.42. Work on learning methods stops; the missing strength has to
       come from stronger or unlike inputs, or more bets.
 - [x] Shorter memory rule (12 panels, one plant): a stock needs 660 sessions of history instead of 1,437: 1.30 times the t; 504 gives 1.36.
-      The average kind is then at about 4.6 against 5.56, at an assumed accuracy of 0.010: 1.20 more for even odds.
+      That is for one kind of weights and for a book that trades too fast to pay.
 - [x] Holding period, stage 1 (made-up returns): shorter holds do not pay with these features. Speed decides: closing 1/16 of the gap a
       session or less breaks even, 1/8 or more never does; forecasts of 1 to 10 sessions differ little.
-- [ ] Costs at the book's own fill window (ledger 2026-12-31c) from the checked quote summaries, by year and size group, in place of the
-      spread at the close.
-- [ ] More bets from the same inputs, one simulation: 40 shared movements removed instead of 5, scaling by stock and by day. Stop under 1.10.
-- [ ] At most ten inputs unlike the present 199, ranked by reason and overlap, never by a return. More accurate inputs are the only route
-      that helps both the test and the costs.
+- [x] Costs at the book's own fill window (2027-01-01, 40 days, two a year to 2023), half-spread in bp, quoted / effective: names over $25M a
+      day 3.3/3.4 in 2004 to 2009, 2.7/2.1 in 2010 to 2016, 4.8/2.6 in 2017 to 2023; all names 8.1/7.9, 7.6/5.4, 12.4/7.0. Impact and borrow
+      are left out.
+- [x] Accuracy needed to pass and to earn 0.5 after the spread, by a formula joining simulated parts: about 0.013 on liquid names at 1/16 a
+      session, against an assumed 0.010 that was never measured. At slow speeds the pass mark binds, not the spread.
+- [x] More bets from the same inputs (40 movements removed): 1.13 in t on liquid names by formula, 1.07 without the learning effect. Waits
+      until an input that lasts is found; it does not close the gap alone.
+- [x] Shape of the last 30 residual returns (Guijarro-Ordonez, Pelger and Zanotti, arXiv 2106.04028), made-up data: stopped by its rule. At
+      half the paper's strength and its fading it loses after costs at every speed, and at full strength too; its gain sits in the first day,
+      which the fill window mostly misses. Disclosed: a first run passed through a booking mistake and a slower fading; both were corrected
+      after that result was seen. The same signal passes if it lasts longer, so look for signals that still pay a week later.
+- [ ] Owner 2027-01-01, lead window: "there have to be real daily alpha patterns I feel like we are just not looking the right way or we arent
+      using the correct atomic features etc". One page, inputs only: the raw pieces held, the questions never asked of them, at most ten new
+      inputs with who is on the other side and how long each pays, which of the 199 can go, and a proposal for measuring the accuracy on
+      real returns (the owner decides; the hold stands).
 - [ ] The best design's power study, starting with a zero-signal check at its own settings. Under 50% at the mark in force, it stops.
       It plants all seven kinds of weights at the name count of the real target: 442's study planted one kind, and the mean t at the
       same accuracy runs from 1.0 to 8.1 by kind.
 - [ ] Inputs: one-to-two-day residual reversal is not new (the 197 features explain 0.76 to 0.86 of it); neighbours' returns may be a member
-      (0.46); close against the day's average price is still to be checked.
+      (0.46); close against the day's average price is out (0.527, limit 0.50).
 
 The sections below predate this. Where they say "the 442 read", that gate is gone.
 
