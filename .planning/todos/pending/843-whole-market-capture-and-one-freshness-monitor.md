@@ -52,7 +52,9 @@ Rules:
 3. A new capture gets a new date and never overwrites an old one. This matters most for statements: Massive overwrites
    restated values without notice, so dated captures are the only record of what was known when.
 4. Tickers map to securities by the ticker list and `ticker_event` span of that date, never by today's list.
-5. 5m in the database stays `tier_5m` (ruling 2026-12-23). The minute files hold every name.
+5. Raw 5m, like raw 1d, holds every name the identity map places (owner 2026-12-26 and 2026-12-31, STATE "Load all
+   names"; replaces the 2026-12-23 `tier_5m` limit). Canonical selection, compute and quality gates may stay on
+   `tier_5m`; loading may not. The load still owed is [857](857-load-all-names-and-keep-the-identity-map-current.md)'s.
 6. A name that cannot be mapped is counted and listed. An absent answer is unknown, never zero.
 7. File format follows the source: Massive flat files stay `csv.gz`, REST pages `json.gz`, SEC bodies as the SEC sends
    them, gzipped. The manifest is the same for all of them. SEC files go under `data/sec/`, beside `data/massive/`.

@@ -19,7 +19,8 @@ names out of raw.
 
 1d. On 12-23, 314 tickers have no raw row (240 with no span, 39 with only ended or retired spans, 35 with a live span).
 Over every file after 11-09, 298 tickers lack a live span on some session, 5,110 ticker-days. 10-01 to 11-09 (before
-the closed list's last list, 851 scope): 228 tickers, 2,726 ticker-days. 5m stays on `tier_5m`.
+the closed list's last list, 851 scope): 228 tickers, 2,726 ticker-days. Raw 5m is owed
+for every name too: last section.
 
 Dry run of the existing point-in-time planner with the 12-02 and 12-24 `tickers_active` captures (nothing written):
 
@@ -78,8 +79,12 @@ ends; the owner's account shows a move to Starter). Without them the refresh nee
 
 ## Done when
 
-No archived ticker-day after 11-09 is without a raw 1d row or a listed reason, checked nightly
-([843](843-whole-market-capture-and-one-freshness-monitor.md)). Related: [851](851-identity-holes-before-a-names-first-span.md).
+- No archived ticker-day after 11-09 is without a raw 1d row or a listed reason, checked nightly
+  ([843](843-whole-market-capture-and-one-freshness-monitor.md)).
+- Raw 5m holds every name the map places, from 2003-09-10 on: each 5-minute slot traded in the minute files has a raw
+  row or a listed reason, shown by the check in the last section.
+
+Related: [851](851-identity-holes-before-a-names-first-span.md).
 
 ## Caution on the increment's `continuation` rows (lead review 2026-12-26)
 
@@ -107,7 +112,8 @@ The twelve preferred classes held on a CIK change wait on [851](851-identity-hol
 - [ ] First run: report any canonical row that changes value (SITM 2026-12-01 expected, a 3:1 rescale; say which side is
       right).
 
-## 5m raw for names never in universe_membership (noted 2026-12-31, after the 442 read)
+## Raw 5m for every name (owner 2026-12-31; after the 442 read, by 01-22)
+
 
 - [ ] Load `ohlcv_raw` 5m for names with daily bars that were never a universe member (owner 2026-12-26, load all names;
   lead 2026-12-31: after the 442 read). Full-year query 2003-2025: 19,315 names, 89,199 name-years with no 5m. None is on
@@ -115,3 +121,11 @@ The twelve preferred classes held on a CIK change wait on [851](851-identity-hol
   The minute files are on disk (5,864 sessions, 2003-09-10 to 2026-12-30, names and sizes match the manifest; sha256 not
   rehashed), so this does not depend on the vendor plan. Lists:
   `logs/lead/price-table-1230/supplement_name_years.csv`.
+- [ ] The nightly loads 5m for every placed name too. Today it passes the `tier_5m` names, and `--all-tickers` refuses 5m.
+- [ ] Completeness check of raw 5m against the minute files, every name and year. `slot_coverage`
+  (`services/bar_integrity_intraday.py`) judges only the months a name is in `tier_5m`, and the scrub judges only bars that
+  exist, so neither could show this gap. Shape: start from the files; for each (ticker, session) compare the 5-minute slots
+  that traded with the raw Massive 5m rows of the security holding the ticker that day; count each as loaded, explained (no
+  span, held, excluded) or missing, by name and year, with no remainder. Look first at extending
+  `scripts/ops/bars/ops_unloaded_days.py`, which does this for 1d. It is a disclosure: it gates nothing in 442 and fails no data
+  gate. Run it after the load and report the missing count beside the load's.
