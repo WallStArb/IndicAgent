@@ -359,6 +359,8 @@ def run_night(
             f"map: {result.ends} spans ended, {result.opened} securities opened, "
             f"{result.renames} renames proposed, {result.review} spans for review"
         )
+        if result.held:
+            out(f"map: held by rule {result.held}")
         if result.refused:
             log.error("night.map_stale", reason=result.refused)
             out(f"FAILED: identity map not updated: {result.refused}")
@@ -748,6 +750,8 @@ def publish_map(result: maps.MapResult) -> None:
     JOB_PENDING_ITEMS.set(int(bool(result.refused)), {"job": _JOB, "item": "map stale"})
     if not result.refused:  # a stopped run did not count them: keep the last figure
         JOB_PENDING_ITEMS.set(result.renames, {"job": _JOB, "item": "renames proposed"})
+        JOB_PENDING_ITEMS.set(result.held_stocks, {"job": _JOB, "item": "held stocks"})
+        JOB_PENDING_ITEMS.set(sum(result.held.values()), {"job": _JOB, "item": "held names"})
 
 
 def publish_owed(

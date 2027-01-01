@@ -15,8 +15,9 @@ import json
 import os
 import subprocess
 import sys
+from collections import Counter
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
@@ -42,6 +43,8 @@ class MapResult:
     opened: int = 0
     renames: int = 0  # proposed, waiting for a person
     review: int = 0  # open spans the ends planner left for a person
+    held: dict[str, int] = field(default_factory=dict)  # refused tickers by rule
+    held_stocks: int = 0  # held common stocks and ADRs trading for over five sessions
 
 
 Run = Callable[[Sequence[str]], "tuple[int, str]"]
@@ -213,6 +216,7 @@ def _open_spans(data_root, map_root, out, limits, today, result, step) -> None:
             ],
         )
     )
+    _count_refused(Path(built["out"]) / "span_accounting.csv", result)
     new = built["diff"]["new_securities"]
     if not new:
         return
@@ -232,6 +236,16 @@ def _open_spans(data_root, map_root, out, limits, today, result, step) -> None:
         ],
     )
     result.opened = new
+
+
+def _count_refused(accounting: Path, result: MapResult) -> None:
+    with accounting.open() as handle:
+        found = Counter(
+            r["disposition"] for r in csv.DictReader(handle) if r["kind"] == "increment"
+        )
+    result.renames += found.pop("rename_proposed", 0)
+    result.held_stocks = found.pop("held_stock", 0)
+    result.held = dict(sorted(found.items()))
 
 
 def add_limit_arguments(parser: argparse.ArgumentParser) -> None:

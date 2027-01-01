@@ -287,7 +287,16 @@ groups:
           severity: warning
         annotations:
           summary: "{{ $value }} renamed names wait for a person"
-          description: "Apply the newest logs/massive_map/*/ends/renames.csv with ticker_entity_map_writer --end-spans."
+          description: "Proposed in the newest logs/massive_map/*/ : ends/renames.csv (apply with ticker_entity_map_writer --end-spans) and map/*/span_accounting.csv rows rename_proposed."
+
+      - alert: MassiveHeldStocks
+        expr: max(last_over_time(job_pending_items{job_name="massive-nightly", item="held stocks"}[26h])) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $value }} held common stocks or ADRs trade without a place in the identity map"
+          description: "Older than 5 sessions. The rule that held each is in the newest logs/massive_map/*/map/*/span_accounting.csv."
 
       # A killed or never-started night reports nothing.
       - alert: MassiveNightlyMissed
