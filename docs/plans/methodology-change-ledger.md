@@ -4264,3 +4264,115 @@ What does not change: the gate (static sd 0.038, market mean 0.04, the values at
 Sizes are measured on daily close-to-close returns, as the run's own refusal measures them, not on the window target.
 
 Looks charged: none. The 2026-12-22 hold is unchanged.
+
+## 2027-01-01c: Part C's pinned hash moves to the rebuild head (amends 2026-12-30a; no pass rule changes; no look)
+
+30a pins `stepm_sha256` at `1bea3fb20c0709b8af3256e8f6cf4411ab2a3c2081ea592f68535a6858f8d765` and says a different value
+stops the run until a new entry. The 442 rebuild moves it: at `f7dbd0a00` the persistent statistic measures
+`19783e6c38758438c55750b7d56ebe114de15d65f3ad9b4751877001af329b6e`; the plain draw hash stays `df77186e1b35`. The moved
+code is `construction`, `guards`, `membership`, `panel`, `transforms`, `window_target` (new) and `runner._s1_input`
+(eligibility, unscored names, the volatility floor, the window target and its exit cases).
+
+This value replaces `1bea3fb2...` in both of its uses in 30a, the run pin and the read-head hash. The smoke and both blocks
+run from one frozen detached worktree at [BLANK: 40-character sha], on `origin/main`. The hash is measured there before the
+smoke and before each block, and both records must carry it. Any other value stops the run. From the filing of this entry
+until the read is done, nothing that moves the hash lands on main, and the read head must measure the same value. All else
+in 30a stands: design, seeds, smoke, pass rule, stop rule, and its E17 and rehearsal preconditions.
+
+Filled once by the lead, after the rehearsal passes at that head, and on `origin/main` before the smoke: the head above,
+and the rehearsal record [BLANK: path and closure key]. If that head measures another value the blanks are not filled: the
+entry is rewritten naming the modules that moved, and reviewed again.
+
+A failed block is final for the 442 book in vintage 1 at any pinned hash (17c item 5; 2026-11-28a item 3). No later hash,
+head, output path or seed base reopens it without the owner's own new entry. This entry re-pins only because no block has
+run since 30a.
+
+Expected result: no hashed change is on the battery's path, so every rate and count should equal the 12-26 record of the
+same seed base. Each block is judged on the unchanged rule whatever the comparison shows; a difference neither excuses a
+failure nor allows a rerun. If anything but `stepm_sha256` and `seconds` differs, it is not called a reproduction, and no
+read is taken until the cause is found and recorded. Disclosed: Part C does not exercise the window target, late exits,
+the scored-names rule or the volatility floor.
+
+Looks charged: none.
+
+## 2027-01-01d: the 442 book's E17 certificate battery is declared (replaces the lapsed declaration of 2026-12-22a; follows 2026-12-30a and 2027-01-01b; owner's conditional yes to the run and its consequence, relayed 2026-12-31; terms by the lead)
+
+[BLANK: head sha, 40 characters. Every "[head]" below is it. Rehearsal record path and closure key.]
+
+Amends nothing in the pass rule. It declares a run under 2026-12-21c (bound quantile 1 - 0.01 / 33). It is filed after the
+rehearsal at this head passed (2026-12-24e: record [BLANK], `passed: true`, closure key [BLANK]).
+
+This is the book's second E17 battery. The first, under 2026-12-22a, finished on 2026-12-24 with no gating cell over a
+bound. 2026-12-30a voided its certificate because the code moved. Its counts were known when this null was changed. This
+run replaces that certificate and is not pooled with it.
+
+The battery runs once, from a frozen detached worktree at [head] (published), over the twelve cells of
+`null_battery_combined_features.scenarios()` in their seeded order: `cfr_mix`, `cfr_fast`, `cfr_slow`, `cfr_path`,
+`cfr_t4`, `cfr_factor`, `cfr_static`, `cfr_late`, `cfr_hostile`, `cfr_hostile_n600`, `cfr_static_n600`,
+`cfr_static_vol_stress` (diagnostic, gates nothing). 1,000 simulations a cell, 4,000 sessions, 199 members from
+`research/certificates/e17_member_set_ridge_multi.json` (file hash [BLANK: re-hashed at head; at `f7dbd0a00`
+`27a0d1a710757212d037dcf7c2da7b0d806f0a74bf16d9738fc86e30d1f81fac`]), longest member memory 1,164, L 1,437 (re-measured
+at head; 10 more than 22a), horizon 5, coverage floor 20, volatility window 60, every cell with the market-mean stress
+(`GATE_MARKET_MEAN` 0.04).
+
+The command, and the only one:
+`bash scripts/ops/ic_sweep_launch.sh e17-battery [worktree] - [out.json] --battery src.intelligence.research.null_battery_combined_features --battery-head [head] --seed-base 4600000 --sims 1000 --cell-dir [dir]`.
+Before the first launch [out.json] and [dir] hold no record and no cell file, checked by hand.
+
+What changes against 22a. The null itself: every cell gives each name its own volatility, lognormal, matched to the p5,
+p50 and p95 of 0.78, 2.06 and 6.81 percent a day (`RESID_VOL_PCT`, eligible names at 2025-12-22); the market mean is scaled
+by the root mean square of those volatilities, so it keeps its size in pooled-sd units (before volatility clustering); a
+name the statistic does not yet score gets no weight and volatility is floored at the row's 0.1 quantile; the certificate
+binds the target window, `scored_names_only` and the floor. The target: the book's score and the combiner's labels are the
+window-target return (entry at the next session's 10:00 to 15:30 mean, 5-session hold, exit wait 5), so the combiner
+embargo and probe are 11 sessions, the inner purge 10 rows and the overlap lag stays 4. The battery's synthetic target is
+open to open: it has no window averaging and no scattered missing name-days. The averaging's lag-5 correlation (about
+0.016) made no change the synthetic runs of `window-target-null-1230.md` could detect; they did not simulate late exits.
+Both facts are disclosed with the read. In the two hostile cells volatility clustering raises the pooled sd, so their
+static size is only about 0.027 and their market mean about 0.028 in the gate's units, against 0.038 and 0.04. The full
+gate sizes are reached only in cells without volatility clustering; disclosed.
+
+Seed base 4,600,000 (stride 10,000 a cell: span 4,600,000 to 4,710,999). No declared base in the ledger or in the research
+and ops code overlaps this span (searched 2026-12-31; 22a's span was 4,420,000 to 4,530,999). Any smoke uses base
+9,442,000 or 9,472,000, at most 10 simulations a cell, and is never bound.
+
+Pass rule, fixed now, unchanged: a gating cell holds when its `book_ridge` arm rejects at most 75 of 1,000 at 0.05, at most
+22 at 0.01 and at most 8 at 0.00167; a gating cell over its bound at any level fails. `cfr_static_vol_stress` is reported
+and never gates. A correctly sized book fails with probability about 0.0065.
+
+A failed cell is final for the 442 book in vintage 1: it is recorded, nothing is tuned and no book runs. No automatic
+re-certification. Reopening the 442 book would need the owner's own new entry, a new Part C and a new battery. E17 passes
+before Part C starts (30a).
+
+A run that does not finish is only ever resumed: same worktree and HEAD, same command, same cell directory; another worker
+count is allowed. A fresh cell directory, another seed base, `--cells` or `--sessions` is not this run. Nobody tallies a
+cell file before the merged record exists. Any finished gating cell over a bound is the final failure, whether or not the
+run completes, the head moves or this entry lapses. The head has moved when the battery code key or the
+`CERTIFIED_CODE_MULTI` fingerprint at the commit to be certified differs from the one at [head]. If the run cannot finish
+because of a code error, the lead first tallies the finished cells. If one is over its bound, the book has failed. If none
+is, the entry lapses and a new entry states the defect, those counts and a new seed base; 4,600,000 may be declared again
+only if no simulation has started on it. A completed record is never rerun.
+
+Owner, typed in the chief window by 2026-12-31 09:21:30 EST, relayed, exact: "both yes if its what renaissance and jim
+simons would do". The answer covers `e17` and `midday` together. For `e17`, STATE records the step as: run the 2-day
+certification and drop the blend if it fails. The head, cells, seed, static-check condition, resume rule and reopening
+rule are the lead's. Lead judgement on the condition: it meets the project standard, since the pass or drop rule is fixed
+before the result. The answer says nothing about any outside firm and lifts no hold.
+
+The static-size check of 2027-01-01b is first taken after that entry and this one are on `origin/main` and before this
+battery starts. Its verdict cannot shape this entry. Before launch the lead reads the last line of
+`logs/lead/442-static-1231/check-history.jsonl` by hand and records it: verdict `within`, `head` [head], `e17_entry` this
+entry. No launcher checks this. The price snapshot may move after the battery starts; that does not stop the battery. A
+later "exceeds" has the effects 2027-01-01b states. On "not measurable" or a failed check the battery waits until the check
+is taken again. If a fix moves the head, this entry lapses and is filed again, and 2027-01-01b gets a second amendment
+naming the new head. The rehearsal's narrow static verdict, [BLANK: one word], was available before this entry was filed
+and changed nothing in it.
+
+Run shape. BLAS one thread; workers `infra.e17_battery.workers` = 4; floor 21 GiB (APR
+`infra.run_guarded.mem_floor_gib.e17_battery`, read 2026-12-31); about 47.7 h, the old head's recorded cell time (the new
+head is not timed), one heavy slot, DIMM watchdog. No real-data read. Looks charged: none. The 2026-12-22 hold on charged
+attempts is unchanged.
+
+Prerequisite at the head:
+`cd [worktree] && PYTHONPATH=$PWD /home/bg/dev/indicagent/.venv/bin/python -m scripts.ops.book_launch_check battery-head [head]`
+exits 0 with no output.
