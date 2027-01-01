@@ -668,7 +668,9 @@ def code1_minutes(rows: pl.DataFrame, want: pl.DataFrame, open_ns: int) -> pl.Da
 def _confirmed_by_minute_bars(
     minutes: pl.DataFrame, tickers: list[str], data_root: Path, day: dt.date
 ) -> set[str]:
-    """Of `tickers`, those whose minute bars leave the code-1 record out in every minute that holds one."""
+    """Of `tickers`, those whose minute bars leave the code-1 record out in every minute that holds one. A name with no
+    minute bar at all, or with two for one minute, confirms nothing: a short or doubled file must not read as agreement.
+    """
     path = minute_bar_path(data_root, day)
     if not tickers or not path.is_file():
         return set()
@@ -681,7 +683,9 @@ def _confirmed_by_minute_bars(
         ).cast(pl.Int16),
         theirs=pl.col("volume").cast(pl.Float64),
     )
-    held = minutes.filter(pl.col("ticker").is_in(tickers)).join(
+    doubled = bars.filter(pl.struct("ticker", "minute").is_duplicated())["ticker"]
+    usable = sorted(set(bars["ticker"]) - set(doubled))
+    held = minutes.filter(pl.col("ticker").is_in(usable)).join(
         bars, on=["ticker", "minute"], how="left"
     )
     theirs = pl.col("theirs").fill_null(0.0)

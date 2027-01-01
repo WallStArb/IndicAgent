@@ -417,3 +417,22 @@ def test_any_other_difference_on_a_corrected_name_still_fails(tmp_path, day_volu
     with pytest.raises(SystemExit, match="vendor"):
         x.check(_corrected_day(tmp_path, day_volume, minute_volume), DAY, 0.0)
     assert not (tmp_path / "data/massive" / quotes.CHECKS).exists()
+
+
+def test_a_name_the_minute_bars_do_not_hold_is_not_confirmed_by_their_silence(tmp_path):
+    lines = [_trade("A", 3 * S, 10.2, 700, correction="1"), _trade("B", 1 * S, 10.0, 100)]
+    _put(tmp_path, x, [HEAD, *lines])
+    _extract(tmp_path)
+    _set_bar(tmp_path, {"A": 700, "B": 100})
+    _minute_bars(tmp_path, {("B", 0): 100})
+    with pytest.raises(SystemExit, match="vendor"):
+        x.check(tmp_path, DAY, 0.0)
+
+
+def test_two_minute_bars_for_one_minute_confirm_nothing(tmp_path):
+    root = _corrected_day(tmp_path, 840, 140)
+    path = x.minute_bar_path(root, DAY)
+    text = gzip.decompress(path.read_bytes()).decode()
+    path.write_bytes(gzip.compress((text + f"A,840,{OPEN + S}\n").encode()))
+    with pytest.raises(SystemExit, match="vendor"):
+        x.check(root, DAY, 0.0)
