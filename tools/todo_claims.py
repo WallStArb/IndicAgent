@@ -70,7 +70,7 @@ _FRONTMATTER = re.compile(r"\A---\n(.*?)\n---\n", re.S)
 _CLAIM_LINE = re.compile(rf"^[\s>*-]*[\"']?({'|'.join(CLAIM_KEYS)})[\"']?\s*:", re.M)
 _HEAD_END = re.compile(r"^(?:#|\s*$)", re.M)
 # a ListAgents name without its [ref]. Names are free-form titles (the harness generates them, and a
-# spawned worker takes the lead's choice), so only the shape is checked; the live check judges identity
+# session started by the lead takes its choice), so only the shape is checked; the live check judges identity
 _SESSION_NAME = re.compile(r"(?!(?:null|none)$)[A-Za-z0-9][^\[\]]{0,79}", re.I)
 _OBJECTIVE_ROW = re.compile(r"^\|\s*(O\d+)\s*\|", re.M)  # a table row of OBJECTIVES.md
 TODO_NUMBER = re.compile(r"^(\d+)-")  # a todo file name: <number>-<slug>.md

@@ -949,7 +949,8 @@ def multi_idle_minutes(
 ) -> float:
     """Minutes inside [start, end] during which `at_least` workers were idle at once, by
     idle_minutes' rule, while a claimable todo was open (key result K3.2, owner 2026-12-31: idle
-    with nothing to do is no failure). A floor: a snapshot records no other open work."""
+    with nothing to do is no failure). A proxy: a snapshot records no other open work, and a
+    claimable todo need not be critical path."""
     total = 0.0
     for snap, lo, hi in _spells(snapshots, start, end):
         if snap.get("claimable", 0) < 1 or snap.get("built_check_error"):

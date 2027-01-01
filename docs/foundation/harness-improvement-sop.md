@@ -22,7 +22,7 @@ The harness is everything that steers the agent sessions: CLAUDE.md, `.claude/ru
 - **Escaped defects.** A commit that fixes an earlier landing's defect has a body line that starts `fixes <sha>` and says in one line why the gates missed it and which check now catches it. `tools/code_health.py` counts only that form.
 - **Refactors** come from the hotspot report, state what they should improve, and keep the guards: no live-run module, `tools/gate.py`'s capture replay bit-identical, independent review.
 - **Terms.** A new process term gets its glossary entry in the same commit; reuse an existing term first. A new class of signal or finding goes on the one list that defines it.
-- **Numbers** in a harness tool under `tools/` are plain named constants (owner 2026-12-31); those in `src/` and `services/` live in APR (`.claude/rules/apr.md`). Pre-registered gate constants stay as registered.
+- **Numbers** that only a harness tool under `tools/` uses may stay plain named constants (owner 2026-12-31); a value the pipeline, a guard or a look count keeps in APR is read from APR, never copied. Those in `src/` and `services/` live in APR (`.claude/rules/apr.md`). Pre-registered gate constants stay as registered.
 - A migration with its own BEGIN and COMMIT is dry-run with `tools/migration_dry_run.py`, never inside an outer rollback.
 
 ## Guards
