@@ -100,9 +100,10 @@ def test_an_extract_that_is_not_the_full_files_windows_fails_the_check(massive, 
 def test_an_extract_changed_after_its_check_keeps_the_full_file(massive):
     retire.cut(massive, DAY)
     retire.check(massive, DAY)
+    _summarise(massive)
     _extract(massive).write_bytes(b"x")
     assert retire.delete(massive, "trades_v1", 1) == 1 and _source(massive).exists()
-    assert "not the one checked" in retire.standing(massive, "trades_v1")[1][KEY]
+    assert "windows are not held" in retire.standing(massive, "trades_v1")[1][KEY]
 
 
 @pytest.mark.parametrize("kind", ["t", "a"])
@@ -135,7 +136,7 @@ def test_a_damaged_source_is_not_cut(massive):
         retire.cut(massive, DAY)
 
 
-def _quote_day(massive, names=2, checked=2):
+def _quote_day(massive, names=2, checked=2, signed=True):
     key = quotes._key(DAY)
     source = massive / "tapes" / key.removeprefix("us_stocks_sip/")
     source.parent.mkdir(parents=True)
@@ -150,7 +151,9 @@ def _quote_day(massive, names=2, checked=2):
     (extract.parent / "manifest.jsonl").write_text(json.dumps(held) + "\n")
     if checked is not None:
         line = quotes.check_record(key, record["sha256"], held["sha256"], 1, checked)
-        (massive / quotes.CHECKS).write_text(json.dumps(line) + "\n")
+        trades = quotes.check_record(f"{KEY}#summary", "s", "t", 1, 1)
+        trades["quotes_sha256"] = record["sha256"] if signed else None
+        (massive / quotes.CHECKS).write_text(json.dumps(line) + "\n" + json.dumps(trades) + "\n")
     return source, extract
 
 
@@ -194,3 +197,26 @@ def test_an_empty_or_unknown_day_deletes_nothing(massive, days):
     args = ["delete", "--data-root", root, "--family", "quotes_v1", "--expect", "1"]
     assert retire.main([*args, *days]) == 1 and source.exists()
     assert retire.main(args) == 0 and not source.exists()
+
+
+def test_a_quote_day_waits_for_the_summary_of_its_trades(massive):
+    source, _ = _quote_day(massive, signed=False)
+    assert retire.delete(massive, "quotes_v1", 1) == 1 and source.exists()
+    assert "not summarised" in next(iter(retire.standing(massive, "quotes_v1")[1].values()))
+
+
+def test_a_trade_day_summarised_without_its_quotes_stays(massive):
+    retire.cut(massive, DAY)
+    retire.check(massive, DAY)
+    _summarise(massive)
+    with (massive / "tapes/manifest.jsonl").open("a") as manifest:
+        manifest.write(json.dumps({"key": quotes._key(DAY), "size": 1, "sha256": "q"}) + "\n")
+    assert retire.delete(massive, "trades_v1", 1) == 1 and _source(massive).exists()
+
+
+def test_a_trade_day_before_the_window_captures_needs_its_summary_only(massive, monkeypatch):
+    assert retire.delete(massive, "trades_v1", 1) == 1
+    _summarise(massive)
+    assert retire.delete(massive, "trades_v1", 1) == 1  # a session the captures cover
+    monkeypatch.setattr(retire, "WINDOWS_SINCE", date(2026, 1, 1))
+    assert retire.delete(massive, "trades_v1", 1) == 0 and not _source(massive).exists()
