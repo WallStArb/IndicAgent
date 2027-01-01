@@ -127,6 +127,9 @@ the database, never re-read from files (owner, STATE "Load all names").
   only names with a membership row, so that gate is widened. The files are on disk (5,864 sessions, 2003-09-10 to
   2026-12-30, names and sizes match the manifest; sha256 not rehashed), so this does not depend on the vendor plan. Disk is not
   measured: 3ad58d sizes raw and canonical on both hosts first, and the load does not start without room.
+- [ ] Two gaps accepted at the raw-only review (19da3cf4b, 2027-01-01): an unmarked month is alerted for one run only, so
+  if the pending file cannot be written on a month's last loading night the alert ends after 26 h (until fixed, act on it
+  the same day); a kill between a download and the marking of a late file leaves that day in the manifest but not owed.
 - [ ] The nightly loads raw 5m for every placed name. Today it passes the `tier_5m` names and `--all-tickers` refuses 5m.
   Names outside the tier load raw only until the canonical step below; `--raw-only` refuses `--identity-file`, which the
   nightly passes, so this needs code.
