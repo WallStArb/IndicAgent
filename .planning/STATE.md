@@ -45,17 +45,19 @@ Current position and standing rulings only. Phases: `ROADMAP.md`. Goals: `OBJECT
   changed; O3 cites the harness signals log; the data-exclusion rule is `docs/foundation/data-exclusion-rule.md`; six old idea todos
   close into their idea homes. The read guard is installed (01-01).
 - `backup`, `backup2`, `archives` (12-31): done. The 12-20 and 12-27 database backups and the `~/backups` bundles and log
-  archives are deleted; `oldregimes-20261226` stays. `refs/keep` was not asked about.
+  archives are deleted; `oldregimes-20261226` stays.
 - `alerts` ("alerts no", 12-31): no outward notification; the lead reads firing alerts at each heartbeat.
 - cleanse (chief window 12-31 evening): "we need to cleanse our disk of anythingbthat doesntbearn its keep"; "we have
   1.6tb of shit". A direction to clean, not a yes to delete a named item; tick files stay until asked (no re-fetch
   after 01-09).
 - ideas (chief window 2027-01-01, relayed shortly before 08:16 EST): "get the lead to work on ideas"; 09:58, head quant window: refactor and
   reimagine families, ensembles and methods "as is warranted". Designs and uncounted screens (todo 847); not a hold lift.
-- `park` (chief window, relayed 01-01 about 14:55 EST): "park yes, push those". 442 is parked; its `e17`, `midday` and `retry` steps end.
-  "Those": shorter holding periods and more independent bets that still pay after costs; less to learn than 199 weights on one year
-  (pool features, borrow strength, default weights). Direction for 847; not a rule change, a look or a hold lift.
-- `copy` (chief window, 01-01): "copy yes": a second copy of the tape summaries on the standby; replaces the 12-28 ruling for these.
+- `park` (chief, 01-01 about 14:55 EST): "park yes, push those". 442 is parked; its `e17`, `midday` and `retry` steps end.
+  "Those": shorter holds and more independent bets that still pay after costs; less to learn than 199 weights on one year.
+  Direction for 847; not a rule change, a look or a hold lift.
+- `copy` (chief, 01-01): "copy yes": tape summaries are copied to the standby; replaces the 12-28 ruling for these.
+- `unit`, `fiveyear` (chief, 01-01 about 18:05 EST): "unit yes, fiveyear yes": sudo to install the capture unit with the
+  delisted list; ledger 2027-01-01c.
 - `rules`, `ticks` (chief, 12-31 after 23:33 EST): "rules yes, ticks yes": yes to spawn, kafka, suite, planreview,
   claimreview, simplify, retro, idle, apr; delete full-day tick files after checked spread (33 quote days) and
   open/close (93 trade days) extracts; told it is permanent.

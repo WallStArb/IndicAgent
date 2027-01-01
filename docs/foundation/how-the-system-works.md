@@ -156,10 +156,10 @@ Tests on searched data only decide which book deserves a real trial. The real tr
 **Promotion and confirmation (designed).**
 
 - A promoted book must be expected to profit after conservative costs, using a return estimate reduced for selection luck. The method for that reduction is not set yet, and nothing is promoted without it.
-- Its unseen period starts after the book is frozen, or later if that data was already looked at. All data from 24 December 2025 onward is closed to research runs by a setting that is written once. A few earlier looks did read some of that data, so a book is confirmed only on data from after its own freeze.
+- Its unseen period starts after the book is frozen. The one exception is a book built only on the two oldest price-only families, which may count from 24 December 2025. All data from that date onward is closed to research runs by a setting that is written once. A few earlier looks did read some of it, which is why every other book starts at its own freeze.
 - If an AI model helped shape the book, the period also starts after that model's training cutoff, since the model may have learned from earlier data.
-- The test date is fixed at the freeze. If a fair test would take more than three years, the book is not promoted.
-- Capital starts small, sized from the cautious end of the evidence.
+- The test date is fixed at the freeze, at most five years out. A book with less than an even chance of passing by then is not promoted.
+- Capital starts small, sized from the cautious end of the unseen-period result alone.
 
 ## In detail: software
 

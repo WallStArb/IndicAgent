@@ -367,13 +367,15 @@ statistic.
    - price-only families 1 and 2 keep the 2025-12-24 start, disclosed as adjacent to the
      `ctf_momentum` looks.
 5. **One confirmation** of the promoted book, named before its span is read, on the
-   pre-registered statistic (E16/E17 unchanged), at t 2.50 or more (ledger 2027-01-01b). A power-dated test date more than 3 years out
-   refuses promotion: a book that needs longer cannot be confirmed in useful time.
+   pre-registered statistic (E16/E17 unchanged), at t 2.50 or more (ledger 2027-01-01b). The test date is the
+   one that gives 80% power at half the measured strength, at most five years after the span starts. Power below 50% at five years
+   refuses promotion (ledger 2027-01-01c).
 6. **Sealed shadow.** Every book in the selection set runs forward in shadow automatically.
    `book_position` output is readable only for loss-limit monitoring until each book's power-dated
    test date, so later promotion choices cannot peek at confirmation data. Shadow books make no
    claims; after their dates they show whether selection picks winners.
-7. **Capital** follows the confirmed book, starts small and scales on realized net results (E15).
+7. **Capital** follows the confirmed book, starts small, sized first from the forward test alone (ledger 2027-01-01c), and scales on
+   realized net results (E15).
 
 The Bonferroni bar rises about as sqrt(2 ln M) (t 2.94 at 30 one-sided tries, 3.29 at 100, 3.59
 at 300); step-down tests price correlated tries more cheaply still. Counting is cheap; an

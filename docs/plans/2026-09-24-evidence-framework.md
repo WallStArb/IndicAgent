@@ -140,10 +140,12 @@ no prior is fitted to the program ledger, whose rows are too few and too heterog
   shadow.
 - **The test date is fixed at freeze,** never chosen by looking. It is the date at which the
   span gives 80% power for half the screen's excess Sharpe estimate (the conventional haircut
-  for in-sample selection; it plans power and never enters the test). Interim views of the
+  for in-sample selection; it plans power and never enters the test), or five years after the span
+  starts if that comes first. A book whose power at five years is below 50% is not promoted
+  (ledger 2027-01-01c). Interim views of the
   forward P&L are allowed for loss-limit monitoring only; no significance is read before the
   test date. Optional stopping is the bias this closes.
-- **The test.** One-sided, alpha 0.05, the HAC timing t of the frozen book's forward P&L (E16;
+- **The test.** One-sided, t at least 2.50 (ledger 2027-01-01b), the HAC timing t of the frozen book's forward P&L (E16;
   the shift null has too few effective draws on a span this short).
   One spend per span; if two books are frozen on the same span, the split is declared at the
   second freeze.
@@ -163,7 +165,8 @@ no prior is fitted to the program ledger, whose rows are too few and too heterog
 ## 8. Capital
 
 - **Entry.** Only a confirmed book gets capital: a small starting risk budget sized from the low
-  end of the evidence (lower bound of the combined walk-forward and forward bootstrap interval),
+  end of the forward evidence alone (lower bound of the forward bootstrap interval; the
+  walk-forward result does not enter; ledger 2027-01-01c),
   with hard loss limits.
 - **Scaling.** Forward daily returns update the book's Sharpe estimate; the risk budget follows
   a lower posterior quantile, growing only as unseen data supports it and shrinking as it

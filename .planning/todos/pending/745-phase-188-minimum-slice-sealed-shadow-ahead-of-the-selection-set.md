@@ -57,7 +57,8 @@ What it stops is under "From 536".
 ## Scope
 
 - [ ] The frozen-book record: spec hash, code key, member list, the closed-list disclosure (from todo 644, below) and the
-      power-dated test date, written once at the freeze.
+      power-dated test date, written once at the freeze: 80% power at half the measured strength at t 2.50, at most five years out,
+      refused below 50% at five years (ledger 2027-01-01b and c). `evidence.resolution_years` still computes at 1.645; change it here.
 - [ ] `BookTracker` runs a frozen book forward on the code that tested it; `BookPositionWriter` is its only writer and compute
       never persists its own rows.
 - [ ] Positions parity: replay the frozen book's last in-sample sessions through the forward path and match the research positions.

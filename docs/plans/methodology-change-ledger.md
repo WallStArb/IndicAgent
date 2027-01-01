@@ -4265,3 +4265,42 @@ about 4.57, would pass it 5 and 10 times as often, so the lead dropped that prop
 Effect on past results: none. No look is charged; public data only. Evidence: `logs/lead/hq-0101/next/` (`drift-measure-definition.md`,
 `drift-measure-result.md`, `drift_share2.out`). Review: Codex, `ledger-forward-mark-critique.md`: the criterion is reasonable, a point count under 5%
 does not establish 5%, and the procedure was missing from the disclosure; both are taken in.
+
+## 2027-01-01c: a forward test may run five years at an even chance or better, with first capital sized from that test alone (owner ruling; no look)
+
+Ruling. Owner, typed in the chief window 2027-01-01 about 18:05 EST, relayed to the lead: "unit yes, fiveyear yes". The question as the chief put
+it: a strategy's forward test may run up to five years if that gives it at least an even chance of passing, with the first money sized from that
+test alone. (`unit` is an installation and not a rule; it is recorded in STATE.)
+
+| | Until now | From now |
+|---|---|---|
+| Longest forward test | three years | five years |
+| Promotion refused | when 80% power at half the measured strength needs more than three years | when power at five years, at half the measured strength, is below 50% |
+| Test date, fixed at the freeze | the date that gives 80% power | the same, or five years after the span starts if that comes first |
+| First capital | lower bound of the combined walk-forward and forward interval | lower bound of the forward interval alone |
+
+Unchanged: the mark of t 2.50 (2027-01-01b, counted for three to five years), one test on one date, no significance read before it, the halving of
+the measured strength, positive net expectation, the selection test on past data, and the loss limits.
+
+What it means, by formula. The chance of passing is the normal probability of (half the measured Sharpe times root of the years, less 2.50).
+
+| Measured Sharpe | Three years | Five years | |
+|---|---|---|---|
+| 1.4 | 10% | 17% | refused |
+| 2.0 | 22% | 40% | refused |
+| 2.3 | 31% | 53% | tested |
+| 2.8 | 47% | 74% | tested |
+
+The floor is a measured 2.24. Under the three-year rule at t 2.50 it was 3.9; from about 3.0 up the test ends before five years.
+
+Disclosure.
+
+1. The rule is loosened, and the reason it was looked at is that the test rules hurt the daily blend (todo 442), a book we wanted to pass. The blend is
+   parked and this does not reopen it; its made-up runs averaged about 0.85, far under the floor.
+2. No book is frozen or waiting, so none gains by it today.
+3. A worthless book that reaches the test passes about 5% of the time at either length (estimate for the worst group of published factors, upper end
+   7%). The new rule changes which books are tested, not that rate.
+4. A tested book near the floor fails about half the time even when it is as good as assumed, and holds its forward span for up to five years.
+
+Effect on past results: none. Evidence: `logs/lead/hq-0101/next/two-rules-page.md`. Applied in the evidence framework sections 7 and 8, the unified
+design 7.3, the glossary and the overview.
