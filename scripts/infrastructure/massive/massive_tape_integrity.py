@@ -7,7 +7,7 @@ checked for trades coverage: a full day, or a window capture made with the curre
 are not sessions. Part files and ``staging/`` count as absent. Quote tapes are a chosen slice, so
 they are verified but have no expected session list; a defective quote capture is listed to
 capture again. A full day recorded as deleted (``massive_tape_retire``) is not expected;
-the spread extract of a deleted quote day is checked and hashed in its place.
+the spread extract of a deleted quote day, and the summary of a deleted trade day, are checked and hashed in its place.
 
 Read only. It never takes ``run.lock`` (a pull holds it without waiting) and never moves or deletes
 a file. ``--hash`` reads every file, so run it when nothing heavy is running; it writes the
@@ -33,6 +33,7 @@ from scripts.infrastructure.massive import massive_download as md
 from scripts.infrastructure.massive import massive_quote_spread_extract as quotes
 from scripts.infrastructure.massive import massive_tape_slice as tape
 from scripts.infrastructure.massive import massive_tape_windows as windows
+from scripts.infrastructure.massive import massive_trade_summary_extract as summary
 from src.intelligence.bars.sessions import nyse_sessions
 
 SINCE = date(2025, 1, 2)  # first session of the tape span
@@ -68,6 +69,24 @@ def _extract_of(massive: Path, key: str, deep: bool) -> Held:
     return Held(path, key, False, None, record["sha256"] if record else "0" * 64, defect)
 
 
+def _summary_of(massive: Path, key: str, deep: bool) -> list[Held]:
+    """The summary and the auction prints of a deleted trade day."""
+    data_root, day = massive.parent.parent, key.rsplit("/", 1)[1].split(".")[0]
+    record = quotes.records(data_root / summary.OUT).get(day)
+    held = []
+    for kind, path in summary.files(data_root, day).items():
+        defect = None
+        if record is None or not path.is_file():
+            defect = "missing"
+        elif path.stat().st_size != record[f"{kind}_bytes"]:
+            defect = "size"
+        elif deep and md.sha256_file(path) != record[f"{kind}_sha256"]:
+            defect = "sha256"
+        sha256 = record[f"{kind}_sha256"] if record else "0" * 64
+        held.append(Held(path, key, False, None, sha256, defect))
+    return held
+
+
 def check_dir(root: Path, deep: bool) -> tuple[list[Held], list[Path]]:
     """(recorded files, unrecorded .csv.gz files) of one tape directory. The last manifest line of
     a key is the one that describes its file."""
@@ -78,6 +97,8 @@ def check_dir(root: Path, deep: bool) -> tuple[list[Held], list[Path]]:
         if r.get("status") == "deleted":  # massive_tape_retire: a file still there is unrecorded
             if f"/{windows.QUOTES}/" in key:
                 held.append(_extract_of(root.parent, key, deep))
+            else:
+                held += _summary_of(root.parent, key, deep)
             continue
         path = root / key.removeprefix("us_stocks_sip/")
         size = r["size"] if full else r["bytes"]  # a capture's "size" is the vendor's source
@@ -155,7 +176,7 @@ def render(report: Report, data_root: Path) -> list[str]:
         f"MOVE ASIDE BEFORE PULLING {h.path}"
         for h in report.defects
         if h.defect in ("sha256", "gzip")
-        and h.path.suffix != ".npz"  # an extract has no second source
+        and h.path.suffix not in (".npz", ".parquet")  # an extract has no second source
     ]
     pull = f"massive_tape_windows --data-root {data_root} --apply"
     if report.missing:

@@ -12,6 +12,7 @@ from scripts.infrastructure.massive import massive_tape_integrity as integrity
 from scripts.infrastructure.massive import massive_tape_retire as retire
 from scripts.infrastructure.massive import massive_tape_slice as tape
 from scripts.infrastructure.massive import massive_tape_windows as windows
+from scripts.infrastructure.massive import massive_trade_summary_extract as summary
 from src.intelligence.bars.sessions import nyse_sessions
 
 DAY = date(2025, 12, 24)  # an early close
@@ -39,6 +40,12 @@ def massive(tmp_path):
     return root
 
 
+def _summarise(massive):
+    root = massive.parent.parent
+    summary.extract(root, DAY, 10_000, 200_000, 0.0)
+    summary.check(root, DAY, 0.0)
+
+
 def _source(massive):
     return massive / "tapes" / KEY.removeprefix("us_stocks_sip/")
 
@@ -62,12 +69,20 @@ def test_cut_check_delete_and_the_session_stays_covered(massive):
         retire.delete(massive, "trades_v1", 1) == 1 and _source(massive).exists()
     )  # not checked yet
     retire.check(massive, DAY)
+    assert retire.delete(massive, "trades_v1", 1) == 1 and _source(massive).exists()  # no summary
+    _summarise(massive)
     assert (
         retire.delete(massive, "trades_v1", 2) == 1 and _source(massive).exists()
     )  # not the count expected
     assert retire.delete(massive, "trades_v1", 1) == 0 and not _source(massive).exists()
     assert _integrity(massive) == 0
     assert retire.standing(massive, "trades_v1") == ([], {})
+    for path in summary.files(massive.parent.parent, str(DAY)).values():
+        body = path.read_bytes()
+        path.write_bytes(b"x" * len(body))
+        assert _integrity(massive) == 1
+        path.write_bytes(body)
+    assert _integrity(massive) == 0
 
 
 @pytest.mark.parametrize("damage", ["row", "drop"])
@@ -90,9 +105,19 @@ def test_an_extract_changed_after_its_check_keeps_the_full_file(massive):
     assert "not the one checked" in retire.standing(massive, "trades_v1")[1][KEY]
 
 
+@pytest.mark.parametrize("kind", ["t", "a"])
+def test_a_summary_changed_after_its_check_keeps_the_full_file(massive, kind):
+    retire.cut(massive, DAY)
+    retire.check(massive, DAY)
+    _summarise(massive)
+    summary.files(massive.parent.parent, str(DAY))[kind].write_bytes(b"x")
+    assert retire.delete(massive, "trades_v1", 1) == 1 and _source(massive).exists()
+
+
 def test_a_stop_between_the_record_and_the_removal_is_reported_and_finished(massive, monkeypatch):
     retire.cut(massive, DAY)
     retire.check(massive, DAY)
+    _summarise(massive)
 
     def stop(self):
         raise KeyboardInterrupt
