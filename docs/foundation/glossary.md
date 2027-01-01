@@ -2022,6 +2022,16 @@ symbol change or a listing-venue move. **Banned:** (none)
 corrections by 461: a void row supersedes and retracts a row, the current view hides both)
 **Code surface:** `scripts/ops/bars/ops_split_detect.py` (the plan 15 seam audit script was deleted in 185-42; its `seam_audit` rows stay)
 
+### `distribution in kind`
+
+What a holder of a parent receives that is neither cash nor more of the same share: a spin-off (the main case),
+warrants, or another company's shares. Recorded in `distribution_event` with its value as a yield of the parent's prior
+close, or the reason the value is unknown; append-only, read through `distribution_event_current`. The share count does
+not change and no bar is rescaled. **Not:** a `corporate action` (split), a stock dividend (recorded as a split) or a
+cash dividend. **Banned:** (none)
+**Status:** active (migration 718, not applied)
+**Code surface:** `distribution_event`, `production/migrations/718_distribution_event.sql`
+
 ### `dividend coverage`
 
 The days on which a dividend source's silence is a claim of no dividend: inside the source's

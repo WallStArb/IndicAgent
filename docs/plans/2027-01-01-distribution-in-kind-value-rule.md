@@ -16,7 +16,10 @@ first close. Every other group is unknown or not loaded, as the ruling says.
 
 ## The check
 
-`T` is the recorded ex session and `T-1` the NYSE session before it. All prices are as traded (Massive day files, no
+`T` is the recorded ex session, the first on which the parent trades without the distribution, and `T-1` the NYSE
+session before it. `C(T)` is the distributed security's regular-way close on `T`. A when-issued line before the ex date
+is not used, and a security that first trades after `T` (or only when-issued on `T`) has no `C(T)`: the value is
+unknown, and a later day's close never stands in for it. All prices are as traded (Massive day files, no
 adjustment), so no later split of either security enters.
 
     r = (s * P(T) + q * C(T)) / P(T-1) - 1
@@ -30,6 +33,18 @@ returns `R` of the 63 sessions ending at `T-1`; a recorded split inside the wind
 never enter σ. No market adjustment.
 
 The value is recorded when `|r| <= 3σ`. Otherwise the return across `T` is unknown and the event is listed.
+
+## What is recorded, and what research reads
+
+The value recorded is the yield `y = q * C(T) / P(T-1)`, added to that session's total-return factor and exempt from
+the suspect-yield split. An unknown value breaks the parent's series at `T`, as a suspect event does.
+
+## The same event recorded as a dividend
+
+Fixed on 2027-01-01, before any case was read. On `T`, a dividend source's event of yield `d` is the distribution, and
+is dropped, when `|d - y| <= 0.2 * y` or when `d` exceeds the spec's `suspect_yield`. Any other event on `T` is cash and
+is kept. Every `T` that has a source event is listed with both yields and the decision, and the lead reads the list
+before the load.
 
 ## Unknown
 
@@ -47,5 +62,9 @@ or not its ratio is right; the error that can hide there is at most the range.
 
 ## Events at or after `alpha.validation.oos_start`
 
-CTVA, HON and SCCO have ex dates in the sealed span. The check reads a one-day return, so it is not computed for them
-until the lead rules that this read is not a look.
+CTVA, HON and SCCO have ex dates in the sealed span (from 2025-12-24). Their prices are not read: each is recorded
+with no value, reason `sealed span`, which breaks its series. They are valued when that span is opened (lead ruling
+2027-01-01).
+
+On past dates the check is a data repair on events named in advance, tied to no feature, and is not a look. The ledger
+records the number of events read when the load lands.

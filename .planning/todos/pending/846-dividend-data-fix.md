@@ -147,6 +147,18 @@ main case (check the glossary first).
 7. Stock dividends (87): loaded as splits, volume included; show on three names that price and volume then join.
 CTVA, HON and SCCO go in the same load if they qualify by the same rules, no exceptions by name.
 
+### Storage and reader rulings, 2027-01-01 (they replace the action type above)
+
+- Distributions live in `distribution_event` (migration 718, append-only, supersede and void), not in
+  `corporate_action`. A type there holds only while every reader filters it, and five read the base table:
+  `universe_membership_writer._STALE_SPLITS_SQL` and `ops_member_history_audit._STALE_SQL` (canonical would read as
+  stale), the `bar_derivation` revision waiver (an operator row would waive a vendor revision, silently),
+  `ops_massive_split_audit._ACTIONS_SQL` and `ops_split_calendar_audit._EXISTING_SQL`.
+- The value rule, the when-issued case, the double-count rule and the sealed span are in
+  `docs/plans/2027-01-01-distribution-in-kind-value-rule.md`.
+- Landing: table and migration after landing 2 and 851. The reader changes the research closure: `tools/gate.py`, one
+  independent review, never between the definition and the run of a real-return measurement; ask the lead first.
+
 Old text: `git show fe1ec86f3:.planning/todos/pending/516-spin-off-action-type-as-a-research-layer-distribution.md`.
 
 ## From 842: stale quarantine flags drop good daily bars

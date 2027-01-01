@@ -52,6 +52,10 @@ _WRITE_TARGET = re.compile(
 # data is permanent; a table written here and read by another surface). Each needs a reason.
 # Empty on 2026-10-06: every raw market data table has a reader today.
 _KEEP_TABLES: dict[str, str] = {
+    "distribution_event": (
+        "distributions in kind (todo 516, migration 718); its reader changes the research "
+        "closure and lands separately with the lead's approval. Remove this entry with it"
+    ),
     "concept_annotation": (
         "UCR knowledge layer (docs/foundation/unified-concept-registry.md): research records "
         "nothing gates on; todo 571 backs them up"
