@@ -24,7 +24,10 @@ York; only minutes with a trade have a row. ``t_<day>.parquet`` holds, per ``tic
 ``a_<day>.parquet`` holds every opening, closing, reopening and cross print and the official open and close prices, all
 columns as text. Before 2013-12 the tape carries no odd lots, and before about 2006 no off-exchange code: zero there is
 not a measurement; nor is ``late_shares`` on a day whose file has no participant time. Trades outside the 16 hours are only
-counted, in the manifest. Corrections follow the tape's codes: 0, 1 and 2 stand, the rest are cancelled or duplicate records.
+counted, in the manifest. Corrections: a cancelled or wrong trade (7, 8)
+and its notice (10, 11) count nowhere. A corrected trade counts once, in ``shares``, from its corrected record (12), which carries the
+time of the correction and so no price; its first version (1) does not count. The vendor's day bar leaves both out, and in old
+years prior-reference prints (22) too, so its volume is a little lower there.
 
     massive_trade_summary_extract extract --data-root <checkout> --day 2026-04-15
     massive_trade_summary_extract check --data-root <checkout> --day 2026-04-15    # from the full file, by another route
@@ -62,7 +65,9 @@ OPEN_MINUTE = 330  # 09:30, counted from 04:00
 NOT_VOLUME = frozenset((15, 16, 38, *range(201, 208)))
 NOT_PRICED = NOT_VOLUME | {2, 5, 7, 10, 13, 20, 21, 22, 29, 30, 31, 32, 33, 52, 53}
 AUCTION = frozenset((8, 9, 15, 16, 17, 18, 19, 25, 28, 38, 55))
-STANDING = (0, 1, 2)
+RECIPE = 2  # raise when a column changes meaning: a summary of another recipe is not a checked one
+STANDING = (0, 12)
+ORIGINAL = 0  # the only record whose price is of its own minute
 SWEEP = frozenset((14,))
 LATE_NS = 10 * quotes.SECOND
 AT_MID = 1e-6  # dollars: a mid of two prices is not exact in floating point
@@ -113,7 +118,7 @@ def name_rows(
     off = c["exchange"][counts] == OFF_EXCHANGE
     conditions, sent = c["conditions"][counts], c["participant_timestamp"][counts]
     late = (sent > 0) & (c["sip_timestamp"][counts] - sent > LATE_NS)
-    current = ~_flags(conditions, NOT_PRICED)
+    current = ~_flags(conditions, NOT_PRICED) & (c["correction"][counts] == ORIGINAL)
     priced = current & ~late
     sided = priced & ~_flags(conditions, AUCTION)
     sweep = _flags(conditions, SWEEP)
@@ -248,32 +253,36 @@ _NO_QUOTES = {"sip_timestamp": np.zeros(0, "int64"), "bid_price": np.zeros(0), "
 
 
 class QuoteSide:
-    """The quotes of each traded name in turn. `order` is the quote file's tickers in file order, from its spread
-    extract: the vendor's sort differs between years, but both files of a day must share it."""
+    """The quotes of each traded name. `order` is the quote file's tickers in file order, from its spread extract. The two
+    files of a day may sort differently (trade files put AAp before AAA, quote files after AAZ), so the quotes of a name
+    passed on the way to another are kept until its trades come."""
 
     def __init__(
         self, names: Iterator[tuple[str, dict[str, np.ndarray]]], order: list[str]
     ) -> None:
         self._names, self._order, self._at = names, order, -1
         self._place = {ticker: i for i, ticker in enumerate(order)}
-        self._held: dict[str, np.ndarray] = {}
+        self._kept: dict[str, dict[str, np.ndarray]] = {}
 
-    def _next(self) -> None:
+    def _next(self) -> dict[str, np.ndarray]:
         name, held = next(self._names, ("", {}))
         self._at += 1
         if self._at >= len(self._order) or name != self._order[self._at]:
             raise ValueError(f"{name!r}: the quote file's names are not those of its extract")
-        self._held = held
+        return held
 
     def of(self, ticker: str) -> dict[str, np.ndarray]:
         place = self._place.get(ticker)
         if place is None:
             return _NO_QUOTES
         if place <= self._at:
-            raise ValueError(f"{ticker}: the trade and quote files are not in one order")
-        while self._at < place:
-            self._next()
-        return self._held
+            if ticker not in self._kept:
+                raise ValueError(f"{ticker}: its quotes were asked for twice")
+            return self._kept.pop(ticker)
+        while self._at < place - 1:
+            held = self._next()
+            self._kept[self._order[self._at]] = {k: held[k] for k in _NO_QUOTES}
+        return self._next()
 
     def finish(self) -> None:
         """Read to the end, so a damaged file is seen."""
@@ -343,7 +352,7 @@ def extract(data_root: Path, day: dt.date, large: float, block: float, min_free_
     )  # fmt: skip
     out.mkdir(parents=True, exist_ok=True)
     auction = pl.from_arrow(pa.concat_tables(prints))
-    line = {"day": str(day), "source_sha256": sha, "rows": rows, "names": names, "rows_outside": outside,
+    line = {"day": str(day), "source_sha256": sha, "rows": rows, "names": names, "rows_outside": outside, "recipe": RECIPE,
             "minutes": len(frame), "prints": len(auction), "large_shares": large, "block_dollars": block,
             "quotes": held is not None, "quotes_sha256": held[1] if held else None,
             "shares": float(frame["shares"].sum())}  # fmt: skip
@@ -403,7 +412,7 @@ def block_summary(rows: pl.DataFrame, open_ns: int, large: float, block: float) 
         .with_columns(pl.col("ticker").rle_id().alias("run"))
         .sort("run", "sip_timestamp", maintain_order=True)
         .with_columns(
-            pl.col("ticker").rle_id().alias("place"), (size * price).alias("value"), has(NOT_PRICED).not_().alias("current"),
+            pl.col("ticker").rle_id().alias("place"), (size * price).alias("value"), (has(NOT_PRICED).not_() & (pl.col("correction") == ORIGINAL)).alias("current"),
             ((pl.col("participant_timestamp") > 0)
              & (pl.col("sip_timestamp") - pl.col("participant_timestamp") > LATE_NS)).alias("late"),
             has(AUCTION).alias("auction"), has(SWEEP).alias("sweep"),
@@ -492,7 +501,7 @@ def quote_columns(
     ]
     sent = pl.col("participant_timestamp")
     f = (
-        f.filter(pl.col("correction").is_in(STANDING) & pl.col("conditions").is_in(allowed)
+        f.filter((pl.col("correction") == ORIGINAL) & pl.col("conditions").is_in(allowed)
                  & pl.col("minute").is_between(0, MINUTES - 1)
                  & ~((sent > 0) & (pl.col("sip_timestamp") - sent > LATE_NS)))
         .sort("sip_timestamp", maintain_order=True)
@@ -550,7 +559,7 @@ def files(data_root: Path, day: str) -> dict[str, Path]:
 def unchecked(data_root: Path, key: str, source_sha256: str, checks: dict[str, dict]) -> str | None:
     """Why the summary of a full trade day does not stand for it yet, or None."""
     passed = checks.get(f"{key}#summary")
-    if passed is None or passed["source_sha256"] != source_sha256:
+    if passed is None or passed["source_sha256"] != source_sha256 or passed.get("recipe") != RECIPE:
         return "no passed check of its summary"
     want = {"t": passed["extract_sha256"], "a": passed["prints_sha256"]}
     for kind, path in files(data_root, key.rsplit("/", 1)[1].split(".")[0]).items():
@@ -563,6 +572,8 @@ def check(data_root: Path, day: dt.date, min_free_gib: float) -> None:
     out = data_root / OUT
     record = quotes.records(out)[str(day)]
     paths = files(data_root, str(day))
+    if record.get("recipe") != RECIPE:
+        raise SystemExit(f"{day}: summarised by another recipe, extract it again")
     if any(md.sha256_file(p) != record[f"{k}_sha256"] for k, p in paths.items()):
         raise SystemExit(f"{day}: a summary file is not the recorded one")
     held, prints = pl.read_parquet(paths["t"]), pl.read_parquet(paths["a"])
@@ -594,7 +605,11 @@ def check(data_root: Path, day: dt.date, min_free_gib: float) -> None:
         checks.write(
             json.dumps(
                 line
-                | {"prints_sha256": record["a_sha256"], "quotes_sha256": record["quotes_sha256"]}
+                | {
+                    "prints_sha256": record["a_sha256"],
+                    "quotes_sha256": record["quotes_sha256"],
+                    "recipe": RECIPE,
+                }
             )
             + "\n"
         )

@@ -159,7 +159,8 @@ def _quote_day(massive, names=2, checked=2, signed=True):
         trades = quotes.check_record(
             f"{KEY}#summary", md.sha256_file(_source(massive)), sha256, 1, 1
         )
-        trades |= {"prints_sha256": sha256, "quotes_sha256": record["sha256"] if signed else None}
+        trades |= {"prints_sha256": sha256, "quotes_sha256": record["sha256"] if signed else None,
+                   "recipe": summary.RECIPE}  # fmt: skip
         (massive / quotes.CHECKS).write_text(json.dumps(line) + "\n" + json.dumps(trades) + "\n")
     return source, extract
 
