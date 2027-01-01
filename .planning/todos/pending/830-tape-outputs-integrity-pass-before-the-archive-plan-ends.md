@@ -44,7 +44,24 @@ restore a file.
 
 Recompression (todo 827) is not a copy.
 
+## Extracts, then the full days go
+
+Owner 2026-12-31 ("ticks yes", told it is permanent): the full-day files are deleted once checked extracts are kept. Lead
+2026-12-31: the quote days go once all 33 pass, then the trade days once all 93 pass. Narrow and wide window files and the
+standby's partial files are not covered. Runs as one heavy job, before the `--hash` pass.
+
+- [ ] Quote days: `massive_quote_spread_extract extract` and `check` for 33 days, `verify`, then
+      `massive_tape_retire delete --family quotes_v1 --expect 33`.
+- [ ] Trade days: `massive_tape_retire cut` and `check` for 93 days, then `delete --family trades_v1 --expect 93`.
+- [ ] Record the space freed here and in 827, and correct the exposure paragraph above.
+
+Kept for every name of a quote day: spread, mid, quote sizes and seconds of invalid quotes by minute. Gone for good: single
+quotes, quotes outside 09:30 to 16:00 New York, and trades outside the open and close windows on those days.
+
 ## Capture facts
+
+The window filter compared times as doubles until 2027-01-01, so in the files captured before then a trade within 256 ns
+of a window edge can be on the wrong side. They are not captured again (lead 2026-12-31). Files cut later are exact.
 
 Windows are open-1 to open+46 and close-46 to close+15 minutes, in `data/massive/tapes_windows_46`. The narrow `tapes_windows`
 directory goes only after every day's wide copy is verified to contain it and the owner says yes (827).
