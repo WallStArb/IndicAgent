@@ -4249,10 +4249,13 @@ What changes:
 - **The last check (after the final rerun of the 1d member verdicts, before the counted run).** An "exceeds" there is as
   final as any other, with E17 and Part C already spent: the counted run does not start, no look is charged, their records
   stay as records, the route below applies, and it is not argued again from what was already spent.
-- **Route after an "exceeds"** (26c leaves it to the owner; chosen before any verdict): [BLANK: owner's ruling, retire
-  this version, or one certificate with static cells at twice today's (static sd 0.076, market mean 0.08), declared by its
-  own entry, with one check of the book against those values by a script pinned there, before the hold-lift ask, and no
-  third rung]. The "exceeds" against 0.038 and 0.04 stays on record and is never retaken.
+- **Route after an "exceeds"** (26c leaves it to the owner; chosen before any verdict). Owner, typed in the lead window
+  2027-01-01 09:57 EST, exact: "retry yes if that is aligned with my wanting to find edge". The lead ruled that it is, so
+  the answer stands as yes (the question `retry`). The route: one certificate with static cells at twice today's (static
+  sd 0.076, market mean 0.08), declared by its own entry, with the batteries its hashes move and one check of the book
+  against those values by a script pinned there, before the hold-lift ask. If that certificate fails, or the book exceeds
+  it, the version is retired; there is no third rung. The "exceeds" against 0.038 and 0.04 stays on record and is never
+  retaken.
 - **Script.** `logs/lead/442-static-full-1231.py`, sha256
   `589cbeca263a69e791cbed7556cad76fcef63c82e8e3a1bd40559d95f9c7516b`. It runs from its own clean detached worktree at the
   battery head, not the one the rehearsal ran in, whose untracked record makes it refuse. The check mode does what 26c's
