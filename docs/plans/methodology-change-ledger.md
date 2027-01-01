@@ -4185,4 +4185,31 @@ columns, missing values and time order only. No spread was computed on any histo
 Limits. Two days a year show a level and its range, not an average. The calm and stressed days are the year's extremes, not typical
 days. Dollar-volume buckets are nominal, so a bucket holds larger names in early years. Quotes before about 2017 are stamped in milliseconds.
 
+The days, from the picker's one run on 2027-01-01 at commit 87d190514 (output sha256 00912a967d350a9029218124e5c3419fdec253a3aad0b6b3195c97c309e9d001):
+
+| Year | Calm | Stressed |
+|---|---|---|
+| 2004 | 2004-12-31 | 2004-03-29 |
+| 2005 | 2005-06-22 | 2005-05-11 |
+| 2006 | 2006-11-02 | 2006-06-15 |
+| 2007 | 2007-02-26 | 2007-11-28 |
+| 2008 | 2008-05-19 | 2008-10-28 |
+| 2009 | 2009-12-31 | 2009-03-23 |
+| 2010 | 2010-12-31 | 2010-06-04 |
+| 2011 | 2011-01-03 | 2011-08-30 |
+| 2012 | 2012-09-05 | 2012-06-29 |
+| 2013 | 2013-08-13 | 2013-06-27 |
+| 2014 | 2014-12-05 | 2014-10-23 |
+| 2015 | 2015-03-05 | 2015-09-18 |
+| 2016 | 2016-09-07 | 2016-02-05 |
+| 2017 | 2017-10-20 | 2017-09-06 |
+| 2018 | 2018-01-02 | 2018-12-26 |
+| 2019 | 2019-11-19 | 2019-01-04 |
+| 2020 | 2020-01-08 | 2020-04-06 |
+| 2021 | 2021-11-18 | 2021-12-27 |
+| 2022 | 2022-01-27 | 2022-05-18 |
+| 2023 | 2023-12-14 | 2023-01-11 |
+| 2024 | 2024-07-09 | 2024-08-15 |
+| 2025 | 2025-10-06 | 2025-04-24 |
+
 Looks charged: none.
