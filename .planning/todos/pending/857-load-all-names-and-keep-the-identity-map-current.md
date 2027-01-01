@@ -119,8 +119,8 @@ The minute files are read once. That pass writes raw 5m for every remaining name
 the database, never re-read from files (owner, STATE "Load all names").
 
 - [ ] One pass over the minute files for every placed name and year with no raw 5m, members included, 2026 to date too.
-  Full-year query 2003-2025: 19,315 names never in a universe month, 89,199 name-years; 2026 is not counted yet. None is on
-  the 442 study grid. Lists: `logs/lead/price-table-1230/supplement_name_years.csv`. It runs `--raw-only`, which today takes
+  Full-year query 2003-2025: 19,315 names never in a universe month, 89,199 name-years; 2026 is not counted yet. None of
+  those 19,315 is on the 442 study grid. Lists: `logs/lead/price-table-1230/supplement_name_years.csv`. It runs `--raw-only`, which today takes
   only names with a membership row, so that gate is widened. The files are on disk (5,864 sessions, 2003-09-10 to
   2026-12-30, names and sizes match the manifest; sha256 not rehashed), so this does not depend on the vendor plan. Disk is not
   measured: 3ad58d sizes raw and canonical on both hosts first, and the load does not start without room.
@@ -133,8 +133,8 @@ the database, never re-read from files (owner, STATE "Load all names").
 - [ ] Completeness check, every name and year. `slot_coverage` (`services/bar_integrity_intraday.py`) judges only the months a
   name is in `tier_5m`, and the scrub judges only bars that exist, so neither could show this gap.
   - Raw: start from the files. For each (ticker, session), compare the 5-minute slots that traded with the raw Massive 5m
-    rows of the security holding the ticker that day. Each slot is loaded, explained (no span, excluded by list, outside the hours
-    the loader keeps) or missing, with no remainder. A held name still loads raw, so a hold explains nothing here.
+    rows of the security holding the ticker that day. Each slot is loaded, explained (no span, excluded by list, outside the NYSE
+    regular session, which the loader drops) or missing, with no remainder. A held name still loads raw, so a hold explains nothing here.
   - Canonical: for each (name, session), 5m against raw 5m in the regular session, and 15m and 1h against the edges that
     5m implies. A hold is a written reason here.
   - Extend `scripts/ops/bars/ops_unloaded_days.py` if it fits: it compares canonical 1d by day and exits 1 on unexplained
