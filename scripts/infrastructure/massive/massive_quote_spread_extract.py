@@ -9,13 +9,17 @@ every ticker of the day:
 - ``tick``, ``NUM``, ``DEN``: spread x seconds and valid seconds by 5-minute slot, the arrays
   ``window_spread_table.py`` reads, equal to the last bit to what the sampled reader writes;
 - ``NUM_1M``, ``DEN_1M``: the same by minute;
-- ``BID_SIZE_1M``, ``ASK_SIZE_1M``: quoted size x seconds over the same valid quotes, as the vendor gives it.
+- ``MID_1M``, ``BID_SIZE_1M``, ``ASK_SIZE_1M``: mid and quoted sizes x seconds over the same valid quotes, sizes as
+  the vendor gives them;
+- ``LOCKED_1M``, ``CROSSED_1M``, ``WIDE_1M`` (over the limit), ``ONE_SIDED_1M``: seconds an invalid quote stood.
+
+Gone with the day file: single quotes, and every quote outside 09:30 to 16:00.
 
 A day whose tickers are not contiguous fails: the reader takes each quote to stand until the next
 row of its name.
 
     massive_quote_spread_extract extract --data-root <checkout> --day 2026-04-15
-    massive_quote_spread_extract check --data-root <checkout> --day 2026-04-15   # against the sampled reader, from the full file
+    massive_quote_spread_extract check --data-root <checkout> --day 2026-04-15   # every name again, from the full file
     massive_quote_spread_extract verify --data-root <checkout>                   # every file's sha256
 """
 
@@ -24,6 +28,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import os
 import subprocess
 import sys
 from collections.abc import Iterator
@@ -31,6 +36,9 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import pyarrow as pa
+import pyarrow.compute as pc
+import pyarrow.csv as pacsv
 
 from scripts.infrastructure.massive import massive_download as md
 from scripts.research import quote_half_spread as reader
@@ -42,7 +50,11 @@ CHECKS = "tape_extracts/checks.jsonl"  # under data/massive; read by massive_tap
 SECOND = 10**9
 DAY_SECONDS = reader.SLOTS * reader.SLOT_NS // SECOND
 MAX_NAMES = 20_000
-SIZES = ("BID_SIZE_1M", "ASK_SIZE_1M")
+MINUTES = DAY_SECONDS // 60
+PRICES = ("bid_price", "ask_price", "bid_size", "ask_size")
+COLUMNS = ("sip_timestamp", *PRICES)
+INVALID = ("LOCKED_1M", "CROSSED_1M", "WIDE_1M", "ONE_SIDED_1M")
+MINUTE_FIELDS = ("NUM_1M", "DEN_1M", "MID_1M", "BID_SIZE_1M", "ASK_SIZE_1M", *INVALID)
 
 
 class Grid:
@@ -76,7 +88,7 @@ class DaySpread:
         self._last: pd.DataFrame | None = None
         self._index: dict[str, int] = {}
         self.five = Grid(300, ("NUM", "DEN"))
-        self.minute = Grid(60, ("NUM_1M", "DEN_1M", *SIZES))
+        self.minute = Grid(60, MINUTE_FIELDS)
 
     def _codes(self, ticker: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """(each row's name index, whether it is its name's last row here)."""
@@ -111,7 +123,15 @@ class DaySpread:
         valid &= half <= reader.MAX_HALF_SPREAD_BP
         start = np.clip(at, self._open, self._close) - self._open
         end = np.clip(end, self._open, self._close) - self._open
-        use = np.nonzero(((end > start) & valid)[keep])[0]
+        stood = (end > start)[keep]
+        bad = np.nonzero(stood & ~valid[keep])[0]
+        if len(bad):
+            b, a = bid[bad], ask[bad]
+            two = (b > 0) & (a > 0)
+            why = (two & (a == b), two & (a < b), two & (a > b), ~two)
+            self.minute.add(name[bad], start[bad], end[bad],
+                            {f: w * 1.0 for f, w in zip(INVALID, why, strict=True)})  # fmt: skip
+        use = np.nonzero(stood & valid[keep])[0]
         sizes = [rows[c].to_numpy(dtype="float64")[use] for c in ("bid_size", "ask_size")]
         if not all(np.isfinite(s).all() for s in sizes):
             raise ValueError("a valid quote has no size")
@@ -119,7 +139,8 @@ class DaySpread:
         self.five.add(name, start, end, {"NUM": half, "DEN": None})
         self.minute.add(
             name, start, end,
-            {"NUM_1M": half, "DEN_1M": None, **dict(zip(SIZES, sizes, strict=True))},
+            {"NUM_1M": half, "DEN_1M": None, "MID_1M": mid2[use] / 2,
+             "BID_SIZE_1M": sizes[0], "ASK_SIZE_1M": sizes[1]},
         )  # fmt: skip
 
     def finish(self) -> dict[str, np.ndarray]:
@@ -134,14 +155,13 @@ class DaySpread:
 
 def _chunks(source: Path) -> Iterator[pd.DataFrame]:
     """The day file's rows, parsed as the sampled reader parses them. Fails on a truncated gzip."""
-    prices = ("ask_price", "bid_price", "ask_size", "bid_size")
     with subprocess.Popen(["pigz", "-dc", str(source)], stdout=subprocess.PIPE) as unzip:
         yield from pd.read_csv(
             unzip.stdout,
-            usecols=["ticker", *prices, "sip_timestamp"],
-            dtype={"ticker": "str", **dict.fromkeys(prices, "float64"), "sip_timestamp": "int64"},
+            usecols=["ticker", *COLUMNS],
+            dtype={"ticker": "str", **dict.fromkeys(PRICES, "float64"), "sip_timestamp": "int64"},
             keep_default_na=False,
-            na_values=dict.fromkeys(prices, [""]),
+            na_values=dict.fromkeys(PRICES, [""]),
             chunksize=reader.CHUNK_ROWS,
         )
         if unzip.wait():
@@ -192,6 +212,8 @@ def extract(data_root: Path, day: dt.date, min_free_gib: float) -> None:
     with np.load(part, allow_pickle=False) as again:
         if any(not np.array_equal(again[k], v) for k, v in arrays.items()):
             raise RuntimeError(f"{part}: does not read back as written")
+    with part.open("rb") as written:
+        os.fsync(written.fileno())
     part.replace(path)
     line = {
         "day": str(day), "source_sha256": source_sha256, "source_bytes": source.stat().st_size,
@@ -203,56 +225,138 @@ def extract(data_root: Path, day: dt.date, min_free_gib: float) -> None:
     print(f"extracted {day}: {rows} rows, {line['names']} names, {line['bytes'] / 2**20:.0f} MiB")
 
 
-def check_record(key: str, source_sha256: str, extract_sha256: str, rows: int) -> dict:
+def check_record(key: str, source_sha256: str, extract_sha256: str, rows: int, names: int) -> dict:
     return {
         "key": key, "source_sha256": source_sha256, "extract_sha256": extract_sha256, "rows": rows,
+        "names": names,
         "checked_at": format_iso_ts(dt.datetime.now(dt.UTC)),
     }  # fmt: skip
 
 
-def check(data_root: Path, day: dt.date, sample: Path, keep: Path | None) -> None:
-    """The sampled reader over the full file must give the same bits as the extract. ``keep`` takes
-    the reader's own output, in the form window_spread_table.py reads."""
-    key = "spring" if day < dt.date(2026, 9, 1) else "nov"
-    names = json.loads(sample.read_text())[key]["read"]
-    sums = reader.SlotSums(names, _open_ns(day))
-    rows = 0
-    for chunk in _chunks(_source(data_root, day)):
-        rows += len(chunk)
-        sums.add(
-            chunk.ticker.to_numpy(dtype=str), chunk.sip_timestamp.to_numpy(),
-            chunk.bid_price.to_numpy(), chunk.ask_price.to_numpy(),
+def minute_sums(
+    at: np.ndarray, bid, ask, bid_size, ask_size, open_ns: int
+) -> dict[str, np.ndarray]:
+    """One name's minute arrays by another route than the extract's: each field's running total at
+    every minute edge, then differences. Rows out of time order are summed minute by minute."""
+    edges = np.arange(MINUTES + 1) * 60.0
+    close_ns = open_ns + DAY_SECONDS * SECOND
+    start = (np.clip(at, open_ns, close_ns) - open_ns) / 1e9
+    end = (np.clip(np.append(at[1:], close_ns), open_ns, close_ns) - open_ns) / 1e9
+    two = (bid > 0) & (ask > 0)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        half = (ask - bid) / (ask + bid) * 1e4
+    ok = two & (ask > bid) & (half <= reader.MAX_HALF_SPREAD_BP)
+    values = {
+        "NUM_1M": np.where(ok, half, 0.0),
+        "DEN_1M": ok * 1.0,
+        "MID_1M": np.where(ok, (ask + bid) / 2, 0.0),
+        "BID_SIZE_1M": np.where(ok, bid_size, 0.0),
+        "ASK_SIZE_1M": np.where(ok, ask_size, 0.0),
+        "LOCKED_1M": (two & (ask == bid)) * 1.0,
+        "CROSSED_1M": (two & (ask < bid)) * 1.0,
+        "WIDE_1M": (two & (ask > bid) & ~ok) * 1.0,
+        "ONE_SIDED_1M": ~two * 1.0,
+    }
+    if (np.diff(at) < 0).any():
+        lo = np.maximum(start[:, None], edges[None, :-1])
+        held = np.clip(np.minimum(end[:, None], edges[None, 1:]) - lo, 0.0, None)
+        return {f: v @ held for f, v in values.items()}
+    row = np.searchsorted(start, edges, side="right") - 1  # the quote standing at each edge
+    into = np.where(row >= 0, edges - start[row], 0.0)
+    out = {}
+    for field, value in values.items():
+        before = np.concatenate([[0.0], np.cumsum(value * (end - start))])
+        total = np.where(row >= 0, before[row] + value[row] * into, 0.0)
+        out[field] = np.diff(total)
+    return out
+
+
+def _names(source: Path) -> Iterator[tuple[str, dict[str, np.ndarray]]]:
+    """(ticker, its columns) of the day file, by pyarrow: not the parser the extract used."""
+    with subprocess.Popen(["pigz", "-dc", str(source)], stdout=subprocess.PIPE) as unzip:
+        batches = pacsv.open_csv(
+            unzip.stdout,
+            read_options=pacsv.ReadOptions(block_size=1 << 26),
+            convert_options=pacsv.ConvertOptions(
+                include_columns=["ticker", *COLUMNS],
+                column_types={"ticker": pa.string(), "sip_timestamp": pa.int64(),
+                              **dict.fromkeys(PRICES, pa.float64())},
+                null_values=[""],
+                strings_can_be_null=False,
+            ),
         )  # fmt: skip
-    sums.finish()
-    with np.load(data_root / OUT / f"q_{day}.npz", allow_pickle=False) as held:
-        index = {name: i for i, name in enumerate(held["tick"].tolist())}
-        five = {"NUM": held["NUM"], "DEN": held["DEN"]}
-        minute = {"NUM": held["NUM_1M"], "DEN": held["DEN_1M"]}
-        held_rows = int(held["rows"])
-    if rows != held_rows:
-        raise SystemExit(f"{day}: {rows} rows in the file, {held_rows} in the extract")
-    present = [i for i, name in enumerate(names) if name in index]
-    absent = [i for i, name in enumerate(names) if name not in index]
-    at = [index[names[i]] for i in present]
-    for field, want in (("NUM", sums.weighted), ("DEN", sums.seconds)):
-        if not np.array_equal(five[field][at], want[present]) or want[absent].any():
-            raise SystemExit(f"{day}: {field} differs from the sampled reader")
-        by_minute = minute[field].reshape(len(index), reader.SLOTS, 5).sum(axis=2)
-        if not np.allclose(by_minute, five[field], rtol=1e-9, atol=1e-6):
-            raise SystemExit(f"{day}: {field} by minute does not add up to its 5-minute slots")
+        name, parts = None, []
+        for batch in batches:
+            runs = pc.run_end_encode(batch["ticker"])
+            begin = 0
+            for value, stop in zip(runs.values.to_pylist(), runs.run_ends.to_pylist(), strict=True):
+                if value != name:
+                    if parts:
+                        yield name, _joined(parts)
+                    name, parts = value, []
+                parts.append(batch.slice(begin, stop - begin))
+                begin = stop
+        if parts:
+            yield name, _joined(parts)
+        if unzip.wait():
+            raise RuntimeError(f"{source}: pigz exited {unzip.returncode}")
+
+
+def _joined(parts: list[pa.RecordBatch]) -> dict[str, np.ndarray]:
+    table = pa.Table.from_batches(parts)
+    return {c: table[c].to_numpy() for c in COLUMNS}
+
+
+def compare(extract: dict[str, np.ndarray], names, open_ns: int) -> tuple[int, int]:
+    """(names, rows) of the day, every name's every array recomputed and compared; raises on any
+    difference. NUM and DEN are compared with the sampled reader itself, to the last bit."""
+    index = {name: i for i, name in enumerate(extract["tick"].tolist())}
+    seen: set[str] = set()
+    rows = 0
+    for name, c in names:
+        if name in seen or name not in index:
+            raise ValueError(f"{name}: twice in the day file, or not in the extract")
+        seen.add(name)
+        rows += len(c["sip_timestamp"])
+        at = index[name]
+        one = reader.SlotSums([name], open_ns)
+        one.add(
+            np.full(len(c["sip_timestamp"]), name),
+            c["sip_timestamp"],
+            c["bid_price"],
+            c["ask_price"],
+        )
+        one.finish()
+        for field, want in (("NUM", one.weighted[0]), ("DEN", one.seconds[0])):
+            if not np.array_equal(extract[field][at], want):
+                raise ValueError(f"{name}: {field} differs from the sampled reader")
+        minutes = minute_sums(*(c[k] for k in COLUMNS), open_ns)
+        if set(minutes) != set(MINUTE_FIELDS):
+            raise ValueError("the check does not cover every minute array")
+        for field, want in minutes.items():
+            # a running total carries its own rounding, in proportion to the day's total
+            atol = 1e-9 * max(1.0, float(np.abs(want).sum()))
+            if not np.allclose(extract[field][at], want, rtol=1e-9, atol=atol):
+                raise ValueError(f"{name}: {field} differs from its second computation")
+    if not seen or seen != set(index):
+        raise ValueError(f"{len(seen)} names in the day file, {len(index)} in the extract")
+    return len(seen), rows
+
+
+def check(data_root: Path, day: dt.date) -> None:
+    """Recompute every name from the full file and compare; then record that it passed."""
     path, record = data_root / OUT / f"q_{day}.npz", records(data_root / OUT)[str(day)]
     if md.sha256_file(path) != record["sha256"]:
         raise SystemExit(f"{path} is not the recorded extract")
-    if keep:
-        keep.mkdir(parents=True, exist_ok=True)
-        np.savez(
-            keep / f"q_{day}.npz",
-            tick=np.array(names), NUM=sums.weighted, DEN=sums.seconds, rows=rows,
-        )  # fmt: skip
+    with np.load(path, allow_pickle=False) as held:
+        extract = {k: held[k] for k in held.files}
+    names, rows = compare(extract, _names(_source(data_root, day)), _open_ns(day))
+    if rows != int(extract["rows"]):
+        raise SystemExit(f"{day}: {rows} rows in the file, {int(extract['rows'])} in the extract")
+    line = check_record(_key(day), record["source_sha256"], record["sha256"], rows, names)
     with (data_root / "data/massive" / CHECKS).open("a") as checks:
-        line = check_record(_key(day), record["source_sha256"], record["sha256"], rows)
         checks.write(json.dumps(line) + "\n")
-    print(f"checked {day}: {rows} rows, {len(present)} names equal to the last bit")
+    print(f"checked {day}: {rows} rows, all {names} names equal")
 
 
 def verify(data_root: Path) -> int:
@@ -272,8 +376,6 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("mode", choices=("extract", "check", "verify"))
     parser.add_argument("--data-root", type=Path, required=True, help="the checkout holding data/")
     parser.add_argument("--day", type=dt.date.fromisoformat)
-    parser.add_argument("--sample", type=Path, help="qsample.json of the sampled reader")
-    parser.add_argument("--keep", type=Path, help="with check: where the reader's output is kept")
     parser.add_argument("--min-free-gib", type=float, default=12.0)
     args = parser.parse_args(argv)
     if args.mode == "verify":
@@ -283,8 +385,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.mode == "extract":
         extract(args.data_root, args.day, args.min_free_gib)
     else:
-        sample = args.sample or args.data_root / "data/quote_spread_20261231/qsample.json"
-        check(args.data_root, args.day, sample, args.keep)
+        check(args.data_root, args.day)
     return 0
 
 

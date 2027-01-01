@@ -5,14 +5,15 @@ the open and close windows that ``tapes_windows_46`` holds for the other session
 
     massive_tape_retire cut --data-root <checkout> --days 2025-09-29,...     # windows of a held trade day
     massive_tape_retire check --data-root <checkout> --days 2025-09-29,...   # cut against the full file
-    massive_tape_retire list --data-root <checkout>                          # what may go, what may not and why
-    massive_tape_retire delete --data-root <checkout> --expect 126           # irreversible
+    massive_tape_retire list --data-root <checkout> --family quotes_v1       # what may go, what may not and why
+    massive_tape_retire delete --data-root <checkout> --family quotes_v1 --expect 33    # irreversible
 
 ``cut`` uses the window tool's own filter on the local file, after its sha256 matches the download
 record. ``check`` reads the full file again with another parser and compares every kept row, all
 columns. Both checks write one line to ``tape_extracts/checks.jsonl`` with the two sha256 values.
 ``delete`` takes only files whose newest check names the sha256 on the download record and that of the
-extract as it is on disk now; it deletes nothing unless all `--expect` full-day files pass. It records
+extract as it is on disk now; it deletes nothing unless
+all `--expect` full-day files of the family still held pass (the count left, after a stopped run). It records
 the deletion in the tape manifest first, so a stop in between leaves a file the integrity
 check reports and the next run removes.
 """
@@ -130,28 +131,35 @@ def check(massive: Path, day: date) -> None:
     if held["source_sha256"] != vendor["sha256"] or md.sha256_file(out) != held["sha256"]:
         raise RuntimeError(f"{day}: a sha256 differs from its manifest")
     _append(
-        massive / quotes.CHECKS, quotes.check_record(key, vendor["sha256"], held["sha256"], want[0])
+        massive / quotes.CHECKS,
+        quotes.check_record(key, vendor["sha256"], held["sha256"], want[0], held["names"]),
     )
     print(f"checked {day}: {want[0]} rows equal")
 
 
-def standing(massive: Path) -> tuple[list[dict], dict[str, str]]:
-    """(the recorded full days that may go, {key: why not} of the others still held)."""
+def standing(massive: Path, family: str) -> tuple[list[dict], dict[str, str]]:
+    """(the recorded full days of `family` that may go, {key: why not} of the others still held)."""
     checks, ready, held_back = newest(massive / quotes.CHECKS), [], {}
+    cuts = newest(massive / WINDOWS_DIR / "manifest.jsonl")
     for key, record in sorted(newest(massive / "tapes/manifest.jsonl").items()):
         source = _path(massive / "tapes", key)
+        if f"/{family}/" not in key:
+            continue
         if record.get("status") == DELETED and not source.exists():
             continue
         day, passed = source.name.split(".")[0], checks.get(key)
-        extract = (
-            massive.parent.parent / quotes.OUT / f"q_{day}.npz"
-            if f"/{windows.QUOTES}/" in key
-            else _path(massive / WINDOWS_DIR, key)
-        )
+        if family == windows.QUOTES:
+            out = massive.parent.parent / quotes.OUT
+            extract, names = out / f"q_{day}.npz", quotes.records(out).get(day, {}).get("names")
+        else:
+            extract = _path(massive / WINDOWS_DIR, key)
+            names = cuts.get(key, {}).get("names")
         if not source.is_file() or source.stat().st_size != record["size"]:
             held_back[key] = "the full file is missing or not its recorded size"
         elif passed is None or passed["source_sha256"] != record["sha256"]:
             held_back[key] = "no passed check of this file"
+        elif not names or passed["names"] != names:
+            held_back[key] = "the check did not cover every name"
         elif not extract.is_file() or md.sha256_file(extract) != passed["extract_sha256"]:
             held_back[key] = "the extract is not the one checked"
         else:
@@ -159,8 +167,8 @@ def standing(massive: Path) -> tuple[list[dict], dict[str, str]]:
     return ready, held_back
 
 
-def delete(massive: Path, expect: int) -> int:
-    ready, held_back = standing(massive)
+def delete(massive: Path, family: str, expect: int) -> int:
+    ready, held_back = standing(massive, family)
     if held_back or len(ready) != expect:
         print(f"nothing deleted: {len(ready)} may go, {expect} expected, {len(held_back)} may not")
         return 1
@@ -186,6 +194,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("mode", choices=("cut", "check", "list", "delete"))
     parser.add_argument("--data-root", type=Path, required=True, help="the checkout holding data/")
     parser.add_argument("--days", help="comma-separated YYYY-MM-DD full trade days")
+    parser.add_argument("--family", choices=tape.FAMILIES, help="with list and delete")
     parser.add_argument("--expect", type=int, help="how many files must be ready to delete")
     args = parser.parse_args(argv)
     massive = args.data_root / "data/massive"
@@ -195,11 +204,13 @@ def main(argv: list[str] | None = None) -> int:
         for text in args.days.split(","):
             (cut if args.mode == "cut" else check)(massive, date.fromisoformat(text))
         return 0
+    if not args.family:
+        parser.error(f"{args.mode} needs --family")
     if args.mode == "delete":
         if not args.expect:
             parser.error("delete needs --expect")
-        return delete(massive, args.expect)
-    ready, held_back = standing(massive)
+        return delete(massive, args.family, args.expect)
+    ready, held_back = standing(massive, args.family)
     print(f"{len(ready)} may go, {sum(r['size'] for r in ready) / 2**30:.1f} GiB")
     for key, why in held_back.items():
         print(f"KEEP {key}: {why}")

@@ -58,12 +58,16 @@ def test_cut_check_delete_and_the_session_stays_covered(massive):
     retire.cut(massive, DAY)
     kept = gzip.decompress(_extract(massive).read_bytes()).decode().splitlines()
     assert len(kept) == 1 + 2 * 4
-    assert retire.delete(massive, 1) == 1 and _source(massive).exists()  # not checked yet
+    assert (
+        retire.delete(massive, "trades_v1", 1) == 1 and _source(massive).exists()
+    )  # not checked yet
     retire.check(massive, DAY)
-    assert retire.delete(massive, 2) == 1 and _source(massive).exists()  # not the count expected
-    assert retire.delete(massive, 1) == 0 and not _source(massive).exists()
+    assert (
+        retire.delete(massive, "trades_v1", 2) == 1 and _source(massive).exists()
+    )  # not the count expected
+    assert retire.delete(massive, "trades_v1", 1) == 0 and not _source(massive).exists()
     assert _integrity(massive) == 0
-    assert retire.standing(massive) == ([], {})
+    assert retire.standing(massive, "trades_v1") == ([], {})
 
 
 @pytest.mark.parametrize("damage", ["row", "drop"])
@@ -75,15 +79,15 @@ def test_an_extract_that_is_not_the_full_files_windows_fails_the_check(massive, 
     out.write_bytes(gzip.compress(text.encode()))
     with pytest.raises(RuntimeError, match="not the extract"):
         retire.check(massive, DAY)
-    assert retire.delete(massive, 1) == 1 and _source(massive).exists()
+    assert retire.delete(massive, "trades_v1", 1) == 1 and _source(massive).exists()
 
 
 def test_an_extract_changed_after_its_check_keeps_the_full_file(massive):
     retire.cut(massive, DAY)
     retire.check(massive, DAY)
     _extract(massive).write_bytes(b"x")
-    assert retire.delete(massive, 1) == 1 and _source(massive).exists()
-    assert "not the one checked" in retire.standing(massive)[1][KEY]
+    assert retire.delete(massive, "trades_v1", 1) == 1 and _source(massive).exists()
+    assert "not the one checked" in retire.standing(massive, "trades_v1")[1][KEY]
 
 
 def test_a_stop_between_the_record_and_the_removal_is_reported_and_finished(massive, monkeypatch):
@@ -95,9 +99,9 @@ def test_a_stop_between_the_record_and_the_removal_is_reported_and_finished(mass
 
     with monkeypatch.context() as patch, pytest.raises(KeyboardInterrupt):
         patch.setattr(type(_source(massive)), "unlink", stop)
-        retire.delete(massive, 1)
+        retire.delete(massive, "trades_v1", 1)
     assert _integrity(massive) == 1  # the file left behind is unrecorded
-    assert retire.delete(massive, 1) == 0 and not _source(massive).exists()
+    assert retire.delete(massive, "trades_v1", 1) == 0 and not _source(massive).exists()
 
 
 def test_a_damaged_source_is_not_cut(massive):
@@ -106,17 +110,38 @@ def test_a_damaged_source_is_not_cut(massive):
         retire.cut(massive, DAY)
 
 
-def test_a_quote_day_needs_its_own_checked_extract(massive):
+def _quote_day(massive, names=2, checked=2):
     key = quotes._key(DAY)
     source = massive / "tapes" / key.removeprefix("us_stocks_sip/")
     source.parent.mkdir(parents=True)
     source.write_bytes(b"quotes")
     record = {"key": key, "fam": "quotes_v1", "size": 6, "sha256": md.sha256_file(source)}
-    (massive / "tapes/manifest.jsonl").write_text(json.dumps(record) + "\n")
-    assert retire.standing(massive)[1] == {key: "no passed check of this file"}
+    with (massive / "tapes/manifest.jsonl").open("a") as manifest:
+        manifest.write(json.dumps(record) + "\n")
     extract = massive / "tape_extracts/quote_spread" / f"q_{DAY}.npz"
     extract.parent.mkdir(parents=True)
     extract.write_bytes(b"npz")
-    line = quotes.check_record(key, record["sha256"], md.sha256_file(extract), 1)
-    (massive / quotes.CHECKS).write_text(json.dumps(line) + "\n")
-    assert [r["key"] for r in retire.standing(massive)[0]] == [key]
+    held = {"day": str(DAY), "names": names, "bytes": 3, "sha256": md.sha256_file(extract)}
+    (extract.parent / "manifest.jsonl").write_text(json.dumps(held) + "\n")
+    if checked is not None:
+        line = quotes.check_record(key, record["sha256"], held["sha256"], 1, checked)
+        (massive / quotes.CHECKS).write_text(json.dumps(line) + "\n")
+    return source, extract
+
+
+@pytest.mark.parametrize("checked", [None, 0, 1])
+def test_a_quote_day_without_a_check_of_every_name_stays(massive, checked):
+    source, _ = _quote_day(massive, checked=checked)
+    assert retire.delete(massive, "quotes_v1", 1) == 1 and source.exists()
+
+
+def test_quote_days_go_alone_and_their_extract_is_then_guarded(massive):
+    source, extract = _quote_day(massive)
+    assert retire.delete(massive, "quotes_v1", 1) == 0 and not source.exists()
+    assert _source(massive).exists()  # the unchecked trade day is another family
+    assert _integrity(massive) == 0
+    assert extract.name in (massive / "tape_sha256.txt").read_text()
+    extract.write_bytes(b"bad")
+    assert _integrity(massive) == 1
+    extract.unlink()
+    assert _integrity(massive) == 1

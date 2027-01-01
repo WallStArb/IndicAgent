@@ -1,5 +1,8 @@
 """The all-name extract gives the sampled reader's numbers to the last bit, however it is chunked."""
 
+import datetime as dt
+import json
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -67,3 +70,74 @@ def test_a_name_that_comes_back_later_fails():
     rows = _rows()
     with pytest.raises(ValueError, match="not together"):
         _extract(pd.concat([rows, rows[rows.ticker == "A"]], ignore_index=True), 500)
+
+
+def _day_file(rows: pd.DataFrame, root, day) -> None:
+    source = x._source(root, day)
+    source.parent.mkdir(parents=True)
+    rows.to_csv(source, index=False, compression="gzip")
+    record = {"key": x._key(day), "sha256": x.md.sha256_file(source)}
+    (root / "data/massive/tapes/manifest.jsonl").write_text(json.dumps(record) + "\n")
+
+
+@pytest.fixture
+def held(tmp_path, monkeypatch):
+    monkeypatch.setattr(x, "_open_ns", lambda day: OPEN)
+    day = dt.date(2026, 12, 3)
+    rows = _rows()
+    swap = rows.index[rows.ticker == "ZZZ"][700:702]  # out of time order, inside the day
+    rows.loc[swap] = rows.loc[swap[::-1]].to_numpy()
+    _day_file(rows.astype({"sip_timestamp": "int64"}), tmp_path, day)
+    x.extract(tmp_path, day, 0.0)
+    return tmp_path, day
+
+
+def _passed(root) -> bool:
+    return (root / "data/massive" / x.CHECKS).exists()
+
+
+def test_the_check_covers_every_name_and_records_how_many(held):
+    root, day = held
+    x.check(root, day)
+    (line,) = (root / "data/massive" / x.CHECKS).read_text().splitlines()
+    assert json.loads(line)["names"] == 4 and json.loads(line)["rows"] == 3101
+    assert x.verify(root) == 0
+
+
+@pytest.mark.parametrize("field", ["NUM", "DEN", *x.MINUTE_FIELDS])
+@pytest.mark.parametrize("damage", ["scaled", "reversed"])
+def test_any_array_changed_for_one_name_fails_the_check(held, field, damage):
+    root, day = held
+    path = root / x.OUT / f"q_{day}.npz"
+    with np.load(path) as z:
+        arrays = {k: z[k].copy() for k in z.files}
+    assert arrays[field][2].any()
+    arrays[field][2] = arrays[field][2] * 1.0001 if damage == "scaled" else arrays[field][2][::-1]
+    _rewrite(root, day, arrays)
+    with pytest.raises(ValueError, match="NA: "):
+        x.check(root, day)
+    assert not _passed(root)
+
+
+def test_a_missing_or_an_extra_name_fails_the_check(held):
+    root, day = held
+    with np.load(root / x.OUT / f"q_{day}.npz") as z:
+        whole = {k: z[k] for k in z.files}
+    keep = [0, 1, 3]
+    _rewrite(root, day, {k: v if k == "rows" else v[keep] for k, v in whole.items()})
+    with pytest.raises(ValueError, match="NA: "):
+        x.check(root, day)
+    extra = {k: v if k == "rows" else np.concatenate([v, v[:1]]) for k, v in whole.items()}
+    extra["tick"] = np.array([*whole["tick"], "GHOST"])
+    _rewrite(root, day, extra)
+    with pytest.raises(ValueError, match="4 names in the day file, 5"):
+        x.check(root, day)
+    assert not _passed(root)
+
+
+def _rewrite(root, day, arrays) -> None:
+    """An extract with a bug: wrong inside, its manifest line in order."""
+    path = root / x.OUT / f"q_{day}.npz"
+    np.savez_compressed(path, **arrays)
+    line = x.records(root / x.OUT)[str(day)] | {"sha256": x.md.sha256_file(path)}
+    (root / x.OUT / "manifest.jsonl").write_text(json.dumps(line) + "\n")
