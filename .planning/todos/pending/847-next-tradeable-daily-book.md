@@ -17,11 +17,16 @@ Owner, chief window, on parking [442](../deferred/442-attempt1-single-family-and
 holding periods and more independent bets that still pay after realistic costs; (2) less to learn than 199 weights on one year: pool similar
 features, borrow strength across stocks and time, sensible default weights. No rule changes, no look, no hold lift.
 
-- [ ] Rules before any book: the pass-mark share for every later book and the forward-test rule, one owner decision in two parts, settled
-      before this book's specification is frozen. If the forward-test rule is loosened, first money is sized from the forward test alone.
+- [x] The mark on past data stays as it is, t about 5.56 (lead 2027-01-01). A lower mark for each book, about 4.6, would pass a worthless
+      book whose return drifts for months about 10 times too often; a mark that covers it is about 5.5, so nothing is gained.
+- [ ] The forward test's mark is raised by simulation: the same drifting book passes today's three-year test about 10 to 12% of the time,
+      not 5% (by formula). Ledger entry, one review.
+- [ ] Then the owner's question: may a forward test run up to five years instead of three. If yes, first money is sized from the forward
+      test alone. Settled before this book's specification is frozen.
 - [ ] Learning comparison on made-up data, with the real covariance of the features and several kinds of planted weights. Learning is the
       largest loss known so far; its size is not settled, and step 0 explains 442's measured Sharpe of 0.85 before methods are compared.
-- [ ] Holding-period study on made-up data, two days against five, at measured spreads. First estimate: cost and strength meet near four
+- [ ] Holding-period study on made-up data, holds of 1 to 10 sessions at several trading
+      speeds, at measured spreads; the break-even part runs first. First estimate: cost and strength meet near four
       days; 442's residual target already gives about 691 independent bets of 1,026 liquid names.
 - [ ] The best design's power study, starting with a zero-signal check at its own settings. Under 50% at the mark in force, it stops.
 - [ ] Inputs: one-to-two-day residual reversal is not new (the 197 features explain 0.76 to 0.86 of it); neighbours' returns may be a member

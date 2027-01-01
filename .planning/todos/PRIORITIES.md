@@ -19,7 +19,7 @@ week when it ends. Ranks below say what each todo gets us.
 
 | By | Deliverable | Done when | Blocked by | Needs the owner |
 |---|---|---|---|---|
-| 01-15 | The next book's rules settled | the pass-mark share and the forward-test rule answered as standing rules, with no book in mind (847) | reviewed pages | yes, one decision in two parts |
+| 01-15 | The next book's rules settled | the forward test's mark raised by simulation, and its longest length answered, with no book in mind (847) | reviewed pages | yes, one question |
 | 01-08 | Every listed name loads | the identity increment is installed; the nightly exits 0 on a night that loads new files (857) | none | no |
 | before 01-09 | Massive captured | every 843 family verified on both hosts or given a written reason; 01-06 captures pulled; 830 hashes exit 0 | 300 GB free; a gap in the heavy slot for the hash | no |
 | 01-15 | The next book's design chosen on made-up data | the learning comparison and the holding-period study have a dated result; the power study names a planted IC that is powered, or none is (847) | compute | no |

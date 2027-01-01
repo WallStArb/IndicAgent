@@ -54,9 +54,8 @@ list, the identifiers and the day files agree; `ticker_entity_map_writer --end-s
 spans (24 names stay excused in November) and carries 17 renames. November stays refused for other causes: 14 identity doubts, 27 split doubts (limit 0) and 20 names
 with no identity.
 
-- [ ] Between 442's dry S0 and its read: load the listings and install the increment (shown to touch nothing 442 reads; repeat the
-  check on the day).
-- [ ] After the segment replay's S0: apply the ends and renames, load November and December again, derive, then the month-end.
+- [ ] Load the listings and install the increment by hand, on the lead's word over the rehearsal's counts (442 is parked, so nothing waits).
+- [ ] Then apply the ends and renames, load November and December again, derive, then the month-end.
 - [x] A batch for renames: the same plan and command end the span and open one under the new ticker. Of 20 names on 12-31, 17 are
   in the plan; BKH is ruled out (HZN is its own instrument), FULC and RLYB move in price more than the vendor's splits explain.
 - [ ] Rule on the 14 identity doubts and the split doubts.
