@@ -46,7 +46,13 @@ in the file (its name count, 1 if unknown). If a month keeps failing, load it by
 does a failed write stop the other loads. Months that could not be written to the file are logged
 and published as ``raw_only unmarked``: add them to the file by hand. The names
 ``ops_massive_identity_check`` flags at that load still load raw and are held from compute. Each load that exits 0 records the names whose
-identity was unresolved that night (``ohlcv_feed_load``), and the month-end guard refuses on them. The load uses the newest installed identity map (the loader's default); this leaf never picks a
+identity was unresolved that night (``ohlcv_feed_load``), and the month-end guard refuses on them. A month whose last session is loaded while the map update refused is recorded on the old map and
+no later night asks for it again. It is written to ``stale_map_months.json`` with the refusal and
+the tickers of its day files that had no span, and every night names it, publishes the gauge and
+exits 1 until each timeframe loaded that way has a newer recorded load (a hand load, tier and
+raw-only, once the map is current).
+
+The load uses the newest installed identity map (the loader's default); this leaf never picks a
 map. Disk headroom: ``--min-free-gb`` for the download, the loader's own APR floor for the load.
 """
 
@@ -79,6 +85,7 @@ from services.ticker_entity_map_writer import InstallRefused, require_massive_qu
 from src.config.settings import get_settings
 from src.core.service_utils import setup_service_logging
 from src.intelligence.bars.archive_end import resolve_archive_end
+from src.intelligence.bars.sessions import nyse_sessions
 from src.observability.metrics import (
     JOB_COMPLETED_TOTAL,
     JOB_DURATION_SECONDS,
@@ -93,6 +100,7 @@ _TIMEFRAME_DATASET = {"1d": "day_aggs_v1", "5m": "minute_aggs_v1"}
 _LOAD_ORDER = ("1d", "5m")  # daily first: 1d is the canonical series, 5m the liquidity tier
 _LOG_FILE = "logs/ops_massive_nightly.log"
 _PENDING_FILE = "raw_only_pending.json"
+_STALE_FILE = "stale_map_months.json"
 
 log = structlog.get_logger("ops_massive_nightly")
 
@@ -106,6 +114,8 @@ class Window:
 
 
 Month = tuple[int, int]
+# month -> {"reason", "tickers", "loaded": {timeframe: recorded_at of the load on the old map}}
+StaleMonths = dict[Month, dict]
 Completed = Mapping[Month, Collection[date]]  # month -> the days its newest whole load read
 
 
@@ -152,6 +162,14 @@ def late_days(
     )
 
 
+def closes_month(days: Collection[date]) -> bool:
+    """True when no NYSE session of the month follows the newest of ``days``: no later night
+    loads that month again."""
+    newest = max(days)
+    later = nyse_sessions(newest + timedelta(days=1), newest + timedelta(days=10))
+    return month_of(min(later)) != month_of(newest)
+
+
 def absent_from_manifest(
     entries: list[md.KeyEntry], manifest: dict[str, dict]
 ) -> list[md.KeyEntry]:
@@ -183,6 +201,10 @@ class Steps:
     read_raw_pending: Callable[[], dict[Month, int | None]]  # month -> names; ValueError
     write_raw_pending: Callable[[dict[Month, int | None]], None]
     update_map: Callable[[], maps.MapResult]  # brake, lists, span ends, new spans
+    recorded_at: Callable[[str], Mapping[Month, datetime]]  # when each newest load was recorded
+    unspanned: Callable[[int, int], list[str]]  # day-file tickers of a month with no span
+    read_stale_months: Callable[[], StaleMonths]  # ValueError if unreadable
+    write_stale_months: Callable[[StaleMonths], None]
 
 
 def _pending(
@@ -320,6 +342,14 @@ def run_night(
         unreadable = True
         log.error("night.raw_pending_unreadable", error=str(error))
         out(f"FAILED: {error}; raw-only loads are not run and the file is left as it is")
+    on_stale_map: StaleMonths = {}
+    stale_unreadable = False
+    try:
+        on_stale_map = steps.read_stale_months()
+    except ValueError as error:
+        stale_unreadable = True
+        log.error("night.stale_months_unreadable", error=str(error))
+        out(f"FAILED: {error}; the file is left as it is")
     newest = {tf: max((max(d) for d in completed[tf].values()), default=None) for tf in _LOAD_ORDER}
     out(f"fetch: {len(todo)} files; newest recorded day {newest}; months to load {pending}")
     if not apply:
@@ -327,6 +357,8 @@ def run_night(
             out(f"the load would be refused: {stale}")
         if owed:
             out(f"raw-only months owed: {sorted(owed)}")
+        if on_stale_map:
+            out(f"months loaded on a stale map: {sorted(on_stale_map)}")
         if late := _late(steps, completed, ()):
             out(f"late days: {len(late)} in the manifest are not loaded (manual_load)")
         out("dry run: nothing downloaded or loaded (--apply to run)")
@@ -342,7 +374,9 @@ def run_night(
             return night
         if owed or unreadable or unmarked or write_errors:
             return Night(1, "raw_only_pending")
-        return Night(1, "map_stale") if any(r.refused for r in mapped) else night
+        if on_stale_map or stale_unreadable or any(r.refused for r in mapped):
+            return Night(1, "map_stale")
+        return night
 
     mapped = [] if mapped is None else mapped
 
@@ -391,7 +425,59 @@ def run_night(
         owed.update(dict.fromkeys(new))
         save()
 
+    def save_stale() -> None:
+        try:
+            steps.write_stale_months(on_stale_map)
+        except OSError as error:
+            write_errors.append(str(error))
+            log.error(
+                "night.stale_months_not_written", months=sorted(on_stale_map), error=str(error)
+            )
+            out(f"FAILED: stale-map months {sorted(on_stale_map)} not written: {error}")
+
+    def clear_reloaded() -> None:
+        """A timeframe leaves the list once a newer load of its month is recorded."""
+        changed = False
+        recorded = {tf: steps.recorded_at(tf) for tf in _LOAD_ORDER} if on_stale_map else {}
+        for month, entry in list(on_stale_map.items()):
+            for tf, at in list(entry["loaded"].items()):
+                newer = recorded[tf].get(month)
+                if newer and newer > datetime.fromisoformat(at):
+                    del entry["loaded"][tf]
+                    changed = True
+            if not entry["loaded"]:
+                del on_stale_map[month]
+        if changed:
+            save_stale()
+
+    def keep_stale(tf: str, month: Month) -> None:
+        """A month no later night loads again, loaded on a map that refused to update."""
+        reason = "; ".join(r.refused for r in mapped if r.refused)
+        if not reason or stale_unreadable:
+            return
+        if not closes_month(steps.completed(tf)[month]):
+            return
+        entry = on_stale_map.get(month)
+        if entry is None:
+            try:
+                tickers = steps.unspanned(*month)
+            except Exception:
+                log.exception("night.unspanned_failed", month=month)
+                tickers = []
+            entry = on_stale_map[month] = {"reason": reason, "tickers": tickers, "loaded": {}}
+        entry["loaded"][tf] = steps.recorded_at(tf)[month].isoformat()
+        save_stale()
+
     try:
+        clear_reloaded()
+        for (year, number), entry in sorted(on_stale_map.items()):
+            name = f"{year}-{number:02d}"
+            log.error("night.month_on_stale_map", month=name, **entry)
+            out(
+                f"FAILED: {name} {sorted(entry['loaded'])} loaded on a stale map "
+                f"({entry['reason']}); {len(entry['tickers'])} tickers had no span: "
+                f"{entry['tickers'][:20]}; load it by hand, tier and --raw-only"
+            )
         idle = not todo and not any(pending.values()) and not owed
         if idle:
             update_map()  # a night with no new file still ends and opens spans
@@ -448,6 +534,7 @@ def run_night(
                     failed = True
                     out(f"FAILED: {tf} {year}-{month:02d} load exit {code}; later {tf} months wait")
                     break  # no later month may load before one that did not
+                keep_stale(tf, (year, month))
         if failed:
             return done(Night(1, "partial"))
         _load_owed(steps, owed, save, out)
@@ -493,13 +580,53 @@ def read_raw_pending(path: Path) -> dict[Month, int | None]:
 
 
 def write_raw_pending(path: Path, owed: Mapping[Month, int | None]) -> None:
-    body = {f"{year}-{month:02d}": names for (year, month), names in sorted(owed.items())}
+    _write_json(path, {f"{y}-{m:02d}": names for (y, m), names in sorted(owed.items())})
+
+
+def read_stale_months(path: Path) -> StaleMonths:
+    """The months loaded on a stale map; no file is none, an unreadable one is a ValueError."""
+    try:
+        months = {}
+        for key, entry in json.loads(path.read_text()).items():
+            first = datetime.strptime(key, "%Y-%m")
+            for at in entry["loaded"].values():
+                datetime.fromisoformat(at)
+            months[first.year, first.month] = {k: entry[k] for k in ("reason", "tickers", "loaded")}
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+        raise ValueError(f"{path}: {error}") from error
+    return months
+
+
+def write_stale_months(path: Path, months: StaleMonths) -> None:
+    _write_json(path, {f"{y}-{m:02d}": entry for (y, m), entry in sorted(months.items())})
+
+
+def _write_json(path: Path, body: Mapping) -> None:
     temporary = path.with_name(f".{path.name}.tmp")
     with temporary.open("w") as handle:
         handle.write(json.dumps(body, indent=2) + "\n")
         handle.flush()
         os.fsync(handle.fileno())
     os.replace(temporary, path)
+
+
+_SPAN_TICKERS_SQL = (
+    "SELECT ticker FROM ticker_event WHERE vendor = 'massive' AND retired_at IS NULL "
+    "AND valid_from < %(following)s AND (valid_to IS NULL OR valid_to > %(first)s)"
+)
+
+
+def unspanned_tickers(files_root: Path, year: int, month: int) -> list[str]:
+    """The tickers of the month's day files that no span covers in that month."""
+    first = date(year, month, 1)
+    following = (first + timedelta(days=32)).replace(day=1)
+    days = identity.read_day_closes(files_root, first)
+    traded = {t for day, closes in days.items() if day < following for t in closes}
+    with psycopg.connect(get_settings().database_url, autocommit=True) as conn:
+        rows = conn.execute(_SPAN_TICKERS_SQL, {"first": first, "following": following})
+        return sorted(traded - {row[0] for row in rows})
 
 
 _RAW_ONLY_SQL = (
@@ -609,6 +736,15 @@ def build_steps(args: argparse.Namespace) -> Steps:
     def completed(timeframe: str) -> Completed:
         with psycopg.connect(get_settings().database_url, autocommit=True) as conn:
             return feed_load.completed_days(conn, timeframe)
+
+    def recorded_at(timeframe: str) -> dict[Month, datetime]:
+        with psycopg.connect(get_settings().database_url, autocommit=True) as conn:
+            rows = conn.execute(
+                "SELECT month, recorded_at FROM ohlcv_feed_load_current "
+                "WHERE vendor = %s AND timeframe = %s",
+                (feed_load.VENDOR, timeframe),
+            )
+            return {month_of(month): at for month, at in rows}
 
     def stale_captures() -> str | None:
         try:
@@ -734,6 +870,10 @@ def build_steps(args: argparse.Namespace) -> Steps:
             limits=maps.limits_from(args),
             today=datetime.now(UTC).date(),
         ),
+        recorded_at=recorded_at,
+        unspanned=lambda year, month: unspanned_tickers(args.data_root / "files", year, month),
+        read_stale_months=lambda: read_stale_months(manifest_dir / _STALE_FILE),
+        write_stale_months=lambda months: write_stale_months(manifest_dir / _STALE_FILE, months),
     )
 
 
@@ -769,6 +909,27 @@ def publish_owed(
         JOB_PENDING_ITEMS.set(value, {"job": _JOB, "item": item})
 
 
+def _stale_state(steps: Steps) -> StaleMonths | None:
+    """The stale-month file as it stands; None if unreadable."""
+    try:
+        return steps.read_stale_months()
+    except ValueError:
+        return None
+
+
+def publish_stale(before: StaleMonths | None, after: StaleMonths | None) -> None:
+    """The gauge of one applied night: each listed month (its ticker count, at least 1), 0 for one
+    that left the list tonight, and an item for an unreadable file."""
+    values = {f"stale_map_month {y}-{m:02d}": 0 for y, m in before or {}}
+    values |= {
+        f"stale_map_month {y}-{m:02d}": len(entry["tickers"]) or 1
+        for (y, m), entry in (after or {}).items()
+    }
+    values["stale_map_month unreadable"] = int(after is None)
+    for item, value in values.items():
+        JOB_PENDING_ITEMS.set(value, {"job": _JOB, "item": item})
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--apply", action="store_true", help="write; default is a dry run")
@@ -791,9 +952,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"otel init failed, running without metrics: {error}", file=sys.stderr)
     started, status, code = time.monotonic(), "failure", 1
     steps, before, unmarked, mapped = None, None, set(), []
+    stale_before = None
     try:
         steps = build_steps(args)
         before = _pending_state(steps) if args.apply else None
+        stale_before = _stale_state(steps) if args.apply else None
         code, status = run_night(steps, apply=args.apply, unmarked=unmarked, mapped=mapped)
         if status in REFUSAL_STATUSES:
             log.error("night.refused", status=status)
@@ -804,6 +967,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.apply:  # a dry run did no work: its "success" must not clear MassiveNightlyRefused
             if steps is not None:
                 publish_owed(before, _pending_state(steps), unmarked)
+                publish_stale(stale_before, _stale_state(steps))
             for result in mapped:
                 publish_map(result)
             attrs = {"job": _JOB, "status": status}

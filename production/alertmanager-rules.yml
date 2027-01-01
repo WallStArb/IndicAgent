@@ -270,6 +270,16 @@ groups:
           summary: "massive-nightly owes {{ $labels.item }} (names: {{ $value }})"
           description: "A month is asked again every night; if it keeps failing, read logs/ops_massive_nightly.log and load it by hand: ops_massive_load --timeframe 5m --raw-only with raw_only_symbols.txt. unreadable or unmarked: repair data/massive/manifest/raw_only_pending.json and add the months named in the log (night.raw_months_unmarked)."
 
+      # A month closed while the map update refused is never asked again (todo 857).
+      - alert: MassiveStaleMapMonth
+        expr: max by (item) (last_over_time(job_pending_items{job_name="massive-nightly", item=~"stale_map_month.*"}[26h])) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "massive-nightly holds {{ $labels.item }} loaded on a stale identity map (tickers without a span: {{ $value }})"
+          description: "Nothing reloads it. Once the map is current, load the month by hand, tier (1d, 5m) and 5m --raw-only; the tickers are in data/massive/manifest/stale_map_months.json. unreadable: repair that file."
+
       # The identity map steps of the nightly (todo 857).
       - alert: MassiveMapStale
         expr: max(last_over_time(job_pending_items{job_name="massive-nightly", item="map stale"}[26h])) > 0
