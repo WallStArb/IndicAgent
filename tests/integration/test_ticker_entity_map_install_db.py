@@ -40,9 +40,11 @@ from services.ticker_entity_map_writer import (
     end_spans_in_transaction,
     install_pit_plan,
     live_old_spans,
+    open_span_in_transaction,
     plan_documentary_map,
     reconcile_coverage,
     render_documentary_map,
+    retract_span_in_transaction,
     rollback_in_transaction,
     write_map_files,
 )
@@ -671,3 +673,104 @@ async def test_end_span_refuses_and_writes_nothing(db, quiet, symbol, valid_to, 
     with pytest.raises(InstallRefused, match=message):
         await _end_span(symbol, symbol, valid_to, "r")
     assert await _live_hash() == before
+
+
+# -- --open-span and --retract-span ---------------------------------------------------------------
+
+
+def _active_page(ticker: str, figi: str) -> str:
+    """A loaded tickers_active page listing ``ticker`` under ``figi``."""
+    body = json.dumps({"status": "OK", "results": [{"ticker": ticker, "composite_figi": figi}]})
+    with psycopg.connect(DSN, autocommit=True) as conn:
+        return str(
+            conn.execute(
+                """INSERT INTO reference_raw (vendor, endpoint, request_key, page, url, http_status,
+                       body, served_at, manifest_path, manifest_line, file_path, file_sha256)
+                   VALUES ('massive', 'tickers_active', %s, 1, 'u', 200, %s, now(), 'a', 1, 'f', %s)
+                   RETURNING reference_raw_id""",
+                (f"{ticker}@1", body, "0" * 64),
+            ).fetchone()[0]
+        )
+
+
+async def _in_txn(fn, *args, **kwargs):
+    conn = await connect_with_codecs(DSN)
+    try:
+        async with conn.transaction():
+            return await fn(conn, *args, **kwargs)
+    finally:
+        await conn.close()
+
+
+def _cite(symbol: str, span_id: str) -> None:
+    _exec(
+        "INSERT INTO ohlcv_load (symbol, caller, loaded_at, detail)"
+        f" VALUES ('{symbol}', 'massive_nightly', now() - interval '1 day', '{{\"ticker_events\": {{\"{span_id}\": \"x\"}}}}')"
+    )
+
+
+async def test_open_span_writes_one_open_span_and_retract_takes_it_back(db, quiet):
+    _exec(_END_SPAN_TABLES)
+    await _end_span("ZZZ", "ZZZ", D("2026-12-01"), "moved")
+    before = await _live_hash()
+    page = _active_page("ZZN", FIGI["ZZZ"])
+
+    report = await _in_txn(open_span_in_transaction, "ZZZ", "ZZN", D("2026-12-02"), "renamed")
+    (row,) = await _fetch(
+        "SELECT valid_from, valid_to, reference_raw_id::text AS ref, evidence,"
+        " ticker_event_id::text AS id FROM ticker_event_current WHERE ticker = 'ZZN'"
+    )
+    assert (row["valid_from"], row["valid_to"], row["ref"]) == (D("2026-12-02"), None, page)
+    assert row["evidence"] == {"span_open": {"reason": "renamed", "matched_on": "composite_figi"}}
+    assert report["ticker_event_id"] == row["id"]
+
+    await _in_txn(retract_span_in_transaction, "ZZZ", "ZZN", "wrong", False)
+    assert await _live_hash() == before
+
+
+@pytest.mark.parametrize(
+    ("ticker", "listed_figi", "start", "message"),
+    [
+        ("ZZN", FIGI["RGA"], "2026-12-02", "no loaded tickers_active page"),
+        ("ZZN", FIGI["ZZZ"], "2026-12-02", "overlaps"),  # ZZZ's own span is still open
+        ("ZZN", FIGI["ZZZ"], "2999-01-01", "after today"),
+    ],
+)
+async def test_open_span_refuses_and_writes_nothing(db, quiet, ticker, listed_figi, start, message):
+    _exec(_END_SPAN_TABLES)
+    _active_page(ticker, listed_figi)
+    before = await _live_hash()
+    with pytest.raises(InstallRefused, match=message):
+        await _in_txn(open_span_in_transaction, "ZZZ", ticker, D(start), "r")
+    assert await _live_hash() == before
+
+
+async def test_retract_refuses_a_span_it_did_not_open_and_a_loaded_one_unless_accepted(db, quiet):
+    _exec(_END_SPAN_TABLES)
+    with pytest.raises(InstallRefused, match="0 hand-opened spans"):
+        await _in_txn(retract_span_in_transaction, "ZZZ", "ZZZ", "r", False)
+    await _end_span("ZZZ", "ZZZ", D("2026-12-01"), "moved")
+    _active_page("ZZN", FIGI["ZZZ"])
+    report = await _in_txn(open_span_in_transaction, "ZZZ", "ZZN", D("2026-12-02"), "renamed")
+    _cite("ZZZ", report["ticker_event_id"])
+    with pytest.raises(InstallRefused, match="1 loads"):
+        await _in_txn(retract_span_in_transaction, "ZZZ", "ZZN", "r", False)
+    retracted = await _in_txn(retract_span_in_transaction, "ZZZ", "ZZN", "r", True)
+    assert [load["caller"] for load in retracted["loaded_rows"]] == ["massive_nightly"]
+    assert _count("SELECT count(*) FROM ticker_event_current WHERE ticker = 'ZZN'") == 0
+
+
+async def test_a_loaded_rename_reopens_only_when_its_rows_are_accepted(db, quiet):
+    _exec(_END_SPAN_TABLES)
+    _active_page("ZZN", FIGI["ZZZ"])
+    await _end_spans([("ZZZ", "ZZZ", D("2026-12-01"), "renamed", "ZZN")])
+    (new,) = await _fetch(
+        "SELECT ticker_event_id::text AS id FROM ticker_event_current WHERE ticker = 'ZZN'"
+    )
+    _cite("ZZZ", new["id"])
+    with pytest.raises(InstallRefused, match="1 loads"):
+        await _end_span("ZZZ", "ZZZ", None, "wrong")
+    report = await _in_txn(end_span_in_transaction, "ZZZ", "ZZZ", None, "wrong", True)
+    assert [load["caller"] for load in report["loaded_rows"]] == ["massive_nightly"]
+    (row,) = await _fetch(_ZZZ_SQL)
+    assert row["valid_to"] is None and row["evidence"] == {"seed": 1}

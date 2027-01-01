@@ -304,7 +304,8 @@ Old text: `git show fe1ec86f3:.planning/todos/deferred/810-entity-table-issuer-b
 
 ## One writer mode to open a span by hand (from 857, lead ruling 2027-01-01)
 
-- [ ] `services.ticker_entity_map_writer --open-span`, with its way back, dry run by default. It covers the three closed
+- [x] `services.ticker_entity_map_writer --open-span`, with its way back (`--retract-span`), dry run by default (built
+      2027-01-01; no span applied yet). It covers the three closed
       names of 857 rule 2, a reopen after a load, and the two verified spans for CRH (Massive from 2006-03-31) and FTAI
       (from 2015-05-15) on their existing instruments (comparison and rolled-back rehearsal:
       `logs/lead/857-hand-0101/crh-ftai/`). Typing CRH and FTAI in `security_type` afterwards moves the pinned candidates
