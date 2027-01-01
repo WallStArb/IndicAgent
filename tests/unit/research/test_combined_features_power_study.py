@@ -94,7 +94,7 @@ def _load(world):
 
 
 def _stub(monkeypatch, powered_at: float | None, calls: list, error_at: float | None = None):
-    def problem(book, plant, stored, bar_mask, target_mask, *rest):
+    def problem(book, plant, stored, bar_mask, target_mask, *rest, unequal):
         ic = book.power.planted_rank_ic
         calls.append((ic, book.power.seed, book.power.calibration_seed, bar_mask.tobytes()))
         if ic == error_at:
@@ -115,6 +115,7 @@ def _run(world, inputs, **kwargs):
     root = world["root"]
     args = {
         "signal_share": 0.3,
+        "log_vol_spread": 0.0,
         "bar": 0.05 / 30,
         "workers": 1,
         "work_dir": root / "work",
@@ -251,7 +252,7 @@ def test_main_tells_a_refused_input_from_a_stopped_study(
     monkeypatch.setattr(study, "_apr", apr)
     monkeypatch.setattr(study, "load_inputs", raising(load_error))
     monkeypatch.setattr(study, "run_study", raising(run_error))
-    argv = ["--grid", "g", "--masks", "m", "--signal-share", share]
+    argv = ["--grid", "g", "--masks", "m", "--signal-share", share, "--log-vol-spread", "0"]
     argv += ["--work-dir", str(tmp_path), "--report", str(tmp_path / "r.json")]
     assert study.main(argv) == code
 
@@ -262,3 +263,54 @@ def test_a_grid_built_without_the_familys_predicate_is_refused(world):
     bare = dataclasses.replace(inputs, manifest={**inputs.manifest, "s0": {}})
     with pytest.raises(study.StudyRefused, match="eligibility"):
         study.study_family(bare)
+
+
+def _stub_forms(monkeypatch, powered: set, calls: list):
+    """A study whose power decision depends on the IC and the planted form."""
+
+    def problem(book, plant, stored, bar_mask, target_mask, *rest, unequal):
+        form = None if unequal is None else (unequal.form, unequal.log_vol_spread)
+        calls.append((book.power.planted_rank_ic, form))
+        return (book.power.planted_rank_ic, form), sm.Calibration(0.1, 0.01, 0.001, 3)
+
+    def estimate(key, *, replicates, min_power, seed, workers, pool_factory):
+        ic, form = key
+        passed = (ic, form and form[0]) in powered
+        decision = power.PowerDecision(passed, 80, 0, replicates, min_power, 80)
+        return power.PowerRun(decision, (), 1.0)
+
+    monkeypatch.setattr(runner, "_member_power_problem", problem)
+    monkeypatch.setattr(power, "estimate_power", estimate)
+    monkeypatch.setattr(study, "_check_resources", lambda *a: None)
+
+
+def test_under_unequal_volatility_the_lower_of_the_two_forms_decides(world, monkeypatch):
+    calls: list = []
+    powered = {(0.01, "score"), (0.02, "score"), (0.02, "score_times_vol")}
+    _stub_forms(monkeypatch, powered, calls)
+    record = _run(world, _load(world), log_vol_spread=0.47)
+    both = [(form, 0.47) for form in sm.VOL_FORMS]
+    assert calls == [(ic, form) for ic in (0.005, 0.01, 0.02) for form in both]
+    assert record["planted_rank_ic"] == 0.02  # 0.01 passes on one form only
+    assert record["log_vol_spread"] == 0.47
+    at_001 = record["grid"][1]
+    assert not at_001["powered"]
+    assert [at_001["forms"][f]["powered"] for f in sm.VOL_FORMS] == [True, False]
+    written = gen.read_power_record(world["root"] / "record.json")
+    assert written == gen.PowerRecord(gen.BOOK, 0.3, 0.02)
+
+
+def test_zero_spread_runs_once_as_the_equal_volatility_study(world, monkeypatch):
+    calls: list = []
+    _stub_forms(monkeypatch, {(0.005, None)}, calls)
+    record = _run(world, _load(world))
+    assert calls == [(0.005, None)]
+    assert "forms" not in record["grid"][0] and record["grid"][0]["powered"]
+
+
+def test_a_negative_spread_is_refused_before_any_compute(world, monkeypatch):
+    calls: list = []
+    _stub_forms(monkeypatch, set(), calls)
+    with pytest.raises(ValueError, match="log_vol_spread"):
+        _run(world, _load(world), log_vol_spread=-0.1)
+    assert not calls

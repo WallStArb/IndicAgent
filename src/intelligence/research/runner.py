@@ -2600,6 +2600,7 @@ def _power_problem(
             memory_sessions,
             horizon_rule,
             row_session_dates,
+            unequal=None,  # the counted book's plant: every name the same volatility
         )
         return [problem], [plant]
     problems: list[power.PowerProblem] = []
@@ -2674,6 +2675,8 @@ def _member_power_problem(
     memory_sessions: int,
     horizon_rule: HorizonRule,
     row_session_dates: np.ndarray,
+    *,
+    unequal: synthetic_members.VolPlant | None,
 ):
     """A ridge_multi book's member-plant power problem (plan 2 T11, R11): the plant is planted
     on the member store's real availability and the real target's, calibrated on prereg 9's
@@ -2700,7 +2703,7 @@ def _member_power_problem(
         seed=p.calibration_seed,
         coverage_floor=c.coverage_floor,
         block_rows=block_rows,
-        unequal=None,  # the counted book's plant: every name the same volatility
+        unequal=unequal,
     )
     del member_mask
     window, min_finite = vol_window(c, bps)
@@ -2719,7 +2722,7 @@ def _member_power_problem(
         cfg=book.scoring.evaluation_config(),
         memory_sessions=memory_sessions,
         bar=bar,
-        unequal=None,
+        unequal=unequal,
         horizon_rule=horizon_rule,
         row_session_dates=row_session_dates,
         scored_names_only=bool(c.scored_names_only),

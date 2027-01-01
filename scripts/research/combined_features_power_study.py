@@ -53,7 +53,7 @@ from scripts.research.run_spec import _apr  # noqa: E402
 from services.batch_support.pool import make_worker_pool  # noqa: E402
 from src.config.settings import Settings  # noqa: E402
 from src.intelligence.research import null_battery_combined_features as nb  # noqa: E402
-from src.intelligence.research import power, runner  # noqa: E402
+from src.intelligence.research import power, runner, synthetic_members  # noqa: E402
 from src.intelligence.research.families import combined_features  # noqa: E402
 from src.intelligence.research.member_store import AVAILABILITY_FILE  # noqa: E402
 from src.intelligence.research.spec import BookSpec, FamilySpec, parse_spec_text  # noqa: E402
@@ -242,6 +242,7 @@ def run_study(
     inputs: Inputs,
     *,
     signal_share: float,
+    log_vol_spread: float,
     bar: float,
     workers: int,
     work_dir: Path,
@@ -253,6 +254,10 @@ def run_study(
     """The ascending study. Writes `report_path` after every IC and `record_path` once, for the
     first powered IC; returns the record, or raises StudyStopped when there is none."""
     check_share(signal_share)
+    # Under a spread above zero both forms run at every IC (which the market has is not known);
+    # zero is the equal-volatility plant, one run.
+    forms = [synthetic_members.VolPlant(f, log_vol_spread) for f in synthetic_members.VOL_FORMS]
+    plants = forms if log_vol_spread > 0 else [None]
     if record_path.exists():
         raise StudyRefused(f"{record_path} exists: the study's IC is frozen, never rerun over it")
     book, memory_sessions = study_book(inputs, signal_share, gen.PLANTED_IC_GRID[0])
@@ -266,6 +271,7 @@ def run_study(
     study: dict[str, Any] = {
         "book": gen.BOOK,
         "signal_share": signal_share,
+        "log_vol_spread": log_vol_spread,
         "bar": bar,
         "min_power": MIN_STUDY_POWER,
         "replicates": book.power.replicates,
@@ -305,51 +311,55 @@ def run_study(
         )
         for planted_ic in gen.PLANTED_IC_GRID:  # ascending: the first powered IC is the smallest
             book, _ = study_book(inputs, signal_share, planted_ic)
-            print(f"IC {planted_ic}: calibrating", flush=True)
-            try:
-                problem, calibration = runner._member_power_problem(
-                    book,
-                    plant,
-                    stored,  # type: ignore[arg-type]
-                    bar_mask,
-                    target_mask,
-                    panel,  # type: ignore[arg-type]
-                    bar,
-                    combiner,
-                    memory_sessions,
-                    runner._horizon_rule(book),
-                    inputs.sessions.astype("datetime64[D]"),
+            results = {}
+            for unequal in plants:
+                label = f"IC {planted_ic}" + (f" {unequal.form}" if unequal else "")
+                print(f"{label}: calibrating", flush=True)
+                try:
+                    problem, calibration = runner._member_power_problem(
+                        book,
+                        plant,
+                        stored,  # type: ignore[arg-type]
+                        bar_mask,
+                        target_mask,
+                        panel,  # type: ignore[arg-type]
+                        bar,
+                        combiner,
+                        memory_sessions,
+                        runner._horizon_rule(book),
+                        inputs.sessions.astype("datetime64[D]"),
+                        unequal=unequal,
+                    )
+                except ValueError as error:
+                    study["grid"].append({"planted_rank_ic": planted_ic, "error": str(error)})
+                    _write_json(report_path, study)
+                    raise StudyStopped(f"{label}: {error}") from error
+                print(f"{label}: plant {calibration.plant_coef:.6g}, replicates", flush=True)
+                run = power.estimate_power(
+                    problem,
+                    replicates=book.power.replicates,
+                    min_power=MIN_STUDY_POWER,
+                    seed=STUDY_SEED,
+                    workers=workers,
+                    pool_factory=pool_factory,
                 )
-            except ValueError as error:
-                study["grid"].append({"planted_rank_ic": planted_ic, "error": str(error)})
-                _write_json(report_path, study)
-                raise StudyStopped(f"IC {planted_ic}: {error}") from error
-            print(f"IC {planted_ic}: plant {calibration.plant_coef:.6g}, replicates", flush=True)
-            run = power.estimate_power(
-                problem,
-                replicates=book.power.replicates,
-                min_power=MIN_STUDY_POWER,
-                seed=STUDY_SEED,
-                workers=workers,
-                pool_factory=pool_factory,
-            )
-            study["grid"].append(
-                {
-                    "planted_rank_ic": planted_ic,
+                d = run.decision
+                print(
+                    f"{label}: powered={d.powered} {d.passes}/{d.decided_after} "
+                    f"in {run.seconds:.0f} s",
+                    flush=True,
+                )
+                results[unequal.form if unequal else None] = {
                     **dataclasses.asdict(calibration),
-                    **dataclasses.asdict(run.decision),
+                    **dataclasses.asdict(d),
                     "seconds": run.seconds,
                     "outcomes": [dataclasses.asdict(o) for o in run.outcomes],
                 }
-            )
+            powered = all(r["powered"] for r in results.values())  # the lower form decides
+            entry = {"powered": powered, "forms": results} if plants[0] else results[None]
+            study["grid"].append({"planted_rank_ic": planted_ic, **entry})
             _write_json(report_path, study)
-            d = run.decision
-            print(
-                f"IC {planted_ic}: powered={d.powered} {d.passes}/{d.decided_after} "
-                f"in {run.seconds:.0f} s",
-                flush=True,
-            )
-            if d.powered:
+            if powered:
                 record = {**study, "planted_rank_ic": planted_ic}
                 gen.PowerRecord.from_json(record)
                 _write_json(record_path, record)
@@ -372,6 +382,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         required=True,
         help="the member plant's summed signal share (R16): a ruled value, no default",
     )
+    parser.add_argument(
+        "--log-vol-spread",
+        type=float,
+        required=True,
+        help="spread of the names' log volatility: a measured value, 0 for equal volatility; "
+        "above 0 both signal forms run and an IC is powered only if both are",
+    )
     parser.add_argument("--work-dir", required=True, help="scratch volume for the unpacked masks")
     parser.add_argument("--report", required=True, help="the study's numbers, written per IC")
     parser.add_argument("--workers", type=int, default=1, help="power replicates in parallel")
@@ -389,6 +406,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     ).stdout.strip()
     try:
         check_share(args.signal_share)
+        synthetic_members.VolPlant(synthetic_members.VOL_FORMS[0], args.log_vol_spread)
         inputs = load_inputs(root, Path(args.grid), Path(args.masks))
     except (StudyRefused, masks.MaskExtractionRefused, ValueError) as error:  # bad input
         print(f"REFUSED {error}", file=sys.stderr, flush=True)
@@ -398,6 +416,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             record = run_study(
                 inputs,
                 signal_share=args.signal_share,
+                log_vol_spread=args.log_vol_spread,
                 bar=alpha / budget_m,
                 workers=args.workers,
                 work_dir=Path(args.work_dir),
