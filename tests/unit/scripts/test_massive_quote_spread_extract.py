@@ -149,16 +149,29 @@ def _agrees(rows: pd.DataFrame) -> bool:
     return x.compare(got, [(rows.ticker[0], columns)], OPEN) == (1, len(rows))
 
 
-def test_a_right_extract_passes_when_large_sizes_stood_for_microseconds():
+def _one_quote(at: int, held: int, bid: float, ask: float, junk: float = 1.0) -> pd.DataFrame:
+    return pd.DataFrame(
+        {"ticker": ["A", "A"], "sip_timestamp": [at, at + held], "bid_price": [bid, 0.0],
+         "ask_price": [ask, 0.0], "bid_size": [500.0, junk], "ask_size": [1200.0, junk]}
+    )  # fmt: skip
+
+
+@pytest.mark.parametrize(("bid", "ask"), [(10.0, 10.1), (9.1, 10.9), (750_000.0, 750_900.0)])
+def test_a_right_extract_passes_when_a_quote_stood_for_microseconds(bid, ask):
     rng = np.random.default_rng(1)
     for _ in range(300):
         at = OPEN + int(rng.integers(0, 23_000 * x.SECOND))
-        held = int(rng.integers(1_000, 2_000_000))
-        rows = pd.DataFrame(
-            {"ticker": ["A", "A"], "sip_timestamp": [at, at + held], "bid_price": [10.0, 0.0],
-             "ask_price": [10.1, 0.0], "bid_size": [500.0, 1.0], "ask_size": [1200.0, 1.0]}
-        )  # fmt: skip
-        assert _agrees(rows)
+        assert _agrees(_one_quote(at, int(rng.integers(1_000, 2_000_000)), bid, ask))
+
+
+@pytest.mark.parametrize("junk", [1e7, 1e10, np.inf])
+def test_a_junk_size_on_an_invalid_quote_does_not_loosen_the_check(junk):
+    rows = _one_quote(OPEN, 1_000, 10.0, 10.1, junk)
+    got = _extract(rows, 10)
+    got["BID_SIZE_1M"] = got["BID_SIZE_1M"] * 0.0
+    columns = {c: rows[c].to_numpy() for c in x.COLUMNS}
+    with pytest.raises(ValueError, match="BID_SIZE_1M"):
+        x.compare(got, [("A", columns)], OPEN)
 
 
 def test_a_quote_without_a_size_that_never_stood_in_the_session_is_ignored():

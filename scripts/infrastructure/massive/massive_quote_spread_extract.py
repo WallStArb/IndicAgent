@@ -241,8 +241,8 @@ def check_record(key: str, source_sha256: str, extract_sha256: str, rows: int, n
 
 def minute_sums(
     at: np.ndarray, bid, ask, bid_size, ask_size, open_ns: int
-) -> dict[str, np.ndarray]:
-    """One name's minute arrays by another route than the extract's: each field's running total at
+) -> tuple[dict[str, np.ndarray], dict[str, float]]:
+    """One name's minute arrays, and the largest value that counted in each, by another route than the extract's: each field's running total at
     every minute edge, then differences. Rows out of time order are summed minute by minute."""
     edges = np.arange(MINUTES + 1) * 60.0
     close_ns = open_ns + DAY_SECONDS * SECOND
@@ -265,6 +265,7 @@ def minute_sums(
     }
     # a quote that stood for no time counts for nothing, whatever its fields hold
     values = {f: np.where(end > start, v, 0.0) for f, v in values.items()}
+    largest = {f: float(np.abs(v).max(initial=0.0)) for f, v in values.items()}
     if (np.diff(at) < 0).any():
         out = {f: np.zeros(MINUTES) for f in values}
         for i in range(0, len(at), BLOCK_ROWS):
@@ -273,7 +274,7 @@ def minute_sums(
             held = np.clip(np.minimum(end[part, None], edges[None, 1:]) - lo, 0.0, None)
             for f, v in values.items():
                 out[f] += v[part] @ held
-        return out
+        return out, largest
     row = np.searchsorted(start, edges, side="right") - 1  # the quote standing at each edge
     into = np.where(row >= 0, edges - start[row], 0.0)
     out = {}
@@ -281,7 +282,7 @@ def minute_sums(
         before = np.concatenate([[0.0], np.cumsum(value * (end - start))])
         total = np.where(row >= 0, before[row] + value[row] * into, 0.0)
         out[field] = np.diff(total)
-    return out
+    return out, largest
 
 
 def _names(source: Path) -> Iterator[tuple[str, dict[str, np.ndarray]]]:
@@ -343,16 +344,13 @@ def compare(extract: dict[str, np.ndarray], names, open_ns: int) -> tuple[int, i
         for field, want in (("NUM", one.weighted[0]), ("DEN", one.seconds[0])):
             if not np.array_equal(extract[field][at], want):
                 raise ValueError(f"{name}: {field} differs from the sampled reader")
-        minutes = minute_sums(*(c[k] for k in COLUMNS), open_ns)
+        minutes, largest = minute_sums(*(c[k] for k in COLUMNS), open_ns)
         if set(minutes) != set(MINUTE_FIELDS):
             raise ValueError("the check does not cover every minute array")
         for field, want in minutes.items():
-            # a running total carries its own rounding, in proportion to the day's total; a time in
-            # float seconds is good to about 4e-12 s, which counts when a large size stood for microseconds
-            atol = 1e-9 * max(1.0, float(np.abs(want).sum()))
-            if field in ("BID_SIZE_1M", "ASK_SIZE_1M"):
-                sizes = c["bid_size" if field == "BID_SIZE_1M" else "ask_size"]
-                atol += 1e-10 * float(np.nanmax(np.abs(sizes), initial=0.0))
+            # a running total carries its own rounding, in proportion to the day's total, and a time in
+            # float seconds its own: the second term excuses 1 ns of the largest value that counted
+            atol = 1e-9 * (max(1.0, float(np.abs(want).sum())) + largest[field])
             if not np.allclose(extract[field][at], want, rtol=1e-9, atol=atol):
                 raise ValueError(f"{name}: {field} differs from its second computation")
     if not seen or seen != set(index):
