@@ -128,6 +128,35 @@ def test_names_in_the_vendors_case_blind_order(tmp_path):
     x.check(tmp_path, DAY, 0.0)
 
 
+def test_a_corrected_trade_counts_once_and_has_no_price(tmp_path):
+    lines = [
+        _trade("A", 1 * S, 10.0, 100),
+        _trade("A", 2 * S, 99.0, 700, correction="1"),
+        _trade("A", 90 * S, 10.1, 500, correction="12"),
+        *(_trade("A", 3 * S, 9.0, 50, correction=c) for c in ("7", "8", "10", "11")),
+    ]
+    _put(tmp_path, x, [HEAD, *lines])
+    frame = _extract(tmp_path)
+    assert frame["shares"].to_list() == [100.0, 500.0]
+    assert frame["priced_shares"].to_list() == [100.0, 0.0]
+    x.check(tmp_path, DAY, 0.0)
+
+
+def test_a_summary_of_another_recipe_is_not_a_checked_one(root, monkeypatch):
+    _extract(root)
+    x.check(root, DAY, 0.0)
+    checks = {
+        r["key"]: r
+        for r in map(json.loads, (root / "data/massive" / quotes.CHECKS).read_text().splitlines())
+    }
+    sha256 = x._vendor(root, x._key(DAY))["sha256"]
+    assert x.unchecked(root, x._key(DAY), sha256, checks) is None
+    monkeypatch.setattr(x, "RECIPE", x.RECIPE + 1)
+    assert x.unchecked(root, x._key(DAY), sha256, checks)
+    with pytest.raises(SystemExit, match="another recipe"):
+        x.check(root, DAY, 0.0)
+
+
 def test_the_auction_prints_are_kept_row_for_row(root):
     _extract(root)
     prints = pl.read_parquet(x.files(root, str(DAY))["a"])
@@ -189,3 +218,21 @@ def test_any_change_fails_the_check(root, field):
     with pytest.raises((SystemExit, ValueError)):
         x.check(root, DAY, 0.0)
     assert not (root / "data/massive" / quotes.CHECKS).exists()
+
+
+def test_trade_and_quote_files_in_different_orders(tmp_path):
+    names = ["AA", "AAp", "AAA", "AAB"]
+    lines = [
+        _trade(n, (i + 1) * S, 10 + k + i / 100, 100) for k, n in enumerate(names) for i in range(3)
+    ]
+    _put(tmp_path, x, [HEAD, *lines])
+    order = [("AA", 0), ("AAA", 2), ("AAB", 3), ("AAp", 1)]
+    _put(
+        tmp_path, quotes, [QUOTE_HEAD, *(f"{n},{OPEN},{9.9 + k},{10.0 + k},1,1" for n, k in order)]
+    )
+    quotes.extract(tmp_path, DAY, 0.0)
+    frame = _extract(tmp_path)
+    assert frame["ticker"].to_list() == names
+    assert frame["buy_quote"].to_list() == [300.0] * 4  # each name against its own quote
+    assert frame["eff_dollars"].to_list() == pytest.approx(frame["priced_dollars"].to_list())
+    x.check(tmp_path, DAY, 0.0)
