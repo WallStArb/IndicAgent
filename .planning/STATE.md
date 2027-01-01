@@ -43,15 +43,15 @@ Current position and standing rulings only. Phases: `ROADMAP.md`. Goals: `OBJECT
 - Goals, signals, removal rule, read guard, old ideas (12-31 15:57 EST, chief window: "goals yes, signals yes, removal yes, guard
   yes, ideas yes makevsure wevarecaligned with jim simins abd rebaissance"): `OBJECTIVES.md` wording refreshed with no target
   changed; O3 cites the harness signals log; the data-exclusion rule is `docs/foundation/data-exclusion-rule.md`; six old idea todos
-  close into their idea homes. The guard (owner action sheet, section 10) is the owner's own install step, still open.
+  close into their idea homes. The read guard is installed (01-01).
 - `backup`, `backup2`, `archives` (12-31): done. The 12-20 and 12-27 database backups and the `~/backups` bundles and log
   archives are deleted; `oldregimes-20261226` stays. `refs/keep` was not asked about.
 - `alerts` ("alerts no", 12-31): no outward notification; the lead reads firing alerts at each heartbeat.
 - cleanse (chief window 12-31 evening): "we need to cleanse our disk of anythingbthat doesntbearn its keep"; "we have
   1.6tb of shit". A direction to clean, not a yes to delete a named item; tick files stay until asked (no re-fetch
   after 01-09).
-- ideas (chief window 2027-01-01, relayed shortly before 08:16 EST): "get the lead to work on ideas". Read as designs, power checks and
-  uncounted screens for the next test (todo 847, head quant); not a hold lift.
+- ideas (chief window 2027-01-01, relayed shortly before 08:16 EST): "get the lead to work on ideas"; 09:58, head quant window: refactor and
+  reimagine families, ensembles and methods "as is warranted". Designs and uncounted screens (todo 847); not a hold lift.
 - `retry` (owner, lead window, 01-01 09:57 EST): "retry yes if that is aligned with my wanting to find edge". Lead: it is. One
   certificate at 0.076 and 0.08, then retire (26c).
 - `rules`, `ticks` (chief, 12-31 after 23:33 EST): "rules yes, ticks yes": yes to spawn, kafka, suite, planreview,

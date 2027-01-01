@@ -46,7 +46,8 @@ Order of work (lead): clean the unit and the fan path; add airflow over the SODI
 
 Verify: after a change, run a battery job and compare `max_c` in `logs/family10_dimm_temp.log` for its whole duration with the earlier readings (4-worker blocks peaked at 70 C; 80 C was the 2026-12-23 peak with E17, a tape pull and test suites). Never 16 workers.
 
-Recommendation: the cooling work is optional with no deadline; throughput is no longer capped at 4 workers.
+Recommendation (2027-01-01, replaces "optional"): add airflow over the SODIMMs now. From 2026-12-31 19:45 to 2027-01-01 10:00 the three-worker power study alone held
+the DIMMs at 78 to 79 C for about 30 of every 45 minutes, and any second job tipped them to the 80 C pause: the 442 price build paused ten times on that day and night.
 
 ## 5. Rulings
 

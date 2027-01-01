@@ -264,3 +264,7 @@ session (about 22 percent, tool and skill listings) is the owner's settings to c
       the next corpus run.
 
 Old text: `git show 138153a43:.planning/todos/pending/685-harness-signals-logger-and-the-lead-retro.md`.
+- [ ] One host guard, after the 442 read (lead 2027-01-01): a single owner of DIMM temperature and memory for every heavy job, with an
+      order of priority, built by extending `scripts/ops/guarded_run_common.sh`. It lands only as the change that removes the ad-hoc pause
+      scripts (the 442 pause guard, the tape runners) and brings `tools/run_suite.sh` under it. Reason: jobs that each resume at the same
+      temperature start together and trip the pause again.
