@@ -247,9 +247,9 @@ groups:
         # manual_load and excluded_names wait for a person, and a night with nothing new does not recheck
         # them, so they stay for the window. The value is the time the refusal was last seen.
         expr: >
-          max by (job_name, status) (max_over_time(timestamp(job_completed_total{job_name="massive-nightly", status=~"manual_load|stale_captures|excluded_names|partial|raw_only_pending"})[26h:1m]))
+          max by (job_name, status) (max_over_time(timestamp(job_completed_total{job_name="massive-nightly", status=~"manual_load|stale_captures|excluded_names|partial|raw_only_pending|map_stale"})[26h:1m]))
           unless on (job_name, status) (
-            max by (job_name, status) (max_over_time(timestamp(job_completed_total{job_name="massive-nightly", status=~"stale_captures|partial|raw_only_pending"})[26h:1m]))
+            max by (job_name, status) (max_over_time(timestamp(job_completed_total{job_name="massive-nightly", status=~"stale_captures|partial|raw_only_pending|map_stale"})[26h:1m]))
             < on (job_name) group_left ()
             max by (job_name) (max_over_time(timestamp(job_completed_total{job_name="massive-nightly", status=~"success|drift"})[26h:1m]))
           )
@@ -262,13 +262,32 @@ groups:
 
       # The raw-only 5m load of the names outside the tier (todo 857): a month stays owed until it loads.
       - alert: MassiveRawOnlyPending
-        expr: max by (item) (last_over_time(job_pending_items{job_name="massive-nightly"}[26h])) > 0
+        expr: max by (item) (last_over_time(job_pending_items{job_name="massive-nightly", item=~"raw_only.*"}[26h])) > 0
         for: 1m
         labels:
           severity: warning
         annotations:
           summary: "massive-nightly owes {{ $labels.item }} (names: {{ $value }})"
           description: "A month is asked again every night; if it keeps failing, read logs/ops_massive_nightly.log and load it by hand: ops_massive_load --timeframe 5m --raw-only with raw_only_symbols.txt. unreadable or unmarked: repair data/massive/manifest/raw_only_pending.json and add the months named in the log (night.raw_months_unmarked)."
+
+      # The identity map steps of the nightly (todo 857).
+      - alert: MassiveMapStale
+        expr: max(last_over_time(job_pending_items{job_name="massive-nightly", item="map stale"}[26h])) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "massive-nightly did not update the identity map: new and delisted names wait"
+          description: "The loads ran on the old map. Read night.map_stale in logs/ops_massive_nightly.log."
+
+      - alert: MassiveRenamesProposed
+        expr: max(last_over_time(job_pending_items{job_name="massive-nightly", item="renames proposed"}[26h])) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $value }} renamed names wait for a person"
+          description: "Apply the newest logs/massive_map/*/ends/renames.csv with ticker_entity_map_writer --end-spans."
 
       # A killed or never-started night reports nothing.
       - alert: MassiveNightlyMissed
