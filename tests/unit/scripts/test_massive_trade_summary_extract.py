@@ -1,5 +1,6 @@
 """The trade summary: each column by hand on a few trades, and a check that refuses any change."""
 
+import csv
 import datetime as dt
 import gzip
 import json
@@ -26,6 +27,21 @@ def _trade(ticker, at, price, size, conditions="", correction="0", exchange=12, 
     return f'{ticker},"{conditions}",{correction},{exchange},7,{sent},{price},9,{OPEN + at},{size},1,0,0'
 
 
+def _day_bar(root, lines):
+    """The vendor's day bar of these trades: shares of the uncorrected volume prints from 04:00 to 20:00."""
+    volume = {}
+    for row in csv.DictReader(lines):
+        minute = (int(row["sip_timestamp"]) - OPEN) // (60 * S) + 330
+        held = row["correction"] == "0" and not x.codes(row["conditions"]) & x.NOT_VOLUME
+        volume[row["ticker"]] = volume.get(row["ticker"], 0.0) + (
+            float(row["size"]) if held and 0 <= minute < 960 else 0.0
+        )
+    bar = x.day_bar_path(root, DAY)
+    bar.parent.mkdir(parents=True, exist_ok=True)
+    rows = ["ticker,volume", *(f"{t},{v}" for t, v in volume.items())]
+    bar.write_bytes(gzip.compress(("\n".join(rows) + "\n").encode()))
+
+
 def _put(root, module, lines):
     source = module._source(root, DAY)
     source.parent.mkdir(parents=True, exist_ok=True)
@@ -33,6 +49,8 @@ def _put(root, module, lines):
     record = {"key": module._key(DAY), "sha256": x.md.sha256_file(source)}
     with (root / "data/massive/tapes/manifest.jsonl").open("a") as manifest:
         manifest.write(json.dumps(record) + "\n")
+    if module is x:
+        _day_bar(root, lines)
 
 
 TRADES = [
@@ -128,8 +146,7 @@ def test_names_in_the_vendors_case_blind_order(tmp_path):
     x.check(tmp_path, DAY, 0.0)
 
 
-def test_a_corrected_trade_counts_once_from_its_corrected_record(tmp_path):
-    # 1: the original time with the corrected data; 12: the correction time with the wrong data
+def test_neither_record_of_a_corrected_pair_counts_and_both_are_kept(tmp_path):
     lines = [
         _trade("A", 1 * S, 10.0, 100),
         _trade("A", 2 * S, 10.2, 700, correction="1"),
@@ -138,13 +155,79 @@ def test_a_corrected_trade_counts_once_from_its_corrected_record(tmp_path):
     ]
     _put(tmp_path, x, [HEAD, *lines])
     frame = _extract(tmp_path)
-    assert frame["shares"].to_list() == [800.0]
-    assert frame["priced_shares"].to_list() == [800.0]
-    assert frame["high"].to_list() == [10.2]
-    # every corrected or cancelled record is kept as it came, so the rule can be redone later
+    assert frame["shares"].to_list() == [100.0]
+    assert frame["priced_shares"].to_list() == [100.0]
     kept = pl.read_parquet(x.files(tmp_path, str(DAY))["a"])
     assert kept["correction"].to_list() == ["1", "12", "7", "8", "10", "11"]
+    line = quotes.records(tmp_path / x.OUT)[str(DAY)]
+    assert (line["corrected_1_shares"], line["corrected_12_shares"]) == (700.0, 500.0)
     x.check(tmp_path, DAY, 0.0)
+
+
+def test_excluded_and_late_prints_are_kept_but_not_derivatively_priced_ones(tmp_path):
+    lines = [
+        _trade("A", 1 * S, 10.0, 100),
+        _trade("A", 2 * S, 10.0, 101, "35"),
+        _trade("A", 3 * S, 10.0, 102, "22"),
+        _trade("A", 4 * S, 10.0, 103, delay=11 * S),
+        _trade("A", 5 * S, 10.0, 104, "10"),
+        _trade("A", 6 * S, 10.0, 105, "10", delay=11 * S),
+        _trade("A", 7 * S, 10.0, 106, "53,10"),
+    ]
+    _put(tmp_path, x, [HEAD, *lines])
+    assert _extract(tmp_path)["priced_shares"].to_list() == [100.0]
+    kept = pl.read_parquet(x.files(tmp_path, str(DAY))["a"])
+    assert kept["size"].to_list() == ["101", "102", "103"]
+    line = quotes.records(tmp_path / x.OUT)[str(DAY)]
+    assert (line["derived_prints"], line["derived_shares"]) == (3, 315.0)
+    x.check(tmp_path, DAY, 0.0)
+
+
+def _set_bar(root, volumes):
+    rows = ["ticker,volume", *(f"{t},{v}" for t, v in volumes.items())]
+    x.day_bar_path(root, DAY).write_bytes(gzip.compress(("\n".join(rows) + "\n").encode()))
+
+
+def test_volume_that_is_not_the_vendors_fails_the_check(tmp_path):
+    _put(tmp_path, x, [HEAD, _trade("A", 1 * S, 10.0, 100)])
+    _extract(tmp_path)
+    _set_bar(tmp_path, {"A": 99})
+    with pytest.raises(SystemExit, match="vendor"):
+        x.check(tmp_path, DAY, 0.0)
+    assert not (tmp_path / "data/massive" / quotes.CHECKS).exists()
+    x.day_bar_path(tmp_path, DAY).unlink()
+    with pytest.raises(SystemExit, match="vendor"):
+        x.check(tmp_path, DAY, 0.0)
+
+
+def test_a_name_the_vendor_has_no_bar_for_is_explained_only_without_a_pricing_print(tmp_path):
+    _put(tmp_path, x, [HEAD, _trade("A", 1 * S, 10.0, 100), _trade("B", 1 * S, 10.0, 7, "37")])
+    _extract(tmp_path)
+    _set_bar(tmp_path, {"A": 100})
+    x.check(tmp_path, DAY, 0.0)
+    assert json.loads((tmp_path / "data/massive" / quotes.CHECKS).read_text())["vendor"] == {
+        "equal": 1,
+        "no_bar_no_price_print": 1,
+    }
+    _set_bar(tmp_path, {"B": 7})
+    with pytest.raises(SystemExit, match="no_vendor_bar"):
+        x.check(tmp_path, DAY, 0.0)
+
+
+def test_the_vendors_known_differences_are_counted_by_cause(tmp_path):
+    lines = [
+        _trade("A", 1 * S, 10.0, 100),
+        _trade("B", 1 * S, 10.0, 100),
+        _trade("B", 2 * S, 10.0, 40, "22"),
+        _trade("C", 1 * S, 10.0, 100),
+        _trade("C", -20_000 * S, 10.0, 7),
+    ]
+    _put(tmp_path, x, [HEAD, *lines])
+    _set_bar(tmp_path, {"A": 100, "B": 100, "C": 107})
+    _extract(tmp_path)
+    x.check(tmp_path, DAY, 0.0)
+    line = json.loads((tmp_path / "data/massive" / quotes.CHECKS).read_text())
+    assert line["vendor"] == {"equal": 1, "equal_without_22": 1, "equal_with_outside": 1}
 
 
 def test_a_summary_of_another_recipe_is_not_a_checked_one(root, monkeypatch):
@@ -165,8 +248,8 @@ def test_a_summary_of_another_recipe_is_not_a_checked_one(root, monkeypatch):
 def test_the_auction_prints_and_cancels_are_kept_row_for_row(root):
     _extract(root)
     prints = pl.read_parquet(x.files(root, str(DAY))["a"])
-    assert prints["conditions"].to_list() == ["8", "", "16"]
-    assert prints["correction"].to_list() == ["0", "8", "0"]
+    assert prints["conditions"].to_list() == ["8", "2", "", "16", ""]
+    assert prints["correction"].to_list() == ["0", "0", "8", "0", "0"]
     assert ",".join(prints.columns) == HEAD
 
 

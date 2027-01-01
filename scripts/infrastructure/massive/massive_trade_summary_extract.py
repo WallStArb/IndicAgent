@@ -21,13 +21,23 @@ York; only minutes with a trade have a row. ``t_<day>.parquet`` holds, per ``tic
   the trade (at the mid, the tick rule decides); ``eff_dollars`` and ``eff_cost``, the dollars that had such a quote and their sum
   of dollars x distance from the mid in bp (the ratio is the effective half-spread). Null on a day without quotes.
 
-``a_<day>.parquet`` holds every opening, closing, reopening and cross print, the official open and close prices and every
-corrected or cancelled record, all columns as text. Before 2013-12 the tape carries no odd lots, and before about 2006 no off-exchange code: zero there is
+``a_<day>.parquet`` holds the rows kept as they came (below), all columns as text. Before 2013-12 the tape carries no odd lots, and before about 2006 no off-exchange code: zero there is
 not a measurement; nor is ``late_shares`` on a day whose file has no participant time. Trades outside the 16 hours are only
-counted, in the manifest. Corrections: a late-corrected trade is two records. 1 carries the original time and the corrected data and counts like any
-trade; 12 carries the correction time and the wrong data and does not count. A cancelled or wrong trade (7, 8) and its notice
-(10, 11) count nowhere. Every record with a correction code other than 0 is in ``a_<day>.parquet`` as it came, so this rule can
-be redone without the full file. In old years the vendor's day bar leaves prior-reference prints (22) out.
+counted, in the manifest. Corrections: only records with correction code 0 are counted. A late-corrected trade is two records (1 and 12), and neither
+counts: the vendor's own minute and day bars leave both out (24 held days 2004 to 2015: its day volume counts neither in
+any name), and which of the two is right is not clean enough in the prices to rest a deletion on. Their shares are in the
+manifest. The check also holds every name's volume against the vendor's day bar.
+
+Kept as they came, in ``a_<day>.parquet``: the auction and official prints, every record with a correction code, and every
+print that sets no price or was reported over 10 s late, except derivatively priced ones (10). With them the price columns
+and the correction rule can be redone after the full file is gone.
+
+Condition codes are those of the vendor's list (``/v3/reference/conditions``, captured in
+``data/massive/reference/conditions/20261208``). It says 15, 16 and 38 update no volume. Codes 2, 5, 7, 10, 13, 20, 21, 22,
+29, 32, 33, 52 and 53 set no high, low, open or close there and set no price here; 30, 31 (sold last) and 35 (stock option)
+it lets set a price, and they are left out here as prints off the market of their minute. 12 (extended hours) and 37 (odd
+lot) set no price there and do here. The derivatively priced rows (10) are only counted in the manifest and go with the
+trade file.
 
     massive_trade_summary_extract extract --data-root <checkout> --day 2026-04-15
     massive_trade_summary_extract check --data-root <checkout> --day 2026-04-15    # from the full file, by another route
@@ -37,6 +47,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import gzip
 import json
 import os
 import subprocess
@@ -62,12 +73,20 @@ CHUNK_ROWS = 1_000_000
 MINUTE_NS = 60 * quotes.SECOND
 MINUTES = 16 * 60
 OPEN_MINUTE = 330  # 09:30, counted from 04:00
-NOT_VOLUME = frozenset((15, 16, 38, *range(201, 208)))
-NOT_PRICED = NOT_VOLUME | {2, 5, 7, 10, 13, 20, 21, 22, 29, 30, 31, 32, 33, 52, 53}
+NOT_VOLUME = frozenset((15, 16, 38))
+NOT_PRICED = NOT_VOLUME | {2, 5, 7, 10, 13, 20, 21, 22, 29, 30, 31, 32, 33, 35, 52, 53}
 AUCTION = frozenset((8, 9, 15, 16, 17, 18, 19, 25, 28, 38, 55))
 RECIPE = 3  # raise when a column changes meaning: a summary of another recipe is not a checked one
-STANDING = (0, 1)  # never corrected; or a late correction's corrected data, at the original time
-UNCORRECTED = ("", "0", "00")  # every other row is also kept as it came, with the auction prints
+STANDING = (0,)  # the only records counted: never corrected, cancelled or marked wrong
+UNCORRECTED = ("", "0", "00")
+DERIVED = 10  # derivatively priced: so many that an excluded or late one is not kept row for row
+PRIOR_REFERENCE = 22
+# The vendor makes no bar for a name none of whose prints may set a high or low by its list (odd lots, extended hours, ...).
+NO_HIGH_LOW = frozenset((2, 7, 12, 13, 15, 16, 20, 21, 29, 37, 52, 53))
+DAY_BARS = ("data/massive/files_repost/day_aggs_v1", "data/massive/files/day_aggs_v1")
+# Limits set 2027-01-01 from three days (2004, 2007, 2009): 0.08 to 0.17% of names, under 0.004% of volume, unexplained.
+UNEXPLAINED = ("no_vendor_bar", "not_in_summary", "differs")
+MAX_UNEXPLAINED_NAMES, MAX_UNEXPLAINED_VOLUME = 0.005, 1e-3  # shares of names and of the day's volume
 SWEEP = frozenset((14,))
 LATE_NS = 10 * quotes.SECOND
 AT_MID = 1e-6  # dollars: a mid of two prices is not exact in floating point
@@ -200,7 +219,7 @@ def _key(day: dt.date) -> str:
 
 
 def _trade_names(
-    source: Path, prints: list[pa.Table]
+    source: Path, prints: list[pa.Table], lost: dict[str, float] | None = None
 ) -> Iterator[tuple[str, dict[str, np.ndarray]]]:
     """(ticker, its columns) by pyarrow; the auction prints of every batch go to `prints`, as text."""
     with subprocess.Popen(["pigz", "-dc", str(source)], stdout=subprocess.PIPE) as unzip:
@@ -219,7 +238,8 @@ def _trade_names(
             kept = [u for u in unique if codes(u) & AUCTION]
             auction = pc.is_in(table["conditions"], pa.array(kept, pa.string()))
             corrected = pc.invert(pc.is_in(table["correction"], pa.array(UNCORRECTED, pa.string())))
-            prints.append(table.filter(pc.or_(auction, corrected)))
+            excluded = [u for u in unique if codes(u) & NOT_PRICED]
+            derived = [u for u in unique if DERIVED in codes(u)]
             typed = {
                 "conditions": batch["conditions"],
                 "correction": pc.cast(pc.if_else(pc.equal(batch["correction"], ""), "0", batch["correction"]), pa.int64()),
@@ -230,6 +250,16 @@ def _trade_names(
                 "sip_timestamp": pc.cast(batch["sip_timestamp"], pa.int64()),
                 "size": pc.cast(batch["size"], pa.float64()),
             }  # fmt: skip
+            sent = typed["participant_timestamp"]
+            late = pc.and_(pc.greater(sent, 0), pc.greater(pc.subtract(typed["sip_timestamp"], sent), LATE_NS))
+            odd = pc.or_(pc.is_in(table["conditions"], pa.array(excluded, pa.string())), late)
+            is_derived = pc.is_in(table["conditions"], pa.array(derived, pa.string()))
+            held = pc.or_(auction, corrected)
+            prints.append(table.filter(pc.or_(held, pc.and_(odd, pc.invert(is_derived)))))
+            if lost is not None:
+                gone = pc.and_(is_derived, pc.invert(held))
+                lost["derived_prints"] += pc.sum(gone).as_py() or 0
+                lost["derived_shares"] += pc.sum(typed["size"].filter(gone)).as_py() or 0.0
             runs = pc.run_end_encode(batch["ticker"])
             begin = 0
             for value, stop in zip(runs.values.to_pylist(), runs.run_ends.to_pylist(), strict=True):
@@ -342,14 +372,24 @@ def _quote_side(data_root: Path, day: dt.date) -> tuple[QuoteSide, str] | None:
     return QuoteSide(quotes._names(source), order), record["sha256"]
 
 
+def _left_out(kept: pl.DataFrame) -> dict[str, float]:
+    """The shares of each half of the late-corrected pairs, which no column counts."""
+    size, code = pl.col("size").cast(pl.Float64), pl.col("correction").cast(pl.Int64, strict=False)
+    return {
+        f"corrected_{c}_shares": float(kept.select(size.filter(code == c).sum()).item())
+        for c in (1, 12)
+    }
+
+
 def extract(data_root: Path, day: dt.date, large: float, block: float, min_free_gib: float) -> None:
     source, out = _source(data_root, day), data_root / OUT
     if md.sha256_file(source) != (sha := _vendor(data_root, _key(day))["sha256"]):
         raise RuntimeError(f"{source} is not the file recorded when it was downloaded")
     prints: list[pa.Table] = []
     held = _quote_side(data_root, day)
+    lost = {"derived_prints": 0, "derived_shares": 0.0}
     frame, names, rows, outside = summarise(
-        quotes._guarded(_trade_names(source, prints), min_free_gib),
+        quotes._guarded(_trade_names(source, prints, lost), min_free_gib),
         quotes._open_ns(day), large, block, held[0] if held else None,
     )  # fmt: skip
     out.mkdir(parents=True, exist_ok=True)
@@ -357,7 +397,7 @@ def extract(data_root: Path, day: dt.date, large: float, block: float, min_free_
     line = {"day": str(day), "source_sha256": sha, "rows": rows, "names": names, "rows_outside": outside, "recipe": RECIPE,
             "minutes": len(frame), "prints": len(auction), "large_shares": large, "block_dollars": block,
             "quotes": held is not None, "quotes_sha256": held[1] if held else None,
-            "shares": float(frame["shares"].sum())}  # fmt: skip
+            "shares": float(frame["shares"].sum())} | _left_out(auction) | lost  # fmt: skip
     for kind, table in (("t", frame), ("a", auction)):
         path, part = out / f"{kind}_{day}.parquet", out / f"{kind}_{day}.part"
         table.write_parquet(part, compression="zstd", compression_level=9)
@@ -570,6 +610,71 @@ def unchecked(data_root: Path, key: str, source_sha256: str, checks: dict[str, d
     return None
 
 
+def day_bar_path(data_root: Path, day: dt.date) -> Path:
+    """The vendor's day bars of `day`, its later posting when it has one."""
+    paths = [data_root / d / f"{day:%Y/%m}" / f"{day}.csv.gz" for d in DAY_BARS]
+    return next((p for p in paths if p.is_file()), paths[-1])
+
+
+def unpriced_volume(rows: pl.DataFrame, open_ns: int) -> pl.DataFrame:
+    """Per name, what explains a volume that is not the vendor's: prior-reference prints inside the minutes kept, prints
+    outside them, and whether any print may set a price there."""
+    unique = rows["conditions"].unique().to_list()
+    volume = [u for u in unique if not codes(u) & NOT_VOLUME]
+    minute = (pl.col("sip_timestamp").cast(pl.Int64) - open_ns).floordiv(MINUTE_NS) + OPEN_MINUTE
+    counted = pl.col("correction").is_in(UNCORRECTED) & pl.col("conditions").is_in(volume)
+    inside, prior = minute.is_between(0, MINUTES - 1), pl.col("conditions").is_in(
+        [u for u in volume if PRIOR_REFERENCE in codes(u)]
+    )
+    size = pl.col("size").cast(pl.Float64)
+    pricing = pl.col("conditions").is_in([u for u in unique if not codes(u) & NO_HIGH_LOW])
+    return rows.group_by("ticker").agg(
+        pricing=(pl.col("correction").is_in(UNCORRECTED) & pricing).any(),
+        prior=size.filter(counted & inside & prior).sum(),
+        outside=size.filter(counted & ~inside).sum(),
+        outside_prior=size.filter(counted & ~inside & prior).sum(),
+    )
+
+
+def against_vendor(ours: pl.DataFrame, data_root: Path, day: dt.date) -> dict[str, int]:
+    """Every name's volume against the vendor's day bar, counted by cause: an outside source, which neither route of the
+    check is."""
+    path = day_bar_path(data_root, day)
+    if not path.is_file():
+        raise SystemExit(f"{day}: no vendor day bar to check volume against, {path}")
+    vendor = pl.read_csv(gzip.decompress(path.read_bytes()), infer_schema_length=0)
+    vendor = vendor.select("ticker", pl.col("volume").cast(pl.Float64))
+    both = ours.join(vendor, on="ticker", how="full", coalesce=True)
+    causes: dict[str, int] = {}
+    gap = 0.0
+    for r in both.iter_rows(named=True):
+        shares, prior, outside = r["shares"] or 0.0, r["prior"] or 0.0, r["outside"] or 0.0
+        theirs, outside_prior = r["volume"], r["outside_prior"] or 0.0
+        for cause, value in (
+            ("equal", shares),
+            ("equal_without_22", shares - prior),
+            ("equal_with_outside", shares + outside),
+            ("equal_with_outside", shares - prior + outside - outside_prior),
+        ):
+            if abs((theirs or 0.0) - value) < 1:
+                break
+        else:
+            if theirs is None and r["pricing"] is False:
+                causes["no_bar_no_price_print"] = causes.get("no_bar_no_price_print", 0) + 1
+                continue
+            cause = "no_vendor_bar" if theirs is None else "not_in_summary" if r["shares"] is None else "differs"
+            gap += abs((theirs or 0.0) - shares)
+        causes[cause] = causes.get(cause, 0) + 1
+    unexplained = sum(causes.get(c, 0) for c in UNEXPLAINED)
+    names, volume = unexplained / len(both), gap / max(both["volume"].sum(), 1.0)
+    if names > MAX_UNEXPLAINED_NAMES or volume > MAX_UNEXPLAINED_VOLUME:
+        raise SystemExit(
+            f"{day}: volume differs from the vendor's day bars, unexplained for {names:.2%} of names and "
+            f"{volume:.4%} of volume: {causes}"
+        )
+    return causes
+
+
 def check(data_root: Path, day: dt.date, min_free_gib: float) -> None:
     out = data_root / OUT
     record = quotes.records(out)[str(day)]
@@ -580,6 +685,9 @@ def check(data_root: Path, day: dt.date, min_free_gib: float) -> None:
         raise SystemExit(f"{day}: a summary file is not the recorded one")
     held, prints = pl.read_parquet(paths["t"]), pl.read_parquet(paths["a"])
     rows, names, at, seen = 0, 0, 0, 0
+    volumes: list[pl.DataFrame] = []
+    lost = [0, 0.0]
+    derived, excluded = rf"(?:^|,){DERIVED}(?:,|$)", rf"(?:^|,)(?:{'|'.join(map(str, sorted(NOT_PRICED)))})(?:,|$)"
     pattern = rf"(?:^|,)(?:{'|'.join(map(str, sorted(AUCTION)))})(?:,|$)"
     for block in quotes._guarded(_blocks(_source(data_root, day)), min_free_gib):
         rows, names = rows + len(block), names + block["ticker"].n_unique()
@@ -590,14 +698,33 @@ def check(data_root: Path, day: dt.date, min_free_gib: float) -> None:
         if field:
             raise SystemExit(f"{day}: {field} differs from its second computation")
         at += len(want)
-        auction = block.filter(
-            pl.col("conditions").str.contains(pattern) | ~pl.col("correction").is_in(UNCORRECTED)
+        shares = want.group_by("ticker").agg(pl.col("shares").sum())
+        volumes.append(
+            unpriced_volume(block, quotes._open_ns(day))
+            .join(shares, on="ticker", how="left")
+            .with_columns(pl.col("shares").fill_null(0.0))
         )
+        sent = pl.col("participant_timestamp").cast(pl.Int64, strict=False).fill_null(0)
+        late = (sent > 0) & (pl.col("sip_timestamp").cast(pl.Int64) - sent > LATE_NS)
+        auction = block.filter(
+            pl.col("conditions").str.contains(pattern)
+            | ~pl.col("correction").is_in(UNCORRECTED)
+            | ((pl.col("conditions").str.contains(excluded) | late) & ~pl.col("conditions").str.contains(derived))
+        )
+        gone = block.filter(
+            pl.col("conditions").str.contains(derived)
+            & ~pl.col("conditions").str.contains(pattern)
+            & pl.col("correction").is_in(UNCORRECTED)
+        )["size"].cast(pl.Float64)
+        lost = [lost[0] + len(gone), lost[1] + float(gone.sum())]
         if not prints.slice(seen, len(auction)).equals(auction):
             raise SystemExit(f"{day}: the rows kept as they came are not those of the full file")
         seen += len(auction)
     if (rows, names, at, seen) != (record["rows"], record["names"], len(held), len(prints)):
         raise SystemExit(f"{day}: the summary and the full file do not cover the same rows")
+    if lost[0] != record["derived_prints"] or not np.isclose(lost[1], record["derived_shares"], rtol=1e-9):
+        raise SystemExit(f"{day}: the derivatively priced prints left out are not those the manifest counts")
+    vendor = against_vendor(pl.concat(volumes), data_root, day)
     if record["quotes"] != (_quote_side(data_root, day) is not None):
         raise SystemExit(f"{day}: summarised with quotes or without, and the day is the other")
     if record["quotes"]:
@@ -613,6 +740,7 @@ def check(data_root: Path, day: dt.date, min_free_gib: float) -> None:
                     "prints_sha256": record["a_sha256"],
                     "quotes_sha256": record["quotes_sha256"],
                     "recipe": RECIPE,
+                    "vendor": vendor,
                 }
             )
             + "\n"

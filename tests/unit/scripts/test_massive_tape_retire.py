@@ -37,6 +37,10 @@ def massive(tmp_path):
               "etag": "e", "last_modified": "m", "sha256": md.sha256_file(source),
               "status": "downloaded"}  # fmt: skip
     (root / "tapes/manifest.jsonl").write_text(json.dumps(record) + "\n")
+    bar = summary.day_bar_path(tmp_path, DAY)
+    bar.parent.mkdir(parents=True)
+    # two names, eight prints of 1.5 shares each, all inside the sixteen hours
+    bar.write_bytes(gzip.compress(b"ticker,volume\nA,12.0\nNA,12.0\n"))
     return root
 
 
