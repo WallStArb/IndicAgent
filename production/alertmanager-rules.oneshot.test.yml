@@ -82,8 +82,44 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning, item: raw_only 2026-12}
             exp_annotations:
-              summary: "massive-nightly owes raw_only 2026-12: 9906 names"
-              description: "Asked again every night. If it keeps failing, read logs/ops_massive_nightly.log and load that month by hand: ops_massive_load --timeframe 5m --raw-only with raw_only_symbols.txt."
+              summary: "massive-nightly owes raw_only 2026-12 (names: 9906)"
+              description: "A month is asked again every night; if it keeps failing, read logs/ops_massive_nightly.log and load it by hand: ops_massive_load --timeframe 5m --raw-only with raw_only_symbols.txt. unreadable or unmarked: repair data/massive/manifest/raw_only_pending.json and add the months named in the log (night.raw_months_unmarked)."
+  # one series per item (the collector drops the per-run id): a later 0 clears the alert at once
+  - interval: 1m
+    input_series:
+      - series: 'job_pending_items{job_name="massive-nightly", item="raw_only 2026-12"}'
+        values: '9906x30 0x30'
+    alert_rule_test:
+      - {eval_time: 45m, alertname: MassiveRawOnlyPending, exp_alerts: []}
+  # with a per-run label the old value would keep firing, which is why the collector drops it
+  - interval: 1m
+    input_series:
+      - series: 'job_pending_items{job_name="massive-nightly", item="raw_only unreadable", service_instance_id="a"}'
+        values: '1x30 _x30'
+      - series: 'job_pending_items{job_name="massive-nightly", item="raw_only unreadable", service_instance_id="b"}'
+        values: '_x30 0x30'
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: MassiveRawOnlyPending
+        exp_alerts:
+          - exp_labels: {severity: warning, item: raw_only unreadable}
+            exp_annotations:
+              summary: "massive-nightly owes raw_only unreadable (names: 1)"
+              description: "A month is asked again every night; if it keeps failing, read logs/ops_massive_nightly.log and load it by hand: ops_massive_load --timeframe 5m --raw-only with raw_only_symbols.txt. unreadable or unmarked: repair data/massive/manifest/raw_only_pending.json and add the months named in the log (night.raw_months_unmarked)."
+  # MassiveNightlyMissed: no completion of any status for 26h
+  - interval: 1m
+    input_series:
+      - series: 'job_completed_total{job_name="massive-nightly", status="success"}'
+        values: '1x30 _x1700'
+    alert_rule_test:
+      - {eval_time: 20m, alertname: MassiveNightlyMissed, exp_alerts: []}
+      - eval_time: 27h
+        alertname: MassiveNightlyMissed
+        exp_alerts:
+          - exp_labels: {severity: warning, job_name: massive-nightly}
+            exp_annotations:
+              summary: "No massive-nightly completion in 26h (the 12:00 UTC run did not fire, was killed or could not report)"
+              description: "Check indicagent-massive-nightly.timer and journalctl -u indicagent-massive-nightly.service and logs/ops_massive_nightly.log; Persistent=true runs a missed fire at the next boot."
   - interval: 1m
     input_series:
       - series: 'job_completed_total{job_name="massive-nightly", status="success"}'

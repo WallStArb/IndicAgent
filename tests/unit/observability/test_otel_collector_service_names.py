@@ -71,7 +71,11 @@ def _reported_service_names() -> set[str]:
 
 def test_the_resolver_finds_the_known_reporters() -> None:
     names = _reported_service_names()
-    assert {"split-feed-auditor", "indicagent-alpaca-nightly"} <= names
+    assert {
+        "split-feed-auditor",
+        "indicagent-alpaca-nightly",
+        "indicagent-massive-nightly",
+    } <= names
 
 
 def test_every_matched_service_name_is_reported_by_some_process() -> None:

@@ -267,8 +267,18 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: "massive-nightly owes {{ $labels.item }}: {{ $value }} names"
-          description: "Asked again every night. If it keeps failing, read logs/ops_massive_nightly.log and load that month by hand: ops_massive_load --timeframe 5m --raw-only with raw_only_symbols.txt."
+          summary: "massive-nightly owes {{ $labels.item }} (names: {{ $value }})"
+          description: "A month is asked again every night; if it keeps failing, read logs/ops_massive_nightly.log and load it by hand: ops_massive_load --timeframe 5m --raw-only with raw_only_symbols.txt. unreadable or unmarked: repair data/massive/manifest/raw_only_pending.json and add the months named in the log (night.raw_months_unmarked)."
+
+      # A killed or never-started night reports nothing.
+      - alert: MassiveNightlyMissed
+        expr: absent_over_time(job_completed_total{job_name="massive-nightly"}[26h])
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "No massive-nightly completion in 26h (the 12:00 UTC run did not fire, was killed or could not report)"
+          description: "Check indicagent-massive-nightly.timer and journalctl -u indicagent-massive-nightly.service and logs/ops_massive_nightly.log; Persistent=true runs a missed fire at the next boot."
 
       - alert: DataCaptureBehind
         expr: max by (vendor, timeframe) (last_over_time(data_capture_sessions_behind[26h])) > 1
