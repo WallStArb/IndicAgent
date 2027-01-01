@@ -4167,8 +4167,11 @@ minute, and the 5-minute sums of 2026-12-19a declaration 3. Each full file is de
 What it is used for. A disclosure printed beside 442's cost check: the half-spread by dollar-volume bucket and window, per
 year, calm and stressed apart, each day on its own. The per-name statistic and the bucket edges are the fill table's (2026-12-31c). Names:
 every common stock and ADR (`CS`, `ADRC`) of `universe_membership` at the last `as_of` before the day, no sampling, bucketed by that row's
-`median_dollar_volume`. A symbol carrying `~` is left out, as in the fill table, and so is a name absent from the day's file; both are
-counted. Windows: open, mid-session, close and all day, as the fill table defines them. Figures: the median and the p75
+`median_dollar_volume`. Each member is matched to the
+day's file by the ticker it traded under that day: the `ticker_event_current` row with vendor `massive`, `valid_from` on or before
+the day and `valid_to` empty or after it. Symbols carrying `~` are included, unlike in the fill table, which drew only names without one. A
+member with no such row, or with more than one, and a member whose ticker is absent from the day's file, are left out and counted apart.
+Windows: open, mid-session, close and all day, as the fill table defines them. Figures: the median and the p75
 across names, with the count of names. It changes no pass rule, no charge and no
 member, and it does not count toward the 30 quote days and 2 stress days that 442's registration asks for. Any later use as a cost
 charge, or a longer or different list of days, is a new entry.
