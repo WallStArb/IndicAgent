@@ -20,12 +20,14 @@ features, borrow strength across stocks and time, sensible default weights. No r
 - [x] The mark on past data stays as it is, t about 5.56 (lead 2027-01-01). A lower mark for each book, about 4.6, would pass a worthless
       book whose return drifts for months about 10 times too often; a mark that covers it is about 5.5, so nothing is gained.
 - [ ] The forward test's mark is raised by simulation: the same drifting book passes today's three-year test 10 to 13% of the time,
-      not 5%. The size of the drift is measured on public factor returns first. Ledger entry, one review.
+      not 5%. Public factor returns drift about as much (measured). Lead: the lowest mark
+      at which the worst view passes at most 5% by count, about 2.55 for three and five years. Ledger entry, one review.
 - [ ] Then the owner's question: may a forward test run up to five years instead of three. If yes, first money is sized from the forward
       test alone. Settled before this book's specification is frozen.
-- [ ] Learning comparison on made-up data, with the real covariance of the features (199 members act like 28) and seven kinds of planted
-      weights. Learning is 442's largest loss: the ridge keeps 0.31 of the Sharpe of perfect weights on the study's panel. A penalty
-      fixed beforehand gains nothing on the real covariance (1.00 to 1.01).
+- [x] Learning comparison on made-up data, real covariance of the features (199 members act like 28), seven kinds of planted weights
+      (2027-01-01): no method reaches the bar of 1.15 set beforehand. Two years 1.10, toward older weights 1.07, half equal weights
+      0.99, 28 components 0.91, family pooling 0.90, published signs 0.42. Work on learning methods stops; the missing strength has to
+      come from stronger or unlike inputs, or more bets.
 - [ ] Shorter memory rule: a limit of 252 sessions gives 1.40 times the t on 442's panels; what an allowed rule gives is to be simulated.
 - [ ] Holding-period study on made-up data, holds of 1 to 10 sessions at several trading
       speeds, at measured spreads; the break-even part runs first. First estimate: cost and strength meet near four
