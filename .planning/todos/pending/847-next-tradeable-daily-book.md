@@ -25,9 +25,9 @@ Candidate 1 is a book of members on stock-specific (S1 residual) returns, equal 
 | Residual momentum, 12 months less the last | +1 | in `families/daily_residual.py`, under the 547 hold |
 | Daytime-reversal frequency, 21 sessions | +1 | to build; drops out if the stored open fails qualification |
 
-If the other members fail qualification, the fallback is reversion alone. **It does not clear the power screen yet**: 0.36 to
-0.42 at the middle of its range against the 0.5 bar (analytic, 1,899 looks, z 4.04, an upper bound). This names what to try to
-kill next; it does not clear a build. Candidate 2 is night and day persistence: it fails the registered half-spread and waits
+**Parked at power on published evidence (lead 2027-01-01)**: 0.014 to 0.042 against the 0.5 bar, from figures read in the papers.
+The earlier 0.36 to 0.42 rested on an assumed turnover. Daytime-reversal frequency fails qualification on NYSE names. Figures and
+what reopens it: [tape checks](../../../docs/ideas/2026-12-25-price-time-ideas.md#tape-checks-2027-01-01). Candidate 2 is night and day persistence: it fails the registered half-spread and waits
 on an official-open source.
 
 ## Order and gates

@@ -375,7 +375,9 @@ Sources: [Avellaneda and Lee](https://math.nyu.edu/~avellane/AvellanedaLeeStatAr
 
 ## Tape checks (2027-01-01)
 
-Inputs only, from the trade summaries of 33 days picked by rule, 2004 to 2021 (ledger 2027-01-01a), names above $25M that day. No
+Inputs only, from the trade summaries of the 32 days with a passed check, 2004 to 2020, names above $25M that day. The days are those
+ledger 2027-01-01a picked for its quote disclosure; trade summaries are outside that entry. A registration that uses the stored open or
+retail flow lists these checks under `informed_by`. No
 return, IC or book result was computed and no look taken. Scripts: the lead's local `logs/lead/hq-0101/`.
 
 **Stored open against the listing venue's print.** Share of names within 0.5 bp, rows over 100 bp set aside. Nasdaq names use the
@@ -387,7 +389,7 @@ official open (code 16), NYSE names the opening trade (code 17), since the NYSE 
 | 2007-11 to 2009 | 0.64 to 0.85 | 0.06 to 0.31 (18 to 459 names) |
 | 2010 to 2012 | 0.83 to 0.95 | 0.11 to 0.64 |
 | 2013 to 2016 | 0.88 to 0.93 | 0.46 to 0.77 |
-| 2017 to 2021 | 0.84 to 0.94 | 0.70 to 0.89 |
+| 2017 to 2020 | 0.86 to 0.94 | 0.70 to 0.89 |
 
 - On an NYSE name the 90th percentile gap is 17 to 86 bp on the days from 2009 to 2012, against the 2.9 to 4.5 bp a night that night
   persistence seeks.
@@ -398,9 +400,21 @@ official open (code 16), NYSE names the opening trade (code 17), since the NYSE 
   Nasdaq names from 2004-12-31 on the days read.
 - Open-to-open targets carry the same gap as noise on NYSE names. Its size against the target was not measured.
 
-**Candidate 1 without that member** (residual reversion and residual momentum, 19 years, z 4.04, half effects, reversion 0.80 and
-momentum 0.45): power 0.43, 0.39, 0.36 and 0.30 at member correlation 0, 0.05, 0.1 and 0.2. Three members gave 0.49, 0.42, 0.36 and
-0.26, so the loss is small and the book still sits below 0.5.
+**Candidate 1, the residual members book: parked at power on published evidence.** Gross figures read in the papers' own text:
+
+| Member | Source | Gross annual Sharpe |
+|---|---|---|
+| Residual reversal, above NYSE median size | Blitz, Huij, Lansdorp and Verbeek, Table 2 | 0.71 in 2000 to 2008, 0.81 in 1990 to 2008 |
+| Residual reversal, 500 largest | same, Table 3 (0.79% a month, t 3.29) | 0.75 in 1990 to 2008, from t |
+| Residual reversion, 15 factors | Avellaneda and Lee, abstract | 0.9 in 2003 to 2007, net of 5 bp a trade, filled at the signal's own close |
+| Residual momentum, large caps | Blitz, Huij and Martens, section 5.2 | 0.60 in 1926 to 2009 |
+| Residual momentum, all | same, Table 3 (4.65% a year, t 1.18) | 0.37 in 2000 to 2009, from t |
+
+Power at half effect over 19 years, z 4.04: 0.006 to 0.019 for reversal alone, 0.014 to 0.042 with momentum at 0.60 and member
+correlation 0 to 0.2. The bar is 0.5, a half-effect Sharpe of 0.93. The draft's 0.36 to 0.42 took reversal at 1.22 to 1.95 gross,
+which no paper states: it added cost back to Avellaneda and Lee's net figure at an assumed turnover and volatility. Blitz and others
+hold monthly decile books and ours holds 5 sessions, so this does not show that a faster form earns nothing. It reopens on a sourced
+gross Sharpe at a horizon near ours, or a lower bar.
 
 **Retail order imbalance: stops at power.** Boehmer, Jones, Zhang and Zhang (2021) report about 10 bp a week, 2010 to 2015. Ardia,
 Aymard and Cenesizoglu (arXiv 2403.17095, Table 6, read through a summary, not checked line by line) give weekly alphas by size.
@@ -414,7 +428,8 @@ Sharpe is t over the square root of 6 years.
 
 Medium names on 2010 to 2015 alone reach 0.79 over 18 years, a figure the later years contradict. Cost: half the pooled medium effect is
 3.1% a year gross, against 4.6% at the median mid-session spread if only 30% of each leg is replaced a week (turnover assumed).
-The flag covers almost every name from late 2006, so the longest span is about 18 years, if every session were summarised.
+These are trade summaries of recipe 2, which count a corrected trade from the wrong record, so the coverage is provisional until
+recipe 3; the stop rests on the published figures. The flag covers almost every name from late 2006, so the longest span is about 18 years, if every session were summarised.
 
 **What the tape can support.** At z 4.04 a signal needs a half-effect Sharpe of about 2.0 over 4 tested years, 1.35 over 9 and 0.95
 over 18. Recent years alone cannot carry a counted test of any published size listed here; length of history decides it.
