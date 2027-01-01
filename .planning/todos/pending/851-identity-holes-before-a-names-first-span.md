@@ -311,13 +311,18 @@ Old text: `git show fe1ec86f3:.planning/todos/deferred/810-entity-table-issuer-b
       `logs/lead/857-hand-0101/crh-ftai/`). Typing CRH and FTAI in `security_type` afterwards moves the pinned candidates
       digest (todo 848's population, now in this file).
 
-Dry run of 2027-01-01 (rolled back, `logs/lead/857-hand-0101/open-span-dry-0101.out`):
+Dry run of 2027-01-01 (rolled back, `logs/lead/857-hand-0101/open-span-dry-0101.out`, after the review fixes):
 
-- ATEK as AGXI, PSKY as SKYD, NLST, NTZ, RITR, CRH and FTAI pass.
-- BFLR is refused: it left the active list on 12-08 and is on the delisted list. It needs `--open-span` on that
-  evidence, which the mode does not accept, or stays a gap.
-- CRH and FTAI also need `--attach-cik` after the open, or the identity check leaves them unresolved (rehearsed rolled
-  back, both attach). The span hangs on the composite FIGI; the CIK is beside it.
-- PSKY's own sessions before SKYD have no span; `--end-span` cannot end before the closed list's date, so this mode
-  does not add them.
+- A start before the first loaded capture that confirms the name (2026-11-10 is the oldest loaded) needs `--proven-by`.
+- CRH and FTAI open from 2016-01-04, where the close comparison starts. CRH from 2006-03-31 and FTAI from 2015-05-15
+  stay a gap: nothing on disk proves those days.
+- Both also need `--attach-cik` after the open, or the identity check leaves them unresolved (rehearsed rolled back).
+- SKYD opens before 2026-11-09, so typing PSKY in `security_type` later moves the pinned candidates, as typing CRH and
+  FTAI does. `--retract-span` refuses once the removal would move them.
+- BFLR has ended: it is refused. PSKY's own sessions before SKYD have no span.
 
+## Next: a closed span (lead ruling 2027-01-01, after this branch lands)
+
+- [ ] `--open-span` with a required start and end, proven by the delisted list or by a dated capture taken while the
+      name was listed, with the same conflict refusals. It covers BFLR, PSKY from 2025-08-07 to 2026-10-05 and about ten
+      names of this file delisted between 10-02 and 11-09 (KVUE and ROKU among them). Loading is every name, complete.

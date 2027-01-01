@@ -678,7 +678,9 @@ async def test_end_span_refuses_and_writes_nothing(db, quiet, symbol, valid_to, 
 # -- --open-span and --retract-span ---------------------------------------------------------------
 
 
-def _active_page(ticker: str, figi: str | None, capture: str = "a", **listed: str) -> str:
+def _active_page(
+    ticker: str, figi: str | None, capture: str = "a", served: str = "2026-11-10", **listed: str
+) -> str:
     """A loaded tickers_active capture listing ``ticker``, under ``figi`` when given. A later
     ``capture`` name is a newer capture."""
     entry = {"ticker": ticker, **listed} | ({"composite_figi": figi} if figi else {})
@@ -688,9 +690,9 @@ def _active_page(ticker: str, figi: str | None, capture: str = "a", **listed: st
             conn.execute(
                 """INSERT INTO reference_raw (vendor, endpoint, request_key, page, url, http_status,
                        body, served_at, manifest_path, manifest_line, file_path, file_sha256)
-                   VALUES ('massive', 'tickers_active', %s, 1, 'u', 200, %s, now(), %s, 1, 'f', %s)
+                   VALUES ('massive', 'tickers_active', %s, 1, 'u', 200, %s, %s, %s, 1, 'f', %s)
                    RETURNING reference_raw_id""",
-                (f"{ticker}@1", body, capture, "0" * 64),
+                (f"{ticker}@1", body, f"{served} 11:00+00", capture, "0" * 64),
             ).fetchone()[0]
         )
 
@@ -702,6 +704,10 @@ async def _in_txn(fn, *args, **kwargs):
             return await fn(conn, *args, **kwargs)
     finally:
         await conn.close()
+
+
+async def _open(*args, newest_day: date = D("2026-11-10")):
+    return await _in_txn(open_span_in_transaction, *args, newest_day=newest_day)
 
 
 def _cite(symbol: str, span_id: str) -> None:
@@ -717,14 +723,19 @@ async def test_open_span_writes_one_open_span_and_retract_takes_it_back(db, quie
     before = await _live_hash()
     page = _active_page("ZZN", FIGI["ZZZ"])
 
-    report = await _in_txn(open_span_in_transaction, "ZZZ", "ZZN", D("2026-12-02"), "renamed")
+    report = await _open("ZZZ", "ZZN", D("2026-12-02"), "renamed")
     (row,) = await _fetch(
         "SELECT valid_from, valid_to, reference_raw_id::text AS ref, evidence,"
         " ticker_event_id::text AS id FROM ticker_event_current WHERE ticker = 'ZZN'"
     )
     assert (row["valid_from"], row["valid_to"], row["ref"]) == (D("2026-12-02"), None, page)
     assert row["evidence"] == {
-        "span_open": {"reason": "renamed", "matched_on": "composite_figi", "identifiers_opened": []}
+        "span_open": {
+            "reason": "renamed",
+            "matched_on": "composite_figi",
+            "identifiers_opened": [],
+            "unmatched": {},
+        }
     }
     assert report["ticker_event_id"] == row["id"]
 
@@ -735,7 +746,7 @@ async def test_open_span_writes_one_open_span_and_retract_takes_it_back(db, quie
 @pytest.mark.parametrize(
     ("ticker", "listed_figi", "start", "message"),
     [
-        ("ZZN", FIGI["RGA"], "2026-12-02", "another security"),
+        ("ZZN", FIGI["RGA"], "2026-12-02", "held by RGA"),
         ("ZZN", FIGI["ZZZ"], "2026-12-02", "overlaps"),  # ZZZ's own span is still open
         ("ZZN", FIGI["ZZZ"], "2999-01-01", "after today"),
     ],
@@ -745,7 +756,7 @@ async def test_open_span_refuses_and_writes_nothing(db, quiet, ticker, listed_fi
     _active_page(ticker, listed_figi)
     before = await _live_hash()
     with pytest.raises(InstallRefused, match=message):
-        await _in_txn(open_span_in_transaction, "ZZZ", ticker, D(start), "r")
+        await _open("ZZZ", ticker, D(start), "r")
     assert await _live_hash() == before
 
 
@@ -755,7 +766,7 @@ async def test_retract_refuses_a_span_it_did_not_open_and_a_loaded_one_unless_ac
         await _in_txn(retract_span_in_transaction, "ZZZ", "ZZZ", "r", False)
     await _end_span("ZZZ", "ZZZ", D("2026-12-01"), "moved")
     _active_page("ZZN", FIGI["ZZZ"])
-    report = await _in_txn(open_span_in_transaction, "ZZZ", "ZZN", D("2026-12-02"), "renamed")
+    report = await _open("ZZZ", "ZZN", D("2026-12-02"), "renamed")
     _cite("ZZZ", report["ticker_event_id"])
     with pytest.raises(InstallRefused, match="1 loads"):
         await _in_txn(retract_span_in_transaction, "ZZZ", "ZZN", "r", False)
@@ -828,7 +839,7 @@ async def test_open_span_reopens_the_identifiers_of_a_closed_name_and_retract_re
     _active_page("CLSN", figi, **listed)
     spans, before = await _live_hash(), [tuple(r) for r in await _fetch(_IDENTIFIERS_SQL)]
 
-    report = await _in_txn(open_span_in_transaction, "CLS", "CLSN", D("2026-12-01"), "back")
+    report = await _open("CLS", "CLSN", D("2026-12-01"), "back")
     opened = await _fetch(
         "SELECT scheme, value, valid_from, valid_to FROM security_identifier_current"
         " WHERE symbol = 'CLS' AND valid_to IS NULL"
@@ -846,26 +857,24 @@ async def test_open_span_reopens_the_identifiers_of_a_closed_name_and_retract_re
 async def test_a_listing_without_identifiers_opens_a_span_only_on_a_written_proof(db, quiet):
     _active_page("RGA", None, cik="0000000033")
     with pytest.raises(InstallRefused, match="--proven-by"):
-        await _in_txn(open_span_in_transaction, "RGA", "RGA", D("2015-05-15"), "r")
-    report = await _in_txn(
-        open_span_in_transaction, "RGA", "RGA", D("2015-05-15"), "r", "closes match the incumbent"
-    )
+        await _open("RGA", "RGA", D("2015-05-15"), "r")
+    report = await _open("RGA", "RGA", D("2015-05-15"), "r", "closes match the incumbent")
     assert report["evidence"]["span_open"]["matched_on"] == "hand_proof"
     assert report["evidence"]["span_open"]["proven_by"] == "closes match the incumbent"
 
 
 async def test_a_written_proof_does_not_override_a_listing_under_another_figi(db, quiet):
     _active_page("RGA", FIGI["ZZZ"])
-    with pytest.raises(InstallRefused, match="another security"):
-        await _in_txn(open_span_in_transaction, "RGA", "RGA", D("2015-05-15"), "r", "proof")
+    with pytest.raises(InstallRefused, match="held by ZZZ"):
+        await _open("RGA", "RGA", D("2015-05-15"), "r", "proof")
 
 
 async def test_open_span_refuses_a_ticker_the_newest_capture_no_longer_lists(db, quiet):
     _closed_name("CLS", {"composite_figi": "BBG000000044"})
     _active_page("CLSN", "BBG000000044")
-    _active_page("OTHER", "BBG000000077", capture="b")
+    _active_page("OTHER", "BBG000000077", capture="b", served="2026-11-11")
     with pytest.raises(InstallRefused, match="newest tickers_active capture does not list CLSN"):
-        await _in_txn(open_span_in_transaction, "CLS", "CLSN", D("2026-12-01"), "back")
+        await _open("CLS", "CLSN", D("2026-12-01"), "back")
 
 
 @pytest.mark.parametrize(
@@ -883,4 +892,148 @@ async def test_one_contradicting_identifier_refuses_though_another_matches(db, q
     )
     _active_page("CLSN", "BBG000000044", **listed)
     with pytest.raises(InstallRefused, match="another security"):
-        await _in_txn(open_span_in_transaction, "CLS", "CLSN", D("2026-12-01"), "back")
+        await _open("CLS", "CLSN", D("2026-12-01"), "back")
+
+
+@pytest.mark.parametrize(
+    "listed",
+    [
+        {"figi": "BBG000000099"},  # its own FIGI: a warrant or a second class of the issuer
+        {"figi": None},  # no FIGI, but not the ticker the held CIK was keyed with
+    ],
+)
+async def test_a_cik_alone_opens_only_the_ticker_it_was_keyed_with(db, quiet, listed):
+    _closed_name("CLS", {"cik_ticker": "0000000044:CLS"})
+    _active_page("CLSW", listed["figi"], cik="0000000044")
+    with pytest.raises(InstallRefused, match="--proven-by"):
+        await _open("CLS", "CLSW", D("2026-12-01"), "back")
+    report = await _open("CLS", "CLSW", D("2026-12-01"), "back", "read the filing")
+    unmatched = report["evidence"]["span_open"]["unmatched"]
+    assert unmatched.get("composite_figi") == listed["figi"]
+
+
+async def test_a_listed_figi_another_name_holds_is_refused_even_with_a_proof(db, quiet):
+    _closed_name("CLS", {"cik_ticker": "0000000044:CLS"})
+    _active_page("CLS", FIGI["ZZZ"], cik="0000000044")
+    with pytest.raises(InstallRefused, match="held by ZZZ"):
+        await _open("CLS", "CLS", D("2026-12-01"), "back", "proof")
+
+
+async def test_retract_sees_loads_made_before_the_opened_span_was_ended(db, quiet):
+    _exec(_END_SPAN_TABLES)
+    await _end_span("ZZZ", "ZZZ", D("2026-11-20"), "moved")
+    _active_page("ZZN", FIGI["ZZZ"])
+    report = await _open("ZZZ", "ZZN", D("2026-11-20"), "renamed")
+    _cite("ZZZ", report["ticker_event_id"])
+    await _end_span("ZZZ", "ZZN", D("2026-12-01"), "gone")
+    with pytest.raises(InstallRefused, match="1 loads"):
+        await _in_txn(retract_span_in_transaction, "ZZZ", "ZZN", "r", False)
+
+
+async def test_a_rename_reopen_sees_loads_made_before_the_new_span_was_ended(db, quiet):
+    _exec(_END_SPAN_TABLES)
+    _active_page("ZZN", FIGI["ZZZ"])
+    await _end_spans([("ZZZ", "ZZZ", D("2026-11-20"), "renamed", "ZZN")])
+    (new,) = await _fetch(
+        "SELECT ticker_event_id::text AS id FROM ticker_event_current WHERE ticker = 'ZZN'"
+    )
+    _cite("ZZZ", new["id"])
+    await _end_span("ZZZ", "ZZN", D("2026-12-01"), "gone")
+    await _end_span("ZZZ", "ZZN", None, "not gone")
+    with pytest.raises(InstallRefused, match="1 loads"):
+        await _end_span("ZZZ", "ZZZ", None, "wrong")
+
+
+async def test_a_start_before_the_first_capture_that_confirms_needs_a_proof(db, quiet):
+    _closed_name("CLS", {"composite_figi": "BBG000000044"})
+    _active_page("CLSN", "BBG000000044")
+    with pytest.raises(InstallRefused, match="first capture that confirms it .2026-11-10"):
+        await _open("CLS", "CLSN", D("2026-11-09"), "back")
+    await _open("CLS", "CLSN", D("2026-11-09"), "back", "the delisted record")
+
+
+async def test_a_capture_older_than_the_newest_day_file_is_refused(db, quiet):
+    _closed_name("CLS", {"composite_figi": "BBG000000044"})
+    _active_page("CLSN", "BBG000000044")
+    with pytest.raises(InstallRefused, match="older than the newest day file"):
+        await _open("CLS", "CLSN", D("2026-12-01"), "back", newest_day=D("2026-11-11"))
+
+
+def _span_args(**over) -> argparse.Namespace:
+    args = {
+        "open_span": None, "retract_span": None, "ticker": "ZZN", "valid_from": "2026-12-01",
+        "reason": "r", "proven_by": None, "apply": False, "accept_loaded_rows": False,
+        "data_root": Path("unused"),
+    }  # fmt: skip
+    return argparse.Namespace(**{**args, **over})
+
+
+async def _run_span(args: argparse.Namespace) -> None:
+    pool = await create_pool(DSN)
+    try:
+        await writer.TickerEntityMapSpanOpen(DSN, args).execute(pool)
+    finally:
+        await pool.close()
+
+
+@pytest.fixture
+def span_run(monkeypatch, quiet):
+    """The run's reads of the world outside the test database; the returned list is what
+    candidates_at_l answers, before then after."""
+    answers: list = [{}, {}]
+
+    async def candidates(_conn):
+        return answers.pop(0)
+
+    monkeypatch.setattr(writer, "candidates_at_l", candidates)
+    monkeypatch.setattr(writer, "candidates_digest", str)
+    monkeypatch.setattr(writer, "_newest_day_file", lambda _root: D("2026-11-10"))
+    return answers
+
+
+async def test_the_span_run_rehearses_by_default_and_writes_with_apply(db, span_run):
+    _closed_name("CLS", {"composite_figi": "BBG000000044"})
+    _active_page("CLSN", "BBG000000044")
+    before = await _live_hash()
+    await _run_span(_span_args(open_span="CLS", ticker="CLSN"))
+    assert await _live_hash() == before
+    span_run.extend([{}, {}])
+    await _run_span(_span_args(open_span="CLS", ticker="CLSN", apply=True))
+    assert await _live_hash() != before
+
+
+@pytest.mark.parametrize("retract", [False, True])
+async def test_the_span_run_refuses_what_moves_the_closed_list(db, span_run, retract):
+    _closed_name("CLS", {"composite_figi": "BBG000000044"})
+    _active_page("CLSN", "BBG000000044")
+    if retract:
+        await _open("CLS", "CLSN", D("2026-12-01"), "back")
+    before = await _live_hash()
+    span_run[:] = [{}, {"CLS": 1}]
+    args = _span_args(**{"retract_span" if retract else "open_span": "CLS"}, ticker="CLSN")
+    args.apply = True
+    with pytest.raises(InstallRefused, match="closed list"):
+        await _run_span(args)
+    assert await _live_hash() == before
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["--open-span", "A", "--ticker", "B", "--reason", "r"],
+        ["--open-span", "A", "--valid-from", "2026-12-01", "--reason", "r"],
+        ["--retract-span", "A", "--ticker", "B"],
+        ["--open-span", "A", "--retract-span", "A", "--ticker", "B", "--reason", "r",
+         "--valid-from", "2026-12-01"],
+        ["--retract-span", "A", "--ticker", "B", "--reason", "r", "--proven-by", "x"],
+        ["--end-span", "A", "--ticker", "B", "--reason", "r", "--valid-to", "2026-12-01",
+         "--accept-loaded-rows"],
+        ["--open-span", "A", "--ticker", "B", "--reason", "r", "--valid-from", "2026-12-01",
+         "--rollback", "x"],
+    ],
+)  # fmt: skip
+def test_the_span_arguments_are_refused_before_anything_runs(monkeypatch, argv):
+    monkeypatch.setattr("sys.argv", ["writer", *argv])
+    with pytest.raises(SystemExit) as stop:
+        writer.main()
+    assert stop.value.code == 2
