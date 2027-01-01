@@ -39,6 +39,9 @@ it lets set a price, and they are left out here as prints off the market of thei
 lot) set no price there and do here. The derivatively priced rows (10) are only counted in the manifest and go with the
 trade file.
 
+A stated loss: once a day's quote file is deleted, ``buy_quote``, ``sell_quote``, ``eff_dollars`` and ``eff_cost`` are final
+for these trade rules. Each trade's mid goes with the quotes, so keeping the trade file does not make signing repairable.
+
     massive_trade_summary_extract extract --data-root <checkout> --day 2026-04-15
     massive_trade_summary_extract check --data-root <checkout> --day 2026-04-15    # from the full file, by another route
 """
