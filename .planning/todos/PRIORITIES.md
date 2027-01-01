@@ -38,7 +38,7 @@ book are in [path to the first frozen book](../../docs/plans/2026-12-05-path-to-
 | 1 | [442](pending/442-attempt1-single-family-and-pod-books-e17-memory-rule.md) | P0. The daily blend, the first counted book. |
 | 2 | [830](pending/830-tape-outputs-integrity-pass-before-the-archive-plan-ends.md) | P0, before 01-09. Tape outputs complete and hashed; no second copy (owner 2026-12-28). |
 | 3 | [843](pending/843-whole-market-capture-and-one-freshness-monitor.md) | P0, before 01-09. Everything Massive serves, then one freshness monitor. |
-| 4 | [857](pending/857-load-all-names-and-keep-the-identity-map-current.md) | P0, by 01-08. Every listed name loads and stays current (owner); raw 5m for every name by 01-22. |
+| 4 | [857](pending/857-load-all-names-and-keep-the-identity-map-current.md) | P0, by 01-08. Every listed name loads and stays current (owner); raw 5m for every name by 01-22, then 5m, 15m and 1h. |
 | 5 | [745](pending/745-phase-188-minimum-slice-sealed-shadow-ahead-of-the-selection-set.md) | P1. The sealed forward test, so a selected book starts earning its span. Moves to rank 1 if 442 is selected. |
 | 6 | [846](pending/846-dividend-data-fix.md) | P1, event stage. Dividends, spin-offs and stale flags repaired after the replay, before 847's counted run (lead 2026-12-31), so the next book's returns are right. |
 | 7 | [847](pending/847-next-tradeable-daily-book.md) | P1. The next daily book. Its overlap screen on 442's dry S0 reads no return and may run before the read. It may run before the identity rebuild, with the missing names disclosed (lead 2026-12-31). |

@@ -19,8 +19,8 @@ names out of raw.
 
 1d. On 12-23, 314 tickers have no raw row (240 with no span, 39 with only ended or retired spans, 35 with a live span).
 Over every file after 11-09, 298 tickers lack a live span on some session, 5,110 ticker-days. 10-01 to 11-09 (before
-the closed list's last list, 851 scope): 228 tickers, 2,726 ticker-days. Raw 5m is owed
-for every name too: last section.
+the closed list's last list, 851 scope): 228 tickers, 2,726 ticker-days. Intraday bars
+are owed for every name too: last section.
 
 Dry run of the existing point-in-time planner with the 12-02 and 12-24 `tickers_active` captures (nothing written):
 
@@ -83,6 +83,7 @@ ends; the owner's account shows a move to Starter). Without them the refresh nee
   ([843](843-whole-market-capture-and-one-freshness-monitor.md)).
 - Raw 5m holds every name the map places, from 2003-09-10 on: each 5-minute slot traded in the minute files has a raw
   row or a listed reason, shown by the check in the last section.
+- Canonical 5m, 15m and 1h are stored for every loaded name and kept current nightly, shown by the same check.
 
 Related: [851](851-identity-holes-before-a-names-first-span.md).
 
@@ -112,7 +113,7 @@ The twelve preferred classes held on a CIK change wait on [851](851-identity-hol
 - [ ] First run: report any canonical row that changes value (SITM 2026-12-01 expected, a 3:1 rescale; say which side is
       right).
 
-## Raw 5m for every name (owner 2026-12-31; after the 442 read, by 01-22)
+## 5m, 15m and 1h for every name (owner 2026-12-31; after the 442 read, raw load by 01-22)
 
 
 - [ ] Load `ohlcv_raw` 5m for names with daily bars that were never a universe member (owner 2026-12-26, load all names;
@@ -122,10 +123,16 @@ The twelve preferred classes held on a CIK change wait on [851](851-identity-hol
   rehashed), so this does not depend on the vendor plan. Lists:
   `logs/lead/price-table-1230/supplement_name_years.csv`.
 - [ ] The nightly loads 5m for every placed name too. Today it passes the `tier_5m` names, and `--all-tickers` refuses 5m.
-- [ ] Completeness check of raw 5m against the minute files, every name and year. `slot_coverage`
+- [ ] Canonical: select 5m from raw for every loaded name, then derive 15m and 1h from it (`bar_derivation --stage grid`, which
+  reads stored 5m, never the files). It writes `market_data_ohlcv`, so it starts after the 442 replay's S0. Disk is not
+  measured: 3ad58d sizes it on both hosts first, and the load does not start without room for it.
+- [ ] Nightly after that: canonical 5m is Alpaca's after 2026-11-16 and the Alpaca nightly pulls active names only, so the rest
+  need the Massive 5m policy change ([650](650-forward-feed-covers-a-quarter-of-the-stage-2-members.md)).
+- [ ] Completeness check of raw 5m against the minute files, and of canonical 5m, 15m and 1h against it, every name and year. `slot_coverage`
   (`services/bar_integrity_intraday.py`) judges only the months a name is in `tier_5m`, and the scrub judges only bars that
   exist, so neither could show this gap. Shape: start from the files; for each (ticker, session) compare the 5-minute slots
   that traded with the raw Massive 5m rows of the security holding the ticker that day; count each as loaded, explained (no
-  span, held, excluded) or missing, by name and year, with no remainder. Look first at extending
+  span, held, excluded) or missing, by name and year, with no remainder. Then, for each (name, session), count canonical 5m
+  against raw 5m in the regular session (extended hours stay raw only), and 15m and 1h against the edges that 5m implies. Look first at extending
   `scripts/ops/bars/ops_unloaded_days.py`, which does this for 1d. It is a disclosure: it gates nothing in 442 and fails no data
   gate. Run it after the load and report the missing count beside the load's.
