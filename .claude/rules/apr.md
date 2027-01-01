@@ -18,4 +18,4 @@ All tunable numeric values live in `config_state` under `<domain>.<concept>.<par
 
 **Gradient naming:** tunable calibration params use scale qualifiers (`return_fast` + `alpha.ic.lookahead.fast = 1`), not numbers; change the APR key, no migration. Spec: `docs/foundation/naming-system.md §7`.
 
-**Migrate-as-you-go:** any non-APR numeric threshold, weight, period, or count met in `src/` or `services/` is migrated in the same session. Module-level and plugin-dataclass patterns are in `docs/reference/gotchas.md`.
+**Migrate what you touch (owner 2026-12-31):** a non-APR numeric threshold, weight, period, or count in `src/` or `services/` is migrated when your change touches its line; a new one goes straight to the registry. Harness tools under `tools/` keep plain constants. Module-level and plugin-dataclass patterns are in `docs/reference/gotchas.md`.

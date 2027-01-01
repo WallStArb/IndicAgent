@@ -8,7 +8,7 @@ Where each kind of planning fact lives, and how an idea, a plan and a todo begin
 
 **File:** `.planning/OBJECTIVES.md` (owner ruling 2026-11-27)
 
-The owner gives the system objectives; the lead turns each into todos and phases and assigns or spawns the workers.
+The owner gives the system objectives; the lead turns each into todos and phases and assigns the workers.
 
 - The owner sets objectives; the lead proposes a new or changed one in a commit for the owner to confirm, never invents one.
 - Every todo numbered above 687 names the objective it serves (`objective: O<n>` in its line-1 frontmatter). A todo that serves no objective is a question for the owner, not a todo.
@@ -125,6 +125,7 @@ The backlog is refined as work goes, so it shrinks.
     (`tools/harness_signals.py --lead-idle`) prints `TRIAGE DUE` from the date in `PRIORITIES.md`; the triage's commit moves it to the
     first Monday after both that date and the day it ran (the line is on UTC, so it appears Sunday evening in New York).
   - It also reads each `## From N` section inside a merged todo: done, stale or due, the same as a todo of its own.
+  - The harness retro runs in the same sitting (owner 2026-12-31).
   - It ends with a short note to the chief: closed, added, re-ranked, stuck and why.
 - Retro signal: open count at most the previous week's, read with the deferred count so that moving
   a file is not read as progress.
@@ -136,17 +137,5 @@ An idle worker takes light work itself instead of waiting for the lead.
 - Only the lead sets `claimable: true`: light, outside every pin closure, no heavy job, no owner ruling.
 - To claim: `git fetch --prune`; `.venv/bin/python tools/todo_claims.py --built <N>` (exit 1: do not start, ask the lead); check that the todo on `origin/main` has no `claimed_by`; in a detached worktree off `origin/main` add `claimed_by: <ListAgents name, without the [ref]>` and `claimed_at: <UTC ISO time>` to the line-1 frontmatter; commit only that file and push. If the push is rejected, drop the commit and start again from the fetch; never rebase or merge a claim.
 - Only the holder or the lead changes a claim; never overwrite another's. Renew by rewriting `claimed_at` after three days; release by removing both fields; finished work closes the todo.
-- A claimed landing passes the Done-Coding SOP, is reviewed by an independent reviewer session before it is pushed, and is reported to the lead with its sha and that reviewer's session name.
+- A claimed landing passes the Done-Coding SOP, step 2's review rule included, like any other (owner 2026-12-31); a review it needs comes before the push. It is reported to the lead with its sha and who reviewed it, or why no review was needed.
 - `tools/todo_claims.py` checks the format and lists stale and orphaned claims; the lead runs it each cycle and releases what it flags.
-
-### Spawning workers (lead)
-
-The lead starts its own headless worker sessions with `scripts/ops/spawn_worker.sh` instead of waiting for the owner to open one.
-
-- Which path: a lead-assigned lane that needs a session of its own and no idle session can take it: spawn. Light work marked `claimable: true`: an idle session claims it. A bounded read, search or review inside the lead's own task: a subagent.
-- How: `scripts/ops/spawn_worker.sh --name <name> --todo <N> --brief <file> --model <model> --permission-mode <mode>`. It creates a detached worktree off `origin/main` (`../indicagent-wt-<name>`), runs `claude -p` with the brief on stdin, detached with `setsid`, logging to `logs/agents/<name>.log`, and appends the worker to `logs/agents/workers.jsonl` (append-only). `--list` shows every worker not yet reaped; `--reap` removes the worktree (and its local branch, when merged) of a finished worker once no process runs in it, it is clean (ignored files count, bar tool caches), unlocked and every commit on it has landed on `origin/main`. The registry lives in the primary checkout; one lock serialises spawn and reap.
-- Capacity gate: it refuses when the brief lacks one of the seven parts, the todo is not pending on `origin/main`, is claimed or already has a live worker, the name is taken, the live workers reach `infra.spawn_worker.max_workers`, or MemAvailable is under `infra.spawn_worker.mem_margin_gib` plus, while a heavy job is live, the largest `infra.run_guarded.mem_floor_gib.*` floor. A missing APR key refuses (migration 625).
-- Permission mode: there is no default. A headless worker cannot answer a prompt, so what it may run is set by the mode and the settings the owner chooses; no session picks a wider mode for itself or a peer (harness SOP guards). Owner ruling 2026-11-28: spawned workers run with `--permission-mode bypassPermissions`, the mode the interactive sessions use; the brief's boundaries and the gates contain the worker.
-- A spawned worker's landing is reviewed independently like any other (Done-Coding SOP, suite exit code), and the lead reaps it after the landing.
-- Usage budget (lead review of 9c6813fa0): the binding limit on 2026-11-27 was the claude.ai usage cap (every session stalled at 11:50Z), not memory, and a spawned worker spends the same budget. Spawn only for a lane no idle interactive session can take; an idle session takes a claimable todo before any spawn; the lead counts live sessions plus spawned workers against the cap.
-- Review before push: a worker's landing is reviewed independently before it is pushed, not after (9c6813fa0 landed first; not to be repeated).

@@ -134,7 +134,7 @@ Build-ahead lanes land in slot K or after it, never inside a run's hold (owner 2
 
 Timers: heavy-slot probe every 5 min (`logs/heavy_slot.state`), Alpaca nightly, derivation grid 05:45Z and daily 12:30Z, borrow capture 12:30Z, bar audit 06:00Z and 10, 14, 18, 22Z, regime coverage auditor 06:00Z, Yahoo dividends 06:30Z, split feed auditor 07:45Z, ubuntu2 mirror pull 04:30Z (no `--delete`), Massive reference capture 11:00Z and nightly 12:00Z (todo 857). The service auditor reports health only (todo 841).
 
-Working rules (binding, beyond CLAUDE.md): while a run holds the heavy slot every other heavy job waits for a gap; a worker pushes only `wip/*`, except a todo claim; nothing unpushed stays on shared main; a landing is reviewed as Done-Coding SOP step 2 in CLAUDE.md says (owner 2026-12-01, 2026-12-08), and a claimed or spawned lane always is. New session: read this, `todos/PRIORITIES.md`, `ROADMAP.md`, message the lead before starting a lane; never two backfills at once; kill by PID only.
+Working rules (binding, beyond CLAUDE.md): while a run holds the heavy slot every other heavy job waits for a gap; a worker pushes only `wip/*`, except a todo claim; nothing unpushed stays on shared main; a landing is reviewed as Done-Coding SOP step 2 in CLAUDE.md says (owner 2026-12-01, 2026-12-08), a claimed one included (owner 2026-12-31). New session: read this, `todos/PRIORITIES.md`, `ROADMAP.md`, message the lead before starting a lane; never two backfills at once; kill by PID only.
 
 ## Decisions waiting on the owner
 

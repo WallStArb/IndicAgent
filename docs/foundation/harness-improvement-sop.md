@@ -1,6 +1,6 @@
 # Harness improvement SOP
 
-**Version:** 2.0
+**Version:** 2.1
 **Status:** current (owner ruling 2026-11-27: a core SOP)
 **Last Updated:** 2026-12-31
 
@@ -9,9 +9,9 @@ The harness is everything that steers the agent sessions: CLAUDE.md, `.claude/ru
 ## The loop
 
 1. **Read the signals**, never memory of the day: owner interventions and idle time (`tools/harness_signals.py --summary 7`, log in `logs/harness/`), hotspots, escaped defects and ratchets (`tools/code_health.py`), todo churn (`tools/todo_churn.py`), suite results, and landings on the critical path in `PRIORITIES.md`. Read an activity signal only beside an outcome signal; idle time alone invites busywork.
-2. **Retro**, run by the lead daily and after an owner intervention. A failure shape seen twice is a candidate; once is noted only.
+2. **Retro**, run by the lead weekly with the todo triage, and after an owner intervention (owner 2026-12-31). A failure shape seen twice is a candidate; once is noted only.
 3. **Fix by the first that works:** delete the rule or step that caused it; a check that fails loudly; a change to a tool's default; a prose rule last, only when no check can express it. A review-finding class seen in two landings becomes a check the same way.
-4. **Predict.** Each change records in its todo or commit body the failure it targets, the signal it should move, the direction and a check date. No prediction, no change.
+4. **Predict.** Each change records in its todo or commit body the failure it targets, the signal it should move, the direction and a check date. No prediction, no change; a pure deletion needs none (owner 2026-12-31).
 5. **Judge.** At the check date: moved as predicted, keep; not moved, revert or replace, and say why. A change is not kept on argument alone.
 6. **Prune.** Every rule carries its origin (owner ruling or retro, with date). A rule not fired or cited for 60 days is a deletion candidate. The root CLAUDE.md has a budget of 19 KB; a new rule pays for its space by deleting or condensing an older one.
 7. **Recurse, monthly.** Judge the retro by the share of its changes that were kept and the trend of owner interventions and idle time, and each gate by what it caught: a gate that catches nothing gets cheaper or goes, a defect class that keeps escaping gets a stronger check.
@@ -22,7 +22,7 @@ The harness is everything that steers the agent sessions: CLAUDE.md, `.claude/ru
 - **Escaped defects.** A commit that fixes an earlier landing's defect has a body line that starts `fixes <sha>` and says in one line why the gates missed it and which check now catches it. `tools/code_health.py` counts only that form.
 - **Refactors** come from the hotspot report, state what they should improve, and keep the guards: no live-run module, `tools/gate.py`'s capture replay bit-identical, independent review.
 - **Terms.** A new process term gets its glossary entry in the same commit; reuse an existing term first. A new class of signal or finding goes on the one list that defines it.
-- **Numbers** a harness tool reads live in APR under `infra.<tool>.<param>`, seeded by migration and changed through `ConfigService` with the reason. Pre-registered gate constants are exempt.
+- **Numbers** in a harness tool under `tools/` are plain named constants (owner 2026-12-31); those in `src/` and `services/` live in APR (`.claude/rules/apr.md`). Pre-registered gate constants stay as registered.
 - A migration with its own BEGIN and COMMIT is dry-run with `tools/migration_dry_run.py`, never inside an outer rollback.
 
 ## Guards

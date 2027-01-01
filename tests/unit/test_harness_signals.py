@@ -994,6 +994,7 @@ def test_the_live_check_and_the_summary_read_the_relays_file_by_default(
 def test_two_or_more_idle_counts_only_the_overlap():
     snap = {
         "ts": "2026-12-25T12:00:00Z",
+        "claimable": 1,
         "sessions": [
             {"name": n, "alive": True, "status": "idle", "status_since": since}
             for n, since in (
@@ -1007,6 +1008,9 @@ def test_two_or_more_idle_counts_only_the_overlap():
     end = hs._parse("2026-12-26T00:00:00Z")
     assert hs.multi_idle_minutes([snap], start, end) == hs.HOLD.total_seconds() / 60
     assert hs.multi_idle_minutes([snap], start, end, at_least=3) == 0.0
+    # nothing to take, or a count the built check could not confirm: not the lead's failure
+    assert hs.multi_idle_minutes([snap | {"claimable": 0}], start, end) == 0.0
+    assert hs.multi_idle_minutes([snap | {"built_check_error": "x"}], start, end) == 0.0
 
 
 def _firing(name: str, severity: str = "warning", since: str = "2026-11-27T20:10:00.1Z", **labels):

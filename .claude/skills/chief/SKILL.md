@@ -51,7 +51,7 @@ session that shows it: name that session.
 - Send the request to the lead by `SendMessage` with `notify_when_idle: true` (load it with
   `ToolSearch("select:SendMessage")`). The first line says what it is; then the owner's words as given, then any context
   you add, marked as yours. Report the answer back in brief.
-- When a session sits idle or the lead goes quiet, nudge the lead without waiting for the owner to ask.
+- When a session sits idle while critical-path work it could do is open, or the lead goes quiet, nudge the lead without waiting for the owner to ask.
 - Assignments go through the lead. Ask a dev session only for its status.
 - With no lead session listed, say so and tell the owner to run `/cto` in one.
 

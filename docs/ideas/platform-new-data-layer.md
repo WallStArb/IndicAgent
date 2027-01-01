@@ -180,7 +180,7 @@ Each new quarterly set then reconciles the nightly rows for that quarter. Differ
 
 - History and backfills: files to database.
 - Bulk zips and documents: pass a path.
-- Steps between research stages: these run in process (DAG invariant 2).
+- Steps between research stages: these run in process.
 - As-of questions: ask the database.
 - State: a topic is not a store; hot state goes to a local checkpoint file.
 - Anything published daily or slower with no live consumer: a timer is simpler.

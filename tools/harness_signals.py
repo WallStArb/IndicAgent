@@ -507,7 +507,7 @@ def worker_idle(
     relays: Sequence[str] = (),
 ) -> dict[str, Any] | None:
     """The live check of `--lead-idle` (retro 2026-12-20, shape a): the idle workers, whatever the
-    claimable count (an idle worker is the lead's failure: a lane or the queue is missing), each
+    claimable count (the lead judges whether critical-path work it could do is open), each
     with what its live waiters wait for; None when no worker is idle."""
     idle = idle_workers(found, now, caller_pid, relays)
     if not idle:
@@ -948,9 +948,12 @@ def multi_idle_minutes(
     at_least: int = 2,
 ) -> float:
     """Minutes inside [start, end] during which `at_least` workers were idle at once, by
-    idle_minutes' rule (key result K3.2)."""
+    idle_minutes' rule, while a claimable todo was open (key result K3.2, owner 2026-12-31: idle
+    with nothing to do is no failure). A floor: a snapshot records no other open work."""
     total = 0.0
     for snap, lo, hi in _spells(snapshots, start, end):
+        if snap.get("claimable", 0) < 1 or snap.get("built_check_error"):
+            continue
         begins = sorted(
             max(lo, since)
             for session in snap["sessions"]
@@ -1017,7 +1020,7 @@ def summarize(
                 if covered >= CADENCE.total_seconds() / 60
                 else None
             ),
-            "hours_two_or_more_idle_per_day": (
+            "hours_two_or_more_idle_with_work_per_day": (
                 round(multi_idle_minutes(snaps, start, now, relays) / covered * 24, 2)
                 if covered >= CADENCE.total_seconds() / 60
                 else None

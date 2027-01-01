@@ -2632,7 +2632,7 @@ A sweep record limited by `--features` to the columns that have no recorded cell
 
 ## Harness and process terms (owner 2026-11-27)
 
-The vocabulary of the agent harness: how work is set, claimed, spawned, reviewed and improved. Method: `docs/foundation/harness-improvement-sop.md`; rules: `.planning/PLANNING-SYSTEM.md`.
+The vocabulary of the agent harness: how work is set, claimed, reviewed and improved. Method: `docs/foundation/harness-improvement-sop.md`; rules: `.planning/PLANNING-SYSTEM.md`.
 
 ### `objective`
 
@@ -2656,14 +2656,6 @@ A session's ownership of a claimable todo, recorded as `claimed_by: <ListAgents 
 **Avoid:** "lock" or "reservation" for a todo claim
 **Status:** active (1850fb596)
 **Code surface:** `tools/todo_claims.py`, `tests/unit/test_todo_priorities_link_integrity.py`
-
-### `spawned worker`
-
-A headless `claude -p` session the lead starts for one lane with `scripts/ops/spawn_worker.sh`, in its own detached worktree off `origin/main`, under the capacity gate (`infra.spawn_worker.*`). **Not:** a subagent (an in-process helper inside one session's task) or an interactive session the owner opened.
-**Banned:** (none)
-**Avoid:** "bot" for a spawned worker
-**Status:** active (9c6813fa0, migration 625 applied); the permission mode is an owner decision
-**Code surface:** `scripts/ops/spawn_worker.sh`, `logs/agents/workers.jsonl`
 
 ### `harness`
 
@@ -2703,7 +2695,7 @@ A measured fact about how the agent harness ran, recorded append-only in `logs/h
 
 ### `retro`
 
-The lead's scheduled review of the harness signals (daily and after any owner intervention): a failure shape seen twice becomes a candidate change with a predicted signal and a check date; monthly, the retro judges its own hit rate. **Not:** a phase `RETROSPECTIVE.md` entry (a milestone narrative).
+The lead's scheduled review of the harness signals (weekly with the todo triage, and after any owner intervention): a failure shape seen twice becomes a candidate change with a predicted signal and a check date; monthly, the retro judges its own hit rate. **Not:** a phase `RETROSPECTIVE.md` entry (a milestone narrative).
 **Banned:** (none)
 **Avoid:** "postmortem" for the scheduled retro (an escaped-defect note is its own term)
 **Status:** active (owner 2026-11-27); signals from `tools/harness_signals.py`

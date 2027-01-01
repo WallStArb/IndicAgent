@@ -7,8 +7,7 @@
 One line per worktree: `pass` (mechanical checks pass) or `KEEP` with every reason: uncommitted paths,
 ignored files (they go with the worktree; tool caches and symlinks do not count), commits or merge
 commits not on origin/main (and whether they are pushed), a paused rebase or cherry-pick, a lock, or a process whose cwd, executable,
-open file or command line is under it. "Clean" and "in use" follow the worker reaper
-(scripts/ops/spawn_worker.sh). A check that cannot run keeps the worktree. A pass says nothing about who
+open file or command line is under it. A check that cannot run keeps the worktree. A pass says nothing about who
 owns the worktree, or whether a resumable run or an armed script reads it. It reads local refs: run
 `git fetch` first.
 
@@ -29,7 +28,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from tools import proc  # noqa: E402
 
 FAILED = "check failed: "
-# The same list as CACHE_RE in scripts/ops/spawn_worker.sh.
 CACHE = re.compile(r"(.*/)?(__pycache__|\.ruff_cache|\.mypy_cache|\.pytest_cache)/")
 
 

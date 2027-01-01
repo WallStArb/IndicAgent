@@ -144,7 +144,7 @@ def interventions() -> str:
 
 
 def idle_hours() -> str:
-    hours = harness_summary()["activity"]["hours_two_or_more_idle_per_day"]
+    hours = harness_summary()["activity"]["hours_two_or_more_idle_with_work_per_day"]
     return "not measured: no snapshot coverage" if hours is None else f"{hours} hours a day"
 
 
