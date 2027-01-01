@@ -247,9 +247,9 @@ groups:
         # manual_load and excluded_names wait for a person, and a night with nothing new does not recheck
         # them, so they stay for the window. The value is the time the refusal was last seen.
         expr: >
-          max by (job_name, status) (max_over_time(timestamp(job_completed_total{job_name="massive-nightly", status=~"manual_load|stale_captures|excluded_names|partial"})[26h:1m]))
+          max by (job_name, status) (max_over_time(timestamp(job_completed_total{job_name="massive-nightly", status=~"manual_load|stale_captures|excluded_names|partial|raw_only_pending"})[26h:1m]))
           unless on (job_name, status) (
-            max by (job_name, status) (max_over_time(timestamp(job_completed_total{job_name="massive-nightly", status=~"stale_captures|partial"})[26h:1m]))
+            max by (job_name, status) (max_over_time(timestamp(job_completed_total{job_name="massive-nightly", status=~"stale_captures|partial|raw_only_pending"})[26h:1m]))
             < on (job_name) group_left ()
             max by (job_name) (max_over_time(timestamp(job_completed_total{job_name="massive-nightly", status=~"success|drift"})[26h:1m]))
           )
@@ -259,6 +259,16 @@ groups:
         annotations:
           summary: "massive-nightly refused or stopped part way: {{ $labels.status }}"
           description: "Read logs/ops_massive_nightly.log and journalctl -u indicagent-massive-nightly.service; the statuses are described in scripts/ops/bars/ops_massive_nightly.py."
+
+      # The raw-only 5m load of the names outside the tier (todo 857): a month stays owed until it loads.
+      - alert: MassiveRawOnlyPending
+        expr: max by (item) (last_over_time(job_pending_items{job_name="massive-nightly"}[26h])) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "massive-nightly owes {{ $labels.item }}: {{ $value }} names"
+          description: "Asked again every night. If it keeps failing, read logs/ops_massive_nightly.log and load that month by hand: ops_massive_load --timeframe 5m --raw-only with raw_only_symbols.txt."
 
       - alert: DataCaptureBehind
         expr: max by (vendor, timeframe) (last_over_time(data_capture_sessions_behind[26h])) > 1

@@ -76,6 +76,9 @@ Whether the reference lists and day files are served after the 2027-01-09 plan c
 ends; the owner's account shows a move to Starter). Without them the refresh needs another listing source.
 
 - [ ] Name the listing source used if Massive stops serving reference lists after 2027-01-09.
+  Measured 2027-01-01 over 12-26 to 01-01: the Alpaca active asset list detects ends, new tickers and most renames, and
+  carries no FIGI, CIK, type or delisted date. Repeat on 2027-01-08 over that full trading week; both lists are captured daily
+  until then. Rule for the nightly: a new ticker without confirmed identifiers is held and alerts, never given a guessed key.
 
 ## Done when
 

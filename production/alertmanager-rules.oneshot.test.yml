@@ -69,6 +69,21 @@ tests:
             exp_annotations:
               summary: "massive-nightly refused or stopped part way: manual_load"
               description: "Read logs/ops_massive_nightly.log and journalctl -u indicagent-massive-nightly.service; the statuses are described in scripts/ops/bars/ops_massive_nightly.py."
+  # MassiveRawOnlyPending (todo 857): a month owed names its item and count; 0 clears it
+  - interval: 1m
+    input_series:
+      - series: 'job_pending_items{job_name="massive-nightly", item="raw_only 2026-12"}'
+        values: '9906x30'
+      - series: 'job_pending_items{job_name="massive-nightly", item="raw_only 2027-01"}'
+        values: '0x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: MassiveRawOnlyPending
+        exp_alerts:
+          - exp_labels: {severity: warning, item: raw_only 2026-12}
+            exp_annotations:
+              summary: "massive-nightly owes raw_only 2026-12: 9906 names"
+              description: "Asked again every night. If it keeps failing, read logs/ops_massive_nightly.log and load that month by hand: ops_massive_load --timeframe 5m --raw-only with raw_only_symbols.txt."
   - interval: 1m
     input_series:
       - series: 'job_completed_total{job_name="massive-nightly", status="success"}'

@@ -34,7 +34,14 @@ load; ``indicagent-massive-reference-capture`` takes both an hour earlier); any 
 fails. Dry run is the default and still lists the vendor (a read); it downloads and writes
 nothing, and prints the window.
 
-1d loads every name the identity map places, 5m the ``tier_5m`` names. The names
+1d loads every name the identity map places, 5m the ``tier_5m`` names; then every other name with a
+span in the month gets its 5m as raw only (no canonical, no month record; todo 857). That raw-only
+load runs after the tier loads and cannot stop them. Its months are written to
+``raw_only_pending.json`` beside the manifest before any load and leave it only when their raw-only
+load exits 0, so a failed or killed one is asked again every night, closed month or not. While one is
+left the night exits 1 (status ``raw_only_pending``, gauge ``job_pending_items`` with the month and
+its name count); if it keeps failing, load that month by hand with ``--raw-only``. An unreadable
+file is a failure, never an empty list, and is not overwritten. The names
 ``ops_massive_identity_check`` flags at that load still load raw and are held from compute. Each load that exits 0 records the names whose
 identity was unresolved that night (``ohlcv_feed_load``), and the month-end guard refuses on them. The load uses the newest installed identity map (the loader's default); this leaf never picks a
 map. Disk headroom: ``--min-free-gb`` for the download, the loader's own APR floor for the load.
@@ -45,8 +52,11 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 import sys
 import time
+import urllib.parse
+import urllib.request
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -68,6 +78,7 @@ from src.intelligence.bars.archive_end import resolve_archive_end
 from src.observability.metrics import (
     JOB_COMPLETED_TOTAL,
     JOB_DURATION_SECONDS,
+    JOB_PENDING_ITEMS,
     flush_and_shutdown_metrics,
 )
 from src.observability.otel import OTelInitError, init_otel_providers
@@ -77,6 +88,7 @@ _JOB = "massive-nightly"
 _TIMEFRAME_DATASET = {"1d": "day_aggs_v1", "5m": "minute_aggs_v1"}
 _LOAD_ORDER = ("1d", "5m")  # daily first: 1d is the canonical series, 5m the liquidity tier
 _LOG_FILE = "logs/ops_massive_nightly.log"
+_PENDING_FILE = "raw_only_pending.json"
 
 log = structlog.get_logger("ops_massive_nightly")
 
@@ -163,6 +175,9 @@ class Steps:
     download: Callable[[str, Window], int]  # (dataset, days) -> 0 on success
     load: Callable[[str, int, int], int]  # (timeframe, year, month) -> 0 on success
     held_in_use: Callable[[], list[str]]  # active or tier_5m names held from compute
+    load_raw: Callable[[int, int], tuple[int, int | None]]  # (year, month) -> exit, names
+    read_raw_pending: Callable[[], dict[Month, int | None]]  # month -> names; ValueError
+    write_raw_pending: Callable[[dict[Month, int | None]], None]
 
 
 def _pending(
@@ -214,15 +229,42 @@ def _refused_not_quiet(steps: Steps, out: Callable[[str], None], at: str) -> boo
 
 # Statuses of a night that exits 1; none is "failure", so OneshotJobFailed is silent on them and
 # MassiveNightlyRefused (production/alertmanager-rules.yml) lists them.
-REFUSAL_STATUSES = ("manual_load", "stale_captures", "excluded_names", "partial")
+REFUSAL_STATUSES = (
+    "manual_load",
+    "stale_captures",
+    "excluded_names",
+    "partial",
+    "raw_only_pending",
+)
 
 
 class Night(NamedTuple):
     """The night's exit code and its metric status (success, drift, manual_load, stale_captures,
-    excluded_names, partial)."""
+    excluded_names, partial, raw_only_pending). An owed raw-only month also shows in the gauge, so
+    another status cannot hide it."""
 
     code: int
     status: str
+
+
+def _load_owed(steps: Steps, owed: dict[Month, int | None], out: Callable[[str], None]) -> None:
+    """The raw-only load of every month owed, closed ones too; a month leaves ``owed`` (and the
+    file) only when its load exits 0. Nothing raised here reaches the rest of the night."""
+    for month in sorted(owed):
+        year, number = month
+        try:
+            code, names = steps.load_raw(year, number)
+        except Exception:
+            log.exception("night.load_raw_crashed", year=year, month=number)
+            code, names = 1, owed[month]
+        log.info("night.load_raw", year=year, month=number, exit=code, names=names)
+        if code == 0:
+            del owed[month]
+        else:
+            owed[month] = names
+            log.error("night.raw_only_owed", month=f"{year}-{number:02d}", names=names)
+            out(f"FAILED: raw-only 5m {year}-{number:02d} ({names} names) exit {code}; asked again")
+        steps.write_raw_pending(owed)
 
 
 def run_night(steps: Steps, *, apply: bool, out: Callable[[str], None] = print) -> Night:
@@ -251,26 +293,43 @@ def run_night(steps: Steps, *, apply: bool, out: Callable[[str], None] = print) 
         log.warning("night.month_loaded_by_hand_only", months=by_hand)
         out(f"no recorded load, load it by hand: {', '.join(by_hand)}")
     pending = _pending(steps, completed, todo)
+    owed: dict[Month, int | None] = {}
+    unreadable = False
+    try:
+        owed = steps.read_raw_pending()
+    except ValueError as error:
+        unreadable = True
+        log.error("night.raw_pending_unreadable", error=str(error))
+        out(f"FAILED: {error}; raw-only loads are not run and the file is left as it is")
     newest = {tf: max((max(d) for d in completed[tf].values()), default=None) for tf in _LOAD_ORDER}
     out(f"fetch: {len(todo)} files; newest recorded day {newest}; months to load {pending}")
     if not apply:
         if any(pending.values()) and (stale := steps.stale_captures()):
             out(f"the load would be refused: {stale}")
+        if owed:
+            out(f"raw-only months owed: {sorted(owed)}")
         if late := _late(steps, completed, ()):
             out(f"late days: {len(late)} in the manifest are not loaded (manual_load)")
         out("dry run: nothing downloaded or loaded (--apply to run)")
         return Night(0, status)
 
     fetched: set[str] = set()
+
+    def done(night: Night) -> Night:
+        """The night's result, never a success while a raw-only month is owed or unknown."""
+        return Night(1, "raw_only_pending") if night.code == 0 and (owed or unreadable) else night
+
     try:
-        if not todo and not any(pending.values()):
+        if not todo and not any(pending.values()) and not owed:
             if _late(steps, completed, fetched):
-                return Night(1, "manual_load")
+                return done(Night(1, "manual_load"))
+            if unreadable:
+                return done(Night(0, status))
             out("nothing new: the archive and raw are current")
             log.info("night.current")
             return Night(0, status)
         if _refused_not_quiet(steps, out, "start"):
-            return Night(1, "partial")
+            return done(Night(1, "partial"))
         # One day at a time: a day's request range holds only absent keys, so a drifted key between
         # two fetched days is never swept into a refetch.
         for e in sorted(todo, key=lambda e: (e.dataset, e.date)):
@@ -280,16 +339,22 @@ def run_night(steps: Steps, *, apply: bool, out: Callable[[str], None] = print) 
             if code != 0 or bad:
                 log.error("night.download_incomplete", key=e.key, exit=code, unverified=bad)
                 out(f"FAILED: {e.key} download exit {code}, unverified {len(bad)}; no load")
-                return Night(1, "partial")
+                return done(Night(1, "partial"))
             fetched.add(e.key)
         pending = _pending(steps, completed)
-        if any(pending.values()) and (stale := steps.stale_captures()):
+        loading = any(pending.values()) or bool(owed)
+        if loading and (stale := steps.stale_captures()):
             log.error("night.refused_stale_captures", reason=stale)
             out(f"REFUSING (before load): {stale}")
-            return Night(1, "stale_captures")
+            return done(Night(1, "stale_captures"))
         # The download can take hours; a map install may have started since the first check.
-        if any(pending.values()) and _refused_not_quiet(steps, out, "before load"):
-            return Night(1, "partial")
+        if loading and _refused_not_quiet(steps, out, "before load"):
+            return done(Night(1, "partial"))
+        # Marked before any load: a night killed after the tier load records a month must still
+        # owe its raw-only load.
+        if not unreadable and (new := [m for m in pending["5m"] if m not in owed]):
+            owed.update(dict.fromkeys(new))
+            steps.write_raw_pending(owed)
         failed = False
         for tf in _LOAD_ORDER:
             for year, month in pending[tf]:
@@ -300,15 +365,16 @@ def run_night(steps: Steps, *, apply: bool, out: Callable[[str], None] = print) 
                     out(f"FAILED: {tf} {year}-{month:02d} load exit {code}; later {tf} months wait")
                     break  # no later month may load before one that did not
         if failed:
-            return Night(1, "partial")
+            return done(Night(1, "partial"))
+        _load_owed(steps, owed, out)
         if _late(steps, completed, fetched):
-            return Night(1, "manual_load")
+            return done(Night(1, "manual_load"))
         if held := steps.held_in_use():
             out(
                 f"EXCLUDED: {len(held)} active or tier names held from compute (identity doubt): {held}"
             )
-            return Night(1, "excluded_names")
-        return Night(0, status)
+            return done(Night(1, "excluded_names"))
+        return done(Night(0, status))
     finally:
         # Every exit reports the days waiting for a hand load, whatever else went wrong.
         if late := _late(steps, completed, fetched):
@@ -324,6 +390,62 @@ def _archived(manifest_path: Path) -> Callable[[str], dict[date, str]]:
         for key in md.load_manifest(manifest_path)
         if f"/{dataset}/" in key
     }
+
+
+def read_raw_pending(path: Path) -> dict[Month, int | None]:
+    """{month: names} owed a raw-only load; no file is none, an unreadable one is a ValueError."""
+    try:
+        owed = {}
+        for key, names in json.loads(path.read_text()).items():
+            first = datetime.strptime(key, "%Y-%m")
+            if not (names is None or isinstance(names, int)):
+                raise ValueError(f"name count {names!r}")
+            owed[first.year, first.month] = names
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError, AttributeError) as error:
+        raise ValueError(f"{path}: {error}") from error
+    return owed
+
+
+def write_raw_pending(path: Path, owed: Mapping[Month, int | None]) -> None:
+    body = {f"{year}-{month:02d}": names for (year, month), names in sorted(owed.items())}
+    temporary = path.with_name(f".{path.name}.tmp")
+    with temporary.open("w") as handle:
+        handle.write(json.dumps(body, indent=2) + "\n")
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.replace(temporary, path)
+
+
+_RAW_ONLY_SQL = (
+    "SELECT symbol FROM ticker_event WHERE vendor = 'massive' AND retired_at IS NULL "
+    "AND valid_from < %(following)s AND (valid_to IS NULL OR valid_to > %(first)s) "
+    "EXCEPT SELECT symbol FROM universe_membership WHERE tier_5m"
+)
+
+
+def write_raw_only_symbols(manifest_dir: Path, year: int, month: int) -> tuple[Path, int]:
+    """The raw-only --symbols-file: every name with a span in the month outside the tier, and how
+    many."""
+    first = date(year, month, 1)
+    following = (first + timedelta(days=32)).replace(day=1)
+    with psycopg.connect(get_settings().database_url, autocommit=True) as conn:
+        rows = conn.execute(_RAW_ONLY_SQL, {"first": first, "following": following})
+        symbols = sorted(row[0] for row in rows)
+    path = manifest_dir / "raw_only_symbols.txt"
+    path.write_text("".join(f"{symbol}\n" for symbol in symbols))
+    return path, len(symbols)
+
+
+def standby_free_gb(prometheus_url: str) -> float:
+    """Free space on ubuntu2's root filesystem as its probe last reported it."""
+    query = urllib.parse.urlencode({"query": 'standby_filesystem_avail_bytes{path="/"}'})
+    with urllib.request.urlopen(f"{prometheus_url}?{query}", timeout=10) as response:
+        result = json.load(response)["data"]["result"]
+    if not result:
+        raise ValueError("no standby_filesystem_avail_bytes sample")
+    return float(result[0]["value"][1]) / 1e9
 
 
 def write_tier_symbols(manifest_dir: Path) -> Path:
@@ -435,6 +557,38 @@ def build_steps(args: argparse.Namespace) -> Steps:
         # the leaf flushes once, at its end, after its own completion count
         return md.run(dl_args, cfg, emit_metrics=False)
 
+    def load_raw(year: int, month: int) -> tuple[int, int | None]:
+        first = date(year, month, 1)
+        _, _, check = identity.write_exclusions(args.data_root, manifest_dir)
+        flagged.update(check.flagged)
+        symbols_file, names = write_raw_only_symbols(manifest_dir, year, month)
+        code = 0
+        if names:
+            free = standby_free_gb(args.prometheus_url)
+            if free < args.min_standby_free_gb:
+                print(f"REFUSING: ubuntu2 has {free:.0f} GB free, under {args.min_standby_free_gb}")
+                code = 2
+            else:
+                code = loader.run(
+                    argparse.Namespace(
+                        timeframe="5m",
+                        years=[year],
+                        month=month,
+                        gap_list=None,
+                        out=md.REPO_ROOT / "logs" / f"massive_load_raw_only_{first:%Y-%m}.json",
+                        apply=True,
+                        all_tickers=False,
+                        symbols_file=symbols_file,
+                        exclude_file=None,
+                        identity_file=None,  # records no month
+                        raw_only=True,
+                        last_day=check.newest_day,  # no file the identity check did not see
+                    )
+                )
+        item = f"raw_only {first:%Y-%m}"
+        JOB_PENDING_ITEMS.set(0 if code == 0 else names, {"job": _JOB, "item": item})
+        return code, names
+
     def load(timeframe: str, year: int, month: int) -> int:
         # Rechecked at every load: the day files that just arrived may show a reused ticker.
         if date(year, month, 1) < resolve_archive_end():
@@ -480,6 +634,9 @@ def build_steps(args: argparse.Namespace) -> Steps:
         download=download,
         load=load,
         held_in_use=held_in_use,
+        load_raw=load_raw,
+        read_raw_pending=lambda: read_raw_pending(manifest_dir / _PENDING_FILE),
+        write_raw_pending=lambda owed: write_raw_pending(manifest_dir / _PENDING_FILE, owed),
     )
 
 
@@ -491,6 +648,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--env-file", type=Path, default=md.REPO_ROOT / ".env")
     parser.add_argument("--concurrency", type=int, default=md.DEFAULT_CONCURRENCY)
     parser.add_argument("--min-free-gb", type=int, default=md.DEFAULT_MIN_FREE_GB)
+    parser.add_argument("--min-standby-free-gb", type=int, default=60)
+    parser.add_argument("--prometheus-url", default="http://localhost:9090/api/v1/query")
     args = parser.parse_args(argv)
     args.manifest_dir = args.manifest_dir or args.data_root / "manifest"
 
