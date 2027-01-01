@@ -64,11 +64,13 @@ Current position and standing rulings only. Phases: `ROADMAP.md`. Goals: `OBJECT
   forward span; raw data is permanent, derived data is cache. Evidence rules E15-E18 (E21 adopted 2026-11-13).
 
 - Research record: `docs/research/construction-verdict-ledger.md` (frozen 2026-10-28; later attempts are in `research_run`); check both before recommending a candidate.
-- Owner rule (2026-10-30, 2026-11-04): no real-data hypothesis test and no corpus compute until the data gate passes.
+- Owner rule (2026-10-30, 2026-11-04): no real-data hypothesis test and no corpus compute until the data gate passes for the scope
+  it reads (E21). Lifted for the 1d price-derived families (ledger 2026-11-22) and the feature-vector families (ledger 2026-11-28a), with
+  the exclusions named there; intraday still waits for its own gate.
 
 ## Handoff (standing lead; the loop is in the `lead-loop` skill)
 
-Goal (owner 2026-12-03): the counted answer at every timeframe as soon as possible; the 1d answer is the first step. Pick every assignment by whether it shortens that path. The clean-data rule (E21) holds: no real-data hypothesis test and no corpus compute until the data gate passes.
+Goal (owner 2026-12-03): the counted answer at every timeframe as soon as possible; the 1d answer is the first step. Pick every assignment by whether it shortens that path. The clean-data rule (E21, above) holds.
 
 Position:
 
@@ -131,7 +133,7 @@ Build-ahead lanes land in slot K or after it, never inside a run's hold (owner 2
 
 Timers: heavy-slot probe every 5 min (`logs/heavy_slot.state`), Alpaca nightly, derivation grid 05:45Z and daily 12:30Z, borrow capture 12:30Z, bar audit 06:00Z and 10, 14, 18, 22Z, regime coverage auditor 06:00Z, Yahoo dividends 06:30Z, split feed auditor 07:45Z, ubuntu2 mirror pull 04:30Z (no `--delete`), Massive reference capture 11:00Z and nightly 12:00Z (todo 857). The service auditor reports health only (todo 841).
 
-Working rules (binding, beyond CLAUDE.md): while a run holds the heavy slot every other heavy job waits for a gap; a worker pushes only `wip/*`, except a todo claim; nothing unpushed stays on shared main; every landing gets an independent review. New session: read this, `todos/PRIORITIES.md`, `ROADMAP.md`, message the lead before starting a lane; never two backfills at once; kill by PID only.
+Working rules (binding, beyond CLAUDE.md): while a run holds the heavy slot every other heavy job waits for a gap; a worker pushes only `wip/*`, except a todo claim; nothing unpushed stays on shared main; a landing is reviewed as Done-Coding SOP step 2 in CLAUDE.md says (owner 2026-12-01, 2026-12-08), and a claimed or spawned lane always is. New session: read this, `todos/PRIORITIES.md`, `ROADMAP.md`, message the lead before starting a lane; never two backfills at once; kill by PID only.
 
 ## Decisions waiting on the owner
 
