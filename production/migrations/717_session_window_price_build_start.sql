@@ -8,7 +8,10 @@
 -- before 2003-09-01. Checked before applying: build_symbol from 1990-01-01, rolled back, gave rows
 -- identical in every column except build_start and built_at on 22 early, late, delisted and split
 -- names (built_at excluded from the comparison).
--- After it: a named rebuild must pass --start 1990-01-01 (same horizon), or it opens a second build.
+-- After it: a named rebuild must pass --start 1990-01-01 (same horizon); with the old start it is
+-- refused, and a full run with the old start opens a second build.
+-- Apply with psql -v ON_ERROR_STOP=1, only when the guard and the writer have both exited (between
+-- two attempts of a failing build every guard below passes), and read the final NOTICE.
 -- The update rewrites the table (about 3.3 GB of dead rows plus WAL): apply with no build running.
 -- A database with no build (a fresh install) is left alone.
 -- Reverse: the same two updates back to 2003-09-01.
