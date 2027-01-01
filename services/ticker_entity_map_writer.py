@@ -3155,7 +3155,9 @@ def main() -> None:
     if scratch and (args.pit_install or args.install or args.rollback or args.documentary):
         parser.error("--pit-anchor and --pit-increment are runs of their own")
     if scratch:
-        needed = ("map_dir", "pinned_map_digest", "pinned_spans_sha256", "out", "version_date")
+        needed = ("map_dir", "pinned_map_digest", "out", "version_date")
+        if args.pit_anchor:
+            needed += ("pinned_spans_sha256",)  # the increment may take the live spans as they are
         if (
             args.apply
             or (args.pit_anchor and args.pit_increment)

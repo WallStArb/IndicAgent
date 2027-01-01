@@ -71,6 +71,7 @@ import psycopg
 import structlog
 
 from scripts.infrastructure.massive import massive_download as md
+from scripts.ops.bars import ops_map_steps as maps
 from scripts.ops.bars import ops_massive_identity_check as identity
 from scripts.ops.bars import ops_massive_load as loader
 from services import feed_load
@@ -181,6 +182,7 @@ class Steps:
     load_raw: Callable[[int, int], tuple[int, int | None]]  # (year, month) -> exit, names
     read_raw_pending: Callable[[], dict[Month, int | None]]  # month -> names; ValueError
     write_raw_pending: Callable[[dict[Month, int | None]], None]
+    update_map: Callable[[], maps.MapResult]  # brake, lists, span ends, new spans
 
 
 def _pending(
@@ -238,13 +240,14 @@ REFUSAL_STATUSES = (
     "excluded_names",
     "partial",
     "raw_only_pending",
+    "map_stale",
 )
 
 
 class Night(NamedTuple):
     """The night's exit code and its metric status (success, drift, manual_load, stale_captures,
-    excluded_names, partial, raw_only_pending). An owed raw-only month also shows in the gauge, so
-    another status cannot hide it."""
+    excluded_names, partial, raw_only_pending, map_stale). An owed raw-only month and a stale map
+    also show in the gauge, so another status cannot hide them."""
 
     code: int
     status: str
@@ -281,10 +284,11 @@ def run_night(
     apply: bool,
     out: Callable[[str], None] = print,
     unmarked: set[Month] | None = None,
+    mapped: list[maps.MapResult] | None = None,
 ) -> Night:
     """One night; code 0 when current or done (status drift when the vendor changed a key already
     archived), 1 on any refusal or partial result. ``unmarked`` collects the months owed a raw-only
-    load that the pending file could not take."""
+    load that the pending file could not take, ``mapped`` the result of the map steps."""
     try:
         entries = steps.vendor_entries()
         drift = steps.drift(entries)
@@ -334,8 +338,35 @@ def run_night(
 
     def done(night: Night) -> Night:
         """The night's result, never a success while a raw-only month is owed or unknown."""
-        left = owed or unreadable or unmarked or write_errors
-        return Night(1, "raw_only_pending") if night.code == 0 and left else night
+        if night.code != 0:
+            return night
+        if owed or unreadable or unmarked or write_errors:
+            return Night(1, "raw_only_pending")
+        return Night(1, "map_stale") if any(r.refused for r in mapped) else night
+
+    mapped = [] if mapped is None else mapped
+
+    def update_map() -> None:
+        """The map steps, before any load; a refusal or a crash leaves the loads on the old map."""
+        try:
+            result = steps.update_map()
+        except Exception as error:
+            log.exception("night.map_crashed")
+            result = maps.MapResult(refused=f"{type(error).__name__}: {error}")
+        mapped.append(result)
+        log.info("night.map", **vars(result))
+        out(
+            f"map: {result.ends} spans ended, {result.opened} securities opened, "
+            f"{result.renames} renames proposed, {result.review} spans for review"
+        )
+        if result.refused:
+            log.error("night.map_stale", reason=result.refused)
+            out(f"FAILED: identity map not updated: {result.refused}")
+        if result.opened:
+            # A month already recorded is not loaded again: its 5m goes through the raw-only load.
+            done_5m, floor = completed["5m"], month_of(steps.archive_end)
+            mark(m for m in sorted(done_5m) if m >= floor and m not in closed_months(done_5m))
+            out("new securities: load their 1d of recorded months by hand")
 
     def save() -> None:
         try:
@@ -359,14 +390,17 @@ def run_night(
         save()
 
     try:
-        if not todo and not any(pending.values()) and not owed:
+        idle = not todo and not any(pending.values()) and not owed
+        if idle:
+            update_map()  # a night with no new file still ends and opens spans
+        if idle and not owed:  # new securities owe raw-only loads: then the night goes on
             if _late(steps, completed, fetched):
                 return done(Night(1, "manual_load"))
             if unreadable:
                 return done(Night(0, status))
             out("nothing new: the archive and raw are current")
             log.info("night.current")
-            return Night(0, status)
+            return done(Night(0, status))
         if _refused_not_quiet(steps, out, "start"):
             return done(Night(1, "partial"))
         # One day at a time: a day's request range holds only absent keys, so a drifted key between
@@ -389,6 +423,8 @@ def run_night(
                 and month >= month_of(steps.archive_end)
             ):
                 mark([month])
+        if not idle:
+            update_map()
         pending = _pending(steps, completed)
         loading = any(pending.values()) or bool(owed)
         if loading and (stale := steps.stale_captures()):
@@ -688,6 +724,19 @@ def build_steps(args: argparse.Namespace) -> Steps:
         load_raw=load_raw,
         read_raw_pending=lambda: read_raw_pending(manifest_dir / _PENDING_FILE),
         write_raw_pending=lambda owed: write_raw_pending(manifest_dir / _PENDING_FILE, owed),
+        update_map=lambda: maps.update_map(
+            data_root=args.data_root,
+            map_root=md.REPO_ROOT / "data" / "ticker_entity_map",
+            state_path=manifest_dir / maps.STATE_FILE,
+            out=md.REPO_ROOT / "logs" / "massive_map" / f"{datetime.now(UTC):%Y%m%dT%H%M%SZ}",
+            limits=maps.Limits(
+                args.max_list_age_days,
+                args.max_list_drop_share,
+                args.max_span_ends,
+                args.max_new_securities,
+            ),
+            today=datetime.now(UTC).date(),
+        ),
     )
 
 
@@ -697,6 +746,13 @@ def _pending_state(steps: Steps) -> dict[Month, int | None] | None:
         return steps.read_raw_pending()
     except ValueError:
         return None
+
+
+def publish_map(result: maps.MapResult) -> None:
+    """The gauge of the map steps: stale (1) and the renames waiting for a person."""
+    JOB_PENDING_ITEMS.set(int(bool(result.refused)), {"job": _JOB, "item": "map stale"})
+    if not result.refused:  # a stopped run did not count them: keep the last figure
+        JOB_PENDING_ITEMS.set(result.renames, {"job": _JOB, "item": "renames proposed"})
 
 
 def publish_owed(
@@ -724,6 +780,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--min-free-gb", type=int, default=md.DEFAULT_MIN_FREE_GB)
     parser.add_argument("--min-standby-free-gb", type=int, default=60)
     parser.add_argument("--prometheus-url", default="http://localhost:9090/api/v1/query")
+    # Brakes of the map steps: over the worst capture-to-capture change seen 2026-11-26..2027-01-01
+    # (active list -0.14%, 111 new tickers, 86 gone).
+    parser.add_argument("--max-list-age-days", type=int, default=1)
+    parser.add_argument("--max-list-drop-share", type=float, default=0.005)
+    parser.add_argument("--max-span-ends", type=int, default=150)
+    parser.add_argument("--max-new-securities", type=int, default=150)
     args = parser.parse_args(argv)
     args.manifest_dir = args.manifest_dir or args.data_root / "manifest"
 
@@ -734,11 +796,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         # A night must not die with its collector; the miss shows as an absent completion.
         print(f"otel init failed, running without metrics: {error}", file=sys.stderr)
     started, status, code = time.monotonic(), "failure", 1
-    steps, before, unmarked = None, None, set()
+    steps, before, unmarked, mapped = None, None, set(), []
     try:
         steps = build_steps(args)
         before = _pending_state(steps) if args.apply else None
-        code, status = run_night(steps, apply=args.apply, unmarked=unmarked)
+        code, status = run_night(steps, apply=args.apply, unmarked=unmarked, mapped=mapped)
         if status in REFUSAL_STATUSES:
             log.error("night.refused", status=status)
     except Exception:
@@ -748,6 +810,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.apply:  # a dry run did no work: its "success" must not clear MassiveNightlyRefused
             if steps is not None:
                 publish_owed(before, _pending_state(steps), unmarked)
+            for result in mapped:
+                publish_map(result)
             attrs = {"job": _JOB, "status": status}
             JOB_COMPLETED_TOTAL.add(1, attrs)
             JOB_DURATION_SECONDS.record(time.monotonic() - started, attrs)

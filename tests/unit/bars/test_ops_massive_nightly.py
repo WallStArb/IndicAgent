@@ -64,6 +64,8 @@ class Fake:
         self.raw_raise: set = set()
         self.writes, self.write_fails = 0, set()
         self.stale: str | None = None
+        self.map_result = nightly.maps.MapResult()
+        self.map_runs, self.log_map = 0, False
         self.calls: list = []
         self.archive_end = D(archive_end)
         self.done: dict = {tf: {} for tf in self.raw}
@@ -128,6 +130,12 @@ class Fake:
             self.owed = dict(owed)
             self.written.append(dict(owed))
 
+        def update_map():
+            self.map_runs += 1
+            if self.log_map:
+                self.calls.append(("map",))
+            return self.map_result
+
         return nightly.Steps(
             vendor_entries=lambda: self.listed,
             archived=self.archived,
@@ -146,6 +154,7 @@ class Fake:
             load_raw=load_raw,
             read_raw_pending=read_raw_pending,
             write_raw_pending=write_raw_pending,
+            update_map=update_map,
         )
 
 
@@ -674,10 +683,12 @@ def test_a_raw_only_load_passes_the_loader_a_month_list_that_records_nothing(mon
     assert steps.load_raw(2026, 12) == (2, 9) and not seen
 
 
-def _gauge(monkeypatch):
+def _gauge(monkeypatch, item="raw_only"):
     seen: dict = {}
     monkeypatch.setattr(
-        nightly.JOB_PENDING_ITEMS, "set", lambda v, attrs: seen.update({attrs["item"]: v})
+        nightly.JOB_PENDING_ITEMS,
+        "set",
+        lambda v, attrs: attrs["item"].startswith(item) and seen.update({attrs["item"]: v}),
     )
     return seen
 
@@ -777,3 +788,44 @@ def test_the_standby_query_asks_for_a_recent_probe_and_reads_the_answer(monkeypa
     monkeypatch.setattr(nightly.urllib.request, "urlopen", lambda url, timeout: _Answer(empty))
     with pytest.raises(ValueError):
         nightly.standby_free_gb("http://p/q")
+
+
+def test_the_map_steps_run_after_the_download_and_before_the_loads():
+    fake = Fake(both("2026-11-13") + both("2026-11-16"), ARCHIVED, RAW)
+    fake.log_map = True
+    assert fake.run() == (0, "success")
+    kinds = [call[0] for call in fake.calls]
+    assert kinds.index("map") > max(i for i, k in enumerate(kinds) if k == "download")
+    assert kinds.index("map") < kinds.index("load")
+
+
+def test_a_night_with_no_new_file_still_runs_the_map_steps():
+    fake = Fake(both("2026-11-13"), ARCHIVED, RAW)
+    assert fake.run() == (0, "success") and fake.map_runs == 1
+
+
+def test_a_stale_map_fails_the_night_after_the_loads():
+    fake = Fake(both("2026-11-13") + both("2026-11-16"), ARCHIVED, RAW)
+    fake.map_result = nightly.maps.MapResult(refused="tickers_active: no whole capture")
+    assert fake.run() == (1, "map_stale")
+    assert any(call[0] == "load" for call in fake.calls)
+
+
+def test_new_securities_owe_the_raw_only_load_of_recorded_open_months():
+    fake = Fake(
+        both("2026-12-15"),
+        {"day_aggs_v1": D("2026-12-15"), "minute_aggs_v1": D("2026-12-15")},
+        {"1d": D("2026-12-15"), "5m": D("2026-12-15")},
+        archive_end="2026-11-16",
+    )
+    fake.map_result = nightly.maps.MapResult(opened=2)
+    assert fake.run() == (0, "success")
+    assert ("load_raw", 2026, 12) in fake.calls and fake.owed == {}
+
+
+def test_the_gauge_shows_a_stale_map_and_waiting_renames(monkeypatch, tmp_path):
+    seen = _gauge(monkeypatch, item="")
+    fake = Fake(both("2026-11-13"), ARCHIVED, RAW)
+    fake.map_result = nightly.maps.MapResult(renames=3)
+    assert _main(monkeypatch, tmp_path, fake) == 0
+    assert (seen["map stale"], seen["renames proposed"]) == (0, 3)
