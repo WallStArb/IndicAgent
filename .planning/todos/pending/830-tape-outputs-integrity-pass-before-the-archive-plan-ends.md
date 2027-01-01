@@ -50,9 +50,14 @@ Owner 2026-12-31 ("ticks yes", told it is permanent): the full-day files are del
 2026-12-31: the quote days go once all 33 pass, then the trade days once all 93 pass. Narrow and wide window files and the
 standby's partial files are not covered. Runs as one heavy job, before the `--hash` pass.
 
-- [ ] Quote days: `massive_quote_spread_extract extract` and `check` for 33 days, `verify`, then
-      `massive_tape_retire delete --family quotes_v1 --expect 33`.
-- [ ] Trade days: `massive_tape_retire cut` and `check` for 93 days, then `delete --family trades_v1 --expect 93`.
+Order per day (lead 2027-01-01): quote extract and check, then trade summary and check while the quote file is still held, then the trade
+windows, then delete. A quote day goes only after its checked trade summary.
+
+- [ ] The 33 quote days: `massive_quote_spread_extract extract` and `check`; `massive_trade_summary_extract extract` and `check` with the
+      day's trade file (pull it where it is not held); then `massive_tape_retire delete --family quotes_v1`.
+- [ ] The 93 trade days: `massive_tape_retire cut` and `check`, the trade summary and its check, then `delete --family trades_v1`.
+- [ ] Trade summaries of more days (owner and lead 2027-01-01): the 44 quote days, 2016, 2021 to 2025, then 2017 to 2020. Sessions before
+      2025-01-02 need the summary and the auction prints only.
 - [ ] Historical quote days for the named cost check, 442's (ledger 2027-01-01a; lead 2027-01-01): 44 days, two a year 2004 to 2025,
       01-03 to 01-07, one stream, never beside a heavy job, 300 GB floor. Run `quote_day_picks` once after the entry is on main and
       add its days to the entry; then per day `massive_tape_slice --families quotes_v1 --days <day> --apply --min-free-gb 300 --data-root <checkout>`, `extract`, `check`,

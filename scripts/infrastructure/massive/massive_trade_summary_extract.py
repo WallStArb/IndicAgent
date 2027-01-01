@@ -9,10 +9,17 @@ York; only minutes with a trade have a row. ``t_<day>.parquet`` holds, per ``tic
 - ``priced_shares``, ``priced_dollars`` (their ratio is the VWAP), ``first``, ``last``, ``high``, ``low``: trades whose price is
   that minute's. Averaged, contingent, prior-reference, derivatively priced, cash, next-day, seller and out-of-sequence
   prints count in ``shares`` only;
-- ``buy_tick``, ``sell_tick``: priced shares by the tick rule, against the last different price of the day;
-- where the day's full quote file is held: ``buy_quote``, ``sell_quote``, priced shares against the mid of the last valid quote
-  before the trade (at the mid, the tick rule decides); ``eff_dollars`` and ``eff_cost``, the priced dollars that had such a
-  quote and their sum of dollars x distance from the mid in bp (the ratio is the effective half-spread).
+- ``late_shares``: priced in every other way but reported more than 10 s after the trade, so counted in ``shares`` only;
+- ``buy_tick``, ``sell_tick``: shares by the tick rule, against the last different price of the day. This and everything below
+  leaves auction prints out: they have no side;
+- ``sweep_buy``, ``sweep_sell``: the intermarket sweep (code 14) part of the two;
+- ``retail_buy``, ``retail_sell``: off-exchange shares at a fraction of a cent, above 0.6 or below 0.4 of it, a proxy for
+  retail orders filled by wholesalers;
+- ``move_sq``, ``move_lag``: sums of the squared log price change in bp from trade to trade, and of its product with the change
+  before it, which give a spread and noise estimate on days without quotes;
+- where the day's full quote file is held: ``buy_quote``, ``sell_quote``, shares against the mid of the last valid quote before
+  the trade (at the mid, the tick rule decides); ``eff_dollars`` and ``eff_cost``, the dollars that had such a quote and their sum
+  of dollars x distance from the mid in bp (the ratio is the effective half-spread). Null on a day without quotes.
 
 ``a_<day>.parquet`` holds every opening, closing, reopening and cross print and the official open and close prices, all
 columns as text. Before 2013-12 the tape carries no odd lots, and before about 2006 no off-exchange code: zero there is
@@ -55,12 +62,19 @@ NOT_VOLUME = frozenset((15, 16, 38, *range(201, 208)))
 NOT_PRICED = NOT_VOLUME | {2, 5, 7, 10, 13, 20, 21, 22, 29, 30, 31, 32, 33, 52, 53}
 AUCTION = frozenset((8, 9, 15, 16, 17, 18, 19, 25, 28, 38, 55))
 STANDING = (0, 1, 2)
+SWEEP = frozenset((14,))
+LATE_NS = 10 * quotes.SECOND
+AT_MID = 1e-6  # dollars: a mid of two prices is not exact in floating point
 OFF_EXCHANGE = 4
-COLUMNS = ("conditions", "correction", "exchange", "price", "sip_timestamp", "size")
+COLUMNS = (
+    "conditions", "correction", "exchange", "participant_timestamp", "price", "sip_timestamp", "size",
+)  # fmt: skip
 SUMS = (
     "shares", "dollars", "odd_shares", "off_shares", "large_shares", "block_shares",
-    "priced_shares", "priced_dollars", "buy_tick", "sell_tick",
+    "priced_shares", "priced_dollars", "late_shares", "buy_tick", "sell_tick",
+    "sweep_buy", "sweep_sell", "retail_buy", "retail_sell", "move_sq",
 )  # fmt: skip
+SIGNED = ("move_lag",)  # a sum that can be negative
 QUOTED = ("buy_quote", "sell_quote", "eff_dollars", "eff_cost")
 PRICES = ("first", "last", "high", "low")
 
@@ -71,6 +85,8 @@ def codes(text: str | None) -> frozenset[int]:
 
 def _flags(conditions: np.ndarray, banned: frozenset[int]) -> np.ndarray:
     """Whether each row carries one of `banned`."""
+    if not len(conditions):
+        return np.zeros(0, bool)
     unique, at = np.unique(conditions.astype(str), return_inverse=True)
     return np.array([bool(codes(u) & banned) for u in unique])[at]
 
@@ -94,10 +110,21 @@ def name_rows(
     counts &= (minute >= 0) & (minute < MINUTES)
     price, size, minute = c["price"][counts], c["size"][counts], minute[counts]
     off = c["exchange"][counts] == OFF_EXCHANGE
-    priced = ~_flags(c["conditions"][counts], NOT_PRICED) if len(price) else np.zeros(0, bool)
+    conditions, sent = c["conditions"][counts], c["participant_timestamp"][counts]
+    late = (sent > 0) & (c["sip_timestamp"][counts] - sent > LATE_NS)
+    current = ~_flags(conditions, NOT_PRICED)
+    priced = current & ~late
+    sided = priced & ~_flags(conditions, AUCTION)
+    sweep = _flags(conditions, SWEEP)
     dollars = price * size
-    sign = np.zeros(len(price))
-    sign[priced] = tick_sign(price[priced])
+    sign, move, before = np.zeros(len(price)), np.zeros(len(price)), np.zeros(len(price))
+    sign[sided] = tick_sign(price[sided])
+    step = np.diff(np.log(price[sided]), prepend=np.nan) * 1e4
+    move[sided] = np.nan_to_num(step)
+    before[sided] = np.r_[0.0, move[sided][:-1]] if sided.any() else 0.0
+    # hundredths of a cent, the tape's own precision, so the fraction is exact
+    part = np.rint(price * 1e4) % 100
+    retail = sided & off & (price >= 1)
     values = {
         "shares": size,
         "dollars": dollars,
@@ -107,17 +134,25 @@ def name_rows(
         "block_shares": size * (dollars >= block),
         "priced_shares": size * priced,
         "priced_dollars": dollars * priced,
+        "late_shares": size * (current & late),
         "buy_tick": size * (sign > 0),
         "sell_tick": size * (sign < 0),
+        "sweep_buy": size * (sweep & (sign > 0)),
+        "sweep_sell": size * (sweep & (sign < 0)),
+        "retail_buy": size * (retail & (part > 60)),
+        "retail_sell": size * (retail & (part > 0) & (part < 40)),
+        "move_sq": move**2,
+        "move_lag": move * before,
     }
     if quote is not None:
         mid = prevailing_mid(c["sip_timestamp"][counts], quote)
-        known = priced & np.isfinite(mid)
-        side = np.where(known & (price != mid), np.sign(price - np.where(known, mid, 0.0)), sign)
+        known = sided & np.isfinite(mid)
+        gap = np.where(known, price - np.where(known, mid, 0.0), 0.0)
+        side = np.where(np.abs(gap) > AT_MID, np.sign(gap), sign)
         with np.errstate(invalid="ignore"):
             away = np.where(known, np.abs(price - mid) / mid * 1e4, 0.0)
-        values["buy_quote"] = size * (priced & (side > 0))
-        values["sell_quote"] = size * (priced & (side < 0))
+        values["buy_quote"] = size * (sided & (side > 0))
+        values["sell_quote"] = size * (sided & (side < 0))
         values["eff_dollars"] = dollars * known
         values["eff_cost"] = dollars * away
     trades = np.bincount(minute, minlength=MINUTES)
@@ -181,6 +216,8 @@ def _trade_names(
                 "conditions": batch["conditions"],
                 "correction": pc.cast(pc.if_else(pc.equal(batch["correction"], ""), "0", batch["correction"]), pa.int64()),
                 "exchange": pc.cast(batch["exchange"], pa.int64()),
+                "participant_timestamp": pc.cast(
+                    pc.if_else(pc.equal(batch["participant_timestamp"], ""), "0", batch["participant_timestamp"]), pa.int64()),
                 "price": pc.cast(batch["price"], pa.float64()),
                 "sip_timestamp": pc.cast(batch["sip_timestamp"], pa.int64()),
                 "size": pc.cast(batch["size"], pa.float64()),
@@ -210,37 +247,62 @@ _NO_QUOTES = {"sip_timestamp": np.zeros(0, "int64"), "bid_price": np.zeros(0), "
 
 
 class QuoteSide:
-    """The quotes of each traded name in turn; both files run through the tickers in the same order."""
+    """The quotes of each traded name in turn. `order` is the quote file's tickers in file order, from its spread
+    extract: the vendor's sort differs between years, but both files of a day must share it."""
 
-    def __init__(self, names: Iterator[tuple[str, dict[str, np.ndarray]]]) -> None:
-        self._names, self._held, self._past = names, next(names, None), ""
+    def __init__(
+        self, names: Iterator[tuple[str, dict[str, np.ndarray]]], order: list[str]
+    ) -> None:
+        self._names, self._order, self._at = names, order, -1
+        self._place = {ticker: i for i, ticker in enumerate(order)}
+        self._held: dict[str, np.ndarray] = {}
+
+    def _next(self) -> None:
+        name, held = next(self._names, ("", {}))
+        self._at += 1
+        if self._at >= len(self._order) or name != self._order[self._at]:
+            raise ValueError(f"{name!r}: the quote file's names are not those of its extract")
+        self._held = held
 
     def of(self, ticker: str) -> dict[str, np.ndarray]:
-        while self._held and self._held[0] < ticker:
-            if self._held[0] <= self._past and self._past:
-                raise ValueError(f"{self._held[0]}: quote names are not in order")
-            self._past, self._held = self._held[0], next(self._names, None)
-        return self._held[1] if self._held and self._held[0] == ticker else _NO_QUOTES
+        place = self._place.get(ticker)
+        if place is None:
+            return _NO_QUOTES
+        if place <= self._at:
+            raise ValueError(f"{ticker}: the trade and quote files are not in one order")
+        while self._at < place:
+            self._next()
+        return self._held
+
+    def finish(self) -> None:
+        """Read to the end, so a damaged file is seen."""
+        while self._at < len(self._order) - 1:
+            self._next()
+        if next(self._names, None) is not None:
+            raise ValueError("the quote file has names its extract lacks")
 
 
 def summarise(
     names: Iterator[tuple[str, dict[str, np.ndarray]]], open_ns: int, large: float, block: float,
-    quote_names: Iterator[tuple[str, dict[str, np.ndarray]]] | None,
+    side: QuoteSide | None,
 ) -> tuple[pl.DataFrame, int, int]:  # fmt: skip
     """(the summary, names, rows of the file)."""
-    side = QuoteSide(quote_names) if quote_names is not None else None
     parts: list[pl.DataFrame] = []
-    last, rows, count = "", 0, 0
+    seen: set[str] = set()
+    rows = 0
     for ticker, columns in names:
-        if ticker <= last:
-            raise ValueError(f"{ticker}: names are not in order")
-        last, count, rows = ticker, count + 1, rows + len(columns["price"])
+        if ticker in seen:
+            raise ValueError(f"{ticker}: its rows are not together in the file")
+        seen.add(ticker)
+        rows += len(columns["price"])
         got = name_rows(columns, open_ns, large, block, side.of(ticker) if side else None)
         if len(got["minute"]):
             parts.append(pl.DataFrame(got).insert_column(0, pl.lit(ticker).alias("ticker")))
     if not parts:
         raise ValueError("no trade in the file")
-    return pl.concat(parts), count, rows
+    if side:
+        side.finish()
+    return pl.concat(parts), len(seen), rows
 
 
 def _vendor(data_root: Path, key: str) -> dict:
@@ -248,9 +310,22 @@ def _vendor(data_root: Path, key: str) -> dict:
     return {r["key"]: r for r in map(json.loads, lines)}[key]
 
 
-def _quote_names(data_root: Path, day: dt.date):
+def _quote_side(data_root: Path, day: dt.date) -> tuple[QuoteSide, str] | None:
+    """(the day's quotes, their sha256), or None when none were ever held. A recorded quote day whose file is gone fails:
+    a summary without its quote columns would pass for a whole one."""
+    try:
+        record = _vendor(data_root, quotes._key(day))
+    except KeyError:
+        return None
     source = quotes._source(data_root, day)
-    return quotes._names(source) if source.is_file() else None
+    if not source.is_file() or md.sha256_file(source) != record["sha256"]:
+        raise RuntimeError(f"{day}: its quote file is recorded but not on disk as recorded")
+    held = data_root / quotes.OUT / f"q_{day}.npz"
+    if not held.is_file():
+        raise RuntimeError(f"{day}: extract the quotes first, {held} gives their order")
+    with np.load(held, allow_pickle=False) as extract_:
+        order = extract_["tick"].tolist()
+    return QuoteSide(quotes._names(source), order), record["sha256"]
 
 
 def extract(data_root: Path, day: dt.date, large: float, block: float, min_free_gib: float) -> None:
@@ -258,16 +333,17 @@ def extract(data_root: Path, day: dt.date, large: float, block: float, min_free_
     if md.sha256_file(source) != (sha := _vendor(data_root, _key(day))["sha256"]):
         raise RuntimeError(f"{source} is not the file recorded when it was downloaded")
     prints: list[pa.Table] = []
-    quote_names = _quote_names(data_root, day)
+    held = _quote_side(data_root, day)
     frame, names, rows = summarise(
         quotes._guarded(_trade_names(source, prints), min_free_gib),
-        quotes._open_ns(day), large, block, quote_names,
+        quotes._open_ns(day), large, block, held[0] if held else None,
     )  # fmt: skip
     out.mkdir(parents=True, exist_ok=True)
     auction = pl.from_arrow(pa.concat_tables(prints))
     line = {"day": str(day), "source_sha256": sha, "rows": rows, "names": names,
             "minutes": len(frame), "prints": len(auction), "large_shares": large, "block_dollars": block,
-            "quotes": quote_names is not None}  # fmt: skip
+            "quotes": held is not None, "quotes_sha256": held[1] if held else None,
+            "shares": float(frame["shares"].sum())}  # fmt: skip
     for kind, table in (("t", frame), ("a", auction)):
         path, part = out / f"{kind}_{day}.parquet", out / f"{kind}_{day}.part"
         table.write_parquet(part, compression="zstd", compression_level=9)
@@ -314,39 +390,67 @@ def block_summary(rows: pl.DataFrame, open_ns: int, large: float, block: float) 
         rows.with_columns(
             pl.col("size", "price").cast(pl.Float64), pl.col("exchange").cast(pl.Int64),
             pl.col("sip_timestamp").cast(pl.Int64),
+            pl.when(pl.col("participant_timestamp") == "").then(pl.lit("0")).otherwise(pl.col("participant_timestamp"))
+            .cast(pl.Int64).alias("participant_timestamp"),
             pl.col("conditions").str.split(",").list.eval(pl.element().filter(pl.element() != "").cast(pl.Int64)).alias("codes"),
             pl.when(pl.col("correction") == "").then(pl.lit("0")).otherwise(pl.col("correction")).cast(pl.Int64).alias("correction"),
         )
         .with_columns(((pl.col("sip_timestamp") - open_ns).floordiv(MINUTE_NS) + OPEN_MINUTE).cast(pl.Int16).alias("minute"))
         .filter(pl.col("correction").is_in(STANDING) & ~has(NOT_VOLUME) & pl.col("minute").is_between(0, MINUTES - 1))
-        .sort("ticker", "sip_timestamp", maintain_order=True)
-        .with_columns(has(NOT_PRICED).not_().alias("priced"), (size * price).alias("value"))
+        .with_columns(pl.col("ticker").rle_id().alias("run"))
+        .sort("run", "sip_timestamp", maintain_order=True)
+        .with_columns(
+            pl.col("ticker").rle_id().alias("place"), (size * price).alias("value"), has(NOT_PRICED).not_().alias("current"),
+            ((pl.col("participant_timestamp") > 0)
+             & (pl.col("sip_timestamp") - pl.col("participant_timestamp") > LATE_NS)).alias("late"),
+            has(AUCTION).alias("auction"), has(SWEEP).alias("sweep"),
+            (price * 10_000).round().cast(pl.Int64).mod(100).alias("part"),
+        )
+        .with_columns((pl.col("current") & ~pl.col("late")).alias("priced"))
     )  # fmt: skip
+    keys = ("place", "ticker", "minute")
+    at_price = f.filter("priced").group_by(*keys).agg(
+        size.sum().alias("priced_shares"), pl.col("value").sum().alias("priced_dollars"),
+        price.first().alias("first"), price.last().alias("last"),
+        price.max().alias("high"), price.min().alias("low"),
+    )  # fmt: skip
+    buy, sell, part = pl.col("sign") > 0, pl.col("sign") < 0, pl.col("part")
+    retail = (pl.col("exchange") == OFF_EXCHANGE) & (price >= 1)
     signed = (
-        f.filter("priced")
-        .with_columns(pl.col("price").diff().over("ticker").sign().alias("step"))
+        f.filter(pl.col("priced") & ~pl.col("auction"))
+        .with_columns(
+            price.diff().over("ticker").sign().alias("step"),
+            (price.log().diff().over("ticker") * 1e4).fill_null(0.0).alias("move"),
+        )
         .with_columns(
             pl.when(pl.col("step") == 0).then(None).otherwise(pl.col("step"))
-            .forward_fill().over("ticker").fill_null(0).alias("sign")
+            .forward_fill().over("ticker").fill_null(0).alias("sign"),
+            pl.col("move").shift(1).over("ticker").fill_null(0.0).alias("before"),
         )
-        .group_by("ticker", "minute", maintain_order=True)
+        .group_by(*keys)
         .agg(
-            size.sum().alias("priced_shares"), pl.col("value").sum().alias("priced_dollars"),
-            size.filter(pl.col("sign") > 0).sum().alias("buy_tick"),
-            size.filter(pl.col("sign") < 0).sum().alias("sell_tick"),
-            price.first().alias("first"), price.last().alias("last"),
-            price.max().alias("high"), price.min().alias("low"),
+            size.filter(buy).sum().alias("buy_tick"), size.filter(sell).sum().alias("sell_tick"),
+            size.filter(buy & pl.col("sweep")).sum().alias("sweep_buy"),
+            size.filter(sell & pl.col("sweep")).sum().alias("sweep_sell"),
+            size.filter(retail & (part > 60)).sum().alias("retail_buy"),
+            size.filter(retail & (part > 0) & (part < 40)).sum().alias("retail_sell"),
+            (pl.col("move") ** 2).sum().alias("move_sq"),
+            (pl.col("move") * pl.col("before")).sum().alias("move_lag"),
         )
     )  # fmt: skip
-    counted = f.group_by("ticker", "minute", maintain_order=True).agg(
+    counted = f.group_by(*keys).agg(
         pl.len().cast(pl.Int64).alias("trades"), size.sum().alias("shares"),
         pl.col("value").sum().alias("dollars"),
         size.filter(size < 100).sum().alias("odd_shares"),
         size.filter(pl.col("exchange") == OFF_EXCHANGE).sum().alias("off_shares"),
         size.filter(size >= large).sum().alias("large_shares"),
         size.filter(pl.col("value") >= block).sum().alias("block_shares"),
+        size.filter(pl.col("current") & pl.col("late")).sum().alias("late_shares"),
     )  # fmt: skip
-    return counted.join(signed, on=["ticker", "minute"], how="left").sort("ticker", "minute")
+    whole = counted.join(at_price, on=keys, how="left").join(signed, on=keys, how="left")
+    return whole.sort("place", "minute").select(
+        "ticker", "minute", "trades", *SUMS, *SIGNED, *PRICES
+    )
 
 
 def differs(got: pl.DataFrame, want: pl.DataFrame) -> str | None:
@@ -358,7 +462,7 @@ def differs(got: pl.DataFrame, want: pl.DataFrame) -> str | None:
     for field in want.columns[3:]:
         a = got[field].fill_null(float("nan")).to_numpy()
         b = want[field].to_numpy()
-        b = np.nan_to_num(b, nan=0.0) if field in SUMS else b
+        b = np.nan_to_num(b, nan=0.0) if field not in PRICES else b
         if field in PRICES:
             if not np.array_equal(a, b, equal_nan=True):
                 return field
@@ -374,10 +478,14 @@ def quote_columns(
     f = pl.DataFrame(trades).with_columns(
         ((pl.col("sip_timestamp") - open_ns).floordiv(MINUTE_NS) + OPEN_MINUTE).cast(pl.Int16).alias("minute")
     )  # fmt: skip
-    allowed = [u for u in f["conditions"].unique().to_list() if not codes(u) & NOT_PRICED]
+    allowed = [
+        u for u in f["conditions"].unique().to_list() if not codes(u) & (NOT_PRICED | AUCTION)
+    ]
+    sent = pl.col("participant_timestamp")
     f = (
         f.filter(pl.col("correction").is_in(STANDING) & pl.col("conditions").is_in(allowed)
-                 & pl.col("minute").is_between(0, MINUTES - 1))
+                 & pl.col("minute").is_between(0, MINUTES - 1)
+                 & ~((sent > 0) & (pl.col("sip_timestamp") - sent > LATE_NS)))
         .sort("sip_timestamp", maintain_order=True)
         .with_columns(pl.col("price").diff().sign().alias("step"))
         .with_columns(pl.when(pl.col("step") == 0).then(None).otherwise(pl.col("step")).forward_fill().fill_null(0).alias("tick"))
@@ -393,7 +501,7 @@ def quote_columns(
         .select((pl.col("sip_timestamp") + 1).alias("sip_timestamp"), pl.col("mid"))  # strictly before
     )  # fmt: skip
     j = f.join_asof(q, on="sip_timestamp").with_columns(
-        pl.when(pl.col("mid").is_null() | (pl.col("price") == pl.col("mid"))).then(pl.col("tick"))
+        pl.when(pl.col("mid").is_null() | ((pl.col("price") - pl.col("mid")).abs() <= AT_MID)).then(pl.col("tick"))
         .otherwise((pl.col("price") - pl.col("mid")).sign()).alias("side"),
         (pl.col("price") * pl.col("size")).alias("value"),
     )  # fmt: skip
@@ -407,7 +515,10 @@ def quote_columns(
 
 
 def check_quotes(held: pl.DataFrame, data_root: Path, day: dt.date, min_free_gib: float) -> None:
-    side = QuoteSide(_quote_names(data_root, day))
+    held_quotes = _quote_side(data_root, day)
+    if held_quotes is None:
+        raise ValueError("the summary has quote columns and the day has no quotes")
+    side = held_quotes[0]
     rows = dict(held.select("ticker", "minute", *QUOTED).partition_by("ticker", as_dict=True))
     for ticker, trades in quotes._guarded(_trade_names(_source(data_root, day), []), min_free_gib):
         quote, got = side.of(ticker), rows.get((ticker,))
@@ -420,6 +531,7 @@ def check_quotes(held: pl.DataFrame, data_root: Path, day: dt.date, min_free_gib
         for field in QUOTED:
             if not np.allclose(got[field], both[field], rtol=1e-9, atol=1e-6):
                 raise ValueError(f"{ticker}: {field} differs from its second computation")
+    side.finish()
 
 
 def files(data_root: Path, day: str) -> dict[str, Path]:
@@ -462,13 +574,21 @@ def check(data_root: Path, day: dt.date, min_free_gib: float) -> None:
         seen += len(auction)
     if (rows, names, at, seen) != (record["rows"], record["names"], len(held), len(prints)):
         raise SystemExit(f"{day}: the summary and the full file do not cover the same rows")
+    if record["quotes"] != (_quote_side(data_root, day) is not None):
+        raise SystemExit(f"{day}: summarised with quotes or without, and the day is the other")
     if record["quotes"]:
         check_quotes(held, data_root, day, min_free_gib)
     line = quotes.check_record(
         f"{_key(day)}#summary", record["source_sha256"], record["t_sha256"], rows, names
     )
     with (data_root / "data/massive" / quotes.CHECKS).open("a") as checks:
-        checks.write(json.dumps(line | {"prints_sha256": record["a_sha256"]}) + "\n")
+        checks.write(
+            json.dumps(
+                line
+                | {"prints_sha256": record["a_sha256"], "quotes_sha256": record["quotes_sha256"]}
+            )
+            + "\n"
+        )
     print(f"checked {day}: {rows} rows, all {names} names equal, {seen} auction prints")
 
 

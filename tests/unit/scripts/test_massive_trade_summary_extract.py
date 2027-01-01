@@ -21,8 +21,9 @@ HEAD = (
 QUOTE_HEAD = "ticker,sip_timestamp,bid_price,ask_price,bid_size,ask_size"
 
 
-def _trade(ticker, at, price, size, conditions="", correction="0", exchange=12):
-    return f'{ticker},"{conditions}",{correction},{exchange},7,1,{price},9,{OPEN + at},{size},1,0,0'
+def _trade(ticker, at, price, size, conditions="", correction="0", exchange=12, delay=0):
+    sent = OPEN + at - delay
+    return f'{ticker},"{conditions}",{correction},{exchange},7,{sent},{price},9,{OPEN + at},{size},1,0,0'
 
 
 def _put(root, module, lines):
@@ -43,6 +44,8 @@ TRADES = [
     _trade("A", 4 * S, 10.0, 200),
     _trade("A", 5 * S, 10.0, 999, correction="8"),  # cancelled
     _trade("A", 6 * S, 10.0, 777, "16"),  # official open: no volume
+    _trade("A", 7 * S, 55.0, 300, exchange=4, delay=11 * S),  # reported late: shares only
+    _trade("A", 8 * S, 10.0088, 20, "37", exchange=4),  # 0.88 of a cent, off exchange
     _trade("NA", 60 * S, 5.0, 0.5, "37"),
 ]
 QUOTES = [f"A,{OPEN + 2 * S},10.0,10.2,1,1", f"A,{OPEN + 3 * S},9.9,10.3,1,1"]
@@ -52,6 +55,7 @@ QUOTES = [f"A,{OPEN + 2 * S},10.0,10.2,1,1", f"A,{OPEN + 3 * S},9.9,10.3,1,1"]
 def root(tmp_path):
     _put(tmp_path, x, [HEAD, *TRADES])
     _put(tmp_path, quotes, [QUOTE_HEAD, *QUOTES])
+    quotes.extract(tmp_path, DAY, 0.0)
     return tmp_path
 
 
@@ -64,17 +68,64 @@ def test_each_column_by_hand(root):
     frame = _extract(root)
     assert frame.select("ticker", "minute").rows() == [("A", 329), ("A", 330), ("NA", 331)]
     row = frame.row(1, named=True)
-    assert row["trades"] == 5 and row["shares"] == 40_650
-    assert row["dollars"] == pytest.approx(500 + 101_000 + 303_000 + 3_600 + 2_000)
-    assert (row["odd_shares"], row["off_shares"]) == (50, 10_000)
+    assert row["trades"] == 7 and row["shares"] == 40_970
+    assert row["dollars"] == pytest.approx(
+        500 + 101_000 + 303_000 + 3_600 + 2_000 + 16_500 + 200.176
+    )
+    assert (row["odd_shares"], row["off_shares"]) == (70, 10_320)
     assert (row["large_shares"], row["block_shares"]) == (40_000, 30_000)
-    assert row["priced_shares"] == 40_250
-    assert (row["first"], row["last"], row["high"], row["low"]) == (10.0, 10.0, 10.1, 10.0)
-    assert (row["buy_tick"], row["sell_tick"]) == (40_000, 200)
+    assert (row["priced_shares"], row["late_shares"]) == (40_270, 300)
+    assert (row["first"], row["last"], row["high"], row["low"]) == (10.0, 10.0088, 10.1, 10.0)
+    # the closing print has no side
+    assert (row["buy_tick"], row["sell_tick"]) == (30_020, 200)
+    assert (row["sweep_buy"], row["sweep_sell"]) == (30_000, 0)
+    assert (row["retail_buy"], row["retail_sell"]) == (20, 0)
+    up, last = np.log(1.01) * 1e4, np.log(1.00088) * 1e4
+    assert row["move_sq"] == pytest.approx(2 * up**2 + last**2)
+    assert row["move_lag"] == pytest.approx(-(up**2) - up * last)
     # no quote before 10.1 at 2 s: the one stamped 2 s is not earlier, so the tick rule signs it
-    assert (row["buy_quote"], row["sell_quote"]) == (40_000, 200)
-    assert row["eff_dollars"] == pytest.approx(2_000)
-    assert row["eff_cost"] == pytest.approx(2_000 * 0.1 / 10.1 * 1e4)
+    assert (row["buy_quote"], row["sell_quote"]) == (30_000, 220)
+    assert row["eff_dollars"] == pytest.approx(2_200.176)
+    assert row["eff_cost"] == pytest.approx((2_000 * 0.1 + 200.176 * 0.0912) / 10.1 * 1e4)
+
+
+def test_a_trade_at_a_mid_that_rounds_is_signed_by_the_tick():
+    bid, ask, price = next(
+        (b / 100, (b + 1) / 100, (2 * b + 1) / 200)
+        for b in range(1_000, 2_000)
+        if (b / 100 + (b + 1) / 100) / 2 > (2 * b + 1) / 200
+    )
+    n = 2
+    c = {"conditions": np.array([""] * n, object), "correction": np.zeros(n, int),
+         "exchange": np.full(n, 12), "participant_timestamp": np.zeros(n, int),
+         "price": np.array([price - 0.01, price]), "size": np.array([1.0, 5.0]),
+         "sip_timestamp": np.array([OPEN, OPEN + 5])}  # fmt: skip
+    quote = {"sip_timestamp": np.array([OPEN + 2]), "bid_price": np.array([bid]), "ask_price": np.array([ask])}  # fmt: skip
+    got = x.name_rows(c, OPEN, 1e4, 2e5, quote)
+    assert (got["buy_quote"][0], got["sell_quote"][0]) == (5.0, 0.0)
+    again = x.quote_columns(c, quote, OPEN)
+    assert again["buy_quote"][0] == 5.0
+
+
+def test_a_recorded_quote_day_must_be_on_disk(root):
+    quotes._source(root, DAY).unlink()
+    with pytest.raises(RuntimeError, match="not on disk"):
+        _extract(root)
+
+
+def test_names_in_the_vendors_case_blind_order(tmp_path):
+    names = ["AC", "ACRpD", "ACRE", "ADCpA", "ADCT"]
+    _put(
+        tmp_path, x, [HEAD, *(_trade(n, i * S, 10 + i / 100, 100) for n in names for i in range(3))]
+    )
+    _put(
+        tmp_path,
+        quotes,
+        [QUOTE_HEAD, *(f"{n},{OPEN},10.0,10.1,1,1" for n in ["ACRpD", "ACRE", "ADCT"])],
+    )
+    quotes.extract(tmp_path, DAY, 0.0)
+    assert _extract(tmp_path)["ticker"].to_list() == names
+    x.check(tmp_path, DAY, 0.0)
 
 
 def test_the_auction_prints_are_kept_row_for_row(root):
@@ -101,17 +152,27 @@ def test_both_routes_agree_on_random_trades_across_chunks(tmp_path, monkeypatch,
             size = float(rng.choice([0.25, 50, 100, 12_000, 30_000]))
             condition = str(rng.choice(["", "37", "14,41", "2", "8", "16", "32", "12", "17"]))
             correction = str(rng.choice(["0", "0", "0", "1", "8", "12"]))
-            lines.append(_trade(name, at, price, size, condition, correction, rng.choice([4, 12])))
+            price += float(rng.choice([0, 0.0012, 0.0088]))
+            delay = int(rng.choice([0, 0, 11 * S]))
+            exchange = rng.choice([4, 12])
+            lines.append(
+                _trade(
+                    name, at, round(price, 4), size, condition, correction, exchange, delay=delay
+                )
+            )
         for at in np.sort(rng.integers(-19_000 * S, 38_000 * S, 90)):
             bid = round(float(rng.uniform(0, 10)), 2)
             held.append(f"{name},{OPEN + at},{bid},{round(bid + rng.uniform(-0.1, 0.4), 2)},1,1")
     _put(tmp_path, x, [HEAD, *lines])
     _put(tmp_path, quotes, [QUOTE_HEAD, *held])
+    quotes.extract(tmp_path, DAY, 0.0)
     _extract(tmp_path)
     x.check(tmp_path, DAY, 0.0)
 
 
-@pytest.mark.parametrize("field", ["trades", *x.SUMS, *x.QUOTED, *x.PRICES, "prints", "name"])
+@pytest.mark.parametrize(
+    "field", ["trades", *x.SUMS, *x.SIGNED, *x.QUOTED, *x.PRICES, "prints", "name"]
+)
 def test_any_change_fails_the_check(root, field):
     frame = _extract(root)
     paths = x.files(root, str(DAY))

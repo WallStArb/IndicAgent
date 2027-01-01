@@ -44,6 +44,7 @@ from src.intelligence.bars.sessions import nyse_sessions
 
 WINDOWS_DIR = "tapes_windows_46"
 DELETED = "deleted"
+WINDOWS_SINCE = date(2025, 1, 2)  # the first session the window captures cover
 _AT = "sip_timestamp"
 
 
@@ -140,37 +141,75 @@ def check(massive: Path, day: date) -> None:
     print(f"checked {day}: {want[0]} rows equal")
 
 
+def _quotes_kept(data_root: Path, key: str, record: dict, checks: dict[str, dict]) -> str | None:
+    """Why a full quote day may not go yet, or None. Its day's trades are signed against it first."""
+    day = key.rsplit("/", 1)[1].split(".")[0]
+    out, passed = data_root / quotes.OUT, checks.get(key)
+    extract, names = out / f"q_{day}.npz", quotes.records(out).get(day, {}).get("names")
+    if passed is None or passed["source_sha256"] != record["sha256"]:
+        return "no passed check of this file"
+    if not names or passed["names"] != names:
+        return "the check did not cover every name"
+    if not extract.is_file() or md.sha256_file(extract) != passed["extract_sha256"]:
+        return "the extract is not the one checked"
+    signed = checks.get(f"{key.replace(windows.QUOTES, windows.FAMILY)}#summary")
+    if signed is None or signed["quotes_sha256"] != record["sha256"]:
+        return "the trades of its day are not summarised against it"
+    return None
+
+
+def _trades_kept(
+    massive: Path, key: str, record: dict, checks: dict[str, dict], held: dict
+) -> str | None:
+    """Why a full trade day may not go yet, or None: its summary, made with the day's quotes when there are any, and from
+    the first session of the window captures on, its windows."""
+    if why := summary.unchecked(massive.parent.parent, key, record["sha256"], checks):
+        return why
+    quote = held.get(key.replace(windows.FAMILY, windows.QUOTES))
+    if (quote["sha256"] if quote else None) != checks[f"{key}#summary"]["quotes_sha256"]:
+        return "its summary was not made with the day's quotes"
+    day = date.fromisoformat(key.rsplit("/", 1)[1].split(".")[0])
+    if day < WINDOWS_SINCE:
+        return None
+    out, kept = _path(massive / WINDOWS_DIR, key), newest(
+        massive / WINDOWS_DIR / "manifest.jsonl"
+    ).get(key)
+    if kept is None or not out.is_file() or md.sha256_file(out) != kept["sha256"]:
+        return "its open and close windows are not held"
+    if "cut_from" not in kept:
+        return None  # the vendor's own day, captured and verified by the window tool
+    passed = checks.get(key)
+    if passed is None or passed["source_sha256"] != record["sha256"]:
+        return "no passed check of this file"
+    if passed["names"] != kept["names"]:
+        return "the check did not cover every name"
+    return (
+        None if passed["extract_sha256"] == kept["sha256"] else "the extract is not the one checked"
+    )
+
+
 def standing(
     massive: Path, family: str, days: set[str] | None = None
 ) -> tuple[list[dict], dict[str, str]]:
     """(the recorded full days of `family` that may go, {key: why not} of the others still held);
     of `days` only when given."""
     checks, ready, held_back = newest(massive / quotes.CHECKS), [], {}
-    cuts = newest(massive / WINDOWS_DIR / "manifest.jsonl")
-    for key, record in sorted(newest(massive / "tapes/manifest.jsonl").items()):
+    held = newest(massive / "tapes/manifest.jsonl")
+    for key, record in sorted(held.items()):
         source = _path(massive / "tapes", key)
         if f"/{family}/" not in key or (days is not None and source.name.split(".")[0] not in days):
             continue
         if record.get("status") == DELETED and not source.exists():
             continue
-        day, passed = source.name.split(".")[0], checks.get(key)
-        if family == windows.QUOTES:
-            out = massive.parent.parent / quotes.OUT
-            extract, names = out / f"q_{day}.npz", quotes.records(out).get(day, {}).get("names")
-        else:
-            extract = _path(massive / WINDOWS_DIR, key)
-            names = cuts.get(key, {}).get("names")
         if not source.is_file() or source.stat().st_size != record["size"]:
             held_back[key] = "the full file is missing or not its recorded size"
-        elif passed is None or passed["source_sha256"] != record["sha256"]:
-            held_back[key] = "no passed check of this file"
-        elif not names or passed["names"] != names:
-            held_back[key] = "the check did not cover every name"
-        elif not extract.is_file() or md.sha256_file(extract) != passed["extract_sha256"]:
-            held_back[key] = "the extract is not the one checked"
-        elif family == windows.FAMILY and (
-            why := summary.unchecked(massive.parent.parent, key, record["sha256"], checks)
-        ):
+            continue
+        why = (
+            _quotes_kept(massive.parent.parent, key, record, checks)
+            if family == windows.QUOTES
+            else _trades_kept(massive, key, record, checks, held)
+        )
+        if why:
             held_back[key] = why
         else:
             ready.append(record)
