@@ -44,11 +44,8 @@ Current position and standing rulings only. Phases: `ROADMAP.md`. Goals: `OBJECT
   yes, ideas yes makevsure wevarecaligned with jim simins abd rebaissance"): `OBJECTIVES.md` wording refreshed with no target
   changed; O3 cites the harness signals log; the data-exclusion rule is `docs/foundation/data-exclusion-rule.md`; six old idea todos
   close into their idea homes. The guard (owner action sheet, section 10) is the owner's own install step, still open.
-- `backup` ("yes dekete backup") and `backup2` ("delete all old backups we can start fresh later when things are
-  cleaned", 12-31 10:01 EST): delete the 12-20 and 12-27 database backups after a fresh one verifies; bundles and
-  `refs/keep` not covered. `archives` ("arcjives delete yes unless its something absolutely necessary materiality test",
-  12-31 about 13:00 EST): the `~/backups` bundles and log archives are deleted; `oldregimes-20261226` stays, `refs/keep` was
-  not asked about.
+- `backup`, `backup2`, `archives` (12-31): done. The 12-20 and 12-27 database backups and the `~/backups` bundles and log
+  archives are deleted; `oldregimes-20261226` stays. `refs/keep` was not asked about.
 - `alerts` ("alerts no", 12-31): no outward notification; the lead reads firing alerts at each heartbeat.
 - cleanse (chief window 12-31 evening): "we need to cleanse our disk of anythingbthat doesntbearn its keep"; "we have
   1.6tb of shit". A direction to clean, not a yes to delete a named item; tick files stay until asked (no re-fetch
