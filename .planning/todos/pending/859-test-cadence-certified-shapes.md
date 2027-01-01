@@ -44,7 +44,7 @@ so no todo cites one as a pass.
       side, costed trading rate, borrowable shorts from todo 860); the bounds table states it.
 - [ ] Edge lane (from closed todo 852): one session holds it and delivers one preregistration draft with every look declared.
 
-The read rule for the look of ledger 2026-12-26f is in [442](442-attempt1-single-family-and-pod-books-e17-memory-rule.md): it binds
+The read rule for the look of ledger 2026-12-26f is in [442](../deferred/442-attempt1-single-family-and-pod-books-e17-memory-rule.md): it binds
 only once it is in the filed registration entry, before the read.
 
 ## Refused today

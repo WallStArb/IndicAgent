@@ -11,10 +11,28 @@ claimable: false
 
 Absorbs 747, 731, 441.
 
+## Direction and order (owner 2027-01-01)
+
+Owner, chief window, on parking [442](../deferred/442-attempt1-single-family-and-pod-books-e17-memory-rule.md): "park yes, push those". Pushed: (1) shorter
+holding periods and more independent bets that still pay after realistic costs; (2) less to learn than 199 weights on one year: pool similar
+features, borrow strength across stocks and time, sensible default weights. No rule changes, no look, no hold lift.
+
+- [ ] Rules before any book: the pass-mark share for every later book and the forward-test rule, one owner decision in two parts, settled
+      before this book's specification is frozen. If the forward-test rule is loosened, first money is sized from the forward test alone.
+- [ ] Learning comparison on made-up data, with the real covariance of the features and several kinds of planted weights. Learning is the
+      largest loss known so far; its size is not settled, and step 0 explains 442's measured Sharpe of 0.85 before methods are compared.
+- [ ] Holding-period study on made-up data, two days against five, at measured spreads. First estimate: cost and strength meet near four
+      days; 442's residual target already gives about 691 independent bets of 1,026 liquid names.
+- [ ] The best design's power study, starting with a zero-signal check at its own settings. Under 50% at the mark in force, it stops.
+- [ ] Inputs: one-to-two-day residual reversal is not new (the 197 features explain 0.76 to 0.86 of it); neighbours' returns may be a member
+      (0.46); close against the day's average price is still to be checked.
+
+The sections below predate this. Where they say "the 442 read", that gate is gone.
+
 ## What it gets us
 
 The second counted book: one combined daily book of published members, tried after the daily blend
-([442](442-attempt1-single-family-and-pod-books-e17-memory-rule.md)) and before any intraday work (owner 2026-12-24). Price and
+([442](../deferred/442-attempt1-single-family-and-pod-books-e17-memory-rule.md)) and before any intraday work (owner 2026-12-24). Price and
 time strategies come first (owner 2026-12-25). Working note: `logs/lead/next-test-1231.md` (draft, not a registration).
 
 Candidate 1 is a book of members on stock-specific (S1 residual) returns, equal weights, horizon 5, signs from papers:

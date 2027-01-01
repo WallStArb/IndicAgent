@@ -21,7 +21,7 @@ of day, (c) how long to hold. Design for (b): `logs/lead/blend-fill-time-design-
 
 ## Order and gates
 
-All three parts come after the read of [442](442-attempt1-single-family-and-pod-books-e17-memory-rule.md). The owner's hold of
+All three parts come after the read of [442](../deferred/442-attempt1-single-family-and-pod-books-e17-memory-rule.md). The owner's hold of
 2026-12-22 on charged attempts stands: every cell of (b) and (c) is a counted look and needs the hold lifted. Part (a) reads no
 return, takes no look and runs whatever 442's result is. Part (b) runs only if 442 is selected.
 

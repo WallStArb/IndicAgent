@@ -3,7 +3,7 @@ gsd_state_version: 1.0
 milestone: v3.5
 milestone_name: Unified Research Pipeline
 status: in_progress
-last_updated: "2027-01-01T00:30:00.000Z"
+last_updated: "2027-01-01T19:56:00.000Z"
 progress:
   total_phases: 13
   completed_phases: 9
@@ -27,7 +27,7 @@ Current position and standing rulings only. Phases: `ROADMAP.md`. Goals: `OBJECT
 - 2, on dropping the old per-stock trend regime values at the next rebuild: the lead reads it as conditional (remove only
   if they do not earn their compute and storage). Measured (todo 858): the trend HMM columns and `regime` label take about
   0.72 GB and about 5.3 core-hours a rebuild (estimate), nothing reads them for a decision and no sound result shows
-  value; lead: the condition is met, drop them at the next rebuild after the 442 read, `regime_coverage_auditor` moved
+  value; lead: the condition is met, drop them at the next rebuild, `regime_coverage_auditor` moved
   to `regime_volatility` first.
 
 ## Owner rulings 2026-12-30 and 31 (typed in the chief or lead window; exact words quoted)
@@ -52,8 +52,10 @@ Current position and standing rulings only. Phases: `ROADMAP.md`. Goals: `OBJECT
   after 01-09).
 - ideas (chief window 2027-01-01, relayed shortly before 08:16 EST): "get the lead to work on ideas"; 09:58, head quant window: refactor and
   reimagine families, ensembles and methods "as is warranted". Designs and uncounted screens (todo 847); not a hold lift.
-- `retry` (owner, lead window, 01-01 09:57 EST): "retry yes if that is aligned with my wanting to find edge". Lead: it is. One
-  certificate at 0.076 and 0.08, then retire (26c).
+- `park` (chief window, relayed 01-01 about 14:55 EST): "park yes, push those". 442 is parked; its `e17`, `midday` and `retry` steps end.
+  "Those": shorter holding periods and more independent bets that still pay after costs; less to learn than 199 weights on one year
+  (pool features, borrow strength, default weights). Direction for 847; not a rule change, a look or a hold lift.
+- `copy` (chief window, 01-01): "copy yes": a second copy of the tape summaries on the standby; replaces the 12-28 ruling for these.
 - `rules`, `ticks` (chief, 12-31 after 23:33 EST): "rules yes, ticks yes": yes to spawn, kafka, suite, planreview,
   claimreview, simplify, retro, idle, apr; delete full-day tick files after checked spread (33 quote days) and
   open/close (93 trade days) extracts; told it is permanent.
@@ -76,7 +78,7 @@ Goal (owner 2026-12-03): the counted answer at every timeframe as soon as possib
 
 Position:
 
-- Owed before any launch: a rerun of the 1d member verdicts (good for 30 hours; last full run 2026-12-28).
+- Before any launch: rerun the 1d member verdicts (good for 30 hours).
 - Data: the Massive archive is loaded raw. Canonical 1d is Massive, past the pinned archive end 2026-11-16 (`config/bars/massive_archive_end.json`) too since the 12-28 switch (CRH and FTAI on Alpaca rows), complete through 12-30 except names under a recorded hold (about 90 a session, checked 12-31); canonical 5m after that date is still Alpaca; no IBKR; 1m and 4h are not canonical. The step 7 rebuild, D5 timers and Part F are done.
 - Universe: stage 2 membership is 1,042,561 rows over 12,857 symbols (`universe_membership`, verified 2026-12-12). Years 2003 to 2006 and 2009 stay under the 2,950 member floor and are disclosed, not chased.
 - Pin gate: `d2_landed` passes for all 12,857 members, with held verdicts pinned in `infra.corpus_rerun.d2_landed.held_verdicts` (migrations 670, 672 and 674 on main).
@@ -118,18 +120,15 @@ One heavy job at a time, none 01:00 to 05:00Z.
 
 442 runs on option A for dividends (ruling above, todo 846). Owner, typed in the lead window 2026-12-24 before it: "We
 also need to fix/correct our dividend data if you are planning to use it as a feature". The feature rebuild
-(`docs/plans/2026-12-24-dividend-data-fix.md`) follows the 442 read. Part C passed both blocks at 578452d18 on
+(`docs/plans/2026-12-24-dividend-data-fix.md`) is open (442 is parked). Part C passed both blocks at 578452d18 on
 2026-12-26 (ledger 2026-12-26e); those records are void since 2026-12-30 (ledger 2026-12-30a) and Part C runs again.
 
-Where 442 stands: todo 442 and `docs/plans/2026-12-05-path-to-first-frozen-book.md`. Unlanded:
-184-13's code (`refs/keep/a3562b395`, todo 858).
+442 is parked (todo 442, `deferred/`); its freeze on landings is lifted. Unlanded: 184-13's code (`refs/keep/a3562b395`, todo 858).
 
 Owner rulings on order and ideas: a daily book comes before intraday (2026-12-24, "yes"). 2026-12-25, edge session: the owner's idea ("am gaps and buying pressure based on fund or market mechaincs") may be explored and canon must not rule it out; no rule changed, no hold lifted; what a count of it needs is in `docs/ideas/2026-12-25-price-time-ideas.md`.
 847: 442 is hard to promote at the open unless its forecast changes very slowly (synthetic cost screen, todo 847); no change to Part C or the read; the fill target is ruled (below), ahead of the read.
 Fill (owner 2026-12-28 about 07:00 EST, lead window: no fills right at the open or right at the close). The lead's rulings of 14:10 to about 15:30 EST carry it out: the 442 book target is ln(w[T+1+h] / w[T+1]), w the mean 5-minute close from open plus 30 minutes to close minus 30, one derived table from raw 5-minute bars (no stored 1-minute bars; missing below 20% of the window's bars, 14 of 66 on a full day); IC targets stay open to open. Filed as ledger 2026-12-31c.
-Security window (port binds, SSH key-only, Grafana password, Cloudflare check): deferred until after the 442 read (owner 2026-12-24, todo 833).
-
-Before the 442 bind: a dry S0 build of the book's exact panel at the bind commit, and a rehearsal that passes at the final head before Part C (ledger 2026-12-24e; scope declaration and order in todo 442). The registration entry lists the ridge-floor refits by date (todo 442).
+Security window (port binds, SSH key-only, Grafana password, Cloudflare check): its gate, the 442 read, is gone; the lead sets a date (todo 833).
 
 Build-ahead lanes land in slot K or after it, never inside a run's hold (owner 2026-12-05): 442, 847's segment labels, 584's certificates and 603 (the grammar included). A proposal is a hypothesis, never evidence: pre-registration and a ledger declaration precede its first real-data read.
 

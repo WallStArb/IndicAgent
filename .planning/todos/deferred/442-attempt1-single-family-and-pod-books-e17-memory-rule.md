@@ -1,5 +1,5 @@
 ---
-status: pending
+gate: "a book design under todo 847 reuses this path, or the owner reopens it"
 objective: O1
 priority: P1
 filed: 2026-09-26
@@ -9,14 +9,27 @@ source: adopted unified design (todo 436), sections 4.1 and 4.5; Fable review it
 # The combined-feature ridge book: the first book candidate
 
 Absorbs none. Todo 747's ledger entry for the segment buckets stays here; the rest of 747 is in
-[847](847-next-tradeable-daily-book.md).
+[847](../pending/847-next-tradeable-daily-book.md).
+
+## Parked (owner 2027-01-01)
+
+Owner, chief window, relayed to the lead at about 14:55 EST: "park yes, push those". Parked, not ruled out; no real result of this book was
+read and no look was charged.
+
+- Power gate not met on made-up data: at planted rank IC 0.01, 43 of 64 runs pass t 2.94 (80 of 100 needed), mean t 3.40, sd 1.21;
+  at 0.005, 0 of 21, mean t 0.71. Record: `logs/lead/442-chain-1231/power-study-ic0.005-0.01-gate-not-met-20270101.json`,
+  sha256 `e2b05b32efd3a8cfd0651846ad720feb8dd03ab9dcd6bb14b6a409dff8f15ff1`.
+- A better version (two years of learning, a shorter memory rule) is forecast at 14 to 27% at the mark of 5.56, under the lead's 50% floor.
+- Built and kept: the window price table (28,005,820 rows, migration 717; the 5m supplement follows), the two-form plant
+  (`wip/87dd49-two-form-plant`), the plan for the better version. Any later power study starts with a zero-signal check at its own settings.
+- The sections below describe the path as it stood; the landing freeze for this book is lifted.
 
 ## What it gets us
 
 The daily blend is the first counted book: one ridge book over the 199 certified daily features (198 informative, since
 `dividend_yield` is blanked), walk-forward, in-fold signs, judged as one counted attempt on the 1d attempts only (owner
 2026-12-22 waived the all-timeframe condition). If it is selected, its sealed forward test starts
-([745](745-phase-188-minimum-slice-sealed-shadow-ahead-of-the-selection-set.md)). If not, the next book is 847.
+([745](../pending/745-phase-188-minimum-slice-sealed-shadow-ahead-of-the-selection-set.md)). If not, the next book is 847.
 
 - Preregistration: `docs/plans/2026-12-06-combined-feature-book-prereg-draft.md`.
 - Universe and weights: `docs/plans/2026-12-27-442-universe-and-fill-proposal.md`, page 1, built on main: common stock and ADR
@@ -34,7 +47,7 @@ The daily blend is the first counted book: one ridge book over the 199 certified
   battery head, E17 under a new declaration. There is no fallback to the old certificate.
 - One declared rerun is allowed when a run recorded no result, and it counts as an extra test (ledger 2026-12-25g). A data
   refusal is not rerun.
-- Dividends follow option A (owner 2026-12-24, [846](846-dividend-data-fix.md)): the price return where no dividend is on
+- Dividends follow option A (owner 2026-12-24, [846](../pending/846-dividend-data-fix.md)): the price return where no dividend is on
   record, and no feature rebuild first.
 - 2026 stays unseen (owner 2026-12-22).
 - Until the run, apply no migration that writes or retires a guarded APR key beyond the files in the bind tree: its guard
@@ -55,7 +68,7 @@ is ledger 2026-12-31b; the power study is running; the price table is empty. One
       published after review.
 - [ ] Rehearsal passed at the final head (ledger 2026-12-24e; its full tier builds S0 at full width):
       `research/rehearsals/<book>_<key>.json` with `passed: true`, committed. No launcher enforces it until
-      [799](799-book-launch-check-compares-the-power-records-bar-inputs.md); check by hand.
+      [799](../pending/799-book-launch-check-compares-the-power-records-bar-inputs.md); check by hand.
 - [ ] Ledger entry: the E17 declaration at the battery head, after the rehearsal passes.
 - [ ] Ledger entry: ledger 2026-12-26c (the full-width static-size check) amended to the new head and panel before any
       static-size verdict is read; then the check, once, before E17, and again only if the price snapshot's hash moves.
@@ -66,7 +79,7 @@ is ledger 2026-12-31b; the power study is running; the price table is empty. One
       start, nothing that moves the hash lands until the read is done. Each record is compared with the 12-26 record of its
       seed base, and any difference beyond `stepm_sha256` and `seconds` is disclosed with its cause.
 - [ ] Final full dry S0 of the book's exact panel, after any
-      [650](650-forward-feed-covers-a-quarter-of-the-stage-2-members.md) canonical write: snapshot and memory only, inputs
+      [650](../pending/650-forward-feed-covers-a-quarter-of-the-stage-2-members.md) canonical write: snapshot and memory only, inputs
       only, no position or statistic. An S0 refusal at the counted run is charged, so this must pass first, both limits of
       ledger 31c rule 7 included (late exits 0.5% and unpriced name-days 2%, by calendar year; neither is revised
       afterwards). The landing window closes here.
@@ -88,7 +101,7 @@ Drafts: `logs/lead/442-registration-DRAFT.md` (rule text) merged into `logs/lead
 
 - [ ] The registration entry is confirmed by the owner, filed and on `origin/main`. It quotes the waiver, lists the
       ridge-floor refits by date, and carries the measured shares and the simple-return wording below.
-- [ ] From [859](859-test-cadence-certified-shapes.md): the read rule for the look of ledger 2026-12-26f, which has no
+- [ ] From [859](../pending/859-test-cadence-certified-shapes.md): the read rule for the look of ledger 2026-12-26f, which has no
       `research_run` row. It is written in the registration draft (section 12) and must be in the filed entry before the read;
       it does not bind before that. The read declares `--declared-n-looks 1898 --unstored-looks 1`, and an attempt is selected
       only if its `adjusted_p` is at most 0.05 x 1,897 / 1,898. If the one rerun is used, the counts are 1,899 and 1, and
