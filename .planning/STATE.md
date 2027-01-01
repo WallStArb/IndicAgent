@@ -52,6 +52,8 @@ Current position and standing rulings only. Phases: `ROADMAP.md`. Goals: `OBJECT
   after 01-09).
 - ideas (chief window 2027-01-01, relayed shortly before 08:16 EST): "get the lead to work on ideas". Read as designs, power checks and
   uncounted screens for the next test (todo 847, head quant); not a hold lift.
+- `retry` (owner, lead window, 01-01 09:57 EST): "retry yes if that is aligned with my wanting to find edge". Lead: it is. One
+  certificate at 0.076 and 0.08, then retire (26c).
 - `rules`, `ticks` (chief, 12-31 after 23:33 EST): "rules yes, ticks yes": yes to spawn, kafka, suite, planreview,
   claimreview, simplify, retro, idle, apr; delete full-day tick files after checked spread (33 quote days) and
   open/close (93 trade days) extracts; told it is permanent.
