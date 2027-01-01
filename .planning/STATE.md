@@ -55,6 +55,10 @@ Current position and standing rulings only. Phases: `ROADMAP.md`. Goals: `OBJECT
   after 01-09).
 - rules review (same evening): "i mrant refine but we have many things that are rules which mught be unaligbed and in
   conflict with my goals and what is realistic and efficiebt".
+- `rules`, `ticks` (chief window, 12-31 after 23:33 EST): "rules yes, ticks yes". Yes to spawn, kafka, suite (rerun on code,
+  test or database changes), planreview, claimreview, simplify, retro, idle, apr (logs/lead/rules-value-1231.md). Ticks: delete
+  full-day trade and quote files after the two extracts (spread by name and minute, 33 quote days; open and close
+  trades, 93 trade days) are saved and checked; told it is permanent.
 
 ## Strategic plan (read first)
 
