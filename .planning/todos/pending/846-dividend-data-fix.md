@@ -165,6 +165,11 @@ manifest on both hosts, md5 equal to the vendor etag.
       waits until that read is done.
 - [ ] Say in the nightly's output when drift is new or unexplained, so it is not a permanent line nobody reads.
 
+Sample, 2027-01-01 (levels only, no return; every eighth session before `oos_start`, 702 sessions, 3.03M name-days above $1M): no open
+or close differs, 1,615 highs or lows do, and volume only ever rises: by more than 5% on 0.7% to 2.6% of name-days by period, by more
+than 20% on at most 0.44%. 1,594 name-days are missing from the repost. So the repost cannot move a return of the 442 book; it can move volume and range
+features, disclosed in the registration. The held trade files agree with the first posting on the days checked (830).
+
 Do not reload history before the ruling.
 
 Old text: `git show fe1ec86f3:.planning/todos/pending/861-massive-republished-daily-history.md`.
