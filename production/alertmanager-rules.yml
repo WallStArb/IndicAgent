@@ -247,9 +247,9 @@ groups:
         # manual_load and excluded_names wait for a person, and a night with nothing new does not recheck
         # them, so they stay for the window. The value is the time the refusal was last seen.
         expr: >
-          max by (job_name, status) (max_over_time(timestamp(job_completed_total{job_name="massive-nightly", status=~"manual_load|stale_captures|excluded_names|partial|raw_only_pending|map_stale"})[26h:1m]))
+          max by (job_name, status) (max_over_time(timestamp(job_completed_total{job_name="massive-nightly", status=~"manual_load|stale_captures|excluded_names|partial|raw_only_pending"})[26h:1m]))
           unless on (job_name, status) (
-            max by (job_name, status) (max_over_time(timestamp(job_completed_total{job_name="massive-nightly", status=~"stale_captures|partial|raw_only_pending|map_stale"})[26h:1m]))
+            max by (job_name, status) (max_over_time(timestamp(job_completed_total{job_name="massive-nightly", status=~"stale_captures|partial|raw_only_pending"})[26h:1m]))
             < on (job_name) group_left ()
             max by (job_name) (max_over_time(timestamp(job_completed_total{job_name="massive-nightly", status=~"success|drift"})[26h:1m]))
           )

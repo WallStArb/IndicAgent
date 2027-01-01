@@ -153,3 +153,14 @@ the database, never re-read from files (owner, STATE "Load all names").
     rows; the 5m mode reads `ohlcv_raw` by slot and only reports.
   - A disclosure: it gates nothing in 442 and fails no data gate. Done when missing is zero or each remainder is listed
     with its reason.
+
+## Not built by landing 2 (2027-01-01)
+
+- [ ] Reopen for renames with accepted loads. The nightly only proposes renames until this works. One writer step that
+      retires the new span, reopens the old one and lists the rows loaded under the retired span; rehearse it rolled back on
+      one of the 2027-01-01 renames once a load cites its new span (lead ruling 2027-01-01).
+- [ ] Rule 2: the three closed names are reopened by the `--open-span` mode in
+      [851](851-identity-holes-before-a-names-first-span.md).
+- [ ] CRH and FTAI (ruling 1c) are typed by hand with the same mode.
+- [ ] `ops_massive_reference_capture` accepts a dashed `--captured-at`, and the raw writer then skips the folder without a
+      word (it reads 8-digit manifest names only). Refuse the dashed form.

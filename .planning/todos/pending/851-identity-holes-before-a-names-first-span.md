@@ -301,3 +301,11 @@ rebuild, and the later ruling is used. The blocker stays: the vendor CIK is the 
 
 Old text: `git show fe1ec86f3:.planning/todos/deferred/810-entity-table-issuer-by-cik-listing-by-figi.md` and
 `git show 204020db2:.planning/todos/pending/817-edgar-filing-header-pull-for-dated-cik-history.md`.
+
+## One writer mode to open a span by hand (from 857, lead ruling 2027-01-01)
+
+- [ ] `services.ticker_entity_map_writer --open-span`, with its way back, dry run by default. It covers the three closed
+      names of 857 rule 2, a reopen after a load, and the two verified spans for CRH (Massive from 2006-03-31) and FTAI
+      (from 2015-05-15) on their existing instruments (comparison and rolled-back rehearsal:
+      `logs/lead/857-hand-0101/crh-ftai/`). Typing CRH and FTAI in `security_type` afterwards moves the pinned candidates
+      digest (todo 848's population, now in this file).
