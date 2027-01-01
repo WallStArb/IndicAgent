@@ -174,3 +174,11 @@ night loads the backlog. A day loaded against a list older than it can miss a ne
 
 - [ ] If the vendor still serves day files after 01-09 but no lists, loading stops every night until another list source
       is in. Compare Alpaca's list with Massive's on 2027-01-08; the ruling on what the nightly then trusts is due that day.
+
+## Open: a stale map on the night that records a month (codex read, 2027-01-01)
+
+- [ ] A map update that refuses on the night loading a month's last session leaves that month recorded on the old map.
+      The next good night loads only open months, and the stale gauge returns to 0, so nothing names the month again.
+      Reproduced on the nightly's fakes (stale 11-30, good 12-01: November is not reloaded). An open month heals by
+      itself. The lead rules on a fix.
+

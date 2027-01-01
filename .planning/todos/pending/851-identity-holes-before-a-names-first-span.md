@@ -310,3 +310,14 @@ Old text: `git show fe1ec86f3:.planning/todos/deferred/810-entity-table-issuer-b
       (from 2015-05-15) on their existing instruments (comparison and rolled-back rehearsal:
       `logs/lead/857-hand-0101/crh-ftai/`). Typing CRH and FTAI in `security_type` afterwards moves the pinned candidates
       digest (todo 848's population, now in this file).
+
+Dry run of 2027-01-01 (rolled back, `logs/lead/857-hand-0101/open-span-dry-0101.out`):
+
+- ATEK as AGXI, PSKY as SKYD, NLST, NTZ, RITR, CRH and FTAI pass.
+- BFLR is refused: it left the active list on 12-08 and is on the delisted list. It needs `--open-span` on that
+  evidence, which the mode does not accept, or stays a gap.
+- CRH and FTAI also need `--attach-cik` after the open, or the identity check leaves them unresolved (rehearsed rolled
+  back, both attach). The span hangs on the composite FIGI; the CIK is beside it.
+- PSKY's own sessions before SKYD have no span; `--end-span` cannot end before the closed list's date, so this mode
+  does not add them.
+
