@@ -70,11 +70,17 @@ identifier the name holds or held: a closed name that is back, or a name with a 
 map never had. The newest loaded ``tickers_active`` capture must list the ticker and confirm it by
 FIGI with nothing that differs (a CIK alone confirms only a listing with no FIGI, under the
 ticker the held CIK was keyed with), be no older than the newest day file, and have confirmed it
-by ``--valid-from``; otherwise it needs ``--proven-by TEXT``, and one under another FIGI
+by ``--valid-from``, with no capture since naming another holder. Identity and start date are
+two proofs, ``--identity-proof TEXT`` and ``--start-proof TEXT``, each answering only its own
+check. A listing under another FIGI or CIK than the name holds
 refuses. Closed identifiers it confirms are opened again. No live span of the name or the ticker
 may overlap and the closed list's candidates must not move. The way back is ``--retract-span SYMBOL --ticker T --reason TEXT``, which refuses
 when loads cite any row of the span unless ``--accept-loaded-rows`` (``--valid-to open`` takes the same flag
 for a rename that has loaded). Rehearsal unless ``--apply``; the output is the row.
+
+A ``--documentary`` install that clips the front of a hand-opened span writes a copy with a later
+start, whose loads ``--retract-span`` does not see. A second retract from the same start, after
+one accepted with loads, refuses again.
 
 A hand span retracted from an identifier a pit install created leaves a retired row on it, and
 that install's ``--rollback`` then refuses for good.
@@ -2172,6 +2178,16 @@ SELECT min((r.served_at AT TIME ZONE 'UTC')::date)
         OR (listed->>'composite_figi' IS NULL AND listed->>'share_class_figi' IS NULL
             AND lpad(listed->>'cik', 10, '0') = $4))
 """
+# a loaded capture since the start that lists the ticker under something the newest one does not
+_OTHER_HOLDER_SQL = """
+SELECT min((r.served_at AT TIME ZONE 'UTC')::date)
+  FROM reference_raw r
+  CROSS JOIN LATERAL jsonb_array_elements(r.body->'results') AS listed
+ WHERE r.vendor = 'massive' AND r.endpoint = 'tickers_active' AND listed->>'ticker' = $1
+   AND (r.served_at AT TIME ZONE 'UTC')::date >= $2
+   AND (listed->>'composite_figi' <> $3 OR listed->>'share_class_figi' <> $4
+        OR lpad(listed->>'cik', 10, '0') <> lpad($5, 10, '0'))
+"""
 _FIGI_ELSEWHERE_SQL = """
 SELECT DISTINCT symbol FROM security_identifier_current
  WHERE symbol <> $1 AND ((scheme = 'composite_figi' AND value = $2)
@@ -2199,13 +2215,13 @@ def match_listing(
     listed: Mapping[str, Any],
     held: Collection[Mapping[str, Any]],
     ticker: str,
-    proven_by: str,
+    identity_proof: str,
 ) -> tuple[list[Mapping[str, Any]], str, dict[str, str]]:
     """(the name's identifiers to hang the span on, what matched, what the listing says that the
     name never held). Any identifier both sides carry that differs means another security, and no
     proof overrides it. A FIGI match confirms. A CIK is shared by every security of an issuer, so
     it confirms alone only a listing with no FIGI under the very ticker the held CIK was keyed
-    with. Anything else needs a written proof."""
+    with. Anything else needs a written proof of identity."""
     newest = {r["scheme"]: r for r in held}  # held is in valid_from order
     figis = {k: listed[k] for k in ("composite_figi", "share_class_figi") if listed[k]}
     says = dict(figis)
@@ -2225,10 +2241,10 @@ def match_listing(
     if confirmed:
         return found, found[0]["scheme"], unmatched
     found = found or [newest[k] for k in _ATTACH_ORDER if k in newest][:1]
-    if not proven_by or not found:
+    if not identity_proof or not found:
         raise InstallRefused(
-            f"{ticker} is not confirmed by an identifier the name holds: a hand comparison opens "
-            "it, write it in --proven-by"
+            f"{ticker} is not confirmed by an identifier the name holds (listed, never held: "
+            f"{unmatched or 'nothing'}): a hand comparison opens it, write it in --identity-proof"
         )
     return found, "hand_proof", unmatched
 
@@ -2239,7 +2255,8 @@ async def open_span_in_transaction(
     ticker: str,
     valid_from: date,
     reason: str,
-    proven_by: str = "",
+    identity_proof: str = "",
+    start_proof: str = "",
     *,
     newest_day: date,
 ) -> dict[str, Any]:
@@ -2247,7 +2264,9 @@ async def open_span_in_transaction(
     for the name, on the newest loaded active capture, which must list it and be no older than the
     newest day file. A closed identifier the listing confirms is opened again from
     ``valid_from``, since the identity check reads open ones. A start before the first capture
-    that confirms it needs a proof: today's listing says who holds the ticker today."""
+    that confirms it needs a proof of the date, which says nothing about identity: today's
+    listing says who holds the ticker today. A capture since the start that names another holder
+    refuses."""
     await conn.execute(_LOCK_SQL)
     await conn.execute(_PIT_LOCK_IDENTIFIERS_SQL)
     await require_massive_quiet(conn)
@@ -2267,9 +2286,18 @@ async def open_span_in_transaction(
         names = ", ".join(r["symbol"] for r in elsewhere)
         raise InstallRefused(f"{ticker} is listed under a FIGI held by {names}")
     found, matched_on, unmatched = match_listing(
-        listed, await conn.fetch(_NAME_IDENTIFIERS_SQL, symbol), ticker, proven_by
+        listed, await conn.fetch(_NAME_IDENTIFIERS_SQL, symbol), ticker, identity_proof
     )
-    if not proven_by:
+    if other := await conn.fetchval(
+        _OTHER_HOLDER_SQL,
+        ticker,
+        valid_from,
+        listed["composite_figi"],
+        listed["share_class_figi"],
+        listed["cik"],
+    ):
+        raise InstallRefused(f"{ticker} had another holder in the capture of {other}")
+    if not start_proof:
         values = {r["scheme"]: r["value"] for r in found}
         first = await conn.fetchval(
             _FIRST_CONFIRMED_SQL,
@@ -2281,7 +2309,7 @@ async def open_span_in_transaction(
         if first is None or valid_from < first:
             raise InstallRefused(
                 f"{symbol} {ticker}: --valid-from {valid_from} is before the first capture that "
-                f"confirms it ({first}); write what proves the earlier days in --proven-by"
+                f"confirms it ({first}); write what proves the earlier days in --start-proof"
             )
     ids: list[Any] = []
     opened: list[str] = []
@@ -2307,8 +2335,9 @@ async def open_span_in_transaction(
                 "unmatched": unmatched,
             }
         }
-        if proven_by:
-            evidence["span_open"]["proven_by"] = proven_by
+        for key, proof in (("identity_proof", identity_proof), ("start_proof", start_proof)):
+            if proof:
+                evidence["span_open"][key] = proof
         span_id = await conn.fetchval(
             _INSERT_SPANS_SQL + " RETURNING ticker_event_id::text",
             [ids[0]],
@@ -2600,7 +2629,8 @@ class TickerEntityMapSpanOpen(_WriterBatch):
                             args.ticker,
                             date.fromisoformat(args.valid_from),
                             args.reason,
-                            args.proven_by or "",
+                            args.identity_proof or "",
+                            args.start_proof or "",
                             newest_day=await asyncio.to_thread(_newest_day_file, args.data_root),
                         )
                     else:
@@ -3479,7 +3509,12 @@ def main() -> None:
     )
     parser.add_argument("--valid-from", help="--open-span: the span's first day (YYYY-MM-DD)")
     parser.add_argument(
-        "--proven-by", help="--open-span: the comparison that stands in for a listed identifier"
+        "--identity-proof",
+        help="--open-span: the comparison that stands in for a listed identifier",
+    )
+    parser.add_argument(
+        "--start-proof",
+        help="--open-span: what proves the days before a loaded capture confirmed the ticker",
     )
     parser.add_argument(
         "--ticker", help="--end-span, --open-span, --retract-span: the span's ticker"
@@ -3512,8 +3547,8 @@ def main() -> None:
         parser.error("--end-span and --valid-to go together")
     if bool(args.valid_from) != bool(args.open_span):
         parser.error("--open-span and --valid-from go together")
-    if args.proven_by and not args.open_span:
-        parser.error("--proven-by belongs to --open-span")
+    if (args.identity_proof or args.start_proof) and not args.open_span:
+        parser.error("--identity-proof and --start-proof belong to --open-span")
     if args.end_spans or args.end_spans_sha256:
         if one_span or args.attach_cik or any(getattr(args, n) for n in others):
             parser.error("--end-spans is a run of its own")
