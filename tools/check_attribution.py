@@ -19,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from tools.check_secrets import _git, pushed_revisions
 
 _LINE = re.compile(
-    r"^\W*(?:co-authored-by:.*(?:claude|anthropic)|generated with\b.*claude)",
+    r"^\W*(?:co-authored-by:.*(?:claude|anthropic|cursor|codex|openai)|generated with \[?claude)",
     re.IGNORECASE | re.MULTILINE,
 )
 

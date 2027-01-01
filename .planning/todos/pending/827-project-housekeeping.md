@@ -103,7 +103,7 @@ Not housekeeping, kept as a pointer: regime-conditional and incremental IC
       and planned work that names it (todos, plans). Keep and say why, or retire by migration and drop it from the
       frozen list.
 - [ ] Run between heavy runs. A one-way drop (a table with rows, or anything not rebuildable) needs the owner's
-      yes (typed, or through the chief); this approval does not give it.
+      yes (typed in the acting session, or through the chief); this approval does not give it.
 - [ ] 34 keys retired by `production/migrations/676_retire_unread_apr_keys.sql`. HOLD: apply only after
       select_books, the trim-last check and the 746 capture and replays (lead ruling 2026-12-13).
 - [ ] 17 `alpha.{equity,rates,commodity,fx}_regime.*` keys are live: `cross_sectional_regime_model`
@@ -176,8 +176,8 @@ dispositions, area by area, are there).
 
 Owner cleanup request 2026-12-25 07:36 EST; inventory `logs/lead/cleanup-inventory-1225.md`. Lead-assigned, not
 claimable. Done 2026-12-25: empty indexes on compressed chunks rebuilt (database 222 to 211 GB). `feature_vectors` is
-compressed once the intraday stages complete (owner 2026-11-28; option (a) in [844](844-post-442-feature-layer-batch.md)); until
-then `bulk_load` would refuse the compressed chunks. A pilot shrank two chunks by about 17% (about 5 GB over the table).
+to be compressed (owner 2026-11-28); the timing, after the intraday stages, is proposed as option (a) in
+[844](844-post-442-feature-layer-batch.md), not ruled. Until then `bulk_load` would refuse the compressed chunks. A pilot shrank two chunks by about 17% (about 5 GB over the table).
 
 - [ ] 11 GB of relation files with no `pg_class` entry (111 files, the large sets written 2026-11-12 19:41). Find the
       cause, then reclaim by a designed procedure with a backup first. Never delete by hand on a running cluster.

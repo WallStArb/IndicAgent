@@ -38,7 +38,8 @@ the dependency graph alone. A plan that names a ROADMAP phase number is no regis
 commit.
 
 `logs/lead/` is scratch and private notes. Evidence may be cited there; an order, an owner ruling or
-an idea is never held only there; a routine lead decision may be. `tests/unit/test_planning_one_home.py` holds what a test can see; its `HELD` numbers only go down.
+an idea is never held only there; a routine lead decision may be, if it moves no gate, look, result,
+hold, scope, data or guard. `tests/unit/test_planning_one_home.py` holds what a test can see; its `HELD` numbers only go down.
 
 ---
 
@@ -133,7 +134,7 @@ The backlog is refined as work goes, so it shrinks.
 An idle worker takes light work itself instead of waiting for the lead.
 
 - Only the lead sets `claimable: true`: light, outside every pin closure, no heavy job, no owner ruling.
-- To claim: `git fetch --prune`; `.venv/bin/python tools/todo_claims.py --built <N>` (exit 1: do not start, ask the lead); in a detached worktree off `origin/main` add `claimed_by: <ListAgents name, without the [ref]>` and `claimed_at: <UTC ISO time>` to the line-1 frontmatter; commit only that file and push. If the push is rejected, drop the commit and start again from the fetch; never rebase or merge a claim.
+- To claim: `git fetch --prune`; `.venv/bin/python tools/todo_claims.py --built <N>` (exit 1: do not start, ask the lead); check that the todo on `origin/main` has no `claimed_by`; in a detached worktree off `origin/main` add `claimed_by: <ListAgents name, without the [ref]>` and `claimed_at: <UTC ISO time>` to the line-1 frontmatter; commit only that file and push. If the push is rejected, drop the commit and start again from the fetch; never rebase or merge a claim.
 - Only the holder or the lead changes a claim; never overwrite another's. Renew by rewriting `claimed_at` after three days; release by removing both fields; finished work closes the todo.
 - A claimed landing passes the Done-Coding SOP, is reviewed by an independent reviewer session before it is pushed, and is reported to the lead with its sha and that reviewer's session name.
 - `tools/todo_claims.py` checks the format and lists stale and orphaned claims; the lead runs it each cycle and releases what it flags.

@@ -42,7 +42,7 @@ Current position and standing rulings only. Phases: `ROADMAP.md`. Goals: `OBJECT
   judgement: both meet the project standard. `midday` can change until registration. Not a hold lift.
 - Goals, signals, removal rule, read guard, old ideas (12-31 15:57 EST, chief window: "goals yes, signals yes, removal yes, guard
   yes, ideas yes makevsure wevarecaligned with jim simins abd rebaissance"): `OBJECTIVES.md` wording refreshed with no target
-  changed; O3 cites the harness signals log; the data-exclusion rule moves to `.claude/rules/market-data.md`; six old idea todos
+  changed; O3 cites the harness signals log; the data-exclusion rule is `docs/foundation/data-exclusion-rule.md`; six old idea todos
   close into their idea homes. The guard (owner action sheet, section 10) is the owner's own install step, still open.
 - `backup` ("yes dekete backup") and `backup2` ("delete all old backups we can start fresh later when things are
   cleaned", 12-31 10:01 EST): delete the 12-20 and 12-27 database backups after a fresh one verifies; bundles and
@@ -143,7 +143,7 @@ Rulings:
 - The 27 `compute_eligible_1d = false` names and the entity classes stay excluded from the E21 lift until the owner rules (ledger 2026-11-22; 2026-11-28a did not cover them). The lead first names the set: 33,886 instruments carry the flag (2026-11-28), so the ledger's 27 is a narrower list (action sheet 6.6).
 - `shadow_registry` (todo 745): lead keeps it until the first book freeze.
 - Veto windows open, no action unless vetoed: ledger 2026-11-23b (R-1, R-2) and 2026-11-25e (todo 675), plus every "owner veto reserved" entry.
-- The lead's charter rulings of 2026-12-05 (fundamentals stable-key dating is forward-only by default; a charter look stays inside the vintage_1 selection universe) get ledger entries after the owner's yes (typed, or through the chief).
+- The lead's charter rulings of 2026-12-05 (fundamentals stable-key dating is forward-only by default; a charter look stays inside the vintage_1 selection universe) get ledger entries after the owner's yes (typed in the acting session, or through the chief).
 
 Physical or credential steps:
 

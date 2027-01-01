@@ -18,7 +18,7 @@ The harness is everything that steers the agent sessions: CLAUDE.md, `.claude/ru
 
 ## Code rules the loop relies on
 
-- **Ratchets only shrink** (complexity census, `.mypy-baseline.txt`, vulture whitelist, glossary baseline, duplicate-test allow-list, skipped tests): down in any commit, never up without a written reason in the commit body. A ratchet without a CI check gets one.
+- **Ratchets only shrink** (complexity census, `.mypy-baseline.txt`, vulture whitelist, glossary baseline, duplicate-test allow-list, skipped tests, unit-suite wall time): down in any commit, never up without a written reason in the commit body. A ratchet without a CI check gets one.
 - **Escaped defects.** A commit that fixes an earlier landing's defect has a body line that starts `fixes <sha>` and says in one line why the gates missed it and which check now catches it. `tools/code_health.py` counts only that form.
 - **Refactors** come from the hotspot report, state what they should improve, and keep the guards: no live-run module, `tools/gate.py`'s capture replay bit-identical, independent review.
 - **Terms.** A new process term gets its glossary entry in the same commit; reuse an existing term first. A new class of signal or finding goes on the one list that defines it.

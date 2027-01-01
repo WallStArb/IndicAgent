@@ -130,7 +130,7 @@ the database, never re-read from files (owner, STATE "Load all names").
 - [ ] Before that build: replace the `partial_constituents` rows in `bar_quality_flag` with a count column on the 15m and 1h bars
   (lead 2026-12-31). The flags hold about 68M rows at about 300 bytes each, against about 33 for the bar itself; every name's 15m and
   1h would add about 85 GB of them (estimate from 60 names). Readers to move first: `services/bar_derivation.py`, the
-  reconciliation audit and its checks, `label_inputs.py`. The table stays for real quality flags. Compare old and new answers on
+  reconciliation audit and its checks, `ops_canonical_summary_card.py` (it counts rows by rule). The table stays for real quality flags. Compare old and new answers on
   every stored bar before the rows go. Room for the bars themselves: about 90 GB (estimate from 14 sample days).
 - [ ] Canonical: select 5m from raw for every loaded name, then `bar_derivation --stage grid` for 15m and 1h.
 - [ ] Nightly after that: canonical 5m is Alpaca's after 2026-11-16 and the Alpaca nightly pulls active names only, so the rest
