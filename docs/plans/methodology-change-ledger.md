@@ -4213,3 +4213,54 @@ The days, from the picker's one run on 2027-01-01 at commit 87d190514 (output sh
 | 2025 | 2025-10-06 | 2025-04-24 |
 
 Looks charged: none.
+
+## 2027-01-01b: the full-width static-size precondition for todo 442, moved to the rebuild head and taken before E17 (amends 2026-12-26c; lead ruling; reads raw returns, not a look)
+
+No full-width static verdict has been taken: 26c's history file does not exist. Narrow verdicts on about 300 names chosen to
+be odd have been: the practice run's "exceeds" (26c), and the one word the rehearsal at this head records, which was
+[within | exceeds] and was available before this entry was filed. Neither changes the gate, the panel or a consequence here.
+
+What changes:
+
+- **Head and panel.** The run commit is the rebuild's battery head, [BLANK: 40-character sha], in place of `578452d18`. The
+  panel is that head's own: common stock and ADR by the spec's eligibility rule, closes and window prices as the run loads
+  them. 26c's pre-switch numbers (13,121 columns, 605 split columns, refit counts, false-refusal rates) describe the old
+  panel and are superseded.
+- **When.** Right after the rehearsal passes and before the E17 battery starts, not only before the hold-lift ask. This
+  entry and the E17 declaration are both on `origin/main` before the check, so nothing it says can shape E17 (lead ruling
+  2026-12-31, made with the return read in view). 26c's conditions stand: writing timers stopped, and not between 01:00 and
+  05:00Z. It takes about 20 minutes; E17 and Part C take about 69 hours.
+- **Refits first.** The refit count and the false-refusal rates are rerun at this head and recorded before the check is
+  taken. Neither gates it. If the count shows a skipped or cross-validation-affected refit from the first tested session,
+  the lead's ruling is written in the ledger before the check is taken.
+- **"Once"** means one verdict for one pair of battery head and price snapshot. While both are unchanged a "within" stands
+  and the check is not taken again. An "exceeds" at any head or snapshot is final. This narrows 26c, which called a
+  "within" stale after any feature write. The hash is of the price-only snapshot this script builds. It covers bars, window
+  prices and their build record, dividends with their coverage and dispute parameters, membership including the last built
+  month, the data-quality record and `oos_start`; not features. It is never compared with the hash of the rehearsal, the
+  dry S0 or the counted run, which also hold feature sources. Whether it has moved is read from the script's `count` mode,
+  which prints no return. The last check is taken at the battery head after the final rerun of the 1d member verdicts,
+  with no later write to any of these before the counted run's S0. It is taken again only when the hash has moved, or
+  after a "not measurable" or a failed check once its cause is fixed. Every attempt is logged when it starts. After a
+  failed or "not measurable" check, the cause and the fix are written in this ledger before the next attempt.
+- **On "exceeds".** Before E17, the battery does not start and the E17 declaration lapses unrun. At a later check, a
+  running battery is stopped, the E17 and Part C records stay as records, the book is not launched, and a lift already
+  given is not used. Either way 26c's consequences apply.
+- **Route after an "exceeds"** (26c leaves it to the owner; chosen before any verdict): [BLANK: owner's ruling, retire
+  this version, or one certificate with static cells at twice today's (static sd 0.076, market mean 0.08), declared by its
+  own entry, with one check of the book against those values by a script pinned there, before the hold-lift ask, and no
+  third rung]. The "exceeds" against 0.038 and 0.04 stays on record and is never retaken.
+- **Script.** `logs/lead/442-static-full-1231.py`, sha256
+  `589cbeca263a69e791cbed7556cad76fcef63c82e8e3a1bd40559d95f9c7516b`. It runs from its own clean detached worktree at the
+  battery head, not the one the rehearsal ran in, whose untracked record makes it refuse. The check mode does what 26c's
+  did, on the new panel, and refuses unless one amendment under this title names the head it runs at, the E17 entry given
+  to it is the declaration of the combined battery at that head, both are on `origin/main`, and `count` and `synth` were
+  taken at that head. It prints the verdict and the component names, never a size, with the shape, split count, snapshot
+  hash, head, E17 entry and time. Every verdict and attempt goes to `logs/lead/442-static-1231/`. The count mode follows the
+  new target: the exit rule's availability, the 11-session lag and the 10-row purge, and the first tested session from the
+  book spec. The memory is 1,437 sessions, 10 more than before, so the first tested session moves later.
+
+What does not change: the gate (static sd 0.038, market mean 0.04, the values at the new head too), and the four verdicts.
+Sizes are measured on daily close-to-close returns, as the run's own refusal measures them, not on the window target.
+
+Looks charged: none. The 2026-12-22 hold is unchanged.
