@@ -314,6 +314,8 @@ Old text: `git show fe1ec86f3:.planning/todos/deferred/810-entity-table-issuer-b
 Dry run of 2027-01-01 (rolled back, `logs/lead/857-hand-0101/open-span-dry-0101.out`, after the review fixes):
 
 - A start before the first loaded capture that confirms the name (2026-11-10 is the oldest loaded) needs `--proven-by`.
+- So AGXI, NLST, NTZ, RITR and SKYD, which traded before a loaded capture confirmed them (first confirmations 12-04,
+  12-04, 12-24, 12-19 and 11-10), each need that proof written at apply time.
 - CRH and FTAI open from 2016-01-04, where the close comparison starts. CRH from 2006-03-31 and FTAI from 2015-05-15
   stay a gap: nothing on disk proves those days.
 - Both also need `--attach-cik` after the open, or the identity check leaves them unresolved (rehearsed rolled back).
