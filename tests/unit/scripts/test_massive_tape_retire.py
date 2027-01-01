@@ -233,3 +233,45 @@ def test_a_trade_day_before_the_window_captures_needs_its_summary_only(massive, 
     assert retire.delete(massive, "trades_v1", 1) == 1  # a session the captures cover
     monkeypatch.setattr(retire, "WINDOWS_SINCE", date(2026, 1, 1))
     assert retire.delete(massive, "trades_v1", 1) == 0 and not _source(massive).exists()
+
+
+def _alter_check(massive, key, **fields):
+    path = massive / quotes.CHECKS
+    lines = [json.loads(line) for line in path.read_text().splitlines()]
+    path.write_text("".join(json.dumps(r | fields if r["key"] == key else r) + "\n" for r in lines))
+
+
+def _ready_trade_day(massive):
+    retire.cut(massive, DAY)
+    retire.check(massive, DAY)
+    _summarise(massive)
+    assert retire.standing(massive, "trades_v1")[1] == {}
+
+
+def test_a_quote_extract_changed_after_its_check_keeps_the_quote_day(massive):
+    source, extract = _quote_day(massive)
+    extract.write_bytes(b"other")
+    assert retire.delete(massive, "quotes_v1", 1) == 1 and source.exists()
+
+
+def test_a_check_of_an_earlier_version_of_a_quote_file_does_not_stand(massive):
+    source, _ = _quote_day(massive)
+    _alter_check(massive, quotes._key(DAY), source_sha256="old")
+    assert retire.delete(massive, "quotes_v1", 1) == 1 and source.exists()
+
+
+@pytest.mark.parametrize(
+    "line, field",
+    [("#summary", "source_sha256"), ("", "source_sha256"), ("", "extract_sha256")],
+)
+def test_a_trade_day_check_of_another_file_does_not_stand(massive, line, field):
+    _ready_trade_day(massive)
+    _alter_check(massive, KEY + line, **{field: "old"})
+    assert retire.delete(massive, "trades_v1", 1) == 1 and _source(massive).exists()
+
+
+def test_a_full_file_not_of_its_recorded_size_stays(massive):
+    _ready_trade_day(massive)
+    _source(massive).write_bytes(_source(massive).read_bytes() + b"\0")
+    assert retire.delete(massive, "trades_v1", 1) == 1 and _source(massive).exists()
+    assert "recorded size" in retire.standing(massive, "trades_v1")[1][KEY]

@@ -1,4 +1,4 @@
-"""Keep a per name and minute summary of a full trade day, and its auction prints row for row.
+"""Keep a per name and minute summary of a full trade day, its auction prints and corrected records row for row.
 
 Lead 2027-01-01 (todo 830): the summary is kept before a full-day trade file may be deleted. Minutes run from 04:00 to 20:00 New
 York; only minutes with a trade have a row. ``t_<day>.parquet`` holds, per ``ticker`` and ``minute`` (0 is 04:00):
@@ -21,13 +21,13 @@ York; only minutes with a trade have a row. ``t_<day>.parquet`` holds, per ``tic
   the trade (at the mid, the tick rule decides); ``eff_dollars`` and ``eff_cost``, the dollars that had such a quote and their sum
   of dollars x distance from the mid in bp (the ratio is the effective half-spread). Null on a day without quotes.
 
-``a_<day>.parquet`` holds every opening, closing, reopening and cross print and the official open and close prices, all
-columns as text. Before 2013-12 the tape carries no odd lots, and before about 2006 no off-exchange code: zero there is
+``a_<day>.parquet`` holds every opening, closing, reopening and cross print, the official open and close prices and every
+corrected or cancelled record, all columns as text. Before 2013-12 the tape carries no odd lots, and before about 2006 no off-exchange code: zero there is
 not a measurement; nor is ``late_shares`` on a day whose file has no participant time. Trades outside the 16 hours are only
-counted, in the manifest. Corrections: a cancelled or wrong trade (7, 8)
-and its notice (10, 11) count nowhere. A corrected trade counts once, in ``shares``, from its corrected record (12), which carries the
-time of the correction and so no price; its first version (1) does not count. The vendor's day bar leaves both out, and in old
-years prior-reference prints (22) too, so its volume is a little lower there.
+counted, in the manifest. Corrections: a late-corrected trade is two records. 1 carries the original time and the corrected data and counts like any
+trade; 12 carries the correction time and the wrong data and does not count. A cancelled or wrong trade (7, 8) and its notice
+(10, 11) count nowhere. Every record with a correction code other than 0 is in ``a_<day>.parquet`` as it came, so this rule can
+be redone without the full file. In old years the vendor's day bar leaves prior-reference prints (22) out.
 
     massive_trade_summary_extract extract --data-root <checkout> --day 2026-04-15
     massive_trade_summary_extract check --data-root <checkout> --day 2026-04-15    # from the full file, by another route
@@ -65,9 +65,9 @@ OPEN_MINUTE = 330  # 09:30, counted from 04:00
 NOT_VOLUME = frozenset((15, 16, 38, *range(201, 208)))
 NOT_PRICED = NOT_VOLUME | {2, 5, 7, 10, 13, 20, 21, 22, 29, 30, 31, 32, 33, 52, 53}
 AUCTION = frozenset((8, 9, 15, 16, 17, 18, 19, 25, 28, 38, 55))
-RECIPE = 2  # raise when a column changes meaning: a summary of another recipe is not a checked one
-STANDING = (0, 12)
-ORIGINAL = 0  # the only record whose price is of its own minute
+RECIPE = 3  # raise when a column changes meaning: a summary of another recipe is not a checked one
+STANDING = (0, 1)  # never corrected; or a late correction's corrected data, at the original time
+UNCORRECTED = ("", "0", "00")  # every other row is also kept as it came, with the auction prints
 SWEEP = frozenset((14,))
 LATE_NS = 10 * quotes.SECOND
 AT_MID = 1e-6  # dollars: a mid of two prices is not exact in floating point
@@ -118,7 +118,7 @@ def name_rows(
     off = c["exchange"][counts] == OFF_EXCHANGE
     conditions, sent = c["conditions"][counts], c["participant_timestamp"][counts]
     late = (sent > 0) & (c["sip_timestamp"][counts] - sent > LATE_NS)
-    current = ~_flags(conditions, NOT_PRICED) & (c["correction"][counts] == ORIGINAL)
+    current = ~_flags(conditions, NOT_PRICED)
     priced = current & ~late
     sided = priced & ~_flags(conditions, AUCTION)
     sweep = _flags(conditions, SWEEP)
@@ -217,7 +217,9 @@ def _trade_names(
             table = pa.Table.from_batches([batch])
             unique = pc.unique(batch["conditions"]).to_pylist()
             kept = [u for u in unique if codes(u) & AUCTION]
-            prints.append(table.filter(pc.is_in(table["conditions"], pa.array(kept, pa.string()))))
+            auction = pc.is_in(table["conditions"], pa.array(kept, pa.string()))
+            corrected = pc.invert(pc.is_in(table["correction"], pa.array(UNCORRECTED, pa.string())))
+            prints.append(table.filter(pc.or_(auction, corrected)))
             typed = {
                 "conditions": batch["conditions"],
                 "correction": pc.cast(pc.if_else(pc.equal(batch["correction"], ""), "0", batch["correction"]), pa.int64()),
@@ -412,7 +414,7 @@ def block_summary(rows: pl.DataFrame, open_ns: int, large: float, block: float) 
         .with_columns(pl.col("ticker").rle_id().alias("run"))
         .sort("run", "sip_timestamp", maintain_order=True)
         .with_columns(
-            pl.col("ticker").rle_id().alias("place"), (size * price).alias("value"), (has(NOT_PRICED).not_() & (pl.col("correction") == ORIGINAL)).alias("current"),
+            pl.col("ticker").rle_id().alias("place"), (size * price).alias("value"), has(NOT_PRICED).not_().alias("current"),
             ((pl.col("participant_timestamp") > 0)
              & (pl.col("sip_timestamp") - pl.col("participant_timestamp") > LATE_NS)).alias("late"),
             has(AUCTION).alias("auction"), has(SWEEP).alias("sweep"),
@@ -501,7 +503,7 @@ def quote_columns(
     ]
     sent = pl.col("participant_timestamp")
     f = (
-        f.filter((pl.col("correction") == ORIGINAL) & pl.col("conditions").is_in(allowed)
+        f.filter(pl.col("correction").is_in(STANDING) & pl.col("conditions").is_in(allowed)
                  & pl.col("minute").is_between(0, MINUTES - 1)
                  & ~((sent > 0) & (pl.col("sip_timestamp") - sent > LATE_NS)))
         .sort("sip_timestamp", maintain_order=True)
@@ -588,9 +590,11 @@ def check(data_root: Path, day: dt.date, min_free_gib: float) -> None:
         if field:
             raise SystemExit(f"{day}: {field} differs from its second computation")
         at += len(want)
-        auction = block.filter(pl.col("conditions").str.contains(pattern))
+        auction = block.filter(
+            pl.col("conditions").str.contains(pattern) | ~pl.col("correction").is_in(UNCORRECTED)
+        )
         if not prints.slice(seen, len(auction)).equals(auction):
-            raise SystemExit(f"{day}: the auction prints are not those of the full file")
+            raise SystemExit(f"{day}: the rows kept as they came are not those of the full file")
         seen += len(auction)
     if (rows, names, at, seen) != (record["rows"], record["names"], len(held), len(prints)):
         raise SystemExit(f"{day}: the summary and the full file do not cover the same rows")
@@ -613,7 +617,7 @@ def check(data_root: Path, day: dt.date, min_free_gib: float) -> None:
             )
             + "\n"
         )
-    print(f"checked {day}: {rows} rows, all {names} names equal, {seen} auction prints")
+    print(f"checked {day}: {rows} rows, all {names} names equal, {seen} rows kept as they came")
 
 
 def main(argv: list[str] | None = None) -> int:

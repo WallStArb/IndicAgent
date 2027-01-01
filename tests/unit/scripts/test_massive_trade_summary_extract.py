@@ -128,17 +128,22 @@ def test_names_in_the_vendors_case_blind_order(tmp_path):
     x.check(tmp_path, DAY, 0.0)
 
 
-def test_a_corrected_trade_counts_once_and_has_no_price(tmp_path):
+def test_a_corrected_trade_counts_once_from_its_corrected_record(tmp_path):
+    # 1: the original time with the corrected data; 12: the correction time with the wrong data
     lines = [
         _trade("A", 1 * S, 10.0, 100),
-        _trade("A", 2 * S, 99.0, 700, correction="1"),
-        _trade("A", 90 * S, 10.1, 500, correction="12"),
+        _trade("A", 2 * S, 10.2, 700, correction="1"),
+        _trade("A", 90 * S, 99.0, 500, correction="12"),
         *(_trade("A", 3 * S, 9.0, 50, correction=c) for c in ("7", "8", "10", "11")),
     ]
     _put(tmp_path, x, [HEAD, *lines])
     frame = _extract(tmp_path)
-    assert frame["shares"].to_list() == [100.0, 500.0]
-    assert frame["priced_shares"].to_list() == [100.0, 0.0]
+    assert frame["shares"].to_list() == [800.0]
+    assert frame["priced_shares"].to_list() == [800.0]
+    assert frame["high"].to_list() == [10.2]
+    # every corrected or cancelled record is kept as it came, so the rule can be redone later
+    kept = pl.read_parquet(x.files(tmp_path, str(DAY))["a"])
+    assert kept["correction"].to_list() == ["1", "12", "7", "8", "10", "11"]
     x.check(tmp_path, DAY, 0.0)
 
 
@@ -157,10 +162,11 @@ def test_a_summary_of_another_recipe_is_not_a_checked_one(root, monkeypatch):
         x.check(root, DAY, 0.0)
 
 
-def test_the_auction_prints_are_kept_row_for_row(root):
+def test_the_auction_prints_and_cancels_are_kept_row_for_row(root):
     _extract(root)
     prints = pl.read_parquet(x.files(root, str(DAY))["a"])
-    assert prints["conditions"].to_list() == ["8", "16"]
+    assert prints["conditions"].to_list() == ["8", "", "16"]
+    assert prints["correction"].to_list() == ["0", "8", "0"]
     assert ",".join(prints.columns) == HEAD
 
 
@@ -236,3 +242,16 @@ def test_trade_and_quote_files_in_different_orders(tmp_path):
     assert frame["buy_quote"].to_list() == [300.0] * 4  # each name against its own quote
     assert frame["eff_dollars"].to_list() == pytest.approx(frame["priced_dollars"].to_list())
     x.check(tmp_path, DAY, 0.0)
+
+
+@pytest.mark.parametrize("kind", ["t", "a"])
+def test_a_summary_with_rows_past_the_full_files_fails_the_check(root, kind):
+    _extract(root)
+    paths = x.files(root, str(DAY))
+    frame = pl.read_parquet(paths[kind])
+    pl.concat([frame, frame.tail(1)]).write_parquet(paths[kind])
+    line = quotes.records(root / x.OUT)[str(DAY)]
+    line |= {f"{k}_sha256": x.md.sha256_file(p) for k, p in paths.items()}
+    (root / x.OUT / "manifest.jsonl").write_text(json.dumps(line) + "\n")
+    with pytest.raises(SystemExit, match="same rows"):
+        x.check(root, DAY, 0.0)
