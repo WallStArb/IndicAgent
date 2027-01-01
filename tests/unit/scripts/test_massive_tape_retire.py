@@ -164,7 +164,7 @@ def _quote_day(massive, names=2, checked=2, signed=True):
             f"{KEY}#summary", md.sha256_file(_source(massive)), sha256, 1, 1
         )
         trades |= {"prints_sha256": sha256, "quotes_sha256": record["sha256"] if signed else None,
-                   "recipe": summary.RECIPE}  # fmt: skip
+                   "recipe": summary.RECIPE, "vendor": {"equal": 1}}  # fmt: skip
         (massive / quotes.CHECKS).write_text(json.dumps(line) + "\n" + json.dumps(trades) + "\n")
     return source, extract
 
@@ -279,3 +279,13 @@ def test_a_full_file_not_of_its_recorded_size_stays(massive):
     _source(massive).write_bytes(_source(massive).read_bytes() + b"\0")
     assert retire.delete(massive, "trades_v1", 1) == 1 and _source(massive).exists()
     assert "recorded size" in retire.standing(massive, "trades_v1")[1][KEY]
+
+
+def test_a_summary_check_without_the_vendor_volume_test_does_not_stand(massive):
+    _ready_trade_day(massive)
+    path = massive / quotes.CHECKS
+    lines = [json.loads(line) for line in path.read_text().splitlines()]
+    for line in lines:
+        line.pop("vendor", None)
+    path.write_text("".join(json.dumps(line) + "\n" for line in lines))
+    assert retire.delete(massive, "trades_v1", 1) == 1 and _source(massive).exists()

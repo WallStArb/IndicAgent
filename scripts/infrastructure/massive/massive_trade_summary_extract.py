@@ -76,7 +76,7 @@ OPEN_MINUTE = 330  # 09:30, counted from 04:00
 NOT_VOLUME = frozenset((15, 16, 38))
 NOT_PRICED = NOT_VOLUME | {2, 5, 7, 10, 13, 20, 21, 22, 29, 30, 31, 32, 33, 35, 52, 53}
 AUCTION = frozenset((8, 9, 15, 16, 17, 18, 19, 25, 28, 38, 55))
-RECIPE = 3  # raise when a column changes meaning: a summary of another recipe is not a checked one
+RECIPE = 4  # raise when a column changes meaning: a summary of another recipe is not a checked one
 STANDING = (0,)  # the only records counted: never corrected, cancelled or marked wrong
 UNCORRECTED = ("", "0", "00")
 DERIVED = 10  # derivatively priced: so many that an excluded or late one is not kept row for row
@@ -601,7 +601,12 @@ def files(data_root: Path, day: str) -> dict[str, Path]:
 def unchecked(data_root: Path, key: str, source_sha256: str, checks: dict[str, dict]) -> str | None:
     """Why the summary of a full trade day does not stand for it yet, or None."""
     passed = checks.get(f"{key}#summary")
-    if passed is None or passed["source_sha256"] != source_sha256 or passed.get("recipe") != RECIPE:
+    if (
+        passed is None
+        or passed["source_sha256"] != source_sha256
+        or passed.get("recipe") != RECIPE
+        or "vendor" not in passed
+    ):
         return "no passed check of its summary"
     want = {"t": passed["extract_sha256"], "a": passed["prints_sha256"]}
     for kind, path in files(data_root, key.rsplit("/", 1)[1].split(".")[0]).items():
@@ -633,6 +638,12 @@ def unpriced_volume(rows: pl.DataFrame, open_ns: int) -> pl.DataFrame:
         prior=size.filter(counted & inside & prior).sum(),
         outside=size.filter(counted & ~inside).sum(),
         outside_prior=size.filter(counted & ~inside & prior).sum(),
+        **{
+            f"corrected_{c}": size.filter(
+                pl.col("correction").is_in([str(c), f"0{c}"]) & pl.col("conditions").is_in(volume) & inside
+            ).sum()
+            for c in (1, 12)
+        },
     )
 
 
@@ -646,6 +657,7 @@ def against_vendor(ours: pl.DataFrame, data_root: Path, day: dt.date) -> dict[st
     vendor = vendor.select("ticker", pl.col("volume").cast(pl.Float64))
     both = ours.join(vendor, on="ticker", how="full", coalesce=True)
     causes: dict[str, int] = {}
+    wrong: list[str] = []
     gap = 0.0
     for r in both.iter_rows(named=True):
         shares, prior, outside = r["shares"] or 0.0, r["prior"] or 0.0, r["outside"] or 0.0
@@ -662,9 +674,19 @@ def against_vendor(ours: pl.DataFrame, data_root: Path, day: dt.date) -> dict[st
             if theirs is None and r["pricing"] is False:
                 causes["no_bar_no_price_print"] = causes.get("no_bar_no_price_print", 0) + 1
                 continue
+            one, twelve = r["corrected_1"] or 0.0, r["corrected_12"] or 0.0
+            halves = [h for h in (one, twelve, one + twelve) if h > 0]
+            known = (shares, shares - prior, shares + outside, shares - prior + outside - outside_prior)
+            if theirs is not None and any(abs(abs(theirs - v) - h) < 1 for v in known for h in halves):
+                wrong.append(r["ticker"])
             cause = "no_vendor_bar" if theirs is None else "not_in_summary" if r["shares"] is None else "differs"
             gap += abs((theirs or 0.0) - shares)
         causes[cause] = causes.get(cause, 0) + 1
+    if wrong:
+        raise SystemExit(
+            f"{day}: volume differs from the vendor's by the shares of corrected records, so the correction rule is "
+            f"wrong for {len(wrong)} names: {wrong[:8]}"
+        )
     unexplained = sum(causes.get(c, 0) for c in UNEXPLAINED)
     names, volume = unexplained / len(both), gap / max(both["volume"].sum(), 1.0)
     if names > MAX_UNEXPLAINED_NAMES or volume > MAX_UNEXPLAINED_VOLUME:
