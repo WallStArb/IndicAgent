@@ -8,7 +8,6 @@ from scripts.infrastructure.massive.massive_download import KeyEntry
 from scripts.ops.bars import ops_massive_nightly as nightly
 from scripts.ops.bars.ops_identity_refresh import Refreshed
 from services.ticker_entity_map_writer import InstallRefused
-from src.intelligence.bars.ticker_entity_map_pit import PitSpan
 
 D = date.fromisoformat
 
@@ -60,6 +59,8 @@ class Fake:
         self.held: list[str] = []
         self.stale: str | None = None
         self.refreshed: Refreshed | InstallRefused = Refreshed(0, 0, 0, 0, ())
+        self.late: list[dict] = []
+        self.unplaced_before: list[dict] = []
         self.calls: list = []
         self.archive_end = D(archive_end)
         self.done: dict = {tf: {} for tf in self.raw}
@@ -97,14 +98,16 @@ class Fake:
             if not self.quiet or (self.quiet_after and self.quiet_calls > self.quiet_after):
                 raise InstallRefused("loader running")
 
-        def refresh_identity(first):
-            self.calls.append(("identity", first))
+        def refresh_identity():
+            self.calls.append(("identity",))
             if isinstance(self.refreshed, InstallRefused):
                 raise self.refreshed
             return self.refreshed
 
         def write_report(name, rows):
             self.calls.append(("write_report", name, len(rows)))
+            if name == "unplaced_names":
+                self.unplaced_before = rows
             return "report.json"
 
         return nightly.Steps(
@@ -122,6 +125,8 @@ class Fake:
             download=download,
             load=load,
             refresh_identity=refresh_identity,
+            late_names=lambda: self.late,
+            last_unplaced=lambda: self.unplaced_before,
             held_in_use=lambda: self.held,
         )
 
@@ -179,7 +184,7 @@ def test_a_new_day_downloads_each_dataset_then_loads_1d_before_5m():
         ("download", "day_aggs_v1", window),
         ("download", "minute_aggs_v1", window),
         ("quiet",),
-        ("identity", D("2026-11-01")),
+        ("identity",),
         ("load", "1d", 2026, 11),
         ("load", "5m", 2026, 11),
     ]
@@ -224,7 +229,7 @@ def test_a_load_left_by_an_earlier_night_heals_without_a_download():
     assert fake.calls == [
         ("quiet",),
         ("quiet",),
-        ("identity", D("2026-11-01")),
+        ("identity",),
         ("load", "1d", 2026, 11),
         ("load", "5m", 2026, 11),
     ]
@@ -578,7 +583,6 @@ def test_the_map_is_refreshed_after_the_download_and_before_the_first_load():
     assert nightly.run_night(fake.steps(), apply=True) == (0, "success")
     kinds = [c[0] for c in fake.calls]
     assert kinds == ["quiet", "download", "download", "quiet", "identity", "load", "load"]
-    assert ("identity", D("2026-11-01")) in fake.calls
 
 
 def test_a_dry_run_or_a_current_night_leaves_the_map_alone():
@@ -599,10 +603,36 @@ def test_a_refused_refresh_loads_nothing_and_the_next_night_loads_the_month():
     assert ("load", "1d", 2026, 11) in fake.calls
 
 
-def test_a_name_placed_after_its_month_closed_is_reported_and_asks_for_a_hand_load():
+def test_a_name_placed_after_its_month_was_loaded_asks_for_a_hand_load_every_night():
     fake = _new_day()
-    span = PitSpan("NEW", "NEW", D("2026-10-30"), None, "r", "{}")
-    fake.refreshed = Refreshed(0, 0, 1, 0, (span,))
-    assert nightly.run_night(fake.steps(), apply=True) == (1, "manual_load")
-    assert ("write_report", "late_names", 1) in fake.calls
+    fake.late = [{"timeframe": "1d", "symbol": "NEW", "ticker": "NEW", "month": "2026-10"}]
+    for _ in range(2):  # the second night has nothing to load and still says so
+        assert nightly.run_night(fake.steps(), apply=True) == (1, "manual_load")
+    assert fake.calls.count(("write_report", "late_names", 1)) == 2
     assert ("load", "5m", 2026, 11) in fake.calls
+    fake.late = []
+    assert nightly.run_night(fake.steps(), apply=True) == (0, "success")
+
+
+def test_a_ticker_with_no_span_is_said_once_after_the_load(capsys):
+    fake = _new_day()
+    fake.refreshed = Refreshed(0, 0, 0, 0, (("CRH", "cik_known"),))
+    fake.load_fail = {("1d", 2026, 11)}
+    assert nightly.run_night(fake.steps(), apply=True) == (1, "partial")  # not reported: kept new
+    fake.load_fail = set()
+    assert nightly.run_night(fake.steps(), apply=True) == (1, "unplaced_names")
+    assert "1 listed tickers, 1 new" in capsys.readouterr().out
+    fake.done["1d"].clear()
+    assert nightly.run_night(fake.steps(), apply=True) == (0, "success")
+    assert fake.calls.count(("write_report", "unplaced_names", 1)) == 1
+
+
+def test_the_last_unplaced_report_is_read_back(monkeypatch, tmp_path):
+    monkeypatch.setattr(nightly.md, "S3Config", lambda **_: "cfg")
+    (tmp_path / "manifest").mkdir()
+    steps = nightly.build_steps(_args(tmp_path))
+    assert steps.last_unplaced() == []
+    (tmp_path / "manifest" / "unplaced_names_2026-12-30.json").write_text("[]")
+    rows = [{"ticker": "CRH", "why": "cik_known"}]
+    steps.write_report("unplaced_names", rows)
+    assert steps.last_unplaced() == rows

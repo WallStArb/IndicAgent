@@ -17,6 +17,7 @@ import os
 from dataclasses import replace
 from datetime import date
 from pathlib import Path
+from types import SimpleNamespace
 
 import asyncpg
 import psycopg
@@ -693,15 +694,10 @@ async def test_the_nightly_refresh_renames_places_and_then_has_nothing_to_do(
         {"ticker": "IPO", "composite_figi": "BBG000000077", "type": "CS", "name": "Fresh"},
     ]
 
-    class Raw:
-        def __init__(self, *args, **kwargs):
-            pass
-
-        async def execute(self, pool):
-            if await pool.fetchval(
-                "SELECT count(*) FROM reference_raw WHERE endpoint = 'tickers_active'"
-            ):
-                return
+    async def load_capture(pool, dsn, reference):
+        if not await pool.fetchval(
+            "SELECT count(*) FROM reference_raw WHERE endpoint = 'tickers_active'"
+        ):
             await pool.execute(
                 """INSERT INTO reference_raw (vendor, endpoint, request_key, page, url, http_status,
                        body, served_at, manifest_path, manifest_line, file_path, file_sha256)
@@ -724,13 +720,13 @@ async def test_the_nightly_refresh_renames_places_and_then_has_nothing_to_do(
         writer.TickerEntityMapPitInstaller.__init__, "__defaults__", (tmp_path / "out",)
     )
     monkeypatch.setattr(writer.identity, "read_day_closes", lambda *a: closes)
-    monkeypatch.setattr(step, "ReferenceRawWriter", Raw)
+    monkeypatch.setattr(step, "_load_capture", load_capture)
     monkeypatch.setattr(step.span_ends, "build_plan", lambda root: SpanEndResult(tuple(ends), {}))
 
     async def refresh():
         pool = await create_pool(DSN, pool_name="refresh-test", min_size=1, max_size=4)
         try:
-            return await step._refresh(pool, DSN, tmp_path, D("2026-12-01"))
+            return await step._refresh(pool, DSN, tmp_path)
         finally:
             await pool.close()
 
@@ -752,3 +748,54 @@ async def test_the_nightly_refresh_renames_places_and_then_has_nothing_to_do(
     assert await refresh() == step.Refreshed(0, 0, 0, 0, ())
     assert await _live_hash() == before
     assert sorted(p.name for p in (tmp_path / "out").iterdir()) == maps
+
+
+def test_a_rename_recorded_after_its_month_was_loaded_is_late_until_it_has_bars(
+    db, monkeypatch, tmp_path
+):
+    """Judged per timeframe and month from the tables, so nothing is lost when a night crashes."""
+    from scripts.ops.bars import ops_identity_refresh as step
+
+    _exec(_END_SPAN_TABLES)
+    _exec(
+        "CREATE FUNCTION corporate_action_append_only() RETURNS trigger LANGUAGE plpgsql"
+        " AS $$ BEGIN RETURN NEW; END $$"
+    )
+    _exec((_MIGRATIONS / "702_ohlcv_feed_load.sql").read_text())
+    _exec("CREATE TABLE universe_membership (symbol text, tier_5m boolean)")
+    for tf in ("1d", "5m"):
+        _exec(
+            "INSERT INTO ohlcv_feed_load (vendor, timeframe, month, file_days, unresolved, recorded_at)"
+            f" VALUES ('massive', '{tf}', '2026-11-01', '{{2026-11-27,2026-11-30}}', '{{}}',"
+            " now() - interval '1 hour')"
+        )
+    closes = {D("2026-11-27"): {"ZZZ": 1.0, "LUMN": 1.0}, D("2026-11-30"): {"NEW": 1.0}}
+    monkeypatch.setattr(step.identity, "read_day_closes", lambda *a: closes)
+    monkeypatch.setattr(step, "get_settings", lambda: SimpleNamespace(database_url=DSN))
+    _exec("UPDATE ticker_event SET retired_reason = 'seed' WHERE symbol <> 'ZZZ'")
+    _exec(
+        "INSERT INTO ohlcv_raw VALUES ('massive', 'ZZZ', '1d', '2026-11-27 05:00+00'),"
+        " ('massive', 'ZZZ', '5m', '2026-11-27 15:00+00')"
+    )
+    assert step.late_names(tmp_path) == []
+
+    for ticker, start, end in (
+        ("ZZZ", "2010-01-04", "'2026-11-30'"),
+        ("NEW", "2026-11-30", "NULL"),
+    ):
+        _exec(
+            "UPDATE ticker_event SET retired_reason = 'ended'"
+            " WHERE symbol = 'ZZZ' AND valid_to IS NULL AND retired_at IS NULL"
+        )
+        _exec(
+            "INSERT INTO ticker_event (security_identifier_id, symbol, vendor, ticker, valid_from,"
+            " valid_to, reference_raw_id, evidence) SELECT security_identifier_id, symbol, vendor,"
+            f" '{ticker}', '{start}', {end}, reference_raw_id, '{{\"renamed\": 1}}'"
+            " FROM ticker_event WHERE symbol = 'ZZZ' LIMIT 1"
+        )
+    late = {"timeframe": "1d", "symbol": "ZZZ", "ticker": "NEW", "month": "2026-11"}
+    assert step.late_names(tmp_path) == [late]  # 5m loads the tier only
+    _exec("INSERT INTO universe_membership VALUES ('ZZZ', true)")
+    assert step.late_names(tmp_path) == [late, {**late, "timeframe": "5m"}]
+    _exec("INSERT INTO ohlcv_raw VALUES ('massive', 'ZZZ', '1d', '2026-11-30 05:00+00')")
+    assert step.late_names(tmp_path) == [{**late, "timeframe": "5m"}]

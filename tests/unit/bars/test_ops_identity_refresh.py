@@ -2,8 +2,9 @@
 calls have their own tests."""
 
 import asyncio
+import json
 from contextlib import asynccontextmanager
-from datetime import date
+from datetime import date, datetime
 from types import SimpleNamespace
 
 import pytest
@@ -16,6 +17,9 @@ from src.intelligence.bars.ticker_entity_map_pit import PitSpan
 D = date.fromisoformat
 GONE = SpanEndRecord("DEAD", "DEAD", D("2026-12-15"), "delisted")
 MOVED = SpanEndRecord("OLD", "OLD", D("2026-12-16"), "renamed", "NEWT")
+
+
+UNPLACED = ({"ticker": "CRH", "disposition": "cik_known"},)
 
 
 def span(symbol: str, start: str) -> PitSpan:
@@ -35,12 +39,8 @@ class _Pool:
 def run(monkeypatch, tmp_path, ends=(), spans=(), fail=None):
     calls: list = []
 
-    class Raw:
-        def __init__(self, dsn, roots, apply, max_rows, *, named, endpoints):
-            assert apply and endpoints == ["tickers_active"]
-
-        async def execute(self, pool):
-            calls.append("capture")
+    async def load_capture(pool, dsn, reference):
+        calls.append("capture")
 
     async def end_spans(conn, rows):
         calls.append(("end", [r[0] for r in rows], [r[4] for r in rows]))
@@ -49,7 +49,7 @@ def run(monkeypatch, tmp_path, ends=(), spans=(), fail=None):
 
     async def build(conn, data_root, gap, pinned, version, sha):
         calls.append("plan")
-        return SimpleNamespace(plan=SimpleNamespace(spans=tuple(spans)))
+        return SimpleNamespace(plan=SimpleNamespace(spans=tuple(spans), accounting=UNPLACED))
 
     async def place(pool, dsn, data_root, built):
         calls.append("place")
@@ -57,7 +57,7 @@ def run(monkeypatch, tmp_path, ends=(), spans=(), fail=None):
     gap = tmp_path / "20261121_abc" / "gap_list.csv"
     gap.parent.mkdir(exist_ok=True)
     gap.write_text("x")
-    monkeypatch.setattr(step, "ReferenceRawWriter", Raw)
+    monkeypatch.setattr(step, "_load_capture", load_capture)
     monkeypatch.setattr(
         step.span_ends, "build_plan", lambda root: SpanEndResult(tuple(ends), {"ODD": "why"})
     )
@@ -66,7 +66,7 @@ def run(monkeypatch, tmp_path, ends=(), spans=(), fail=None):
     monkeypatch.setattr(step.loader, "latest_gap_list", lambda root: gap)
     monkeypatch.setattr(step, "_place", place)
     try:
-        got = asyncio.run(step._refresh(_Pool(), "dsn", tmp_path, D("2026-12-01")))
+        got = asyncio.run(step._refresh(_Pool(), "dsn", tmp_path))
     except InstallRefused as error:
         return error, calls
     return got, calls
@@ -77,13 +77,13 @@ def test_the_capture_loads_then_ends_apply_then_new_names_are_planned_and_placed
 ):
     got, calls = run(monkeypatch, tmp_path, (GONE, MOVED), (span("IPO", "2026-12-31"),))
     assert calls == ["capture", ("end", ["DEAD", "OLD"], ["", "NEWT"]), "plan", "place"]
-    assert got == step.Refreshed(1, 1, 1, 1, ())
+    assert got == step.Refreshed(1, 1, 1, 1, (("CRH", "cik_known"),))
 
 
 def test_an_empty_night_writes_no_span_and_no_map(monkeypatch, tmp_path):
     got, calls = run(monkeypatch, tmp_path)
     assert calls == ["capture", "plan"]
-    assert got == step.Refreshed(0, 0, 0, 1, ())
+    assert got == step.Refreshed(0, 0, 0, 1, (("CRH", "cik_known"),))
 
 
 def test_a_broken_list_changes_nothing(monkeypatch, tmp_path):
@@ -99,13 +99,15 @@ def test_a_refused_end_places_nothing(monkeypatch, tmp_path):
     assert "bars stored" in str(error) and "plan" not in calls
 
 
-def test_a_name_that_started_before_the_first_loaded_month_is_returned(monkeypatch, tmp_path):
-    early, due = span("LATE", "2026-11-28"), span("IPO", "2026-12-01")
-    got, _ = run(monkeypatch, tmp_path, (), (early, due))
-    assert got.late == (early,)
-
-
-def test_a_lock_that_is_not_granted_is_a_refusal(monkeypatch, tmp_path):
+@pytest.mark.parametrize(
+    ("raised", "message"),
+    [
+        (step.asyncpg.LockNotAvailableError("timeout"), "stayed locked"),
+        (step.rc.CaptureError("page 3 missing"), "page 3 missing"),
+        (step.ReferenceCaptureError("sha256 differs"), "sha256 differs"),
+    ],
+)
+def test_a_lock_or_a_bad_capture_is_a_refusal(monkeypatch, tmp_path, raised, message):
     class Closing(_Pool):
         async def close(self):
             pass
@@ -115,10 +117,21 @@ def test_a_lock_that_is_not_granted_is_a_refusal(monkeypatch, tmp_path):
         return Closing()
 
     async def locked(*args):
-        raise step.asyncpg.LockNotAvailableError("timeout")
+        raise raised
 
     monkeypatch.setattr(step, "get_settings", lambda: SimpleNamespace(database_url="x"))
     monkeypatch.setattr(step, "create_pool", pool)
     monkeypatch.setattr(step, "_refresh", locked)
-    with pytest.raises(InstallRefused, match="stayed locked"):
-        step.refresh(tmp_path, D("2026-12-01"))
+    with pytest.raises(InstallRefused, match=message):
+        step.refresh(tmp_path)
+
+
+def test_a_partial_loaded_capture_is_left_out_not_fatal():
+    def page(path, number, day, next_url=None):
+        body = {"status": "OK", "results": [{"ticker": f"T{number}"}], "next_url": next_url}
+        return {"manifest_path": path, "page": number, "id": f"{path}{number}",
+                "served_at": datetime.fromisoformat(f"{day}T11:00+00:00"),
+                "body": json.dumps(body)}  # fmt: skip
+
+    rows = [page("a", 1, "2026-12-30"), page("b", 1, "2026-12-31", "more")]
+    assert [day for day, _ in step.writer.ticker_captures(rows)] == [D("2026-12-30")]

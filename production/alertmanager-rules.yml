@@ -219,10 +219,10 @@ groups:
       # The Massive nightly (todo 650) exits 1 with a status of its own, never `failure`.
       - alert: MassiveNightlyRefused
         # partial, stale_captures and identity_refresh clear when a later run ends in success or drift: it did the work again.
-        # manual_load and excluded_names wait for a person, and a night with nothing new does not recheck
+        # manual_load, unplaced_names and excluded_names wait for a person, and a night with nothing new does not recheck
         # them, so they stay for the window. The value is the time the refusal was last seen.
         expr: >
-          max by (job_name, status) (max_over_time(timestamp(job_completed_total{job_name="massive-nightly", status=~"manual_load|stale_captures|identity_refresh|excluded_names|partial"})[26h:1m]))
+          max by (job_name, status) (max_over_time(timestamp(job_completed_total{job_name="massive-nightly", status=~"manual_load|stale_captures|identity_refresh|unplaced_names|excluded_names|partial"})[26h:1m]))
           unless on (job_name, status) (
             max by (job_name, status) (max_over_time(timestamp(job_completed_total{job_name="massive-nightly", status=~"stale_captures|identity_refresh|partial"})[26h:1m]))
             < on (job_name) group_left ()

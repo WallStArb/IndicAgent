@@ -7,8 +7,8 @@ instrument instead of its new ticker looking like a new security. Each part comm
 the live tables, so a night that stopped part way goes on from there.
 
 Anything unusual raises ``InstallRefused`` and the night loads nothing: the month stays open, so no bar is
-lost, and a person applies the plan with the same tools. A name placed too late for a month the
-night still loads is returned, to be loaded by hand.
+lost, and a person applies the plan with the same tools. ``late_names`` lists the names placed after
+a month was loaded, which need a hand load. It reads the tables, so a name stays listed until it has bars.
 """
 
 from __future__ import annotations
@@ -16,21 +16,24 @@ from __future__ import annotations
 import argparse
 import asyncio
 import tempfile
-from collections.abc import Sequence
+from collections import Counter
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 from pathlib import Path
 
 import asyncpg
+import psycopg
 import structlog
 
+from scripts.infrastructure.massive import massive_reference_capture as rc
+from scripts.ops.bars import ops_massive_identity_check as identity
 from scripts.ops.bars import ops_massive_load as loader
 from scripts.ops.bars import ops_span_end_plan as span_ends
 from services import ticker_entity_map_writer as writer
-from services.reference_raw_writer import ReferenceRawWriter
+from services.reference_raw_writer import CaptureFiles, ReferenceRawWriter
 from src.config.settings import get_settings
 from src.core.database_manager import create_pool
-from src.intelligence.bars.ticker_entity_map_pit import PitSpan
+from src.intelligence.bars.massive_reference import ReferenceCaptureError
 
 # About 6 names a session end and 6 start (2026-11-10 to 12-31). Ten times the two together is a
 # broken list or weeks of missed nights: a person looks first.
@@ -46,7 +49,7 @@ class Refreshed:
     renamed: int
     placed: int
     review: int  # open spans the active listing does not hold, left for a person
-    late: tuple[PitSpan, ...]  # placed with days in a month the night no longer loads
+    unplaced: tuple[tuple[str, str], ...]  # (ticker, why): listed, traded and given no span
 
 
 def require_plausible(ends: int, placed: int) -> None:
@@ -57,8 +60,53 @@ def require_plausible(ends: int, placed: int) -> None:
         )
 
 
-def starts_before(spans: Sequence[PitSpan], first_loaded: date) -> tuple[PitSpan, ...]:
-    return tuple(s for s in spans if s.start < first_loaded)
+_LATE_SQL = """
+SELECT s.symbol, s.ticker, to_char(l.month, 'YYYY-MM'), ARRAY(
+         SELECT d FROM unnest(l.file_days) AS d
+          WHERE d >= s.valid_from AND (s.valid_to IS NULL OR d < s.valid_to))
+  FROM ohlcv_feed_load_current l
+  JOIN ticker_event_current s
+    ON s.vendor = l.vendor AND s.recorded_at > l.recorded_at
+   AND s.valid_from < l.month + interval '1 month'
+   AND (s.valid_to IS NULL OR s.valid_to > l.month)
+ WHERE l.vendor = 'massive' AND l.timeframe = %(tf)s
+   AND (%(tf)s = '1d' OR s.symbol IN (SELECT symbol FROM universe_membership WHERE tier_5m))
+   AND NOT EXISTS (
+       SELECT 1 FROM ohlcv_raw r
+        WHERE r.vendor = l.vendor AND r.timeframe = l.timeframe AND r.symbol = s.symbol
+          AND r."timestamp" >= greatest(s.valid_from, l.month)::timestamp AT TIME ZONE 'UTC'
+          AND r."timestamp" < least(s.valid_to, (l.month + interval '1 month')::date)::timestamp
+                              AT TIME ZONE 'UTC')
+ ORDER BY 1, 2, 3
+"""
+
+
+def late_names(data_root: Path) -> list[dict[str, str]]:
+    """Per timeframe, the names whose span was recorded after the month's newest whole load, that
+    traded on a day it read and have no Massive bar there. 5m: names with a ``tier_5m`` row, as the
+    nightly loads. A name that traded only outside the regular session has no 5m bar to load, so it
+    stays listed until the month is loaded whole again."""
+    with psycopg.connect(get_settings().database_url, autocommit=True) as conn:
+        found = {tf: conn.execute(_LATE_SQL, {"tf": tf}).fetchall() for tf in ("1d", "5m")}
+    days = [day for rows in found.values() for row in rows for day in row[3]]
+    if not days:
+        return []
+    traded = identity.read_day_closes(data_root / "files", min(days))
+    return [
+        {"timeframe": tf, "symbol": symbol, "ticker": ticker, "month": month}
+        for tf, rows in found.items()
+        for symbol, ticker, month, file_days in rows
+        if any(ticker in traded.get(day, ()) for day in file_days)
+    ]
+
+
+async def _load_capture(pool: asyncpg.Pool, dsn: str, reference: Path) -> None:
+    """Load the newest active list, which must be whole."""
+    newest = rc.newest_list_capture(reference, "tickers_active")
+    capture = CaptureFiles(reference / "manifest" / f"{newest.name}.jsonl", frozenset(newest.pages))
+    await ReferenceRawWriter(dsn, [reference], True, None, named=True, capture=capture).execute(
+        pool
+    )
 
 
 async def _place(pool: asyncpg.Pool, dsn: str, data_root: Path, build: writer.PitBuild) -> None:
@@ -78,11 +126,8 @@ async def _place(pool: asyncpg.Pool, dsn: str, data_root: Path, build: writer.Pi
         await writer.TickerEntityMapPitInstaller(dsn, args).execute(pool)
 
 
-async def _refresh(pool: asyncpg.Pool, dsn: str, data_root: Path, first_loaded: date) -> Refreshed:
-    reference = (data_root / "reference").resolve()
-    await ReferenceRawWriter(
-        dsn, [reference], True, None, named=True, endpoints=["tickers_active"]
-    ).execute(pool)
+async def _refresh(pool: asyncpg.Pool, dsn: str, data_root: Path) -> Refreshed:
+    await _load_capture(pool, dsn, (data_root / "reference").resolve())
 
     plan = await asyncio.to_thread(span_ends.build_plan, data_root)
     for symbol, why in sorted(plan.review.items()):
@@ -110,14 +155,14 @@ async def _refresh(pool: asyncpg.Pool, dsn: str, data_root: Path, first_loaded: 
             log.info("identity.name_placed", symbol=span.symbol, ticker=span.ticker,
                      valid_from=str(span.start))  # fmt: skip
     renamed = sum(bool(e.new_ticker) for e in plan.ends)
+    unplaced = sorted((row["ticker"], row["disposition"]) for row in build.plan.accounting)
+    log.info("identity.unplaced", **Counter(why for _, why in unplaced))
     return Refreshed(
-        len(plan.ends) - renamed, renamed, len(spans), len(plan.review),
-        starts_before(spans, first_loaded),
-    )  # fmt: skip
+        len(plan.ends) - renamed, renamed, len(spans), len(plan.review), tuple(unplaced)
+    )
 
 
-def refresh(data_root: Path, first_loaded: date) -> Refreshed:
-    """Run the step; ``first_loaded`` is the first day of the oldest month the night will load."""
+def refresh(data_root: Path) -> Refreshed:
     dsn = get_settings().database_url.replace("postgresql+asyncpg://", "postgresql://")
 
     async def run() -> Refreshed:
@@ -126,9 +171,11 @@ def refresh(data_root: Path, first_loaded: date) -> Refreshed:
             server_settings={"lock_timeout": _LOCK_TIMEOUT_MS},
         )  # fmt: skip
         try:
-            return await _refresh(pool, dsn, data_root, first_loaded)
+            return await _refresh(pool, dsn, data_root)
         except asyncpg.LockNotAvailableError as error:
             raise writer.InstallRefused(f"the identity tables stayed locked: {error}") from error
+        except (rc.CaptureError, ReferenceCaptureError) as error:
+            raise writer.InstallRefused(f"a reference capture is not usable: {error}") from error
         finally:
             await pool.close()
 

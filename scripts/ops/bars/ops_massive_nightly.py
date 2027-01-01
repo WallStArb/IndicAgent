@@ -11,8 +11,10 @@ The window is derived, never remembered, so a missed night heals itself:
   A failed download leaves the manifest where it was, so the same window is asked again.
 - identity: before a load, ``ops_identity_refresh`` ends the spans of delisted and renamed names and
   places the new ones, so tonight's load already covers a name's first day. A refusal there stops the night before
-  the load (status ``identity_refresh``). A name placed with days in a month the night no longer
-  loads is written to ``late_names_<UTC date>.json`` and the night exits 1 with ``manual_load``.
+  the load (status ``identity_refresh``). A name placed after a month was loaded, with no bar there,
+  is written to ``late_names_<UTC date>.json``, and every night exits 1 with ``manual_load`` until it has bars.
+  Listed tickers the step gives no span are written to ``unplaced_names_<UTC date>.json``; a night that finds
+  one the last report lacks loads as usual and exits 1 once with ``unplaced_names``.
 - load: per timeframe, every month from the first one after the archive end with an archived day
   that no recorded whole load holds (``months_to_load``). The record is ``ohlcv_feed_load``, written
   by the loader on exit 0 only, so a load that failed or stopped part way is asked again whatever
@@ -167,8 +169,9 @@ class Steps:
     require_quiet: Callable[[], None]  # raises InstallRefused
     download: Callable[[str, Window], int]  # (dataset, days) -> 0 on success
     load: Callable[[str, int, int], int]  # (timeframe, year, month) -> 0 on success
-    # brings the ticker map up to date for a load from that day on; raises InstallRefused
-    refresh_identity: Callable[[date], ops_identity_refresh.Refreshed]
+    refresh_identity: Callable[[], ops_identity_refresh.Refreshed]  # raises InstallRefused
+    late_names: Callable[[], list[dict]]  # names placed after a month was loaded, no bar there
+    last_unplaced: Callable[[], list[dict]]  # the rows of the newest unplaced_names report
     held_in_use: Callable[[], list[str]]  # active or tier_5m names held from compute
 
 
@@ -209,6 +212,30 @@ def _by_hand(steps: Steps, completed: Mapping[str, Completed]) -> list[str]:
     ]
 
 
+def _names_wait(steps: Steps, out: Callable[[str], None]) -> bool:
+    """Whether a name waits for a hand load; reports each."""
+    if rows := steps.late_names():
+        report = steps.write_report("late_names", rows)
+        log.error("night.names_placed_late", n=len(rows), report=str(report))
+        out(f"late names: {len(rows)} to load by hand; report {report}")
+    return bool(rows)
+
+
+def _new_unplaced(
+    steps: Steps, unplaced: Sequence[tuple[str, str]], out: Callable[[str], None]
+) -> bool:
+    """Report the tickers with no span; whether one of them is not in the last report."""
+    rows = [{"ticker": ticker, "why": why} for ticker, why in unplaced]
+    last = steps.last_unplaced()
+    new = [row for row in rows if row not in last]
+    if rows != last:
+        report = steps.write_report("unplaced_names", rows)
+        out(f"no span: {len(rows)} listed tickers, {len(new)} new; report {report}")
+    if new:
+        log.error("night.names_unplaced", new=new)
+    return bool(new)
+
+
 def _refused_not_quiet(steps: Steps, out: Callable[[str], None], at: str) -> bool:
     try:
         steps.require_quiet()
@@ -225,6 +252,7 @@ REFUSAL_STATUSES = (
     "manual_load",
     "stale_captures",
     "identity_refresh",
+    "unplaced_names",
     "excluded_names",
     "partial",
 )
@@ -232,7 +260,7 @@ REFUSAL_STATUSES = (
 
 class Night(NamedTuple):
     """The night's exit code and its metric status (success, drift, manual_load, stale_captures,
-    identity_refresh, excluded_names, partial)."""
+    identity_refresh, unplaced_names, excluded_names, partial)."""
 
     code: int
     status: str
@@ -277,7 +305,7 @@ def run_night(steps: Steps, *, apply: bool, out: Callable[[str], None] = print) 
     fetched: set[str] = set()
     try:
         if not todo and not any(pending.values()):
-            if _late(steps, completed, fetched):
+            if _names_wait(steps, out) or _late(steps, completed, fetched):
                 return Night(1, "manual_load")
             out("nothing new: the archive and raw are current")
             log.info("night.current")
@@ -303,11 +331,10 @@ def run_night(steps: Steps, *, apply: bool, out: Callable[[str], None] = print) 
         # The download can take hours; a map install may have started since the first check.
         if any(pending.values()) and _refused_not_quiet(steps, out, "before load"):
             return Night(1, "partial")
-        late_names = False
+        unplaced: Sequence[tuple[str, str]] | None = None
         if any(pending.values()):
-            first = date(*min(m for months in pending.values() for m in months), 1)
             try:
-                refreshed = steps.refresh_identity(first)
+                refreshed = steps.refresh_identity()
             except InstallRefused as error:
                 log.error("night.refused_identity_refresh", error=str(error))
                 out(f"REFUSING (identity): {error}")
@@ -316,15 +343,7 @@ def run_night(steps: Steps, *, apply: bool, out: Callable[[str], None] = print) 
                 f"identity: {refreshed.ended} ended, {refreshed.renamed} renamed, "
                 f"{refreshed.placed} placed, {refreshed.review} for review"
             )
-            if refreshed.late:
-                late_names = True
-                rows = [
-                    {"symbol": s.symbol, "ticker": s.ticker, "valid_from": f"{s.start}"}
-                    for s in refreshed.late
-                ]
-                report = steps.write_report("late_names", rows)
-                log.error("night.names_placed_late", n=len(rows), report=str(report))
-                out(f"load by hand before {first}: {len(rows)} names; report {report}")
+            unplaced = refreshed.unplaced
         failed = False
         for tf in _LOAD_ORDER:
             for year, month in pending[tf]:
@@ -336,7 +355,11 @@ def run_night(steps: Steps, *, apply: bool, out: Callable[[str], None] = print) 
                     break  # no later month may load before one that did not
         if failed:
             return Night(1, "partial")
-        if late_names or _late(steps, completed, fetched):
+        names_wait = _names_wait(steps, out)
+        # Before manual_load: this one is said once, that one again every night.
+        if unplaced is not None and _new_unplaced(steps, unplaced, out):
+            return Night(1, "unplaced_names")
+        if names_wait or _late(steps, completed, fetched):
             return Night(1, "manual_load")
         if held := steps.held_in_use():
             out(
@@ -412,6 +435,10 @@ def build_steps(args: argparse.Namespace) -> Steps:
         path = manifest_dir / f"{name}_{datetime.now(UTC):%Y-%m-%d}.json"
         path.write_text(json.dumps(rows, indent=2) + "\n")
         return path
+
+    def last_unplaced() -> list[dict]:
+        reports = sorted(manifest_dir.glob("unplaced_names_*.json"))
+        return json.loads(reports[-1].read_text()) if reports else []
 
     def to_download(entries: list[md.KeyEntry]) -> list[md.KeyEntry]:
         return absent_from_manifest(entries, md.load_manifest(manifest_path))
@@ -514,7 +541,9 @@ def build_steps(args: argparse.Namespace) -> Steps:
         require_quiet=require_quiet,
         download=download,
         load=load,
-        refresh_identity=lambda first: ops_identity_refresh.refresh(args.data_root, first),
+        refresh_identity=lambda: ops_identity_refresh.refresh(args.data_root),
+        late_names=lambda: ops_identity_refresh.late_names(args.data_root),
+        last_unplaced=last_unplaced,
         held_in_use=held_in_use,
     )
 

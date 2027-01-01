@@ -46,8 +46,8 @@ _SPANS_SQL = (
 _IDS_SQL = "SELECT symbol, scheme, value FROM security_identifier_current WHERE valid_to IS NULL"
 _NEWEST_RAW_SQL = (
     'SELECT symbol, max("timestamp") FROM ohlcv_raw '
-    "WHERE symbol = ANY(%s) AND timeframe = '1d' AND \"timestamp\" >= %s GROUP BY symbol"
-)
+    'WHERE symbol = ANY(%s) AND "timestamp" >= %s GROUP BY symbol'
+)  # every vendor and timeframe, as ticker_entity_map_writer refuses an end: one would stop the batch
 
 
 def read_delisted(reference_root: Path) -> dict[str, list[dict]]:

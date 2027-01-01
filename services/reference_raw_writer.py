@@ -28,6 +28,7 @@ import asyncio
 import time
 from collections import Counter
 from collections.abc import Iterable, Iterator
+from dataclasses import dataclass
 from pathlib import Path
 
 import asyncpg
@@ -68,6 +69,9 @@ SELECT $1, e, k, p, a, u, h, b::jsonb, s, mp, ml, fp, fs
 ON CONFLICT DO NOTHING
 RETURNING 1
 """
+_PAGES_SQL = """
+SELECT endpoint, request_key, page, file_sha256 FROM reference_raw WHERE manifest_path = $1
+"""
 _BODY_STATUS_SQL = """
 SELECT endpoint, http_status, body->>'status' AS body_status, count(*) AS n
   FROM reference_raw WHERE manifest_path = $1 GROUP BY 1, 2, 3 ORDER BY 1, 2, 3
@@ -102,6 +106,14 @@ def _build_chunk(captures: list[ReferenceCapture]) -> list[list]:
     ]
 
 
+@dataclass(frozen=True)
+class CaptureFiles:
+    """One checked capture of a list: only these files of this manifest are loaded."""
+
+    manifest: Path
+    files: frozenset[Path]
+
+
 class ReferenceRawWriter(BaseBatch):
     """Batch service: reference capture manifests -> reference_raw."""
 
@@ -117,6 +129,7 @@ class ReferenceRawWriter(BaseBatch):
         *,
         named: bool = False,
         endpoints: Iterable[str] = (),
+        capture: CaptureFiles | None = None,
     ):
         super().__init__(db_dsn)
         self._roots = {root: vendor_of_root(root) for root in roots}
@@ -124,7 +137,46 @@ class ReferenceRawWriter(BaseBatch):
         self._apply = apply
         self._max_rows = max_rows
         self._endpoints = frozenset(endpoints)
+        self._capture = capture
         self._matched = 0
+
+    async def _unstored(
+        self, conn: asyncpg.Connection, manifest: Path, files: frozenset[Path]
+    ) -> list[ReferenceCapture]:
+        """The newest record of each page of ``files`` that is not stored. A retried capture appends
+        a page again, and the table holds one record of a page per manifest: a stored page stays."""
+        wanted = {file.relative_to(_REPO_ROOT).as_posix() for file in files}
+        pages: dict[tuple[str, str, int], ReferenceCapture] = {}
+        for number, text in _lines(manifest):
+            line = parse_manifest_line(text, manifest, number, repo_root=_REPO_ROOT)
+            if line.file_path in wanted:
+                pages[line.endpoint, line.request_key, line.page] = line
+        if len(pages) != len(wanted):
+            raise RuntimeError(f"{manifest}: {len(pages)} records for {len(wanted)} files")
+        stored = {
+            (r["endpoint"], r["request_key"], r["page"]): r["file_sha256"]
+            for r in await conn.fetch(_PAGES_SQL, manifest.relative_to(_REPO_ROOT).as_posix())
+        }
+        for key in pages.keys() & stored.keys():
+            if stored[key] != pages[key].file_sha256:
+                self.logger.error("reference_raw_writer.page_retaken_after_load", page=key)
+        return [line for key, line in pages.items() if key not in stored]
+
+    async def _load_capture(self, conn: asyncpg.Connection, vendor: str) -> None:
+        assert self._capture is not None
+        lines = await self._unstored(conn, self._capture.manifest, self._capture.files)
+        if lines:
+            columns = await asyncio.to_thread(_build_chunk, lines)
+            inserted = await conn.fetch(_INSERT_SQL, vendor, *columns)
+            if len(inserted) != len(lines):
+                raise RuntimeError(f"{self._capture.manifest}: a page hit a unique conflict")
+        self._matched = len(self._capture.files)
+        self.logger.info(
+            "reference_raw_writer.capture_done",
+            manifest=str(self._capture.manifest),
+            inserted=len(lines),
+            present=self._matched - len(lines),
+        )
 
     async def _load_manifest(
         self, conn: asyncpg.Connection, manifest: Path, vendor: str
@@ -198,7 +250,7 @@ class ReferenceRawWriter(BaseBatch):
     async def execute(self, pool: asyncpg.Pool) -> None:
         manifests = []
         for root, vendor in self._roots.items():
-            found = discover_manifests(root)
+            found = [self._capture.manifest] if self._capture else discover_manifests(root)
             if not found:
                 if self._named:
                     raise FileNotFoundError(f"no reference manifests under {root}")
@@ -217,7 +269,10 @@ class ReferenceRawWriter(BaseBatch):
             for manifest, vendor in manifests:
                 try:
                     async with conn.transaction():
-                        await self._load_manifest(conn, manifest, vendor)
+                        if self._capture:
+                            await self._load_capture(conn, vendor)
+                        else:
+                            await self._load_manifest(conn, manifest, vendor)
                         if not self._apply:
                             raise _Rehearsal
                 except _Rehearsal:

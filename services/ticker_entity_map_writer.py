@@ -91,6 +91,7 @@ from typing import Any
 
 import asyncpg
 import psycopg
+import structlog
 
 from scripts.ops.bars import ops_massive_identity_check as identity
 from src.config.instrument_onboarding import Stage2Instrument, onboard_stage2_instruments
@@ -110,6 +111,8 @@ from src.intelligence.bars.ticker_entity_map import (
 )
 from src.intelligence.universe_membership import LAST_LIST_DATE
 from src.observability.otel import OTelInitError, init_otel_providers
+
+_log = structlog.get_logger("ticker_entity_map_writer")
 
 _JOB = "ticker-entity-map-writer"
 _REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -2724,16 +2727,22 @@ SELECT split_part(request_key, '@', 1), body->'results'->>'cik'
 
 
 def ticker_captures(rows: Sequence[Mapping[str, Any]]) -> list[increment.Capture]:
-    """Each loaded capture's active list as (day served, {ticker: record}), ascending."""
+    """Each whole loaded capture's active list as (day served, {ticker: record}), ascending. One that
+    is not whole is logged and left out: ``reference_raw`` is append-only, so it cannot be repaired, and
+    the caller refuses when the newest one left is too old."""
     pages: dict[str, list[Mapping[str, Any]]] = {}
     for row in rows:
         pages.setdefault(row["manifest_path"], []).append(row)
     captures = []
-    for group in pages.values():
+    for manifest_path, group in pages.items():
         as_of = min(r["served_at"] for r in group).date()
-        records = pit.records_from_pages(
-            as_of, "active", [(r["page"], r["id"], json.loads(r["body"])) for r in group]
-        )
+        try:
+            records = pit.records_from_pages(
+                as_of, "active", [(r["page"], r["id"], json.loads(r["body"])) for r in group]
+            )
+        except pit.PitPlanError as error:
+            _log.error("ticker_captures.skipped", manifest=manifest_path, error=str(error))
+            continue
         captures.append((as_of, {r.ticker: r for r in records}))
     return sorted(captures, key=lambda c: c[0])
 
