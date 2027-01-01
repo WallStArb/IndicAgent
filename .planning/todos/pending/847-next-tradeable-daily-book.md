@@ -27,10 +27,15 @@ features, borrow strength across stocks and time, sensible default weights. No r
       (2027-01-01): no method reaches the bar of 1.15 set beforehand. Two years 1.10, toward older weights 1.07, half equal weights
       0.99, 28 components 0.91, family pooling 0.90, published signs 0.42. Work on learning methods stops; the missing strength has to
       come from stronger or unlike inputs, or more bets.
-- [ ] Shorter memory rule: a limit of 252 sessions gives 1.40 times the t on 442's panels; what an allowed rule gives is to be simulated.
-- [ ] Holding-period study on made-up data, holds of 1 to 10 sessions at several trading
-      speeds, at measured spreads; the break-even part runs first. First estimate: cost and strength meet near four
-      days; 442's residual target already gives about 691 independent bets of 1,026 liquid names.
+- [x] Shorter memory rule (12 panels, one plant): a stock needs 660 sessions of history instead of 1,437: 1.30 times the t; 504 gives 1.36.
+      The average kind is then at about 4.6 against 5.56, at an assumed accuracy of 0.010: 1.20 more for even odds.
+- [x] Holding period, stage 1 (made-up returns): shorter holds do not pay with these features. Speed decides: closing 1/16 of the gap a
+      session or less breaks even, 1/8 or more never does; forecasts of 1 to 10 sessions differ little.
+- [ ] Costs at the book's own fill window (ledger 2026-12-31c) from the checked quote summaries, by year and size group, in place of the
+      spread at the close.
+- [ ] More bets from the same inputs, one simulation: 40 shared movements removed instead of 5, scaling by stock and by day. Stop under 1.10.
+- [ ] At most ten inputs unlike the present 199, ranked by reason and overlap, never by a return. More accurate inputs are the only route
+      that helps both the test and the costs.
 - [ ] The best design's power study, starting with a zero-signal check at its own settings. Under 50% at the mark in force, it stops.
       It plants all seven kinds of weights at the name count of the real target: 442's study planted one kind, and the mean t at the
       same accuracy runs from 1.0 to 8.1 by kind.
