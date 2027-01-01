@@ -65,6 +65,14 @@ span under that ticker from the same day, on the evidence of a loaded ``tickers_
 the ticker under a FIGI the name holds. Reopening its old span retires the new one. Rehearsal unless
 ``--apply``.
 
+``--open-span SYMBOL --ticker T --valid-from DAY --reason TEXT`` opens one span by hand on an
+identifier the name already holds: a closed name that trades under a new ticker, or a name with a
+verified span the map never had. A loaded ``tickers_active`` page must list the ticker under that
+identifier, no live span of the name or the ticker may overlap, and the closed list's candidates
+must not move. The way back is ``--retract-span SYMBOL --ticker T --reason TEXT``, which refuses
+when loads cite the span unless ``--accept-loaded-rows`` (``--valid-to open`` takes the same flag
+for a rename that has loaded). Rehearsal unless ``--apply``; the output is the row.
+
 ``--attach-cik NAMES_FILE`` adds the ``cik_ticker`` identifier of each listed name that has none,
 from its newest Massive overview answer served before the archive end, so the identity check has
 something to compare for a name whose listing gives a CIK alone (todo 650). A name with no such
@@ -93,6 +101,7 @@ import asyncpg
 import psycopg
 
 from scripts.ops.bars import ops_massive_identity_check as identity
+from services.universe_membership_writer import candidates_at_l
 from src.config.instrument_onboarding import Stage2Instrument, onboard_stage2_instruments
 from src.config.settings import Settings
 from src.core.agent.base_batch import BaseBatch
@@ -108,7 +117,7 @@ from src.intelligence.bars.ticker_entity_map import (
     Proposal,
     propose_ticker_entity_map,
 )
-from src.intelligence.universe_membership import LAST_LIST_DATE
+from src.intelligence.universe_membership import LAST_LIST_DATE, candidates_digest
 from src.observability.otel import OTelInitError, init_otel_providers
 
 _JOB = "ticker-entity-map-writer"
@@ -2053,7 +2062,7 @@ SELECT timeframe, count(*)::int AS bars
 
 # The newest loaded active page that lists the ticker under an identifier the name holds.
 _LISTED_AS_SQL = """
-SELECT r.reference_raw_id::text AS id, i.scheme
+SELECT r.reference_raw_id::text AS id, i.scheme, i.security_identifier_id
   FROM reference_raw r
   CROSS JOIN LATERAL jsonb_array_elements(r.body->'results') AS listed
   JOIN security_identifier_current i
@@ -2067,12 +2076,110 @@ SELECT r.reference_raw_id::text AS id, i.scheme
 
 
 async def end_span_in_transaction(
-    conn: asyncpg.Connection, symbol: str, ticker: str, valid_to: date | None, reason: str
+    conn: asyncpg.Connection,
+    symbol: str,
+    ticker: str,
+    valid_to: date | None,
+    reason: str,
+    accept_loaded_rows: bool = False,
 ) -> dict[str, Any]:
     """The body of ``--end-span``, inside the caller's transaction."""
     await conn.execute(_LOCK_SQL)
     await require_massive_quiet(conn)
-    return await _end_span(conn, symbol, ticker, valid_to, reason)
+    return await _end_span(
+        conn, symbol, ticker, valid_to, reason, accept_loaded_rows=accept_loaded_rows
+    )
+
+
+_CITING_ROWS_SQL = """
+SELECT load_id::text AS load_id, caller, loaded_at FROM ohlcv_load
+ WHERE caller LIKE 'massive%' AND symbol = $1 AND position($2::text IN detail) > 0
+ ORDER BY loaded_at, load_id
+"""
+
+
+async def _loaded_under(
+    conn: asyncpg.Connection, symbol: str, ticker: str, span_id: str, accept: bool
+) -> list[dict[str, str]]:
+    """The load rows that cite the span about to be retired; refuses on any unless accepted."""
+    rows = [
+        {
+            "load_id": r["load_id"],
+            "caller": r["caller"],
+            "loaded_at": r["loaded_at"].isoformat(),
+        }
+        for r in await conn.fetch(_CITING_ROWS_SQL, symbol, span_id)
+    ]
+    if rows and not accept:
+        raise InstallRefused(
+            f"{symbol}: {len(rows)} loads used its {ticker} span; their bars would stay under "
+            "the name. Read them, pass --accept-loaded-rows"
+        )
+    return rows
+
+
+async def open_span_in_transaction(
+    conn: asyncpg.Connection, symbol: str, ticker: str, valid_from: date, reason: str
+) -> dict[str, Any]:
+    """The body of ``--open-span``, inside the caller's transaction: one open span of ``ticker``
+    for the name, on an identifier it already holds, on the evidence of a loaded active page that
+    lists the ticker under that identifier."""
+    await conn.execute(_LOCK_SQL)
+    await require_massive_quiet(conn)
+    if valid_from > (today := datetime.now(UTC).date()):
+        raise InstallRefused(f"--valid-from {valid_from} is after today {today}")
+    listed = await conn.fetchrow(_LISTED_AS_SQL, symbol, ticker)
+    if listed is None:
+        raise InstallRefused(
+            f"{symbol}: no loaded tickers_active page lists {ticker} under an identifier it holds"
+        )
+    evidence = {"span_open": {"reason": reason, "matched_on": listed["scheme"]}}
+    try:
+        span_id = await conn.fetchval(
+            _INSERT_SPANS_SQL + " RETURNING ticker_event_id::text",
+            [listed["security_identifier_id"]],
+            [symbol],
+            [ticker],
+            [valid_from],
+            [None],
+            [listed["id"]],
+            [canonical_json(evidence)],
+        )
+    except asyncpg.exceptions.ExclusionViolationError as error:
+        raise InstallRefused(
+            f"{symbol} {ticker} from {valid_from} overlaps a live span: {error.detail}"
+        ) from error
+    return {
+        "symbol": symbol,
+        "ticker": ticker,
+        "valid_from": valid_from.isoformat(),
+        "valid_to": "",
+        "ticker_event_id": span_id,
+        "security_identifier_id": str(listed["security_identifier_id"]),
+        "reference_raw_id": listed["id"],
+        "evidence": evidence,
+    }
+
+
+async def retract_span_in_transaction(
+    conn: asyncpg.Connection, symbol: str, ticker: str, reason: str, accept_loaded_rows: bool
+) -> dict[str, Any]:
+    """The way back of ``--open-span``: retire the one live span it opened."""
+    await conn.execute(_LOCK_SQL)
+    await require_massive_quiet(conn)
+    found = [
+        r for r in await conn.fetch(_SPAN_ROWS_SQL, symbol, ticker) if "span_open" in r["evidence"]
+    ]
+    if len(found) != 1:
+        raise InstallRefused(f"{symbol} {ticker}: {len(found)} hand-opened spans, need exactly one")
+    loaded = await _loaded_under(conn, symbol, ticker, found[0]["id"], accept_loaded_rows)
+    await _retire(conn, [found[0]["id"]], [f"{SPAN_END_REASON}: retracted: {reason}"])
+    return {
+        "symbol": symbol,
+        "ticker": ticker,
+        "retired_ticker_event_id": found[0]["id"],
+        "loaded_rows": loaded,
+    }
 
 
 async def _end_span(
@@ -2082,6 +2189,7 @@ async def _end_span(
     valid_to: date | None,
     reason: str,
     new_ticker: str = "",
+    accept_loaded_rows: bool = False,
 ) -> dict[str, Any]:
     """Under the caller's lock: retire the one span named and insert its copy ending at
     ``valid_to`` (None reopens a span an earlier run ended, and retires the renamed one that took
@@ -2106,6 +2214,7 @@ async def _end_span(
             "need exactly one"
         )
     row = found[0]
+    loaded: list[dict[str, str]] = []
     if valid_to is not None and valid_to <= row["valid_from"]:
         raise InstallRefused(
             f"{symbol} {ticker}: --valid-to {valid_to} is not after the span start "
@@ -2125,11 +2234,7 @@ async def _end_span(
         ]
         if len(after) != 1 or after[0]["valid_to"] is not None:
             raise InstallRefused(f"{symbol} {renamed_to}: no open renamed span to retire")
-        if loads := await loads_citing(conn, [(symbol, after[0]["id"])]):
-            raise InstallRefused(
-                f"{symbol}: {loads[symbol]} loads used its {renamed_to} span; their bars would stay "
-                f"under the name as {ticker}"
-            )
+        loaded = await _loaded_under(conn, symbol, renamed_to, after[0]["id"], accept_loaded_rows)
         await _retire(
             conn, [after[0]["id"]], [f"{SPAN_END_REASON}: reopened as {ticker}: {reason}"]
         )
@@ -2181,6 +2286,7 @@ async def _end_span(
         "was_valid_to": _iso(row["valid_to"] or _OPEN),
         "valid_to": _iso(valid_to or _OPEN),
         "replaced_ticker_event_id": row["id"],
+        "loaded_rows": loaded,
         "loads_citing_replaced": await loads_citing(conn, [(symbol, row["id"])]),
         "raw_from_valid_to": [
             [r["vendor"], r["timeframe"], r["bars"], r["first"].isoformat(), r["last"].isoformat()]
@@ -2266,7 +2372,12 @@ class TickerEntityMapSpanEnd(BaseBatch):
             try:
                 async with conn.transaction():
                     report = await end_span_in_transaction(
-                        conn, args.end_span, args.ticker, valid_to, args.reason
+                        conn,
+                        args.end_span,
+                        args.ticker,
+                        valid_to,
+                        args.reason,
+                        args.accept_loaded_rows,
                     )
                     if not args.apply:
                         raise _Rehearsal
@@ -2274,6 +2385,54 @@ class TickerEntityMapSpanEnd(BaseBatch):
             except _Rehearsal:
                 outcome = "rolled_back"
         self.logger.info("ticker_entity_map.span_end_done", outcome=outcome, **report)
+        print(json.dumps({"outcome": outcome, "apply": args.apply, **report}, indent=2))
+
+
+class TickerEntityMapSpanOpen(BaseBatch):
+    """The --open-span and --retract-span runs: one transaction, rehearsal unless --apply. An
+    open that moves the closed list's pinned candidates is refused, as every later month end
+    would refuse on it."""
+
+    job_name = _JOB
+    compute_version = "1.0.0"
+
+    def __init__(self, db_dsn: str, args: argparse.Namespace):
+        super().__init__(db_dsn)
+        self._args = args
+
+    async def execute(self, pool: asyncpg.Pool) -> None:
+        args = self._args
+        async with pool.acquire() as conn:
+            try:
+                async with conn.transaction():
+                    if args.open_span:
+                        before = candidates_digest(await candidates_at_l(conn))
+                        report = await open_span_in_transaction(
+                            conn,
+                            args.open_span,
+                            args.ticker,
+                            date.fromisoformat(args.valid_from),
+                            args.reason,
+                        )
+                        if candidates_digest(await candidates_at_l(conn)) != before:
+                            raise InstallRefused(
+                                "the span moves the closed list's candidates: that is a dated map "
+                                "amendment"
+                            )
+                    else:
+                        report = await retract_span_in_transaction(
+                            conn,
+                            args.retract_span,
+                            args.ticker,
+                            args.reason,
+                            args.accept_loaded_rows,
+                        )
+                    if not args.apply:
+                        raise _Rehearsal
+                outcome = "written"
+            except _Rehearsal:
+                outcome = "rolled_back"
+        self.logger.info("ticker_entity_map.span_open_done", outcome=outcome, **report)
         print(json.dumps({"outcome": outcome, "apply": args.apply, **report}, indent=2))
 
 
@@ -3125,7 +3284,14 @@ def main() -> None:
     parser.add_argument("--end-span", metavar="SYMBOL", help="end one open span of the name")
     parser.add_argument("--end-spans", type=Path, metavar="ENDS_CSV", help="end a planned list")
     parser.add_argument("--end-spans-sha256", help="--end-spans: the sha256 the plan printed")
-    parser.add_argument("--ticker", help="--end-span: the span's ticker")
+    parser.add_argument("--open-span", metavar="SYMBOL", help="open one span of the name by hand")
+    parser.add_argument(
+        "--retract-span", metavar="SYMBOL", help="retire the span --open-span wrote"
+    )
+    parser.add_argument("--valid-from", help="--open-span: the span's first day (YYYY-MM-DD)")
+    parser.add_argument(
+        "--ticker", help="--end-span, --open-span, --retract-span: the span's ticker"
+    )
     parser.add_argument(
         "--valid-to", help="--end-span: first day not the name's (YYYY-MM-DD), or 'open' to reopen"
     )
@@ -3137,22 +3303,30 @@ def main() -> None:
         help="add the cik_ticker identifier of each listed name from its overview answer",
     )
     args = parser.parse_args()
-    span_args = (args.ticker, args.valid_to, args.reason)
+    span_args = (args.ticker, args.reason)
     others = (
         "amend", "documentary", "install", "rollback", "pit_anchor", "pit_increment", "pit_install",
     )  # fmt: skip
-    if args.end_span:
-        if not all(span_args) or any(getattr(args, n) for n in others):
-            parser.error("--end-span needs --ticker, --valid-to and --reason, and is its own run")
+    one_span = [n for n in ("end_span", "open_span", "retract_span") if getattr(args, n)]
+    if one_span:
+        if len(one_span) > 1 or not all(span_args) or any(getattr(args, n) for n in others):
+            parser.error(
+                "--end-span, --open-span and --retract-span each need --ticker and --reason, "
+                "and are runs of their own"
+            )
     elif any(span_args):
-        parser.error("--ticker, --valid-to and --reason belong to --end-span")
+        parser.error("--ticker and --reason belong to --end-span, --open-span and --retract-span")
+    if bool(args.valid_to) != bool(args.end_span):
+        parser.error("--end-span and --valid-to go together")
+    if bool(args.valid_from) != bool(args.open_span):
+        parser.error("--open-span and --valid-from go together")
     if args.end_spans or args.end_spans_sha256:
-        if args.end_span or args.attach_cik or any(getattr(args, n) for n in others):
+        if one_span or args.attach_cik or any(getattr(args, n) for n in others):
             parser.error("--end-spans is a run of its own")
         if not (args.end_spans and args.end_spans_sha256):
             parser.error("--end-spans and --end-spans-sha256 go together")
     if args.attach_cik:
-        if args.end_span or any(getattr(args, n) for n in others):
+        if one_span or any(getattr(args, n) for n in others):
             parser.error("--attach-cik is a run of its own")
     scratch = args.pit_anchor or args.pit_increment
     if scratch and (args.pit_install or args.install or args.rollback or args.documentary):
@@ -3176,8 +3350,11 @@ def main() -> None:
         parser.error("--install and --rollback are separate runs")
     if (args.install or args.rollback) and (args.documentary or args.amend):
         parser.error("--install and --rollback take no --documentary or --amend")
-    if args.accept_loaded_rows and not args.rollback:
-        parser.error("--accept-loaded-rows belongs to --rollback")
+    reopen = args.end_span and args.valid_to == _OPEN_END
+    if args.accept_loaded_rows and not (args.rollback or args.retract_span or reopen):
+        parser.error(
+            "--accept-loaded-rows belongs to --rollback, --retract-span and --valid-to open"
+        )
     if args.install:
         needed = (
             "install_digest",
@@ -3204,6 +3381,8 @@ def main() -> None:
     db_dsn = settings.database_url.replace("postgresql+asyncpg://", "postgresql://")
     if args.end_span:
         asyncio.run(TickerEntityMapSpanEnd(db_dsn, args).run())
+    elif args.open_span or args.retract_span:
+        asyncio.run(TickerEntityMapSpanOpen(db_dsn, args).run())
     elif args.end_spans:
         asyncio.run(TickerEntityMapSpanEnds(db_dsn, args).run())
     elif args.attach_cik:

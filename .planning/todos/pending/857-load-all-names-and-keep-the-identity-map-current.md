@@ -156,7 +156,9 @@ the database, never re-read from files (owner, STATE "Load all names").
 
 ## Not built by landing 2 (2027-01-01)
 
-- [ ] Reopen for renames with accepted loads. The nightly only proposes renames until this works. One writer step that
+- [ ] Reopen for renames with accepted loads: `--end-span S --ticker T --valid-to open --accept-loaded-rows` does it
+      and lists the load rows (built 2027-01-01 with 851's mode); the rehearsal is still open. The nightly only proposes
+      renames until then. One writer step that
       retires the new span, reopens the old one and lists the rows loaded under the retired span; rehearse it rolled back on
       one of the 2027-01-01 renames once a load cites its new span (lead ruling 2027-01-01).
 - [ ] Rule 2: the three closed names are reopened by the `--open-span` mode in
