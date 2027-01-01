@@ -598,23 +598,23 @@ def test_a_5m_symbols_file_refuses_a_name_outside_the_tier(monkeypatch, tmp_path
     assert "1 listed symbols have no tier_5m row: ['DEAD']" in capsys.readouterr().out
 
 
-def test_a_raw_only_load_takes_a_member_outside_the_tier(monkeypatch, tmp_path, capsys):
+def test_a_raw_only_load_takes_any_placed_name(monkeypatch, tmp_path, capsys):
     names = tmp_path / "names.txt"
     names.write_text("DEAD\n")
     argv = ["--timeframe", "5m", "--years", "2010", "--apply", "--raw-only"]
     argv += ["--symbols-file", str(names)]
-    cursor = _FakeCursor(span_for_dead=True, members=("AAPL", "DEAD"))
+    cursor = _FakeCursor(span_for_dead=True, members=())  # in no universe month
     with pytest.raises(_Reached):  # past the gate, to the first file
         _run_loader(monkeypatch, tmp_path, argv, cursor)
 
 
-def test_a_raw_only_load_refuses_a_name_in_no_universe_month(monkeypatch, tmp_path, capsys):
+def test_a_raw_only_load_refuses_a_name_the_map_does_not_place(monkeypatch, tmp_path, capsys):
     names = tmp_path / "names.txt"
     names.write_text("DEAD\n")
     argv = ["--timeframe", "5m", "--years", "2010", "--apply", "--raw-only"]
     argv += ["--symbols-file", str(names)]
-    assert _run_loader(monkeypatch, tmp_path, argv, _FakeCursor(span_for_dead=True)) == 2
-    assert "1 listed symbols have no universe_membership row" in capsys.readouterr().out
+    assert _run_loader(monkeypatch, tmp_path, argv, _FakeCursor()) == 2
+    assert "1 listed symbols have no Massive span: ['DEAD']" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(

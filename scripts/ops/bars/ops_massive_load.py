@@ -47,7 +47,7 @@ liquidity tier, its own gate; design note 2026-12-03, the tier load of the names
 
 ``--raw-only`` (5m) writes ``ohlcv_raw`` and selects nothing, for names whose raw is read through
 the selection rules but whose canonical 5m is not wanted yet (the session window price, todo 442;
-owner 2026-12-26, load all names). Any ``universe_membership`` name may be listed.
+owner 2026-12-26, load all names). Any name the map places may be listed.
 
 ``--identity-file PATH`` (today's ``identity_check.json``) makes the load count: on exit 0 one
 ``ohlcv_feed_load`` row records the month's day files and the names whose identity was unresolved.
@@ -306,13 +306,10 @@ def outside_tier(cur: Any, symbols: Sequence[str]) -> list[str]:
     return [s for s in symbols if s not in tier]
 
 
-def non_members(cur: Any, symbols: Sequence[str]) -> list[str]:
-    """The listed symbols in no universe month (the gate of a --raw-only 5m load)."""
-    cur.execute(
-        "SELECT DISTINCT symbol FROM universe_membership WHERE symbol = ANY(%s)", (list(symbols),)
-    )
-    member = {row[0] for row in cur.fetchall()}
-    return [s for s in symbols if s not in member]
+def unplaced(spans: Sequence[TickerSpan], symbols: Sequence[str]) -> list[str]:
+    """The listed symbols with no Massive span (the gate of a --raw-only 5m load)."""
+    placed = {span.symbol for span in spans}
+    return [s for s in symbols if s not in placed]
 
 
 def checked_symbols(all_tickers: bool, active: Sequence[str], every: Sequence[str]) -> list[str]:
@@ -714,12 +711,14 @@ def _load_years(args: argparse.Namespace) -> int:
             active = read_active_symbols(cur)
             every = read_all_symbols(cur) if args.all_tickers else []
             doubted = read_doubted(cur)
-            gate, row = (
-                (non_members, "universe_membership") if raw_only else (outside_tier, "tier_5m")
-            )
-            outside = gate(cur, listed) if listed and args.timeframe == "5m" else []
+            outside, what = [], "tier_5m row"
+            if listed and args.timeframe == "5m":
+                if raw_only:
+                    outside, what = unplaced(spans, listed), "Massive span"
+                else:
+                    outside = outside_tier(cur, listed)
         if outside:
-            print(f"FAIL: {len(outside)} listed symbols have no {row} row: {outside[:20]}")
+            print(f"FAIL: {len(outside)} listed symbols have no {what}: {outside[:20]}")
             return 2
         if listed is not None:
             keep = set(listed)
@@ -1213,7 +1212,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--raw-only",
         action="store_true",
-        help="5m: write ohlcv_raw and leave canonical alone; any universe member may be listed",
+        help="5m: write ohlcv_raw and leave canonical alone; any name the map places may be listed",
     )
     args = parser.parse_args(argv)
     if args.raw_only and (args.timeframe != "5m" or not args.symbols_file or args.identity_file):

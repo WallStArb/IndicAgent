@@ -181,6 +181,11 @@ JOB_COMPLETED_TOTAL = _meter.create_counter(
     description="Oneshot job completions by name and status",
 )
 
+JOB_PENDING_ITEMS = _meter.create_gauge(
+    "job_pending_items",
+    description="Items a oneshot job still owes, by item; 0 once done",
+)
+
 # Buckets span 1s-32h -- the BaseBatch fleet ranges from quick per-symbol
 # jobs to 30+ hour corpus rebuilds (e.g. ensemble_ic_engine). Default OTel
 # buckets top out at 10s, which would collapse every long-running job into

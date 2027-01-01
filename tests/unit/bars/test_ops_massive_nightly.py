@@ -56,6 +56,10 @@ class Fake:
         self.drift_rows, self.quiet_after, self.quiet_calls = list(drift), quiet_after, 0
         self.fail_once, self.load_fail = set(fail_once), set(load_fail)
         self.held: list[str] = []
+        self.owed: dict = {}
+        self.written: list = []
+        self.raw_fail: set = set()
+        self.raw_unreadable = False
         self.stale: str | None = None
         self.calls: list = []
         self.archive_end = D(archive_end)
@@ -64,6 +68,9 @@ class Fake:
             for day in self.archived(nightly._TIMEFRAME_DATASET[tf]):
                 if newest and day <= newest:
                     self.done[tf].setdefault((day.year, day.month), set()).add(day)
+
+    def run(self):
+        return nightly.run_night(self.steps(), apply=True)
 
     def archived(self, dataset):
         return {D(k.rsplit("/", 1)[1][:10]): k for k in self.manifest if f"/{dataset}/" in k}
@@ -98,6 +105,21 @@ class Fake:
             self.calls.append(("write_report", name, len(rows)))
             return "report.json"
 
+        def load_raw(year, month):
+            self.calls.append(("load_raw", year, month))
+            if (year, month) in self.raw_fail:
+                return 1, 7
+            return 0, 7
+
+        def read_raw_pending():
+            if self.raw_unreadable:
+                raise ValueError("raw_only_pending.json: bad")
+            return dict(self.owed)
+
+        def write_raw_pending(owed):
+            self.owed = dict(owed)
+            self.written.append(dict(owed))
+
         return nightly.Steps(
             vendor_entries=lambda: self.listed,
             archived=self.archived,
@@ -113,6 +135,9 @@ class Fake:
             download=download,
             load=load,
             held_in_use=lambda: self.held,
+            load_raw=load_raw,
+            read_raw_pending=read_raw_pending,
+            write_raw_pending=write_raw_pending,
         )
 
 
@@ -171,7 +196,9 @@ def test_a_new_day_downloads_each_dataset_then_loads_1d_before_5m():
         ("quiet",),
         ("load", "1d", 2026, 11),
         ("load", "5m", 2026, 11),
+        ("load_raw", 2026, 11),
     ]
+    assert fake.owed == {} and fake.written[0] == {(2026, 11): None}
 
 
 def test_dry_run_reports_the_fetch_and_writes_nothing(capsys):
@@ -215,6 +242,7 @@ def test_a_load_left_by_an_earlier_night_heals_without_a_download():
         ("quiet",),
         ("load", "1d", 2026, 11),
         ("load", "5m", 2026, 11),
+        ("load_raw", 2026, 11),
     ]
 
 
@@ -303,6 +331,8 @@ def _args(tmp_path):
         env_file=tmp_path / ".env",
         concurrency=3,
         min_free_gb=7,
+        min_standby_free_gb=60,
+        prometheus_url="http://unused",
     )
 
 
@@ -555,3 +585,82 @@ def test_only_an_applied_night_reports_a_completion(monkeypatch, tmp_path, argv,
     )
     assert nightly.main([*argv, "--data-root", str(tmp_path)]) == 0
     assert seen == counted
+
+
+NEXT = both("2026-11-13") + both("2026-11-16")
+CURRENT = (both("2026-11-13"), ARCHIVED, RAW)
+
+
+def test_a_failed_raw_only_load_leaves_the_tier_recorded_and_stays_owed():
+    fake = Fake(NEXT, ARCHIVED, RAW)
+    fake.raw_fail = {(2026, 11)}
+    night = fake.run()
+    assert night == (1, "raw_only_pending")
+    assert D("2026-11-16") in fake.done["5m"][2026, 11]
+    assert fake.owed == {(2026, 11): 7}
+
+
+def test_an_owed_month_is_retried_on_a_night_with_nothing_new_even_when_closed():
+    fake = Fake(*CURRENT)
+    fake.owed = {(2026, 9): 5}
+    assert fake.run() == (0, "success")
+    assert ("load_raw", 2026, 9) in fake.calls and fake.owed == {}
+
+
+def test_an_unreadable_pending_file_fails_the_night_and_is_not_overwritten():
+    fake = Fake(NEXT, ARCHIVED, RAW)
+    fake.raw_unreadable = True
+    assert fake.run() == (1, "raw_only_pending")
+    assert fake.written == [] and ("load", "5m", 2026, 11) in fake.calls
+    assert not [c for c in fake.calls if c[0] == "load_raw"]
+
+
+def test_an_unreadable_pending_file_fails_a_current_night_too():
+    fake = Fake(*CURRENT)
+    fake.raw_unreadable = True
+    assert fake.run() == (1, "raw_only_pending")
+
+
+def test_a_failed_tier_load_leaves_the_month_owed_and_runs_no_raw_only_load():
+    fake = Fake(NEXT, ARCHIVED, RAW, load_fail=[("5m", 2026, 11)])
+    assert fake.run() == (1, "partial")
+    assert fake.owed == {(2026, 11): None}
+    assert not [c for c in fake.calls if c[0] == "load_raw"]
+
+
+def test_another_status_does_not_hide_an_owed_month():
+    fake = Fake(NEXT, ARCHIVED, RAW)
+    fake.raw_fail, fake.held = {(2026, 11)}, ["BIP"]
+    assert fake.run() == (1, "excluded_names")
+
+
+def test_the_pending_file_round_trips_and_refuses_garbage(tmp_path):
+    path = tmp_path / "raw_only_pending.json"
+    assert nightly.read_raw_pending(path) == {}
+    nightly.write_raw_pending(path, {(2026, 12): 9906, (2027, 1): None})
+    assert nightly.read_raw_pending(path) == {(2026, 12): 9906, (2027, 1): None}
+    assert list(tmp_path.iterdir()) == [path]
+    for bad in ("", "[]", '{"2026-13": 1}', '{"2026-12": "x"}'):
+        path.write_text(bad)
+        with pytest.raises(ValueError):
+            nightly.read_raw_pending(path)
+
+
+def test_a_raw_only_load_passes_the_loader_a_month_list_that_records_nothing(monkeypatch, tmp_path):
+    seen = {}
+    check = nightly.identity.IdentityCheck(
+        datetime(2026, 12, 28, tzinfo=UTC), {}, {}, D("2026-12-25")
+    )
+    monkeypatch.setattr(nightly.md, "S3Config", lambda **_: "cfg")
+    monkeypatch.setattr(nightly.identity, "write_exclusions", lambda *_: (None, "c.json", check))
+    monkeypatch.setattr(nightly, "write_raw_only_symbols", lambda *_: ("raw.txt", 9))
+    monkeypatch.setattr(nightly, "standby_free_gb", lambda _url: 200.0)
+    monkeypatch.setattr(nightly.loader, "run", lambda args: seen.update(load=args) or 0)
+    steps = nightly.build_steps(_args(tmp_path))
+    assert steps.load_raw(2026, 12) == (0, 9)
+    load = seen["load"]
+    assert (load.raw_only, load.identity_file, load.last_day) == (True, None, D("2026-12-25"))
+    assert (load.timeframe, load.symbols_file, load.month) == ("5m", "raw.txt", 12)
+    monkeypatch.setattr(nightly, "standby_free_gb", lambda _url: 20.0)
+    seen.clear()
+    assert steps.load_raw(2026, 12) == (2, 9) and not seen
