@@ -439,3 +439,21 @@ recipe 3; the stop rests on the published figures. The flag covers almost every 
 
 **What the tape can support.** At z 4.04 a signal needs a half-effect Sharpe of about 2.0 over 4 tested years, 1.35 over 9 and 0.95
 over 18. Recent years alone cannot carry a counted test of any published size listed here; length of history decides it.
+
+## Literature checks (2027-01-01)
+
+Published figures only; no data of ours, no look. Power at z 4.04. The bar is 0.5 at half effect.
+
+| Idea | Best figure found | Power at half effect | Result |
+|---|---|---|---|
+| Pair and spread reversion | Distance pairs, 1962 to 2014: monthly Sharpe 0.75 before cost, 0.35 after (Rad, Low and Faff 2016, Table 3), so 2.60 and 1.21 a year | 0.95 on the full-sample gross figure; 0.05 if the return first falls to its 1989 to 2002 level | parked |
+| Cross-timeframe family | Trend factor, monthly Sharpe 0.47 (Han, Zhou and Zhu 2016), 1.63 a year, from search summaries; the paper could not be opened | 0.22 over 16 years | parked |
+| Cross-timeframe divergence | None for an intraday read against a daily one over the next days | not computable | parked |
+
+- **Pairs pass only if the early decades still hold.** The paper says profits fall over time; its later-period figures are in a chart and were not read.
+  Returns of 0.86% a month for 1962 to 1988 and 0.37% for 1989 to 2002 are Do and Faff's, from a search summary. The 0.05 assumes unchanged volatility.
+- **Later years, net of cost:** on NYSE names in 2009 to 2020 the base rules give yearly Sharpes of -1.6 (distance) and -0.64 (cointegration) (arXiv 2010.01157,
+  Table 2). That paper is net of 26 to 35 bp one way, more than we assume, and gives no gross figure.
+- **Nearest to divergence:** Lou, Polk and Skouras find overnight and intraday returns continue within their own period and reverse across, over months.
+  That is the night persistence idea, already listed.
+- **Reopens:** pairs, on a gross Sharpe for years after 2003; the cross-timeframe family, on the paper's own large-stock figures after 2000; divergence, on any published size.
