@@ -30,8 +30,9 @@ END $$;
 """
 _INSERT = """
 INSERT INTO distribution_event
-    (symbol, event_type, ex_date, value_yield, unknown_reason, inferred_by, detail, supersedes)
-VALUES ('AAA', %s, '2019-03-01', %s, %s, 'operator', '{"list": "x"}', %s)
+    (symbol, distributed, event_type, ex_date, value_yield, unknown_reason, inferred_by, detail,
+     supersedes)
+VALUES ('AAA', 'CHILD', %s, '2019-03-01', %s, %s, 'operator', '{"list": "x"}', %s)
 RETURNING distribution_id
 """
 
@@ -90,3 +91,30 @@ def test_a_void_row_retracts_and_nothing_is_rewritten(conn):
     ):
         with pytest.raises(psycopg.errors.CheckViolation):
             conn.execute(statement)
+
+
+_ROW = """
+INSERT INTO distribution_event
+    (symbol, distributed, event_type, ex_date, value_yield, inferred_by, detail, supersedes)
+VALUES ('AAA', %s, 'spin_off', %s, %s, 'operator', '{}', %s)
+RETURNING distribution_id
+"""
+
+
+def test_one_event_is_recorded_once_and_corrected_through_the_chain(conn):
+    (first,) = conn.execute(_ROW, ("CHILD", "2019-03-01", 0.22, None)).fetchone()
+    with pytest.raises(psycopg.errors.UniqueViolation):
+        conn.execute(_ROW, ("CHILD", "2019-03-01", 0.22, None))
+    conn.execute(_ROW, ("OTHER", "2019-03-01", 0.05, None))  # two children on one day add
+    conn.execute(_ROW, ("CHILD", "2019-03-01", 0.21, first))
+    assert _current(conn) == 2
+
+
+@pytest.mark.parametrize(
+    ("distributed", "ex_date"), [("OTHER", "2019-03-01"), ("CHILD", "2019-03-04")]
+)
+def test_a_superseding_row_keeps_the_event_it_corrects(conn, distributed, ex_date):
+    # otherwise a moved row frees nothing and a fresh original at the new key counts twice
+    (first,) = conn.execute(_ROW, ("CHILD", "2019-03-01", 0.22, None)).fetchone()
+    with pytest.raises(psycopg.errors.CheckViolation):
+        conn.execute(_ROW, (distributed, ex_date, 0.22, first))
