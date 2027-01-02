@@ -29,7 +29,7 @@ its one-way turnover (ledger 2026-12-19a, declaration 5).
 
 ## Power and cost
 
-`scripts/research/price_book_screen.py`: assumed strengths at half the published effect (recalled or judged, none
+`scripts/research/price_book_screen.py` (deleted 2027-01-01; last version at commit 6c3407280): assumed strengths at half the published effect (recalled or judged, none
 computed from a paper), assumed persistence, pairwise correlation 0.05 to 0.2 (0.6 between the two past-year members),
 6% book volatility, z 4.04 at 1,898 looks. The rule was fixed before the run: power at least 0.5 and positive net at the
 p75 open half-spread. Design 7.3.3 asks for a conservative quantile; p75 is our choice of it, and the p75 open figures in
