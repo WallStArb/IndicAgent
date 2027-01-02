@@ -1,6 +1,6 @@
 ---
 objective: O2
-gate: "the 442 counted read (owner 2026-12-24 moved the whole window after it)"
+gate: "the week of 2027-01-11 (lead 2027-01-01)"
 priority: P3
 filed: 2026-12-23
 source: owner 2026-12-23 (STATE.md, strategic plan)
@@ -17,8 +17,8 @@ repository is public. The database also enforces one writer per table (ROADMAP p
 
 ## Order and gates
 
-Gate: the 442 counted result is read (owner 2026-12-24, relayed by the chief: "ok keep pushing", to moving the whole
-security window after it); then a quiet window between heavy runs.
+Gate: the week of 2027-01-11 (lead 2027-01-01), then a quiet window between heavy runs. The owner had moved the window after
+the 442 read (2026-12-24: "ok keep pushing"); 442 is parked.
 
 ## Done when
 
@@ -27,7 +27,7 @@ Each step in the private runbook is verified, and 187-17's success criteria are 
 ## Hardening window
 
 - [ ] Run the first window and verify each step.
-- [ ] Run the deferred parts after the 442 read, with their code change. A held local branch: see the
+- [ ] Run the deferred parts in that window, with their code change. A held local branch: see the
       private runbook.
 - [ ] Owner steps listed in the runbook confirmed done.
 - [ ] Owner step on the standby: create its host settings file before the next hand install of `production/standby`

@@ -8,9 +8,13 @@ Every idea family for testing, with status and looks: [hypothesis queue](../../d
 
 **Weekly triage due:** 2027-01-11. Each triage moves this to the first Monday after both this date and the day it ran (`PLANNING-SYSTEM.md`, "Removal rule").
 
-**Landing window rule:** the freeze that waited for the 442 read ended when 442 was parked (owner 2027-01-01). Writes to canonical data
-still land one at a time, reviewed, outside a counted run's hold: 650's writes, 846, 851, 837, 864, 844, 614, 733's backfill (in 827),
-745 and the 457 branch.
+**Landing window rules (lead 2027-01-01):** the freeze that waited for the 442 read ended when 442 was parked (owner 2027-01-01).
+Files point to these by letter:
+
+- A (code): nothing lands while a fingerprinted or resumable run imports a module it touches (`code_identity.import_closure`).
+- B (canonical writes): one at a time, reviewed, outside a counted run's hold: 650's writes, 846, 851, 837, 864, 844, 614,
+  733's backfill (in 827), 745 and the 457 branch.
+- C (needs a book result): waits for the next book's counted read, or is closed.
 
 ## The next three weeks
 

@@ -30,16 +30,24 @@ so no todo cites one as a pass.
 
 ## Later
 
-- [ ] Owner questions 1, 3, 4, 5 and 6, held by the chief until the 442 read (question 2 waits for the bounds table).
+- Question 1: not ripe; it loosens a gate, so it is the owner's. Gate: the 614 closure moves have landed (2027-01-01, lead).
+- Question 2 waits for the bounds table.
+- Question 3: its old reason is gone (442 parked; slow signals alone cover costs). Gate: 847 names a slow input that passes its
+  simulation; then the lead decides and asks the owner with new wording. The stop stands (2027-01-01, lead).
+- Question 4: closed, no. A larger Part C is declared when needed (2027-01-01, lead).
+- Question 5: closed, answered: daily before intraday (owner 2026-12-24).
+- Question 6: not ruled for all tests. The next book's spec names its target, the blend's mid-session fill being the default
+  (the window costs more than the close and misses the first hours, part of that design). A different target goes to the owner
+  with that book. `research.md` is unchanged until then; certified null cells stay a condition (2027-01-01, lead).
 - [ ] Step 2, only when a named idea that needs it passes the screen: `null_battery_daily_shape.py` and its test, equal on fixed
       seeds to the three modules it replaces.
-- [ ] After the 442 read, step 3: spec passed through the driver and gates, the Part C hash unchanged.
-- [ ] After the read and a yes to question 1, step 4: family code hashed by definition.
-- [ ] After the read, step 5: the three per-idea batteries, their tests and the stale passes deleted; the seasonality module
+- [ ] Step 3 (rule A): spec passed through the driver and gates, the Part C hash unchanged.
+- [ ] After a yes to question 1, step 4: family code hashed by definition.
+- [ ] Step 5 (rule A): the three per-idea batteries, their tests and the stale passes deleted; the seasonality module
       stays until the two captures that run it are replaced.
-- [ ] After the read and a yes to question 3, step 6: Parts A and B of the persistent route ("From 669" below).
-- [ ] After the read, step 7: bounds table and allow-list written, question 2 asked, corners run once.
-- [ ] After the read, step 8: first batch from one snapshot, one ledger entry and one selection read.
+- [ ] After a yes to question 3, step 6: Parts A and B of the persistent route ("From 669" below).
+- [ ] Step 7: bounds table and allow-list written, question 2 asked, corners run once.
+- [ ] Step 8: first batch from one snapshot, one ledger entry and one selection read.
 - [ ] Lead ruling 2026-12-26: the next certificate after 442's covers the construction that would trade (eligible names, names per
       side, costed trading rate, borrowable shorts from todo 860); the bounds table states it.
 - [ ] Edge lane (from closed todo 852): one session holds it and delivers one preregistration draft with every look declared.
@@ -69,7 +77,7 @@ Old text: `git show fe1ec86f3:.planning/todos/pending/859-test-cadence-certified
 
 The route landed (99a1b527c, migration 624, `select_books` refuses an unattested horizon). Its Part C belongs to 442. Gate: before the
 H-B low-risk family registers (its row is in `docs/ideas/2026-12-04-post-sweep-hypothesis-queue.md`; ledger 2026-11-28a). Parts A and B
-wait for the 442 read and a yes to owner question 3: a pass edits files that 442's Part C hashes.
+wait for a yes to owner question 3 (rule A: a pass edits pinned files).
 
 - [ ] Parts A and B (seed bases 23M and 24M, 21M and 22M): ledger draft 2026-11-27b was never appended; the owner confirms
   it, then they run as heavy jobs (run sheet below;

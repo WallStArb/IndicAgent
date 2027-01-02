@@ -16,8 +16,8 @@ dead feature code is gone, and intraday features have a storage plan that fits t
 
 Order and gates:
 
-- Nothing here touches 442's code, corpus or member set. Anything that changes canonical data or what the 442 panel reads
-  lands only after the 442 read and its segment replay (the landing window rule in `PRIORITIES.md`).
+- Nothing here touches 442's code, corpus or member set. Rules A and B (`PRIORITIES.md`), and after 847 names its new
+  inputs (2027-01-01, lead).
 - The code here lands before the one feature rebuild, with [614](614-refactor-audit-2026-11-14.md) and
   [858](858-macro-and-sector-regime-layer.md). 858 gates the rebuild and hands it a column list.
 - Column list (858): nine market-wide columns leave. The trend HMM columns and the `regime` label leave too: `STATE.md`
@@ -43,7 +43,7 @@ Done when: the batch's features are in the rebuild and nothing stored is unused.
       move does not stop its forward span.
 - [ ] A corrected `realized_var_ratio` is a new column name with its own looks (the current fast and slow are identical,
       and both are 442 members).
-- [ ] Design only until after the 442 read: extract `run_spec`'s context assembly and split data loading out of the
+- [ ] Design only until 847 names its new inputs: extract `run_spec`'s context assembly and split data loading out of the
       statistics code identity, so a loading fix does not void a 35 h battery
       (`docs/plans/2026-12-24-rehearse-before-certify-design.md`, part 7).
 - [ ] Held dead code, part two (`refs/keep/fbc5eca2c`), lands in this rebuild batch. Re-check every item against main

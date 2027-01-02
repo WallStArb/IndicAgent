@@ -22,7 +22,7 @@ clear (26b conditions).
 
 ## Order and gates
 
-"After the replay" means after the 442 read and its segment replay.
+"After the replay" in older lines waited on 442, now parked: rule B (`PRIORITIES.md`) applies.
 
 1. The spec predicate is built and on main (e489daf02; 442 declares its universe with it). Its open proofs are below.
 2. Tier floors and the broad table: after the replay, inside the one rebuild ([846](846-dividend-data-fix.md) stage 2,
@@ -38,7 +38,11 @@ It narrows the panel's member mask, as `_core` does. Walking the stored dollar v
 tier universe on a daily panel today.
 
 - [x] Decision 1 (names under $25M): owner yes 2026-12-26, ledger 2026-12-26b.
-- [ ] Owner rules on decisions 2 (broad table) and 3 (later listings). Held until the 442 read.
+- [x] Decision 2 (broad table): yes. Every listed CS, ADR and ETF, no dollar or price floor, features only when a spec asks
+      (owner 2026-12-26, load all names). Not before 857's loads, with the disk size stated first (2027-01-01, lead).
+- [x] Decision 3 (later listings): yes. Listings after 2026-11-09 are admitted from the daily capture from their listing date,
+      once our key serves the lists after the plan change; never into pinned candidate lists or digests, and disclosed
+      (2027-01-01, lead).
 - [x] The spec predicate (e489daf02, `spec.Eligibility`, `tests/unit/research/test_eligibility.py`). One optional `eligibility` block on `PanelSpec`, resolved where `_core` and
       the 5m tier are; the block joins `_OPTIONAL_PANEL_FIELDS` so recorded hashes stay (golden test over every file in
       `research/specs/`); the recipe and snapshot match check carry it; refusals and a hash test.

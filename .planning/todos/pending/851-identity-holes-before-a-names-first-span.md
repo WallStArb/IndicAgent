@@ -20,8 +20,8 @@ table exists.
 
 ## Order and gates
 
-- After the 442 read and its segment replay: spans, loads and selections are canonical writes and change the research
-  universe. Code is prepared before the read.
+- Rule B (`PRIORITIES.md`): spans, loads and selections are canonical writes and change the research
+  universe.
 - The load and rebuild are part of the one rebuild ([846](846-dividend-data-fix.md) stage 2), after the code work.
   [847](847-next-tradeable-daily-book.md) may run before it, with the missing names disclosed (lead ruling).
 - Spans land as a map amendment through the pit ticker map (`ticker_entity_map_writer`); the pit map owns identity.
@@ -108,7 +108,7 @@ refuses a member without a 1d batch), a rebuild of past membership months (the w
 
 - [ ] Spans for CRH (from 2006-03-01, `CRH~1267753` holds the ticker before), FTAI, PSKY and SKYD (650 lane).
 - [ ] Spans for the 10 delisted names: find why the point-in-time build skipped them and fix that rule.
-- [ ] Membership rebuild with them, with the November and December builds after the read.
+- [ ] Membership rebuild with them, with the November and December builds.
 
 Old text: `git show fe1ec86f3:.planning/todos/pending/848-names-with-no-ticker-span-are-outside-the-universe.md`.
 
@@ -191,7 +191,7 @@ release them. Ours is the CIK `security_identifier` holds:
 
 - [ ] PCGpX's listing names PG&E Corporation, not Pacific Gas and Electric Company, and needs its own look.
 - [ ] A cleared row may hold a reviewed set of issuer IDs for one name. An ID outside the set still holds the name; a
-      change inside the set changes nothing. After the 442 read, with the identity repair group (851 and
+      change inside the set changes nothing. With the identity repair group (851 and
       [857](857-load-all-names-and-keep-the-identity-map-current.md)).
 - [ ] Done when the twelve stay released across a capture that changes their CIK.
 

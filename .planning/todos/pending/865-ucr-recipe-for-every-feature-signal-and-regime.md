@@ -21,8 +21,8 @@ families, 14 of 18 members.
 
 ## Order and gates
 
-Runs as one piece of work with [858](858-macro-and-sector-regime-layer.md), after the 442 read and before the one feature rebuild,
-the second stage of [846](846-dividend-data-fix.md) (lead 2026-12-31). Design and scheduling only until the read. The S6 ledger is
+Runs as one piece of work with [858](858-macro-and-sector-regime-layer.md), before the one feature rebuild,
+the second stage of [846](846-dividend-data-fix.md) (lead 2026-12-31). Rule A applies to its code. The S6 ledger is
 the only writer of recipes; `scripts/research/seed_hmm_recipes.py` shows a one-off command that hands it a set.
 
 ## Open

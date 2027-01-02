@@ -16,14 +16,14 @@ and a power study prints its pace and runs faster with identical results.
 
 Order and gates:
 
-- After the 442 read. `book_launch_check` is in the E17 key, `power.py` is in the persistent-hash closure and the runner in
+- Rule A. `book_launch_check` is in the E17 key, `power.py` is in the persistent-hash closure and the runner in
   the E17 closure, so these edits move pins: land them in a key-move batch, built in a detached worktree off
   `origin/main`, never in place while a study runs.
 - Before the next power study.
 
 Done when: the launch check refuses each listed bad input in a test, and the power study prints progress.
 
-## Due before the 442 bind, by hand
+## Due before the next bind, by hand
 
 This one does not wait for the read.
 

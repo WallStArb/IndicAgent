@@ -1,6 +1,6 @@
 ---
 objective: O4
-gate: "the 442 read is done"
+gate: "the next book's counted read (rule C)"
 priority: P2
 filed: 2026-12-23
 source: owner 2026-12-23; platform-blueprint.md sections 11 and 12
@@ -17,7 +17,7 @@ Owner wish: a design for how an idea becomes a strategy that the trading and por
 
 ## Order and gates
 
-- After the 442 read. Owner decisions 5 (risk and compliance gate, designed now) and 7 (platform step is the phase after
+- After the next book's counted read (rule C, `PRIORITIES.md`). Owner decisions 5 (risk and compliance gate, designed now) and 7 (platform step is the phase after
   the read, design running now), in `docs/ideas/platform-blueprint.md` section 11.
 - Documents only; no module, table or service. `docs/foundation/principles.md` ("Earn the right through proof") bars
   portfolio modules before a book passes.
@@ -34,7 +34,7 @@ One design per blueprint component, no second document set.
       825, whose field list is in 745; blueprint sections 6 and 8); sealed forward run; cost model
       ([437](../pending/437-first-cut-cost-model-commission-and-spread.md));
       gate; accounting; orders and broker; portfolio; evaluation; API, gateway and identities; bus topics; live path.
-- [ ] After the 442 read, propose the platform phase for `ROADMAP.md`.
+- [ ] After that read, propose the platform phase for `ROADMAP.md`.
 - [ ] One generalized, versioned parameter design (owner 2026-12-23), covering objectives, risk, portfolio, book and
       operational settings, each tagged with who may change it and how. Outcomes are stored against the parameter
       versions in force. Extend APR; no second store.

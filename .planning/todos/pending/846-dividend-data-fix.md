@@ -19,8 +19,7 @@ repairs those records, then rebuilds the stored features once.
 
 ## Order and gates
 
-"After the replay" means after the 442 read and its segment replay (about two days later). Canonical data and anything
-the 442 panel reads change only then.
+"After the replay" in older lines waited on 442, now parked: rule B (`PRIORITIES.md`) applies.
 
 1. Stage 1, events: dividends, spin-offs, quarantine flags, the republished-history count. No feature rebuild. It goes
    before [847](847-next-tradeable-daily-book.md)'s counted run (lead ruling 2026-12-31).
@@ -176,7 +175,7 @@ copies. The nightly takes new days only and reports the drift (`data/massive/man
 0. The download and copy check are done (2026-12-31): 5,648 files in `data/massive/files_repost`, sha256 equal to the
 manifest on both hosts, md5 equal to the vendor etag.
 
-- [ ] After the 12-28 switch and the 442 read: count added tickers, removed tickers, changed values and changed columns,
+- [ ] After the 12-28 switch: count added tickers, removed tickers, changed values and changed columns,
       from `data/massive/files_repost` against the held copy (never over the held copy). Read-only.
 - [ ] Rule from the counts whether anything canonical changes. A change to bars a registered book or a counted run reads
       waits until that read is done.

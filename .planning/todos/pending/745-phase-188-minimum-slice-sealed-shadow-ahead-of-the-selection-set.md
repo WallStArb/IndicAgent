@@ -32,8 +32,8 @@ What it stops is under "From 536".
 
 - Plans 188-01 to 188-07 and `188-CONTEXT.md` are on main (2e732184f), reviewed. No tracker or writer code is on main (checked
   2026-12-31: only a placeholder line in `src/api/routes/pipeline.py`).
-- Code and tests proceed on branches now; landing follows the window rule in `PRIORITIES.md`. `188-CONTEXT.md` still words this
-  as "nothing lands before the 442 read"; the window rule is the newer lead ruling. After the read, 188-07 and 188-02 land first.
+- Code and tests proceed on branches now; landing follows rules A and B in `PRIORITIES.md` (`188-CONTEXT.md` ruling 6).
+  188-07 and 188-02 land first.
 - Not claimable: the lead assigns the lane, in a detached worktree off `origin/main`. The modules are new and outside every pinned
   closure except `snapshot.py`'s forward mode (188-05).
 - Every landing passes the Done-Coding SOP with an independent review. Positions are computed once per 21-session refit block in
@@ -43,8 +43,7 @@ What it stops is under "From 536".
   build refuses, as it should. Its checks on 2026-12-31 for month-end 2026-11-30: 142 candidates excused for an unresolved load
   (limit 60), 30 for a split doubt (limit 0), 14 held for identity doubt, 79 with no resolved identity, 15 with a raw bar and no
   canonical bar. Detail: 188-07, "First task".
-- Lead rulings 2026-12-31: a full 1d feature rerun comes before the first forward capture and after the 442 read, inside the
-  landing window rule, because nothing rewrites stored features while 442 is open; coverage floors are one per input, over members
+- Lead rulings 2026-12-31: a full 1d feature rerun comes before the first forward capture under rule B; coverage floors are one per input, over members
   past warm-up, as APR keys fixed from row counts before the first capture; the pure parts of 188-02 and 188-01 are built now, on
   branch `wip/059cd5-745`, and land with their first callers.
 - A real span also needs: the read guard above; the forward feed

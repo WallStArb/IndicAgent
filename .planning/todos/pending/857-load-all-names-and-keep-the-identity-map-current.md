@@ -115,7 +115,7 @@ The twelve preferred classes held on a CIK change wait on [851](851-identity-hol
 - [ ] First run: report any canonical row that changes value (SITM 2026-12-01 expected, a 3:1 rescale; say which side is
       right).
 
-## 5m, 15m and 1h for every name (owner 2026-12-31; after the 442 read and its segment replay, raw load by 01-22)
+## 5m, 15m and 1h for every name (owner 2026-12-31; rule B, raw load by 01-22)
 
 The minute files are read once. That pass writes raw 5m for every remaining name; canonical 5m, then 15m and 1h, are built from
 the database, never re-read from files (owner, STATE "Load all names").

@@ -23,8 +23,7 @@ follow membership are [864](864-compute-flags-follow-current-membership.md).
 
 Order and gates:
 
-- Anything that writes canonical data or what the 442 panel reads lands only after the 442 read and its segment replay
-  (the landing window rule in `PRIORITIES.md`).
+- Anything that writes canonical data or what the 442 panel reads follows rule B (`PRIORITIES.md`).
 - The intraday scrub (597) is needed by [745](745-phase-188-minimum-slice-sealed-shadow-ahead-of-the-selection-set.md)
   before its first forward read: the blend's window price reads 5m closes.
 
@@ -55,7 +54,7 @@ unmapped name is refused loudly, never read as "did not trade".
       recording a split re-derives 1d only and nothing re-selects 5m; the nightly `split_horizon_fresh` verdict finds the
       names (30, counting AAOX, on 2026-12-30). The job is `scripts/ops/bars/ops_stale_split_reselect.py`, its own unit
       with a 45 minute limit ordered before the grid, which waits for it and never requires it (migration 715, limit
-      `infra.stale_split_reselect.max_names` 60). Lands only after 442's load, price build and segment replay are done; the
+      `infra.stale_split_reselect.max_names` 60). Rules A and B; the
       first `--apply` waits for the split freeze to end. Then: apply 715, install the service and timer and the changed grid
       and audit units, dry run, enable the timer. The branch also edits this file.
 - [ ] Split gap script: list vendor splits from 10 days before the archive end, match, then report only the window, so a
@@ -122,7 +121,7 @@ No table records when a series was last selected: `bar_session_choice` holds onl
 re-select that changes nothing writes none. A digest-based check on 2026-12-17 gave 87 findings across 10,911
 (series, split) pairs, almost all already reflected, so it was dropped. SITM's 5m stayed on a 3x step for eight days for
 want of this signal. The split re-select branch records only the names it re-selects, so it does not close this. It changes
-a canonical writer, so it waits for the 442 read.
+a canonical writer, so rules A and B apply.
 
 - [ ] "`select_and_write` and the 1d derivation append one row per (symbol, timeframe, run) with the horizon, the split
       rows known at it and the time, and the reconciliation audit discloses a series whose latest record predates a market

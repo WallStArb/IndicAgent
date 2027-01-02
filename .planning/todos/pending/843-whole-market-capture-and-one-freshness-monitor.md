@@ -207,7 +207,7 @@ Then, with no vendor deadline (SEC work starts when the owner has given the cont
 11. Schedule the reference captures through the existing capture tool: list endpoints daily, per-ticker endpoints
    weekly (333,560 pages in the 12-19 capture, so not nightly). Files only until step 12.
 
-After the 442 counted run is read:
+Canonical writes (rule B):
 
 12. Load the captures since 11-10 into `reference_raw` with `services/reference_raw_writer.py`, in date order, then
    extend `ticker_event`.
@@ -217,14 +217,11 @@ After the 442 counted run is read:
 15. Non-payers stay unknown. Reading silence as "no dividend" failed the pre-written bar in the 2026-12-24 dividend
     plan; that plan owns any new rule.
 
-## Waits for the 442 read
+## Canonical writes
 
-Exception: 650's canonical writes, split rows, policy and timers may land before 442's final dry S0 (landing window rule in
-`PRIORITIES.md`). Dividend writes belong to [846](846-dividend-data-fix.md).
-
-- Every canonical `market_data_ohlcv` write, the source policy, split rows, and the timer changes around derivation.
-- `ticker_event`, `reference_raw`, `dividend_events` and `dividend_event_coverage` writes. Whether the pinned run reads
-  each of these was not traced, so they wait; an earlier load needs that trace first.
+Rule B (`PRIORITIES.md`) covers every canonical `market_data_ohlcv` write, the source policy, split rows and the timer changes
+around derivation. Before writing `ticker_event`, `reference_raw`, `dividend_events` or `dividend_event_coverage`, trace what
+a pinned run reads. Dividend writes belong to [846](846-dividend-data-fix.md).
 
 ## Done when
 

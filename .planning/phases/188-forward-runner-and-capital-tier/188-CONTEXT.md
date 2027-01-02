@@ -134,7 +134,7 @@ Todo 650 phase 2; P7's scheduled builds; dividend coverage of the members; a `bo
 
 188-01 freeze record, 188-02 input capture, 188-03 positions and writer, 188-04 `BookTracker`, 188-05 forward read and
 parity, 188-06 loss monitor, 188-07
-scheduled feature and membership builds. Order: nothing lands before the 442 read (ruling 6); then 07 and 02 first, since
+scheduled feature and membership builds. Order: ruling 6; then 07 and 02 first, since
 only inputs are irrecoverable, then 01, 03, 04, 06; 05 last.
 
 ## Lead rulings on the four design questions (2026-12-23, second set)
@@ -176,9 +176,8 @@ independently reviewed, before any code.
    - A refit whose fit is None refuses; the store keeps the database symbol beside any `~k` segment name.
    - The test date is at least six sessions after the last scored signal; a delisting sensitivity is reported
      beside the certified statistic, which is not changed.
-6. Nothing lands or is applied before the 442 read: no membership or feature build, no migration, no edit in any
-   import closure of the 442 path (188-05 `snapshot.py` included). A new membership build would add panel columns
-   to the 442 book. Branch work is fine.
+6. Rules A and B of `todos/PRIORITIES.md` apply (2027-01-01, lead; 442 is parked). A new membership build still adds panel
+   columns to any book pinned on the panel.
 
 ## Lead ruling on late rows in the held book (2026-12-23)
 
@@ -191,4 +190,4 @@ late count is reported, so an outage is visible and does not read as a flat book
 These replace "in-sample band" and "coverage band" wherever this phase's plans use them.
 
 - Coverage floors are one per input, over members past warm-up, as APR keys fixed from row counts before the first capture.
-- A full 1d feature rerun comes after the 442 read and before the first forward capture (188-07, "First task").
+- A full 1d feature rerun comes before the first forward capture (188-07, "First task").

@@ -72,7 +72,7 @@ Settled by the owner 2026-12-26 (`STATE.md`, "Owner rulings 2026-12-26"):
       remove=dekete it  - it needs to earn its value". The condition is met (lead). No sound recorded result shows value, no
       book or model reads them, and the runner refuses them. This does not show that a stock's trend predicts nothing.
 
-After the 442 read, with the first batch that moves code keys:
+With the first batch that moves code keys (rule A):
 
 - [ ] Move `regime_coverage_auditor` from `regime` and `FAMILY_TREND` to `regime_volatility`, before the column drop.
 - [ ] Drop `feature_vectors.regime`, `hmm_prob_trending_up`, `hmm_prob_ranging`, `hmm_prob_trending_down`,

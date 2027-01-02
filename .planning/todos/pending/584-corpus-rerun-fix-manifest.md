@@ -110,8 +110,7 @@ and pin tables: `git show 940b5d2fa:.planning/todos/pending/584-corpus-rerun-fix
 
 ## From 596: the Alpaca 5m load ledger claims coverage nobody asked for
 
-Gate: after the 442 read and its segment replay, and before the intraday rerun (lead ruling 2026-12-31; it used to wait for the
-run). The reader switch and the `LOAD_COVERAGE_*` deletion happen together. It feeds `verdict_gate`, which sits on the corpus path. The truthful ledger is on main (migration 581, view
+Gate: rule B, before the intraday rerun (lead ruling 2026-12-31). The reader switch and the `LOAD_COVERAGE_*` deletion happen together. It feeds `verdict_gate`, which sits on the corpus path. The truthful ledger is on main (migration 581, view
 `ohlcv_ask_current`, read by `services/corpus_rerun_data_gate.py`) and the re-ask of all 1,529 names is recorded as
 complete (21,439 complete asks). Canonical 5m is Massive to 2026-11-16, so only Alpaca-era sessions after it are
 affected.

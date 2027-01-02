@@ -55,7 +55,9 @@ Paper: `logs/lead/hq-0101/next/fill-page.md` (formula, made-up draws, spread and
 - [ ] (d2) Only if (d1) is under 2.0: the 14:30 signal against the closing one, then one counted look at what the night pays.
 - [ ] The ten held tape days are released when a checked fill extract exists or the lead rules (d1) out.
 
-## (b) The daily blend's fill time, one look, only if 442 is selected
+## (b) Closed until the next daily book: its fill time, one look
+
+442 is parked (2027-01-01, lead), so nothing here is open; reopen for the next daily book that is selected.
 
 Owner, 2026-12-31 (typed in the chief window, relayed by the lead; exact words): "we should run tests to determine
 optimalbentry exit timing strategies? or use trendcanalyisi to make it flexible".
@@ -65,13 +67,13 @@ difference between the blend filled by a timing rule and the same blend filled a
 The menu is fixed: the window plus four fixed times and two trend rules (lead ruling 2026-12-31: both trend rules stay). The rule is
 chosen inside each training window, so it is one look. Results by rule are not shown unless declared as looks.
 
-- [ ] A second review before any build, with the blend's real turnover and weight concentration in hand.
-- [ ] A sourced size for the timing gain, so that power at half the effect can be stated. None was found.
-- [ ] Build: a price table of half-hour averages (new table and writer; the window price files stay untouched until 442 is read),
+- A second review before any build, with the blend's real turnover and weight concentration in hand.
+- A sourced size for the timing gain, so that power at half the effect can be stated. None was found.
+- Build: a price table of half-hour averages (new table and writer; the window price files stay untouched),
       a null battery that reruns the whole choice on every path and checks the false-pass rate near the real bar, and a runner
       read of the statistic from the stored weights. Confirm that the StepM records cover the series at the head used.
-- [ ] The 95% coverage floor for thin names is checked by a coverage report, then the ledger entry is filed, then one run.
-- [ ] Adoption only if selected and the gross gain less the added spread and impact is above zero. It is a new book version; the
+- The 95% coverage floor for thin names is checked by a coverage report, then the ledger entry is filed, then one run.
+- Adoption only if selected and the gross gain less the added spread and impact is above zero. It is a new book version; the
       frozen blend keeps its window until then.
 
 It stops if 442 is not selected, if (a) shows too little volume in the late half hours, if the null battery passes too often, or

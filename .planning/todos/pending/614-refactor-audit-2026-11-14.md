@@ -6,7 +6,7 @@ filed: 2026-11-14
 source: lead audit 2026-11-14 (read-only worker, claims 1 and 2 re-verified at source by the lead), executed under the owner's standing licence to rewrite
 ---
 
-# The one batch of key-moving code edits after the 442 read
+# The one batch of key-moving code edits
 
 Absorbs 818, 823, 344, 839, 730. Also carries ROADMAP plan 187-18 and the held slot-subset branch.
 
@@ -15,8 +15,7 @@ time, and the known silent-wrong-answer and naming faults are fixed.
 
 Order and gates:
 
-- Lands after the 442 read and its segment replay (the landing window rule in `PRIORITIES.md`), and never while a
-  fingerprinted or resumable run imports a touched module.
+- Lands under rules A and B (`PRIORITIES.md`).
 - Each landing gets `/simplify`, review and the SOP gates. Research and statistics edits pass `tools/gate.py`. One ledger
   entry for the batch.
 - Feature-layer edits go with [844](844-post-442-feature-layer-batch.md).
@@ -139,7 +138,7 @@ Old text: `git show fe1ec86f3:.planning/todos/deferred/823-rename-vintage-to-sea
 its own calendar (`_NYSE_CAL`, `pandas_market_calendars` `.schedule()`), while `_slots_nyse_daily` uses
 `MarketCalendar`. The two definitions of trading days can disagree with nothing to sync them.
 
-- [ ] After the 442 read, with no corpus run live (`src/core` is in counted closures): add a `MarketCalendar` accessor for
+- [ ] With no corpus run live (`src/core` is in counted closures): add a `MarketCalendar` accessor for
       a day's (market_open, market_close), point `_slots_nyse` at it keeping its half-day detection, remove `_NYSE_CAL`
       (leave `_FUTURES_CAL_CACHE`), and prove identical slots.
 
@@ -148,14 +147,20 @@ Old text:
 
 ## From 839: overlap-corrected Sharpe and the power bar
 
-Both are true in code and neither moves the 442 run or selection. The code edits move pinned keys, so they wait for the
-442 read. The date-planning boxes of 839 are in
+Both are true in code and neither moves the 442 run or selection. The code edits move pinned keys (rule A). The date-planning boxes of 839 are in
 [745](745-phase-188-minimum-slice-sealed-shadow-ahead-of-the-selection-set.md).
 
-- [ ] After the read: overlap-correct the reported Sharpe.
-- [ ] After the read, by ledger entry: the power gate tests at 0.05/30 (about z 2.94) while selection is near z 4.
+- [ ] Overlap-correct the reported Sharpe.
+- [ ] By ledger entry: the power gate tests at 0.05/30 (about z 2.94) while selection is near z 4.
 
 Old text: `git show fe1ec86f3:.planning/todos/pending/839-sharpe-ignores-hold-overlap-and-power-bar-is-not-the-selection-bar.md`.
+
+## Remove legacy_cards as one piece (2027-01-01, lead; rule A)
+
+- [ ] `legacy_cards.py`, `ledger.import_legacy_card`, `scripts/research/import_legacy_cards.py`, their tests, and the
+      `legacy_verdict` branches in `render_research_ledger.py` and `research_stage.py`. `research_run` has no `legacy_verdict`
+      row. Keep the 27 cards in `docs/research/summary-cards/` and the frozen captures. If anything reads those rows, stop and
+      tell the lead.
 
 ## From 730: a repeated `--symbols` flag keeps only the last
 

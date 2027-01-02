@@ -44,12 +44,12 @@ active now (owner 2026-12-23); the capital part waits for a confirmed book.
 ### Phase 193: Regime layer and recipes
 
 **Goal:** every sector, industry and group has a dated regime reading that a recipe can recompute, and every registered feature,
-signal and regime has a recipe a test can recompute. Depends on the 442 read. Todos 858 and 865; not planned yet.
+signal and regime has a recipe a test can recompute. Rules A and B (`todos/PRIORITIES.md`). Todos 858 and 865; not planned yet.
 
 ### Phase 194: One data rebuild
 
-**Goal:** one rebuild after which dividends, identity, universe, flags and features agree. Its event stage (todo 846) starts first,
-after the 442 read and its replay, and comes before the next book's counted run; the rebuild stage depends on phase 193's code.
+**Goal:** one rebuild after which dividends, identity, universe, flags and features agree. Its event stage (todo 846) starts first
+(rule B) and comes before the next book's counted run; the rebuild stage depends on phase 193's code.
 Todos 846, 851, 837, 864, 844 and 614; not planned yet.
 
 ### Phase 195: Intraday answer

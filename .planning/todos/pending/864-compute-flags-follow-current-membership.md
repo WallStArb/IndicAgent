@@ -23,7 +23,7 @@ EST) "yes to both" to "Activate only the members with 5-minute data, about 3,000
 
 ## Order and gates
 
-- A flag change is a canonical write: after the 442 read and its segment replay, then after the membership build.
+- A flag change is a canonical write: rule B (`PRIORITIES.md`), after the membership build.
 - Canonical 5m of the new tier names comes first
   ([650](650-forward-feed-covers-a-quarter-of-the-stage-2-members.md), "5m and names that stopped trading").
 - T6 of [the sequence](../../../docs/plans/2026-12-05-path-to-first-frozen-book.md). No flag has been applied (1,529
@@ -36,11 +36,10 @@ EST) "yes to both" to "Activate only the members with 5-minute data, about 3,000
       coverage and classification audits, the split auditor, the tag calibrator, and `_DAILY_UNSEEN_SQL` in
       `research/snapshot.py` (the frozen daily residual universe, so a change there is disclosed).
 - [ ] First 1d flags from the newest built month, 2026-10-30, with the Yahoo dividend timer stopped or pinned first: it
-      writes for every active name and the 442 panel reads its rows. The 2026-11-30 month-end cannot be built before the
-      442 read, so use `--accept-month 2026-10-30` or wait for the build.
-- [ ] After the 442 read: November and December membership builds, then the flags again. Before the read a November row
-      makes 442's S0 refuse, because a new member has no 1d feature batch.
-- [ ] (785) The 1d catch-up covers the inactive tier names. Their 1d-reading features are rebuilt after the 442 read.
+      writes for every active name and the 442 panel reads its rows. Until the 2026-11-30 month-end is
+      built, use `--accept-month 2026-10-30`.
+- [ ] November and December membership builds, then the flags again.
+- [ ] (785) The 1d catch-up covers the inactive tier names. Their 1d-reading features are rebuilt under rule B.
 - [ ] One opus review of the flag writer and the landing window before the first `--apply` (the landing re-review was
       sonnet, lead 2026-12-25). Activation widens the nightly 1d derivation and the dividend writer.
 

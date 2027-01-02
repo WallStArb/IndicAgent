@@ -1,7 +1,7 @@
 ---
 objective: O1
 claimable: false
-gate: "the daily book first (todo 442 read, then todo 847 run or closed), and the owner's yes or no on the slot-subset pass rule, asked after the 442 read"
+gate: "the daily book first (todo 847 run or closed), then the owner's yes or no on the slot-subset pass rule"
 priority: P2
 filed: 2026-09-29
 source: family 1 iterations 1-3 (2026-09-29): exploration outside the runner
@@ -25,9 +25,8 @@ Cost is a promotion gate, not a discovery gate (E18). Measured cost: `docs/resea
 ## Order and gates
 
 1. The daily book first (owner 2026-12-24: a daily book before any intraday work).
-2. The owner's answer on the pass rule below, before any slot-subset battery runs. Held until the 442 read.
-3. The code lands in the batch of [614](../pending/614-refactor-audit-2026-11-14.md), after the 442 read and its replay, never
-   between Part C and the read, and before the intraday measure (the 824 part moves `ic_measure` keys).
+2. The owner's answer on the pass rule below, before any slot-subset battery runs, asked once 847 has run or closed.
+3. The code lands in the batch of [614](../pending/614-refactor-audit-2026-11-14.md), under rules A and B, before the intraday measure (the 824 part moves `ic_measure` keys).
 4. Then the counted runs. The owner's hold of 2026-12-22 on charged attempts stands.
 
 ## The owner's question (loosens a pass rule; no owner yes, no ledger entry)

@@ -21,7 +21,7 @@ and disk stays free.
 
 ## Order and gates
 
-- Code, keys and tables in a pinned or fingerprinted closure wait for the 442 read (and E17 and Part C).
+- Code, keys and tables in a pinned or fingerprinted closure follow rule A (`PRIORITIES.md`).
 - Guards: never a live or locked worktree, a dirty or unmerged one without a ruling, a running job's inputs (E17
   worktree and logs, the tape pull and its worktree and data), frozen captures, or anything a ledger entry cites.
 - The housekeeping words do not cover data. A claim on this todo does not cover the database space items, the lineage
@@ -45,7 +45,7 @@ tested. Each landing passes the Done-Coding SOP and the branch is deleted after 
 | `wip/841-otel` (4bafaef4f local; origin 7e8395ab5) | loud collector failure | 841 |
 | `wip/059cd5-650-reselect` (85d621a9c, keep ref, this host) | split re-select, migration 715 | 650, after the replay |
 | fbc5eca2c | dead code, part two | 844's rebuild batch |
-| `wip/166a8e-846-t7` (0d552c9bb) | done; the worktree stays until the 442 read | delete after the read |
+| `wip/166a8e-846-t7` (0d552c9bb) | done | delete by the box below |
 | a held local branch | named in the private runbook | 833 |
 | 9185d87c6 | slot subsets and the tie-break fix | 614's batch; 457 then only runs |
 | 2dedfafc0, c80e23ddd | dividend step 6 and scoring | 846 |
@@ -58,7 +58,7 @@ tested. Each landing passes the Done-Coding SOP and the branch is deleted after 
 - [ ] fbc5eca2c, part two: `load_scrub_params` and `open_batch_sync`/`close_batch_sync` (feature rebuild closure). Part
       one is on main.
 - [ ] a3562b395: land or drop when phase 184 is scheduled.
-- [ ] After the 442 read: delete the `wip/166a8e-846-t7` worktree and branch. Ledger 25c cites the branch and
+- [ ] Delete the `wip/166a8e-846-t7` worktree and branch by the usual test (2027-01-01, lead). Ledger 25c cites the branch and
       0d552c9bb, so keep a ref to the tip. The withdrawn list of ledger 25c is
       `docs/research/dividend-withdrawn-events-2026-12-25.csv`.
 - [ ] Todo 833: see the private runbook.
@@ -121,12 +121,12 @@ Not housekeeping, kept as a pointer: regime-conditional and incremental IC
       closure
       of any pinned run first.
 
-Status: the frozen lists are empty and their machinery is deleted; both tables are in `_KEEP_TABLES`. 676 applies after
-the 442 read (lead ruling; its earlier holds are met or lapsed, and the 34 keys were still in `config_state` at
+Status: the frozen lists are empty and their machinery is deleted; both tables are in `_KEEP_TABLES`. 676 applies under
+rules A and B (lead ruling; its earlier holds are met or lapsed, and the 34 keys were still in `config_state` at
 2026-12-24). Migration 320 seeded the 789 key; the fallback is still at
 `src/intelligence/regime_signals/commodity_momentum_ts.py:115`, a module 858 deletes.
 
-- [ ] (813) Record every APR value a counted run reads: apply 691 (3 keys) after the 442 read; check the
+- [ ] (813) Record every APR value a counted run reads: apply 691 (3 keys, rule B); check the
       `apr_guarded_keys` test list at apply
       (`git show 204020db2:.planning/todos/pending/813-record-every-apr-value-a-counted-run-reads.md`).
 - [ ] (531) Glossary entries or a rename for `integrity_monitor`, `dlq_events` and `instrument_metadata`; verify then
@@ -162,7 +162,7 @@ The platform document and the first areas are done. Open:
       `.planning/research/` with one disposition each (keep, merge, stub, delete), merge area by area, one commit each.
       `tests/unit/test_planning_one_home.py` `HELD` lists what remains (`archive_not_prereg`, 37 on main); it only
       goes down.
-- [ ] After the 442 read, stub the run documents: 12-06 442 task 5 drafts, combined-feature plan, segment disclosure
+- [ ] Stub the run documents: 12-06 442 task 5 drafts, combined-feature plan, segment disclosure
       design and plan, and 12-07 442 plan 2. The 12-06 preregistration stays.
 - [ ] 11-15 membership amendment and the `CLAUDE.md` Alpaca lines: proposals for the lead and owner.
 - [ ] The `concept_registry` rows that name 11 doc paths not on main:
@@ -185,7 +185,7 @@ to be compressed (owner 2026-11-28); the timing, after the intraday stages, is p
 - [ ] After the wide tape pull is verified ([830](830-tape-outputs-integrity-pass-before-the-archive-plan-ends.md)):
       delete the superseded narrow tapes (41 GB), only with the owner's confirmation and proof that
       the wide copy covers them.
-- [ ] After the 442 read: its rerun logs and masks (about 4 GB).
+- [ ] 442's rerun logs and masks (about 4 GB).
 
 ## From 733: store Massive load lineage once per file
 
@@ -264,7 +264,7 @@ session (about 22 percent, tool and skill listings) is the owner's settings to c
       the next corpus run.
 
 Old text: `git show 138153a43:.planning/todos/pending/685-harness-signals-logger-and-the-lead-retro.md`.
-- [ ] One host guard, after the 442 read (lead 2027-01-01): a single owner of DIMM temperature and memory for every heavy job, with an
+- [ ] One host guard (lead 2027-01-01): a single owner of DIMM temperature and memory for every heavy job, with an
       order of priority, built by extending `scripts/ops/guarded_run_common.sh`. It lands only as the change that removes the ad-hoc pause
       scripts (the 442 pause guard, the tape runners) and brings `tools/run_suite.sh` under it. Reason: jobs that each resume at the same
       temperature start together and trip the pause again.
