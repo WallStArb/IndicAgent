@@ -58,7 +58,7 @@ from typing import Any
 import structlog
 
 from services import feed_load
-from services.bar_hold import REASON_IDENTITY_DOUBT
+from services.bar_hold import REASON_IDENTITY_DOUBT, REASON_SPLIT_DOUBT
 from src.config.apr_read import read_apr_value
 from src.intelligence.bars.archive_end import resolve_archive_end
 from src.intelligence.bars.selection import (
@@ -193,6 +193,12 @@ _POLICY_SQL = (
 )
 
 _DOUBTED_SQL = "SELECT EXISTS (SELECT 1 FROM bar_hold_current WHERE symbol = %s AND reason = %s)"
+# A listed split with no row steps every intraday series; the 5m hold stands for them all. The 1d
+# split hold is the daily stage's own and does not stop selection here.
+_SPLIT_HELD_SQL = (
+    "SELECT EXISTS (SELECT 1 FROM bar_hold_current "
+    "WHERE symbol = %s AND reason = %s AND timeframe = '5m')"
+)
 
 _READ_CANONICAL_SQL = (
     'SELECT "timestamp", open, high, low, close, volume, vendor, kind FROM market_data_ohlcv '
@@ -301,6 +307,11 @@ def is_identity_doubted(cur: Any, symbol: str) -> bool:
     return bool(cur.fetchone()[0])
 
 
+def is_split_held(cur: Any, symbol: str) -> bool:
+    cur.execute(_SPLIT_HELD_SQL, (symbol, REASON_SPLIT_DOUBT))
+    return bool(cur.fetchone()[0])
+
+
 def _canonical_row(c: Candidate) -> tuple:
     return (
         c.timestamp,
@@ -376,6 +387,11 @@ def select_and_write(
             if not ruling and is_identity_doubted(cur, symbol):
                 n_held += 1
                 logger.warning("bar_selection.identity_held", symbol=symbol, timeframe=timeframe)
+                continue
+            # no ruling passes: only a release does (scripts/ops/bars/ops_split_hold.py)
+            if is_split_held(cur, symbol):
+                n_held += 1
+                logger.warning("bar_selection.split_held", symbol=symbol, timeframe=timeframe)
                 continue
             outcome, held_days = read_selection(
                 cur,

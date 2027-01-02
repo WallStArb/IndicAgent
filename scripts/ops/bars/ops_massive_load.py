@@ -265,10 +265,13 @@ def read_active_symbols(cur: Any) -> list[str]:
     return [row[0] for row in cur.fetchall()]
 
 
-def read_doubted(cur: Any) -> set[str]:
-    """The names held for identity doubt on any timeframe, as selection judges them."""
+def read_doubted(cur: Any, timeframe: str) -> set[str]:
+    """The names selection writes nothing for: identity doubt on any timeframe, and for 5m a
+    split hold."""
     cur.execute(
-        "SELECT DISTINCT symbol FROM bar_hold_current WHERE reason = %s", ("identity_doubt",)
+        "SELECT DISTINCT symbol FROM bar_hold_current WHERE reason = %s "
+        "OR (reason = %s AND timeframe = '5m' AND %s = '5m')",
+        ("identity_doubt", "split_doubt", timeframe),
     )
     return {row[0] for row in cur.fetchall()}
 
@@ -712,7 +715,7 @@ def _load_years(args: argparse.Namespace) -> int:
             spans = read_spans(cur)
             active = read_active_symbols(cur)
             every = read_all_symbols(cur) if args.all_tickers else []
-            doubted = read_doubted(cur)
+            doubted = read_doubted(cur, args.timeframe)
             outside, what = [], "tier_5m row"
             if listed and raw_only:
                 outside, what = unplaced(spans, listed), "Massive span"
