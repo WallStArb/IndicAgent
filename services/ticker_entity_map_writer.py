@@ -78,7 +78,12 @@ may overlap and the closed list's candidates must not move. The way back is ``--
 when loads cite any row of the span unless ``--accept-loaded-rows`` (``--valid-to open`` takes the same flag
 for a rename that has loaded). Rehearsal unless ``--apply``; the output is the row.
 
-``--open-span ... --valid-to D`` writes a closed span, D the first day not the name's. The listing
+``--open-span ... --valid-to D`` writes a closed span, D the first day not the name's; a
+delisted record's ``delisted_utc`` date is that day (checked 2027-01-01: of 174 sampled common
+stocks and ADRs that traded around it, all 174 last traded the session before, none on it, for
+both stamp forms, 04:00/05:00Z and 00:00Z). The output lists the captures from D on that still
+list the security (``listed_after``: a move to another venue or a rename, so read it before
+--apply) and the record's date (``listed_end``). The listing
 is the newest delisted list's record ending the ticker on D, which proves the end; else a later
 record or a capture taken inside the span, with ``--end-proof TEXT``. A record ending inside the
 span refuses. A name holding no identifier takes the listing's, on ``--identity-proof``.
@@ -2223,6 +2228,17 @@ SELECT r.reference_raw_id::text AS id, listed->>'composite_figi' AS composite_fi
  ORDER BY r.served_at DESC
  LIMIT 1
 """
+# captures from a closed span's end on that list its security: a span that should have gone on
+_LISTED_AFTER_SQL = """
+SELECT listed->>'ticker' AS ticker, min((r.served_at AT TIME ZONE 'UTC')::date) AS first_capture
+  FROM reference_raw r
+  CROSS JOIN LATERAL jsonb_array_elements(r.body->'results') AS listed
+ WHERE r.vendor = 'massive' AND r.endpoint = 'tickers_active'
+   AND (r.served_at AT TIME ZONE 'UTC')::date >= $1
+   AND (listed->>'composite_figi' = $2 OR listed->>'share_class_figi' = $3
+        OR (listed->>'ticker' = $4 AND lpad(listed->>'cik', 10, '0') = lpad($5, 10, '0')))
+ GROUP BY 1 ORDER BY 2, 1
+"""
 _FIGI_ELSEWHERE_SQL = """
 SELECT DISTINCT symbol FROM security_identifier_current
  WHERE symbol <> $1 AND ((scheme = 'composite_figi' AND value = $2)
@@ -2471,7 +2487,26 @@ async def open_span_in_transaction(
             f"{symbol} {ticker} from {valid_from} overlaps a live span or identifier: "
             f"{error.detail}"
         ) from error
+    closed: dict[str, Any] = {}
+    if valid_to is not None:
+        after = await conn.fetch(
+            _LISTED_AFTER_SQL,
+            valid_to,
+            listed["composite_figi"],
+            listed["share_class_figi"],
+            ticker,
+            listed["cik"],
+        )
+        ended = listed.get("delisted_utc")
+        closed = {
+            "listed_end": ended.astimezone(UTC).date().isoformat() if ended else None,
+            "listed_after": [
+                {"ticker": r["ticker"], "first_capture": r["first_capture"].isoformat()}
+                for r in after
+            ],
+        }
     return {
+        **closed,
         "symbol": symbol,
         "ticker": ticker,
         "valid_from": valid_from.isoformat(),
