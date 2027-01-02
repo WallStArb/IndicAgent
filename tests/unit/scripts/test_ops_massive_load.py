@@ -620,14 +620,27 @@ def test_a_raw_only_load_refuses_a_name_the_map_does_not_place(monkeypatch, tmp_
 @pytest.mark.parametrize(
     "extra",
     [
-        ["--timeframe", "1d", "--symbols-file", "names.txt"],
+        ["--timeframe", "1d"],
+        ["--timeframe", "1d", "--all-tickers"],
         ["--timeframe", "5m"],
         ["--timeframe", "5m", "--symbols-file", "names.txt", "--identity-file", "check.json"],
     ],
 )
-def test_raw_only_is_5m_with_a_symbols_file_and_records_no_month(extra):
+def test_raw_only_takes_a_symbols_file_and_records_no_month(extra):
     with pytest.raises(SystemExit):
         loader.main(["--years", "2010", "--raw-only", *extra])
+
+
+@pytest.mark.parametrize("timeframe", ["1d", "5m"])
+def test_a_raw_only_load_of_either_timeframe_refuses_an_unplaced_name(
+    monkeypatch, tmp_path, capsys, timeframe
+):
+    names = tmp_path / "names.txt"
+    names.write_text("DEAD\n")
+    argv = ["--timeframe", timeframe, "--years", "2010", "--apply", "--raw-only"]
+    argv += ["--symbols-file", str(names)]
+    assert _run_loader(monkeypatch, tmp_path, argv, _FakeCursor()) == 2
+    assert "1 listed symbols have no Massive span: ['DEAD']" in capsys.readouterr().out
 
 
 def test_a_symbols_file_restricts_the_spans(monkeypatch, tmp_path, capsys):

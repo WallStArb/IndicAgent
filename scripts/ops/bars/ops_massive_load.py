@@ -45,8 +45,8 @@ Every instrument with a Massive span is mapped otherwise, so a 5m ``--apply`` re
 and every listed symbol must hold a ``tier_5m`` row in ``universe_membership`` (5m is the
 liquidity tier, its own gate; design note 2026-12-03, the tier load of the names with no 5m).
 
-``--raw-only`` (5m) writes ``ohlcv_raw`` and selects nothing, for names whose raw is read through
-the selection rules but whose canonical 5m is not wanted yet (the session window price, todo 442;
+``--raw-only`` writes ``ohlcv_raw`` and selects nothing, for names whose raw is read through
+the selection rules but whose canonical is not wanted yet (the session window price, todo 442;
 owner 2026-12-26, load all names). Any name the map places may be listed.
 
 ``--identity-file PATH`` (today's ``identity_check.json``) makes the load count: on exit 0 one
@@ -712,11 +712,10 @@ def _load_years(args: argparse.Namespace) -> int:
             every = read_all_symbols(cur) if args.all_tickers else []
             doubted = read_doubted(cur)
             outside, what = [], "tier_5m row"
-            if listed and args.timeframe == "5m":
-                if raw_only:
-                    outside, what = unplaced(spans, listed), "Massive span"
-                else:
-                    outside = outside_tier(cur, listed)
+            if listed and raw_only:
+                outside, what = unplaced(spans, listed), "Massive span"
+            elif listed and args.timeframe == "5m":
+                outside = outside_tier(cur, listed)
         if outside:
             print(f"FAIL: {len(outside)} listed symbols have no {what}: {outside[:20]}")
             return 2
@@ -1212,11 +1211,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--raw-only",
         action="store_true",
-        help="5m: write ohlcv_raw and leave canonical alone; any name the map places may be listed",
+        help="write ohlcv_raw and leave canonical alone; any name the map places may be listed",
     )
     args = parser.parse_args(argv)
-    if args.raw_only and (args.timeframe != "5m" or not args.symbols_file or args.identity_file):
-        parser.error("--raw-only is 5m with --symbols-file, and records no month (--identity-file)")
+    if args.raw_only and (not args.symbols_file or args.identity_file):
+        parser.error("--raw-only needs --symbols-file, and records no month (--identity-file)")
     if args.years != sorted(args.years, reverse=True):
         parser.error("--years must be newest first")
     if args.all_tickers and args.timeframe != "1d":
