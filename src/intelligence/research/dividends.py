@@ -43,7 +43,7 @@ Unknown dividends are never zero-filled:
   the name, so anything that joins to the database by symbol must run before total_return.
 
 Distributions in kind (spin-offs, warrants; distribution_event, todo 516) are a third fact: a
-known value is a confirmed yield of its ex date, an unknown one splits the symbol there, and a
+known value is a confirmed factor of its ex date, an unknown one splits the symbol there, and a
 dividend source's event that repeats one is dropped (is_the_distribution).
 
 The grid S0 captures is its own artifact (arrays in the snapshot directory, so the snapshot
@@ -56,6 +56,7 @@ import dataclasses
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import date
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
 
@@ -84,6 +85,45 @@ def is_the_distribution(event_yield: float, value_yield: float, suspect_yield: f
         abs(event_yield - value_yield) <= SAME_EVENT_REL_TOL * value_yield
         or event_yield > suspect_yield
     )
+
+
+class Parts(NamedTuple):
+    """What a known distribution is valued from, as traded (distribution_event's columns)."""
+
+    ratio: float  # q: units of the distributed security per parent share held at T-1
+    split_factor: float  # s: parent shares at T per share at T-1, 1 without a split
+    parent_prev_close: float  # P(T-1)
+    parent_close: float  # P(T)
+    child_close: float  # C(T)
+
+
+@dataclasses.dataclass(frozen=True)
+class Distribution:
+    symbol: str
+    ex_date: date
+    parts: Parts | None  # None: the value is unknown
+
+
+def distribution_from_row(row: Mapping) -> Distribution:
+    """A distribution_event_current row (`known` is unknown_reason IS NULL)."""
+    parts = Parts(*(float(row[f]) for f in Parts._fields)) if row["known"] else None
+    return Distribution(row["symbol"], row["ex_date"], parts)
+
+
+def distribution_yields(parts: Sequence[Parts]) -> tuple[float, float]:
+    """Pure: (y, u) of the distributions of one parent on one T, with V the sum of q*C(T).
+
+    y = V / P(T-1) is the value over the prior close: what a dividend source's yield is compared
+    with. u = V / (s*P(T) + V) is the value over the holding at T, so the total-return factor
+    1 / (1 - u) makes the close-to-close return exactly (s*P(T) + V) / P(T-1) - 1. The factor on
+    y would overstate the day's move by r*y / (1 - y). The factor is fixed at the close, so an
+    open or mid-session return across T carries the distributed security at its closing value."""
+    parent = {(p.split_factor, p.parent_prev_close, p.parent_close) for p in parts}
+    if len(parent) != 1:
+        raise ValueError(f"distributions of one day disagree on the parent: {sorted(parent)}")
+    ((split, prev, close),) = parent
+    value = sum(p.ratio * p.child_close for p in parts)
+    return value / prev, value / (split * close + value)
 
 
 # The coverage sources S0 reads, in the order dividend_grid applies them (Yahoo's span first,
@@ -210,7 +250,7 @@ def dividend_grid(
     gaps: Mapping[tuple[str, str], Sequence[Span]] | None = None,
     massive_coverage: Mapping[str, Span] | None = None,
     massive_events: Sequence[MassiveYieldEvent] = (),
-    distributions: Iterable[tuple[str, date, float | None]] = (),
+    distributions: Iterable[Distribution] = (),
     suspect_yield: float | None = None,
 ) -> DividendGrid:
     """Pure: per-session dividend facts (module docstring).
@@ -224,10 +264,11 @@ def dividend_grid(
     sessions is ignored. Two events on one session share one prior close, so the drop is
     y1 + y2 and their yields add; the unconfirmed yield keeps the largest event's, not the sum.
 
-    `distributions` are distributions in kind (symbol, ex_date, value_yield or None). A known
-    value adds to the session's yield and is confirmed, so it never splits; an unknown one makes
-    the session's unconfirmed yield infinite, so the symbol splits there. A source event on the
-    session that is a known distribution (is_the_distribution) is dropped."""
+    `distributions` are distributions in kind. A known one is confirmed, so it never splits: the
+    session's yield becomes 1 - (1 - cash)(1 - u), the factor of the cash dividends times
+    1 / (1 - u) (distribution_yields). An unknown one makes the unconfirmed yield infinite, so
+    the symbol splits there. A source event on the session that is a known distribution
+    (is_the_distribution, on y) is dropped."""
     n_s, m = len(sessions), len(symbols)
     col = {s: j for j, s in enumerate(symbols)}
     gaps = gaps or {}
@@ -250,20 +291,21 @@ def dividend_grid(
             return None
         return int(np.searchsorted(sessions, ex, side="left")), col[sym]
 
-    known: dict[tuple[int, int], list[float]] = {}
+    parts_at: dict[tuple[int, int], list[Parts]] = {}
     broken: list[tuple[int, int]] = []
-    for sym, ex_date, value in distributions:
-        if (at := session_of(sym, ex_date)) is None:
+    for item in distributions:
+        if (at := session_of(item.symbol, item.ex_date)) is None:
             continue
         if suspect_yield is None:
             raise ValueError("distributions need the spec's suspect_yield")
-        if value is None:
+        if item.parts is None:
             broken.append(at)
         else:
-            known.setdefault(at, []).append(value)
+            parts_at.setdefault(at, []).append(item.parts)
+    known = {at: distribution_yields(parts) for at, parts in parts_at.items()}
 
     def repeats(at: tuple[int, int], event_yield: float) -> bool:
-        return at in known and is_the_distribution(event_yield, sum(known[at]), suspect_yield)  # type: ignore[arg-type]  # known is empty without one
+        return at in known and is_the_distribution(event_yield, known[at][0], suspect_yield)  # type: ignore[arg-type]  # known is empty without one
 
     massive_at = [
         (at, e)
@@ -292,8 +334,8 @@ def dividend_grid(
         div_yield[at] += y
         unconfirmed[at] = max(unconfirmed[at], u)
     covered |= by_massive
-    for at, values in known.items():
-        div_yield[at] += sum(values)
+    for at, (_, u) in known.items():
+        div_yield[at] = 1.0 - (1.0 - div_yield[at]) * (1.0 - u)
     for at in broken:
         unconfirmed[at] = np.inf
     return DividendGrid(symbols, div_yield, unconfirmed, covered)

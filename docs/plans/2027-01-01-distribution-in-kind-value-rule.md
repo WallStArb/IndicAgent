@@ -36,8 +36,19 @@ The value is recorded when `|r| <= 3σ`. Otherwise the return across `T` is unkn
 
 ## What is recorded, and what research reads
 
-The value recorded is the yield `y = q * C(T) / P(T-1)`, added to that session's total-return factor and exempt from
-the suspect-yield split. An unknown value breaks the parent's series at `T`, as a suspect event does.
+Corrected 2027-01-01, before any value was recorded: the first text added `y = q * C(T) / P(T-1)` to the session's
+total-return factor, which contradicts the formula above. The factor is `1 / (1 - y)`, so it overstates the day's move
+by `r * y / (1 - y)`, up to 2 points on a large spin-off. The check is unchanged.
+
+The row records `q`, `s`, `P(T-1)`, `P(T)` and `C(T)`, so every number can be rechecked. Two are derived, in
+`dividends.distribution_yields`, with `V` the sum of `q * C(T)` over the parent's distributions on `T`:
+
+- `y = V / P(T-1)`, for the check and the comparison with a dividend source's yield;
+- `u = V / (s * P(T) + V) = y / (1 + r)`, the factor's: `1 / (1 - u)` gives the close-to-close return `r` exactly.
+
+A cash dividend `d = D / P(T-1)` on the same day is grossed up as every cash dividend is, so the day's return is
+`(1 + r) / (1 - d) - 1`. An unknown value breaks the parent's series at `T`, as a suspect event does. The factor is
+fixed at the close, so an open or mid-session return across `T` carries the distributed security at its closing value.
 
 ## The same event recorded as a dividend
 

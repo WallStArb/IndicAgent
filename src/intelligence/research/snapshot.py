@@ -134,7 +134,8 @@ _MASSIVE_EVENTS_SQL = (
 # Distributions in kind (todo 516, migration 718): a known value is a yield of its ex date, an
 # unknown one breaks the series there.
 _DISTRIBUTIONS_SQL = (
-    "SELECT symbol, ex_date, value_yield FROM distribution_event_current "
+    "SELECT symbol, ex_date, unknown_reason IS NULL AS known, ratio, split_factor, "
+    "parent_prev_close, parent_close, child_close FROM distribution_event_current "
     "WHERE symbol = ANY($1) AND ex_date >= $2 AND ex_date < $3"
 )
 # The writer's dispute parameters (dividends.DisputeRule), read once per snapshot and recorded in
@@ -1469,7 +1470,7 @@ async def _build_panel(
                 for r in await pool.fetch(_DIV_EVENTS_SQL, requested, lo.date(), hi.date())
             ]
             distributions = [
-                (r["symbol"], r["ex_date"], r["value_yield"])
+                dividends_mod.distribution_from_row(r)
                 for r in await pool.fetch(_DISTRIBUTIONS_SQL, requested, lo.date(), hi.date())
             ]
         if panel_mod.SECTOR_PIT in fields:

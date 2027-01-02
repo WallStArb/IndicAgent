@@ -6,9 +6,10 @@
 -- split reader can see it (lead ruling 2027-01-01, reversing the 2026-12-23 plan of a type on
 -- corporate_action; five readers of that base table would have taken a row for a split).
 --
--- distributed is the child's symbol, or its identifier when it has none here.
--- value_yield is q * C(T) / P(T-1) (docs/plans/2027-01-01-distribution-in-kind-value-rule.md);
--- without one, unknown_reason says why and the research reader breaks the name's series there.
+-- distributed is the child's symbol, or its identifier when it has none here. The five parts value
+-- the distribution (docs/plans/2027-01-01-distribution-in-kind-value-rule.md); a row with an
+-- unknown_reason has no value (its parts, if any, are for rechecking) and the research reader
+-- breaks the name's series there.
 -- Append-only with the supersede and void shape of corporate_action.
 
 BEGIN;
@@ -22,8 +23,13 @@ CREATE TABLE IF NOT EXISTS distribution_event (
         CONSTRAINT ck_distribution_event_type
         CHECK (event_type IN ('spin_off', 'warrant', 'other_security', 'void')),
     ex_date date NOT NULL,
-    value_yield double precision
-        CONSTRAINT ck_distribution_event_yield CHECK (value_yield > 0 AND value_yield < 1),
+    -- the parts a value is derived from, as traded (dividends.distribution_yields):
+    -- y = q*C(T) / P(T-1) for the value check, u = q*C(T) / (s*P(T) + q*C(T)) for the factor
+    ratio double precision,              -- q, distributed units per parent share
+    split_factor double precision,       -- s, parent shares at T per share at T-1
+    parent_prev_close double precision,  -- P(T-1)
+    parent_close double precision,       -- P(T)
+    child_close double precision,        -- C(T)
     unknown_reason text,
     inferred_by text NOT NULL
         CONSTRAINT ck_distribution_event_inferred_by CHECK (inferred_by IN ('operator')),
@@ -32,16 +38,22 @@ CREATE TABLE IF NOT EXISTS distribution_event (
     recorded_at timestamptz NOT NULL DEFAULT now(),
     supersedes uuid REFERENCES distribution_event(distribution_id),
     CONSTRAINT ck_distribution_event_value_or_reason CHECK (
-        event_type = 'void' OR (value_yield IS NULL) <> (unknown_reason IS NULL)),
+        event_type = 'void' OR unknown_reason IS NOT NULL
+        OR num_nonnulls(ratio, split_factor, parent_prev_close, parent_close, child_close) = 5),
+    CONSTRAINT ck_distribution_event_parts_positive CHECK (
+        ratio > 0 AND ratio < 'Infinity' AND split_factor > 0 AND split_factor < 'Infinity'
+        AND parent_prev_close > 0 AND parent_prev_close < 'Infinity'
+        AND parent_close > 0 AND parent_close < 'Infinity'
+        AND child_close > 0 AND child_close < 'Infinity'),
     CONSTRAINT ck_distribution_event_void_supersedes CHECK (
         event_type <> 'void' OR supersedes IS NOT NULL)
 );
 
 COMMENT ON TABLE distribution_event IS
     'Distributions in kind (spin-offs, warrants, other securities), migration 718. Not a split: '
-    'no split reader may use it, and no stored bar is rescaled from it. value_yield is the '
-    'distributed value over the parent''s prior close; NULL has an unknown_reason and is never '
-    'zero. Permanent: corrections are new rows with supersedes; a void row retracts.';
+    'no split reader may use it, and no stored bar is rescaled from it. Valued from ratio, '
+    'split_factor and the three closes, as traded; a row with an unknown_reason has no value, '
+    'never zero. Permanent: corrections are new rows with supersedes; a void row retracts.';
 
 CREATE INDEX IF NOT EXISTS idx_distribution_event_symbol_date
     ON distribution_event (symbol, ex_date);
