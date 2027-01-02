@@ -218,3 +218,29 @@ tests:
     alert_rule_test:
       - {eval_time: 10m, alertname: MassiveFinalChainNeverRan, exp_alerts: []}
       - {eval_time: 10m, alertname: MassiveFinalChainUnverified, exp_alerts: []}
+  # SplitHold (todo 857): a run, then silence; an active name held raises until the next run reads zero
+  - interval: 1m
+    input_series:
+      - series: 'job_completed_total{job_name="split-hold", status="success"}'
+        values: '1 _x1700'
+      - series: 'bar_split_hold_names{active="true"}'
+        values: '2 _x1439 0'
+      - series: 'bar_split_hold_names{active="false"}'
+        values: '54 _x1700'
+    alert_rule_test:
+      - {eval_time: 25h, alertname: SplitHoldMissed, exp_alerts: []}
+      - eval_time: 26h30m
+        alertname: SplitHoldMissed
+        exp_alerts:
+          - exp_labels: {severity: warning, job_name: split-hold}
+            exp_annotations:
+              summary: "No split-hold completion in 26h (the 11:45 UTC run did not fire or could not report)"
+              description: "Check indicagent-split-hold.timer and journalctl -u indicagent-split-hold.service; until it runs, a newly listed split holds nothing."
+      - eval_time: 30m
+        alertname: SplitHoldActiveName
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "2 active names are on a 5m split hold"
+              description: "The bar_derivation.split_holds line in logs/split_hold.log names them. Record the split row, re-ask if needed, then scripts/ops/bars/ops_split_hold.py --release."
+      - {eval_time: 25h, alertname: SplitHoldActiveName, exp_alerts: []}

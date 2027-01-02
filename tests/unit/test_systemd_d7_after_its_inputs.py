@@ -26,6 +26,7 @@ BAR_WRITERS = (
     "indicagent-bar-derivation-daily.service",
     "indicagent-bar-derivation-grid.service",
     "indicagent-bar-derivation.service",
+    "indicagent-split-hold.service",  # writes the 5m split holds D7 reports
 )
 D7_INPUTS = (*BAR_WRITERS, "indicagent-dividend-event-writer@yahoo.service")
 # A command that writes bars: any scripts/ops/bars nightly (a vendor leaf through the load engine) or the derivation.

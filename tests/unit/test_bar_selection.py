@@ -114,6 +114,7 @@ class FakeCursor:
         self.executed: list[tuple[str, list]] = []
         self._result: list[tuple] = []
         self.doubted = False
+        self.split_held = False
 
     def __enter__(self):
         return self
@@ -124,7 +125,7 @@ class FakeCursor:
     def execute(self, sql, params=None):
         self.executed.append((sql, list(params or ())))
         if "bar_hold_current" in sql:
-            self._result = [(self.doubted,)]
+            self._result = [(self.split_held if "timeframe = '5m'" in sql else self.doubted,)]
         elif "FROM ohlcv_raw" in sql:
             self._result = [
                 (
@@ -356,7 +357,7 @@ def test_writer_locks_each_symbol_series_in_sorted_order_before_reading():
     assert sql_seq[0].startswith("SELECT pg_advisory_xact_lock")
     keys = [p[0] for s, p in conn.cur.executed if "pg_advisory_xact_lock" in s]
     assert keys == ["bar_selection|AAPL|5m", "bar_selection|SPY|5m"]
-    assert "bar_hold_current" in sql_seq[1] and "FROM ohlcv_raw" in sql_seq[2]
+    assert all("bar_hold_current" in s for s in sql_seq[1:3]) and "FROM ohlcv_raw" in sql_seq[3]
 
 
 def test_writer_counts_unselected_and_off_grid():
@@ -803,6 +804,15 @@ def test_a_series_in_identity_doubt_is_left_alone_except_by_the_ruling(ruling, n
     result = _run(conn, ruling=ruling)
     assert (result.new, result.held) == (new, held)
     assert result.unselected == 0  # so the loader's expected count must leave it out too
+
+
+@pytest.mark.parametrize("ruling", [False, True])
+def test_a_series_on_a_split_hold_is_left_alone_even_by_a_ruling(ruling):
+    conn = FakeConn([_cand("alpaca", "sip_rth")])
+    conn.cur.split_held = True
+    result = _run(conn, ruling=ruling)
+    assert (result.new, result.held) == (0, 1)
+    assert _written(conn) is None and not _retracted(conn)
 
 
 @pytest.mark.parametrize("ruling", [False, True])
