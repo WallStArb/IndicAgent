@@ -4348,3 +4348,29 @@ paper's square-root rule a $1k order would pay a fifth of that, under the break-
 What it binds. Any book drawn from these cells stays forward-only. The names were not seen, so books fixed from published work are not touched.
 
 Effect on past results: none. Evidence: `logs/lead/hq-0101/next/december-page.md`, `december-definition.md`.
+
+## 2027-01-02c: stored opens checked against official opens for a lean toward December's selected signals (disclosure; no look; no rule changed)
+
+Why. The stored open is the entry price of every daily test, and it is wrong for many NYSE names in older years. An error that leans with a signal reads
+as skill, most of all for signals that live a day or two, as those of 2027-01-02b do. That entry's payoff is corrected here: December's own counts fit
+a half-life of about 2 sessions and not the input's 0.9. The chance at our fill becomes 13 to 16%, and the reading there does not change.
+
+What was read, by scripts that print totals and never a name, a direction or a single t:
+1. Counts of NYSE and other names by dollar volume from `universe_membership` and `instruments` on 2008-06-30, 2014-06-30 and 2024-06-28.
+2. The selection file of 2026-12-16 once more, its field names once more, and the query of 2027-01-02b again (`run_id` and `spec_blob`, 62 rows). The
+   file it wrote is deleted unopened by any person.
+3. Stored inputs of all 237 swept features on 95 sessions from 2004 to 2020; day files and trade summaries of 32 tape days. Two prices for the same
+   moment; no forward return. The pulled inputs are deleted. One printed figure, "5% of the 22", is a count under the limit of four.
+
+Thresholds were written before the gaps were read: closed if the top of the 95% range is under 0.5 bp, set aside from 1.3 bp.
+
+Result. On 22 tape days from December 2009 to 2020 the gap does not lean with the 22: NYSE +0.06 bp (-0.16 to 0.28), Nasdaq -0.05 bp (-0.19 to 0.09),
+against a one-session payoff of 1.0 to 2.6 bp. That reads "closed" for gaps under 100 bp.
+
+Departure. The definition said gaps are cut at 100 bp; the code dropped them (1.5% of NYSE names on an average day, 9.4% on the worst). It was not run
+again. The reading survives if the dropped signs follow the signal at a correlation of 0.05, and not at 0.1; the names kept show at most about 0.02.
+
+Not covered. NYSE names before December 2009, where the tape does not mark opening trades; 2021 to 2025; and NYSE parts taken alone, whose tops are 0.53
+to 0.71. So about half of December's years are read. For other daily tests this is reassuring and not proof.
+
+Effect on past results: none. Evidence: `logs/lead/hq-0101/next/lean-page.md`, `open-page.md`.

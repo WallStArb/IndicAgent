@@ -58,8 +58,9 @@ features, borrow strength across stocks and time, sensible default weights. No r
       are, and end in a confirmed book about 0.1%. Not asked for.
 - [x] A forward-only book from December's 62 selected cells (ledger 2027-01-02b): the 22 that pass at five sessions or longer change within a
       day, and trading them costs more than we estimate they earn, at our fill and at the open with $25k orders. Not shown that they pay.
-- [ ] The one case left open by that page: small orders at the official open on NYSE names, where the cost by the published rule falls under the
-      break-even. Inputs and formula first, then the measured cost (todo 855).
+- [x] Small orders at the official open (2027-01-02): the books 2.24 allows earn about $5,000 to $14,000 a year before borrow on $0.6M to $1.4M;
+      larger NYSE names at $1,000 an order measure about 1.7 and are refused. Errors in the stored open do not explain the signals in the
+      years that could be checked, about half (ledger 2027-01-02c).
 - [ ] Owner decision: pause new daily price books. The steps below wait for it.
 - [ ] The best design's power study, starting with a zero-signal check at its own settings. Under 50% at the mark in force, it stops.
       It plants all seven kinds of weights at the name count of the real target: 442's study planted one kind, and the mean t at the
