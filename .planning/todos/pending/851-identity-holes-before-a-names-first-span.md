@@ -325,8 +325,15 @@ Dry run of 2027-01-01 (rolled back, `logs/lead/857-hand-0101/open-span-dry-0101.
   FTAI does. `--retract-span` refuses once the removal would move them.
 - BFLR has ended: it is refused. PSKY's own sessions before SKYD have no span.
 
-## Next: a closed span (lead ruling 2027-01-01, after this branch lands)
+## A closed span (lead ruling 2027-01-01; built, applied after landing)
 
-- [ ] `--open-span` with a required start and end, proven by the delisted list or by a dated capture taken while the
+- [x] `--open-span` with a required start and end, proven by the delisted list or by a dated capture taken while the
       name was listed, with the same conflict refusals. It covers BFLR, PSKY from 2025-08-07 to 2026-10-05 and about ten
       names of this file delisted between 10-02 and 11-09 (KVUE and ROKU among them). Loading is every name, complete.
+
+## Composite FIGI against the month-end lists (read-only count, 2027-01-01)
+
+Of 17,013 map names holding a composite FIGI with a month-end list inside a span, none contradicts the newest such list.
+40 differ from some older list: 23 under the same share class, 17 under another (XOM, BLK, APA, SIRI among them). They
+look like reorganisations, which change a FIGI by right; not proven one by one. Nothing changed (lead ruling).
+`logs/lead/857-hand-0101/composite-contradicted-0101.csv`. No action.
