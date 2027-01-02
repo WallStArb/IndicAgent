@@ -66,6 +66,38 @@ def split_dates_to_check(rows: Sequence[tuple[date, Any]]) -> list[date]:
     return sorted({day for day, _ in rows if routed is None or day > routed})
 
 
+_HOLD_DATES_SQL = (
+    "SELECT first_affected_date FROM bar_hold_current "
+    "WHERE symbol = %s AND timeframe = '5m' AND reason = %s"
+)
+
+
+def require_split_row(conn: Any, symbol: str, since: date) -> None:
+    """Without the row the re-selection keeps two scales. The row must answer the date the hold
+    names (seam-dated rows sit up to MATCH_DAYS off; a hand hold names none: any row since the
+    archive end), and the split list must show none of the name's splits still unrecorded."""
+    with conn.cursor() as cur:
+        cur.execute(_HOLD_DATES_SQL, (symbol, REASON_SPLIT_DOUBT))
+        dates = [row[0] for row in cur.fetchall()]
+    rows = [day for day, _ in split_gap.market_split_rows(conn).get(symbol, [])]
+    for named in dates:
+        if not any(
+            day >= since if named is None else abs((day - named).days) <= split_gap.MATCH_DAYS
+            for day in rows
+        ):
+            raise ValueError(
+                f"{symbol}: no recorded split row for {named or f'any date since {since}'}: "
+                "record it first, or --no-row REASON if the listing was wrong"
+            )
+    # a hand run may come before today's capture: yesterday's list is accepted
+    listed, _ = read_split_list(conn, since, max_age_days=1)
+    if any(r["symbol"] == symbol and r["status"] == split_gap.UNRECORDED for r in listed):
+        raise ValueError(
+            f"{symbol}: the split list still shows a split with no row: record it first, or "
+            "--no-row REASON if the listing was wrong"
+        )
+
+
 def read_old_scale_sessions(cur: Any, symbol: str, since: date) -> int:
     """Sessions still on the old scale: answered before the split and rescaled by no row. Served
     time is all that says so; a vendor that restated early is counted too, and asking it again
