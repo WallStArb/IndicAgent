@@ -130,3 +130,26 @@ def test_a_release_without_a_row_is_refused_unless_it_says_why(monkeypatch):
     conn = _Conn()
     _release(monkeypatch, conn, row=False, no_row="the listing was wrong")
     assert conn.events == ["release the listing was wrong", "select", "commit"]
+
+
+def test_sessions_a_route_row_rescales_are_not_old_scale():
+    """SITM: the 12-01 row rescales Alpaca up to 12-01 at selection, so only the sessions after it
+    can still be old for the 12-04 row. Asking the earlier ones again would divide them twice."""
+
+    class _Rows:
+        def __init__(self):
+            self.asked = []
+
+        def execute(self, sql, params):
+            self.asked.append(params)
+
+        def fetchall(self):
+            routed = {"unadjusted_routes": [{"vendor": "alpaca", "kind": "sip_rth"}]}
+            return [(date(2026, 12, 1), routed), (date(2026, 12, 4), {})]
+
+        def fetchone(self):
+            return (3,)
+
+    cur = _Rows()
+    assert tool.read_old_scale_sessions(cur, "SITM", date(2026, 11, 16)) == 3
+    assert cur.asked[1] == ("SITM", date(2026, 12, 2), date(2026, 12, 4), date(2026, 12, 4))

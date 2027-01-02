@@ -15,7 +15,7 @@ import argparse
 import asyncio
 import sys
 from collections.abc import Sequence
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
 import asyncpg
@@ -46,53 +46,37 @@ _SERIES_START_SQL = (
 )
 
 
-def split_dates_to_check(rows: Sequence[tuple[date, Any]]) -> list[date]:
-    """The split dates whose rows do not rescale Alpaca's old answers at selection."""
-    rescaled = {
-        day
-        for day, detail in rows
-        if any(r.get("vendor") == "alpaca" for r in (detail or {}).get("unadjusted_routes") or [])
-    }
-    return sorted({day for day, _ in rows} - rescaled)
-
-
-_HOLD_DATES_SQL = (
-    "SELECT first_affected_date FROM bar_hold_current "
-    "WHERE symbol = %s AND timeframe = '5m' AND reason = %s"
-)
-
-
-def require_split_row(conn: Any, symbol: str, since: date) -> None:
-    """Without the row the re-selection keeps two scales. The row must answer the date the hold
-    names (seam-dated rows sit up to MATCH_DAYS off; a hand hold names none: any row since the
-    archive end), and the split list must show none of the name's splits still unrecorded."""
-    with conn.cursor() as cur:
-        cur.execute(_HOLD_DATES_SQL, (symbol, REASON_SPLIT_DOUBT))
-        dates = [row[0] for row in cur.fetchall()]
-    rows = [day for day, _ in split_gap.market_split_rows(conn).get(symbol, [])]
-    for named in dates:
-        if not any(
-            day >= since if named is None else abs((day - named).days) <= split_gap.MATCH_DAYS
-            for day in rows
-        ):
-            raise ValueError(
-                f"{symbol}: no recorded split row for {named or f'any date since {since}'}: "
-                "record it first, or --no-row REASON if the listing was wrong"
+def _routed_through(rows: Sequence[tuple[date, Any]]) -> date | None:
+    """The last session a row rescales Alpaca's answers through at selection."""
+    return max(
+        (
+            day
+            for day, detail in rows
+            if any(
+                r.get("vendor") == "alpaca" for r in (detail or {}).get("unadjusted_routes") or []
             )
-    # a hand run may come before today's capture: yesterday's list is accepted
-    listed, _ = read_split_list(conn, since, max_age_days=1)
-    if any(r["symbol"] == symbol and r["status"] == split_gap.UNRECORDED for r in listed):
-        raise ValueError(
-            f"{symbol}: the split list still shows a split with no row: record it first, or "
-            "--no-row REASON if the listing was wrong"
-        )
+        ),
+        default=None,
+    )
+
+
+def split_dates_to_check(rows: Sequence[tuple[date, Any]]) -> list[date]:
+    """The split dates past what the rows themselves rescale in Alpaca's answers."""
+    routed = _routed_through(rows)
+    return sorted({day for day, _ in rows if routed is None or day > routed})
 
 
 def read_old_scale_sessions(cur: Any, symbol: str, since: date) -> int:
+    """Sessions still on the old scale: answered before the split and rescaled by no row. Served
+    time is all that says so; a vendor that restated early is counted too, and asking it again
+    is harmless."""
     cur.execute(_SPLIT_ROWS_SQL, (symbol, since))
+    rows = cur.fetchall()
+    routed = _routed_through(rows)
+    first = since if routed is None else max(since, routed + timedelta(days=1))
     worst = 0
-    for day in split_dates_to_check(cur.fetchall()):
-        cur.execute(_OLD_SCALE_SQL, (symbol, since, day, day))
+    for day in split_dates_to_check(rows):
+        cur.execute(_OLD_SCALE_SQL, (symbol, first, day, day))
         worst = max(worst, cur.fetchone()[0])
     return worst
 
