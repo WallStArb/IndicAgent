@@ -70,6 +70,9 @@ The stage records two holds of its own, unresolved_load and split_doubt, and jud
 again each run. No
 canonical_bar_lineage row is written (185-38 replaced the table with the
 lineage view and made this stage the single 1d writer).
+
+Split-holds stage. Writes only bar_hold: a 5m split_doubt hold for every name with a listed split
+and no recorded row, which selection and the grid then honour. It never releases one.
 """
 
 from __future__ import annotations
@@ -80,6 +83,7 @@ import calendar
 import csv
 import json
 import math
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -101,6 +105,7 @@ from services.bar_hold import (
     REASON_SPLIT_DOUBT,
     REASON_UNRESOLVED_LOAD,
     Hold,
+    held_for,
     identity_doubted,
     record_hold,
     release_hold,
@@ -170,7 +175,7 @@ from src.intelligence.bars.write_contract import (
     revision_flagged,
     revision_ratio,
 )
-from src.observability.metrics import counter
+from src.observability.metrics import counter, point_gauge
 from src.observability.otel import OTelInitError, init_otel_providers
 from src.observability.spans import observed_span
 
@@ -404,6 +409,12 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::uuid)
 """
 
 # --- D2 daily stage (plans 17 and 36) ----------------------------------
+
+_SPANNED_TICKERS_SQL = (
+    "SELECT DISTINCT ticker FROM ticker_event WHERE vendor = 'massive' AND retired_at IS NULL"
+)
+_ACTIVE_SYMBOLS_SQL = "SELECT symbol FROM instruments WHERE is_active"
+_SPLIT_HELD_GAUGE = point_gauge("bar_split_hold_names", "Names on an open 5m split hold")
 
 _DEFAULT_DAILY_SYMBOL_BATCH = 25
 _DAILY_WRITE_METHOD = "upsert"
@@ -1037,8 +1048,10 @@ class BarDerivation(BaseBatch):
         rewrite_digests: bool = False,
     ) -> None:
         super().__init__(db_dsn)
-        if stage not in ("grid", "daily"):
-            raise ValueError(f"unknown stage {stage!r}; 'grid' and 'daily' exist")
+        if stage not in ("grid", "daily", "split-holds"):
+            raise ValueError(f"unknown stage {stage!r}; 'grid', 'daily' and 'split-holds' exist")
+        if stage == "split-holds" and (symbols or changed_only):
+            raise ValueError("--stage split-holds judges the whole split list")
         self._stage = stage
         self._symbols = symbols
         self._changed_only = changed_only
@@ -1078,7 +1091,57 @@ class BarDerivation(BaseBatch):
             return await self._execute_rewrite_digests(pool)
         if self._stage == "daily":
             return await self._execute_daily(pool)
+        if self._stage == "split-holds":
+            return await self._execute_split_holds(pool)
         return await self._execute_grid(pool)
+
+    async def _execute_split_holds(self, pool: asyncpg.Pool) -> dict[str, int]:
+        """Hold the 5m of every name with a listed split and no row; never release (that is a
+        hand command, scripts/ops/bars/ops_split_hold.py). An unusable capture fails the run."""
+        async with pool.acquire() as conn:
+            apr = await load_apr_dict_async(conn, ["infra.massive_reference.%"])
+            max_age = massive_identity.max_capture_age_days(apr)
+
+            def read() -> tuple[list[dict], list[Mapping]]:
+                with psycopg.connect(self._db_dsn, autocommit=True) as sync:
+                    return read_split_list(sync, resolve_archive_end(), max_age)
+
+            rows, unmapped = await asyncio.to_thread(read)
+            spanned = {r["ticker"] for r in await conn.fetch(_SPANNED_TICKERS_SQL)}
+            found = judge_split_list(rows, unmapped, spanned=spanned)
+            new: list[str] = []
+            if self._apply:
+                for symbol, day in sorted(found.hold.items()):
+                    if await record_hold(
+                        conn,
+                        symbol=symbol,
+                        timeframe="5m",
+                        reason=REASON_SPLIT_DOUBT,
+                        detail={"cause": f"listed split {day}, no row"},
+                        recorded_by=_JOB,
+                        first_affected_date=day,
+                    ):
+                        new.append(symbol)
+            held = held_for(await read_held(conn, "5m"), REASON_SPLIT_DOUBT)
+            if not self._apply:
+                held |= set(found.hold)
+            active = {r["symbol"] for r in await conn.fetch(_ACTIVE_SYMBOLS_SQL)}
+        # the one alert: everything held, active names first, and what is listed but not held
+        names = order_held(held, active=active)
+        _SPLIT_HELD_GAUGE.set(len(held & active), {"active": "true"})
+        _SPLIT_HELD_GAUGE.set(len(held - active), {"active": "false"})
+        report = self.logger.error if held & active else self.logger.info
+        report(
+            "bar_derivation.split_holds",
+            held=names,
+            n_active=len(held & active),
+            new=sorted(new),
+            misdated=found.misdated,
+            duplicate=found.duplicate,
+            pre_span=found.pre_span,
+            unmapped=found.unmapped,
+        )
+        return {"held": len(held), "new": len(new)}
 
     async def _execute_grid(self, pool: asyncpg.Pool) -> dict[str, int]:
         async with pool.acquire() as conn:
@@ -1124,9 +1187,12 @@ class BarDerivation(BaseBatch):
                 for k, v in apr.items()
                 if k.startswith(("infra.bar_derivation.", "threshold.bar_integrity."))
             }
-            # A 5m name in identity doubt may hold another security's rows: derive nothing from
-            # them. Other 5m holds (slot_coverage_gap) do not stop the grid.
-            doubted = identity_doubted(await read_held(conn, "5m"))
+            # A 5m name in identity doubt may hold another security's rows, and one on a split
+            # hold two price scales: derive nothing from them. Other 5m holds
+            # (slot_coverage_gap) do not stop the grid.
+            holds_5m = await read_held(conn, "5m")
+            doubted = identity_doubted(holds_5m)
+            split_held = held_for(holds_5m, REASON_SPLIT_DOUBT)
             unvouched = await _unvouched_5m(conn, resolve_archive_end())
             batch_id: str | None = None
             if self._apply:
@@ -1151,15 +1217,19 @@ class BarDerivation(BaseBatch):
                     ):
                         chunk = targets[offset : offset + symbol_batch]
                         for symbol in chunk:
-                            if symbol in doubted or symbol in unvouched:
+                            if symbol in doubted or symbol in split_held or symbol in unvouched:
                                 self.logger.warning(
                                     "bar_derivation.grid_held",
                                     symbol=symbol,
                                     cause=(
                                         "identity doubt"
                                         if symbol in doubted
-                                        else f"Massive 5m from {min(unvouched[symbol])} in no "
-                                        "recorded, identity-checked load"
+                                        else (
+                                            "split with no row"
+                                            if symbol in split_held
+                                            else f"Massive 5m from {min(unvouched[symbol])} in no "
+                                            "recorded, identity-checked load"
+                                        )
                                     ),
                                 )
                                 totals["held"] += 1
@@ -2182,24 +2252,69 @@ class SplitDoubts(NamedTuple):
     unsettled: Mapping[str, str] | None
 
 
+def read_split_list(
+    conn: psycopg.Connection, archive_end: date, max_age_days: int
+) -> tuple[list[dict], list[Mapping]]:
+    """The newest splits capture against the recorded rows: (gap rows, splits no span covers).
+    A missing, broken or old capture raises."""
+    root = massive_download.REPO_ROOT / "data" / "massive" / "reference"
+    today = datetime.now(UTC).date()
+    capture = massive_reference.newest_list_capture(root, "splits")
+    if (age := (today - capture.fetched_on).days) > max_age_days:
+        raise massive_reference.CaptureError(
+            f"splits capture {capture.name} is {age} days old (limit {max_age_days})"
+        )
+    splits = split_gap.captured_splits(root, archive_end)
+    return split_gap.gap_against_database(conn, splits, today)
+
+
+class SplitList(NamedTuple):
+    """What the split-holds stage does with the list: ``hold`` ({symbol: first unrecorded execution
+    date}) and the counts of what it only reports."""
+
+    hold: Mapping[str, date]
+    misdated: int
+    duplicate: int
+    pre_span: int
+    unmapped: int
+
+
+def judge_split_list(rows: list[dict], unmapped: list[Mapping], *, spanned: set[str]) -> SplitList:
+    """Only an unrecorded split holds: misdated rows are the Alpaca seam's on purpose, and
+    duplicates are the daily stage's. A split no span covers is ``pre_span`` when its ticker has a
+    later span, else ``unmapped``."""
+    hold: dict[str, date] = {}
+    for row in rows:
+        if row["status"] != split_gap.UNRECORDED:
+            continue
+        day = date.fromisoformat(str(row["execution_date"]))
+        hold[row["symbol"]] = min(day, hold.get(row["symbol"], day))
+    statuses = Counter(row["status"] for row in rows)
+    pre_span = sum(split["ticker"] in spanned for split in unmapped)
+    return SplitList(
+        hold,
+        statuses[split_gap.MISDATED],
+        statuses[split_gap.DUPLICATE],
+        pre_span,
+        len(unmapped) - pre_span,
+    )
+
+
+def order_held(held: set[str], *, active: set[str]) -> list[str]:
+    """Active names first, each group by name."""
+    return sorted(held, key=lambda symbol: (symbol not in active, symbol))
+
+
 def read_split_doubts(dsn: str, archive_end: date, max_age_days: int) -> SplitDoubts:
     """The recorded rows' duplicates, and the newest splits capture against them. A missing, broken
     or old capture leaves ``unsettled`` None and never stops the run: it feeds Massive only."""
-    root = massive_download.REPO_ROOT / "data" / "massive" / "reference"
-    today = datetime.now(UTC).date()
     with psycopg.connect(dsn, autocommit=True) as conn:
         duplicated = split_gap.duplicate_rows(split_gap.market_split_rows(conn))
         try:
-            capture = massive_reference.newest_list_capture(root, "splits")
-            if (age := (today - capture.fetched_on).days) > max_age_days:
-                raise massive_reference.CaptureError(
-                    f"splits capture {capture.name} is {age} days old (limit {max_age_days})"
-                )
-            splits = split_gap.captured_splits(root, archive_end)
+            rows, _ = read_split_list(conn, archive_end, max_age_days)
         except (massive_reference.CaptureError, ValueError, OSError) as error:
             _LOGGER.error("bar_derivation.splits_capture_unusable", error=str(error))
             return SplitDoubts(duplicated, None)
-        rows, _ = split_gap.gap_against_database(conn, splits, today)
     unsettled = {}
     for row in rows:
         why = f"{row['status']} {row['execution_date']}"
@@ -2362,7 +2477,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description="Derive the 15m/1h grid from tradeable 5m bars, and canonical 1d from D1"
     )
-    parser.add_argument("--stage", choices=["grid", "daily"], default="grid")
+    parser.add_argument("--stage", choices=["grid", "daily", "split-holds"], default="grid")
     parser.add_argument(
         "--symbols",
         nargs="*",

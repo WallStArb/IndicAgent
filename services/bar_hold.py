@@ -22,10 +22,12 @@ stay as they are until a decision releases it. Five reasons:
   identity unresolved, so the daily stage does not derive its sessions after the archive end. The
   daily stage records it and releases it once a later load vouches for the sessions; the month-end
   guard excuses only the days such a load covers, and counts the names. No factor.
-- ``split_doubt`` (migration 711, todo 650; 1d only): the splits list and the recorded split rows
+- ``split_doubt`` (migration 711, todo 650): on 1d, the splits list and the recorded split rows
   disagree about a name with sessions after the archive end, so the daily stage derives nothing for
   it. The daily stage records it and releases it once the doubt is gone; the month-end guard treats
-  it as any other hold and lists the name. No factor.
+  it as any other hold and lists the name. No factor. On 5m (the split-holds stage): a listed split
+  has no row, so selection writes no intraday canonical for the name and the grid derives nothing;
+  released only by hand (scripts/ops/bars/ops_split_hold.py).
 
 One writer: ``record_hold`` and ``release_hold`` here, under bar_derivation_writer. Callers are
 the fetcher's in-process overlap judge, scripts/ops/bars/ops_split_detect.py (both through
@@ -42,6 +44,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime
@@ -80,6 +83,11 @@ ORDER BY symbol, recorded_at
 _SELECT_OPEN_FACTORS_SQL = """
 SELECT factor FROM bar_hold_current
 WHERE symbol = $1 AND timeframe = $2 AND reason = $3
+"""
+
+_SELECT_OPEN_SPLIT_SQL = """
+SELECT hold_id::text FROM bar_hold_current
+WHERE symbol = %s AND timeframe = '5m' AND reason = %s
 """
 
 _SELECT_OPEN_HOLD_SQL = f"""
@@ -126,6 +134,7 @@ INSERT INTO bar_hold
      action_id, detail, recorded_by, releases)
 VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8::uuid, $9::text::jsonb, $10, $11::uuid)
 """
+_INSERT_PYFORMAT_SQL = re.sub(r"\$\d+", "%s", _INSERT_SQL)  # parameters in the same order
 
 # Each route's current raw TRADES value against the canonical bar of the same date, over the
 # affected dates ($2 NULL: from the first canonical bar). The rescale a vendor applied reads as
@@ -304,13 +313,36 @@ async def hold_identity_doubts(
     return sorted(new), sorted(held_for_doubt - set(doubts))
 
 
-def identity_doubted(holds: Mapping[str, list[Hold]]) -> set[str]:
-    """The names of ``held`` that are held for identity doubt."""
+def held_for(holds: Mapping[str, list[Hold]], reason: str) -> set[str]:
+    """The names of ``held`` with an open hold for ``reason``."""
     return {
         symbol
         for symbol, open_holds in holds.items()
-        if any(hold.reason == REASON_IDENTITY_DOUBT for hold in open_holds)
+        if any(hold.reason == reason for hold in open_holds)
     }
+
+
+def identity_doubted(holds: Mapping[str, list[Hold]]) -> set[str]:
+    """The names of ``held`` that are held for identity doubt."""
+    return held_for(holds, REASON_IDENTITY_DOUBT)
+
+
+def release_split_hold(cur: Any, symbol: str, why: str, recorded_by: str) -> int:
+    """Release the name's open 5m split holds inside the caller's psycopg transaction, so the
+    release stands only if the re-selection that follows it commits. Returns how many."""
+    if not why.strip():
+        raise ValueError("a release needs a reason")
+    cur.execute(_SELECT_OPEN_SPLIT_SQL, (symbol, REASON_SPLIT_DOUBT))
+    held = [row[0] for row in cur.fetchall()]
+    cur.execute(_WRITER_ROLE_SQL)
+    for hold_id in held:
+        row = (str(uuid4()), symbol, "5m", _REASON_RELEASE, None, None, None, None)
+        cur.execute(
+            _INSERT_PYFORMAT_SQL,
+            (*row, json.dumps({"why": why}), recorded_by, hold_id),
+        )
+    cur.execute("RESET ROLE")  # the selection that follows writes canonical as the caller
+    return len(held)
 
 
 async def _identity_ruling(conn: Any, symbol: str, timeframe: str, held_since: datetime) -> str:

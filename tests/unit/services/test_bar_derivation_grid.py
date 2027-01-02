@@ -663,9 +663,10 @@ def test_symbol_without_5m_is_skipped_without_statements():
 
 
 @pytest.mark.parametrize(
-    ("reason", "outcome"), [("identity_doubt", "held"), ("slot_coverage_gap", "derived")]
+    ("reason", "outcome"),
+    [("identity_doubt", "held"), ("split_doubt", "held"), ("slot_coverage_gap", "derived")],
 )
-def test_only_an_identity_doubt_hold_stops_the_grid(reason, outcome):
+def test_only_an_identity_or_split_doubt_hold_stops_the_grid(reason, outcome):
     conn = FakeConn(bars={"SPY": _five_minute_fixture()})
     conn.holds = [
         {

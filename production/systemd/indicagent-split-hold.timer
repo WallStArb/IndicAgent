@@ -1,0 +1,10 @@
+[Unit]
+Description=Split holds, 11:45 UTC: after the 11:00 UTC split list capture, before the 04:40 UTC Alpaca nightly
+
+[Timer]
+OnCalendar=*-*-* 11:45:00 UTC
+Persistent=true
+Unit=indicagent-split-hold.service
+
+[Install]
+WantedBy=timers.target

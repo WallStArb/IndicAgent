@@ -20,6 +20,7 @@ units:
   - {unit: indicagent-alpaca-borrow-capture, layer: 8}
   - {unit: indicagent-bar-derivation-daily, layer: 8}
   - {unit: indicagent-bar-derivation-grid, layer: 8}
+  - {unit: indicagent-split-hold, layer: 8}
   - {unit: indicagent-split-feed-auditor, layer: 9}
   - {unit: indicagent-regime-coverage-auditor, layer: 9}
   - {unit: indicagent-ic-measure, layer: 8}
