@@ -78,6 +78,9 @@ may overlap and the closed list's candidates must not move. The way back is ``--
 when loads cite any row of the span unless ``--accept-loaded-rows`` (``--valid-to open`` takes the same flag
 for a rename that has loaded). Rehearsal unless ``--apply``; the output is the row.
 
+The other-holder check compares only identifiers both the newest listing and the capture carry:
+a newest listing without a FIGI cannot see an earlier holder's FIGI.
+
 A ``--documentary`` install that clips the front of a hand-opened span writes a copy with a later
 start, whose loads ``--retract-span`` does not see. A second retract from the same start, after
 one accepted with loads, refuses again.
