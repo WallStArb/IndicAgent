@@ -1099,12 +1099,11 @@ class BarDerivation(BaseBatch):
         """Hold the 5m of every name with a listed split and no row; never release (that is a
         hand command, scripts/ops/bars/ops_split_hold.py). An unusable capture fails the run."""
         async with pool.acquire() as conn:
-            apr = await load_apr_dict_async(conn, ["infra.massive_reference.%"])
-            max_age = massive_identity.max_capture_age_days(apr)
 
             def read() -> tuple[list[dict], list[Mapping]]:
                 with psycopg.connect(self._db_dsn, autocommit=True) as sync:
-                    return read_split_list(sync, resolve_archive_end(), max_age)
+                    # today's capture only: yesterday's list already made yesterday's holds
+                    return read_split_list(sync, resolve_archive_end(), max_age_days=0)
 
             rows, unmapped = await asyncio.to_thread(read)
             spanned = {r["ticker"] for r in await conn.fetch(_SPANNED_TICKERS_SQL)}

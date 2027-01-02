@@ -35,7 +35,10 @@ def test_the_alert_names_active_held_names_first():
 
 
 def test_an_unusable_capture_fails_the_stage(monkeypatch):
-    def broken(*_args):
+    ages = []
+
+    def broken(*_args, max_age_days):
+        ages.append(max_age_days)
         raise bd.massive_reference.CaptureError("splits capture is 9 days old")
 
     monkeypatch.setattr(bd, "read_split_list", broken)
@@ -43,11 +46,6 @@ def test_an_unusable_capture_fails_the_stage(monkeypatch):
     stage = bd.BarDerivation(
         "dsn", stage="split-holds", symbols=None, changed_only=False, apply=False
     )
-
-    async def apr(_conn, _prefixes):
-        return {}
-
-    monkeypatch.setattr(bd, "load_apr_dict_async", apr)
 
     class _Acquire:
         async def __aenter__(self):
@@ -62,6 +60,7 @@ def test_an_unusable_capture_fails_the_stage(monkeypatch):
 
     with pytest.raises(bd.massive_reference.CaptureError):
         asyncio.run(stage._execute_split_holds(_Pool()))
+    assert ages == [0]  # only today's capture counts
 
 
 def test_the_stage_takes_no_symbol_list():
