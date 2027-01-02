@@ -739,11 +739,16 @@ async def test_open_span_writes_one_open_span_and_retract_takes_it_back(db, quie
             "unmatched": {},
             "month_end": {
                 "lists_inside": 0,
+                "month_ends_in_span": 0,
+                "missing_dates": [],
                 "unidentified": 0,
+                "cik_only": 0,
                 "as_of": None,
                 "record_differs": {},
+                "composite_changed": [],
                 "changed_cik": [],
                 "holder_before": None,
+                "unidentified_before": None,
             },
         }
     }
@@ -1399,3 +1404,102 @@ async def test_only_a_holder_captured_inside_a_closed_span_refuses_it(db, quiet,
             await opening
     else:
         await opening
+
+
+async def test_a_list_dated_on_the_end_is_outside_and_unidentified_ones_are_counted(db, quiet):
+    _bare(share_class_figi="BBG000000155")
+    _month_end("2022-12-30", "BARE")
+    _month_end("2024-01-31", "BARE")
+    _month_end("2026-11-03", "BARE", share_class_figi="BBG000000099")
+    report = await _open_bare()
+    checked = report["evidence"]["span_open"]["month_end"]
+    assert (checked["lists_inside"], checked["unidentified"]) == (1, 1)
+    assert checked["unidentified_before"]["as_of"] == "2022-12-30"
+
+
+async def test_a_match_by_cik_alone_needs_the_identity_proof(db, quiet):
+    _bare(cik="0000000005")
+    _month_end("2024-01-31", "BARE", cik="0000000005")
+    with pytest.raises(InstallRefused, match="1 lists matched by CIK alone"):
+        await _open_bare(identity_proof="")
+
+
+async def test_each_identifier_comes_from_the_last_list_that_carries_it(db, quiet):
+    _bare(share_class_figi="BBG000000155")
+    for day, figi in (("2024-01-31", "BBG000000066"), ("2025-01-31", "BBG000000099")):
+        _month_end(day, "BARE", composite_figi=figi, share_class_figi="BBG000000155")
+    _month_end("2026-01-30", "BARE", share_class_figi="BBG000000155")
+    report = await _open_bare()
+    values = await _fetch(
+        "SELECT scheme, value FROM security_identifier_current WHERE symbol = 'BARE'"
+    )
+    assert {r["scheme"]: r["value"] for r in values}["composite_figi"] == "BBG000000099"
+    checked = report["evidence"]["span_open"]["month_end"]
+    assert checked["composite_changed"] == ["BBG000000066", "BBG000000099"]
+    assert checked["record_differs"]["composite_figi"]["month_end"] == "BBG000000099"
+
+
+async def test_a_cik_key_held_elsewhere_refuses_a_listing_with_a_figi_too(db, quiet):
+    _bare(cik="0000000033")
+    raw = (await _fetch("SELECT reference_raw_id FROM reference_raw LIMIT 1"))[0][0]
+    _exec(
+        "INSERT INTO security_identifier (symbol, scheme, value, valid_from, reference_raw_id)"
+        f" VALUES ('ZZZ', 'cik_ticker', '0000000033:BARE', '2010-01-04', '{raw}')"
+    )
+    with pytest.raises(InstallRefused, match="held by ZZZ"):
+        await _open_bare()
+
+
+def _lists_of_old(*shown: str, then: str = "NEW") -> None:
+    """OLD under one share class at each of ``shown``, then the security under ``then``."""
+    _closed_name("CLS", {"share_class_figi": "BBG000000144"})
+    for day in shown:
+        _month_end(day, "OLD", share_class_figi="BBG000000144")
+    _month_end("2025-12-31", "OTHER")
+    _month_end("2026-04-30", then, share_class_figi="BBG000000144")
+
+
+async def _open_old(start="2026-01-02", end="2026-04-20", start_proof="", end_proof="files"):
+    return await _open_closed("CLS", "OLD", start, end, "", start_proof, end_proof)
+
+
+async def test_month_end_lists_stand_as_the_listing_where_nothing_else_does(db, quiet):
+    _lists_of_old("2026-01-30", "2026-02-27")
+    with pytest.raises(InstallRefused, match="--end-proof"):
+        await _open_old(end_proof="")
+    report = await _open_old()
+    assert report["evidence"]["span_open"]["listing"] == "month_end_lists"
+    assert report["evidence"]["span_open"]["matched_on"] == "share_class_figi"
+
+
+async def test_month_end_lists_refuse_a_gap_and_a_start_they_do_not_show(db, quiet):
+    _lists_of_old("2025-12-31", "2026-01-30")
+    _month_end("2026-02-27", "OTHER")
+    with pytest.raises(InstallRefused, match="cannot stand"):
+        await _open_old()
+    with pytest.raises(InstallRefused, match="--start-proof"):
+        await _open_old(end="2026-02-20")
+    await _open_old(end="2026-02-20", start_proof="day files")
+
+
+async def test_month_end_lists_refuse_an_end_the_next_list_does_not_show(db, quiet):
+    _lists_of_old("2026-01-30", then="OLD")
+    with pytest.raises(InstallRefused, match="cannot stand"):
+        await _open_old()
+
+
+async def test_a_retract_counts_only_the_loads_of_spans_before_its_end(db, quiet):
+    _bare()
+    await _open_bare(start="2023-01-03")
+    for day in ("2022-03-01", "2026-11-03"):
+        entry = {"ticker": "BARE", "delisted_utc": f"{day}T00:00:00Z"}
+        _page("tickers_delisted", {**entry, "composite_figi": "BBG000000188"}, "e")
+    await _open_closed("BARE", "BARE", "2021-01-04", "2022-03-01", "x", "y")
+    later = await _fetch(
+        "SELECT ticker_event_id::text AS id FROM ticker_event_current"
+        " WHERE symbol = 'BARE' AND valid_from = '2023-01-03'"
+    )
+    _cite("BARE", later[0]["id"])
+    await _in_txn(
+        retract_span_in_transaction, "BARE", "BARE", "wrong", False, valid_from=D("2021-01-04")
+    )
