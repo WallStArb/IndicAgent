@@ -3,8 +3,13 @@ comparator, append-only captures, the Arm 1 report requirement."""
 
 from __future__ import annotations
 
+import json
+import subprocess
+from pathlib import Path
+
 import pytest
 
+from scripts.research.determinism import arm1_sides
 from tools import gate
 
 PY = "python"
@@ -72,51 +77,130 @@ def test_captures_are_append_only():
         assert len(gate.capture_problems([line])) == 1
 
 
-def test_arm1_paths_need_a_report_at_this_head():
+def test_arm1_is_asked_for_the_price_path_only():
     assert gate.classify(["src/intelligence/research/panel.py"]).needs_arm1
     assert not gate.classify(["src/intelligence/research/runner.py"]).needs_arm1
-    good = {
-        "ok": True,
-        "replay_head": True,
-        "worktree_head": "abc",
-        "identity": {"tf": "1d", "code_commit": gate.ARM1_SOURCE_COMMIT},
-        "sample": {"blocks": list(range(gate.ARM1_BLOCKS))},
-        "recorded_cells": gate.ARM1_CELLS,
-        "recorded_cells_compared": gate.ARM1_CELLS,
-        "features_digest": {"recorded": "d1", "recomputed": "d1"},
+
+
+def _arm1_repo(tmp_path):
+    """A repo whose merge base holds the comparator, and one commit on top: (cwd, base, head)."""
+
+    def git(*args):
+        return subprocess.run(
+            ["git", "-C", str(tmp_path), "-c", "user.email=t@t", "-c", "user.name=t", *args],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+
+    folder = tmp_path / "scripts/research/determinism"
+    folder.mkdir(parents=True)
+    git("init", "-q")
+    real = Path(arm1_sides.__file__).parent
+    for name in arm1_sides.COMPARATOR_FILES:
+        (folder / name).write_bytes((real / name).read_bytes())
+    git("add", "-A")
+    git("commit", "-qm", "base")
+    base = git("rev-parse", "HEAD")
+    for name in arm1_sides.COMPARATOR_FILES:
+        (folder / name).write_text(f"# {name} as the change leaves it\n")
+    git("commit", "-qam", "change")
+    return tmp_path, base, git("rev-parse", "HEAD")
+
+
+def _arm1_report(sha, comparator):
+    horizons = [1, 5, 10, 20]
+    names = [f"f{i}" for i in range(gate.ARM1_CELLS // 8)]
+    columns = [names[i : i + 16] for i in range(0, len(names), 16)]
+    assert len(columns) == gate.ARM1_BLOCKS
+    blocks = {
+        str(i): {
+            "features": {n: "d" for n in block},
+            "cells": {
+                f"{n}|{h}|{d}": "d" for n in block for h in horizons for d in ("long", "short")
+            },
+        }
+        for i, block in enumerate(columns)
     }
-    assert gate.arm1_report_problem(good, "abc") is None
-    assert "no Arm 1 report" in gate.arm1_report_problem(None, "abc")
-    assert "not ok" in gate.arm1_report_problem({**good, "ok": False}, "abc")
-    assert "replay-head" in gate.arm1_report_problem({**good, "replay_head": False}, "abc")
-    assert "not HEAD" in gate.arm1_report_problem(good, "def")
+    return {
+        "worktree_head": sha,
+        "comparator_sha": comparator,
+        "scope": {
+            "code_commit": gate.ARM1_SOURCE_COMMIT,
+            "n_blocks": gate.ARM1_BLOCKS,
+            "horizons": horizons,
+            "features": columns,
+        },
+        "panel": {"close": "d"},
+        "masks": {"present": "d"},
+        "targets": {"1": "d"},
+        "blocks": blocks,
+    }
+
+
+def _arm1(tmp_path, cwd, base, head, comparator_of, edit=lambda b, h: None):
+    files = [
+        subprocess.run(
+            ["git", "-C", str(cwd), "show", f"{comparator_of}:scripts/research/determinism/{n}"],
+            check=True,
+            capture_output=True,
+        ).stdout
+        for n in arm1_sides.COMPARATOR_FILES
+    ]
+    sha = arm1_sides.comparator_digest(files)
+    reports = _arm1_report(base, sha), _arm1_report(head, sha)
+    edit(*reports)
+    paths = []
+    for name, report in zip(("base", "head"), reports):
+        paths.append(tmp_path / f"{name}.json")
+        paths[-1].write_text(json.dumps(report))
+    return gate.arm1_problem(cwd, base, *paths)
+
+
+def test_arm1_takes_equal_sides_made_by_the_merge_bases_comparator(tmp_path):
+    cwd, base, head = _arm1_repo(tmp_path / "repo")
+    assert _arm1(tmp_path, cwd, base, head, comparator_of=base) is None
+    assert "comparator" in _arm1(tmp_path, cwd, base, head, comparator_of=head)
+    assert "no Arm 1" in gate.arm1_problem(cwd, base, None, None)
+
+
+def test_arm1_refuses_sides_that_differ(tmp_path):
+    cwd, base, head = _arm1_repo(tmp_path / "repo")
+    found = _arm1(tmp_path, cwd, base, head, base, lambda b, h: h["panel"].update(close="e"))
+    assert "differ" in found
+
+
+def test_the_gate_names_the_comparators_files():
+    assert gate.ARM1_COMPARATOR == arm1_sides.COMPARATOR_FILES
 
 
 @pytest.mark.parametrize(
-    ("change", "label"),
+    "edit",
     [
-        ({"identity": {"tf": "1h", "code_commit": gate.ARM1_SOURCE_COMMIT}}, "tf"),
-        ({"identity": {"tf": "1d", "code_commit": "f" * 40}}, "source commit"),
-        ({"sample": {"blocks": [1]}}, "fetch blocks"),
-        ({"sample": {"blocks": [0, 1, 2]}}, "fetch blocks"),
-        ({"recorded_cells": 64, "recorded_cells_compared": 64}, "stored cells"),
-        ({"recorded_cells_compared": gate.ARM1_CELLS - 1}, "stored cells compared"),
-        ({"recorded_cells": None}, "stored cells"),
-        ({"features_digest": None}, "features digest"),
-        ({"features_digest": {"recorded": "d1", "recomputed": "d2"}}, "features digest"),
-        ({"features_digest": {"recorded": None, "recomputed": None}}, "features digest"),
+        lambda s: s["features"][0].__setitem__(0, s["features"][0][1]),
+        lambda s: s.update(horizons=[1, 5, 10]),
+        lambda s: s["features"][0].__setitem__(0, "another"),
     ],
 )
-def test_arm1_refuses_a_narrower_report(change, label):
-    report = {
-        "ok": True,
-        "replay_head": True,
-        "worktree_head": "abc",
-        "identity": {"tf": "1d", "code_commit": gate.ARM1_SOURCE_COMMIT},
-        "sample": {"blocks": list(range(gate.ARM1_BLOCKS))},
-        "recorded_cells": gate.ARM1_CELLS,
-        "recorded_cells_compared": gate.ARM1_CELLS,
-        "features_digest": {"recorded": "d1", "recomputed": "d1"},
-    }
-    assert gate.arm1_report_problem(report, "abc") is None
-    assert label in gate.arm1_report_problem(report | change, "abc")
+def test_arm1_refuses_equal_sides_over_a_narrower_or_malformed_scope(tmp_path, edit):
+    cwd, base, head = _arm1_repo(tmp_path / "repo")
+
+    def both(b, h):
+        edit(b["scope"])
+        edit(h["scope"])
+
+    assert _arm1(tmp_path, cwd, base, head, base, both) is not None
+
+
+def test_arm1_without_a_comparator_on_the_merge_base_stays_unproven(tmp_path):
+    cwd, _base, head = _arm1_repo(tmp_path / "repo")
+    empty = subprocess.run(
+        ["git", "-C", str(cwd), "hash-object", "-t", "tree", "/dev/null"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    (tmp_path / "b.json").write_text("{}")
+    assert "no comparator" in gate.arm1_problem(
+        cwd, empty, tmp_path / "b.json", tmp_path / "b.json"
+    )

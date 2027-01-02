@@ -713,25 +713,14 @@ def _repo(tmp_path):
     return first, _git(tmp_path, "rev-parse", "HEAD")
 
 
-def test_replay_head_accepts_a_descendant_and_refuses_the_rest(tmp_path):
+def test_the_record_recheck_wants_the_recorded_commit_and_a_clean_tree(tmp_path):
     first, second = _repo(tmp_path)
-    rc._require_worktree_at(tmp_path, second)  # exact: as before
+    assert rc._require_worktree_at(tmp_path, second) == second
     with pytest.raises(rc.Refusal, match="not at the recorded commit"):
         rc._require_worktree_at(tmp_path, first)
-    rc._require_worktree_at(tmp_path, first, replay_head=True)  # an ancestor of HEAD
-    _git(tmp_path, "checkout", "-q", first)
-    with pytest.raises(rc.Refusal, match="not an ancestor"):
-        rc._require_worktree_at(tmp_path, second, replay_head=True)  # HEAD is older
-
-
-def test_replay_head_refuses_a_dirty_tree_and_an_unknown_commit(tmp_path):
-    first, second = _repo(tmp_path)
     (tmp_path / "a").write_text("dirty")
     with pytest.raises(rc.Refusal, match="tracked changes"):
-        rc._require_worktree_at(tmp_path, first, replay_head=True)
-    _git(tmp_path, "checkout", "-q", "--", "a")
-    with pytest.raises(rc.Refusal, match="cannot judge ancestry"):
-        rc._require_worktree_at(tmp_path, "f" * 40, replay_head=True)
+        rc.require_clean(tmp_path)
 
 
 def test_modules_outside_checks_every_src_and_services_module(tmp_path):
@@ -744,15 +733,6 @@ def test_modules_outside_checks_every_src_and_services_module(tmp_path):
         {"src.x": inside, "services.y": outside, "src.ns": namespace, "numpy": other},
     )
     assert found == ["services.y (/elsewhere/services/y.py)"]
-
-
-def test_an_exclusion_may_only_remove_an_admitted_column_the_record_lacks():
-    names = ["a", "b", "c", "d"]
-    assert rc.apply_exclusions(names, ["d", "b"], {"a", "c"}) == ["a", "c"]
-    with pytest.raises(rc.Refusal, match="not among the admitted"):
-        rc.apply_exclusions(names, ["z"], {"a"})
-    with pytest.raises(rc.Refusal, match="the record holds"):
-        rc.apply_exclusions(names, ["a"], {"a", "c"})
 
 
 def test_the_features_digest_is_recomputed_and_a_changed_column_fails(recorded, monkeypatch):
@@ -783,10 +763,7 @@ def test_the_features_digest_is_recomputed_and_a_changed_column_fails(recorded, 
     )
 
 
-def test_replay_head_flags_are_refused_without_replay_head_and_features_on_intraday(capsys):
-    with pytest.raises(SystemExit):
-        rc.main(["--worktree", ".", "--code-commit", "c", "--exclude-anchored"])
-    assert "need --replay-head" in capsys.readouterr().err
+def test_the_features_digest_is_refused_on_intraday(capsys):
     with pytest.raises(SystemExit):
         rc.main(["--worktree", ".", "--code-commit", "c", "--tf", "5m", "--features-digest"])
     assert "1d only" in capsys.readouterr().err

@@ -38,15 +38,12 @@ call's panels digest; the recompute reads bars and features, never a stored seri
 narrowed the same way before the fetch blocks are formed, and only the recorded blocks whose columns
 all lie in the list are read, since another record can share the commit and timeframe.
 
-`--replay-head` (todo 746, the K-head proof): `--worktree` may be at a LATER commit than `--code-commit`,
-which must be an ancestor of the worktree's HEAD (clean tree); every `src.*` and `services.*` module
-loaded must resolve inside the worktree. The rest is unchanged, so the same records are replayed under
-newer code, and a difference is the newer code's. `--exclude-columns FILE` and `--exclude-anchored`
-drop admitted columns the newer code adds (one name per line, or the registry's anchored members
-that the record's era refused): each must be admitted now and absent from the record, and the kept
-set must then pass the recorded-layout test below. `--features-digest` (1d only) also fetches every
-admitted column, recomputes the record's `features` digest and requires it equal, which separates
-input drift from code drift. Exit 2 and exit 3 are failures of the proof, never passes.
+`--features-digest` (1d only) also fetches every admitted column, recomputes the record's `features`
+digest and requires it equal, which separates input drift from code drift.
+
+To compare a change against its merge base on the same data, which a record cannot once a split
+rescales history, use `arm1_sides.py` beside this file; it opens its session with `open_recorded`.
+Exit 2 and exit 3 are failures of the proof, never passes.
 
 It writes one JSON report and nothing else: no ledger, APR or research_run write. Exit 0 when
 every comparison is equal, 1 on any mismatch, 2 on a refusal before compute, 3 on any other error (a traceback is
@@ -57,6 +54,7 @@ builds the whole panel of its tf): scripts/ops/heavy_jobs.txt lists it; start it
 from __future__ import annotations
 
 import argparse
+import contextlib
 import dataclasses
 import hashlib
 import json
@@ -64,7 +62,7 @@ import subprocess
 import sys
 import time
 import traceback
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from types import ModuleType
@@ -131,35 +129,6 @@ def modules_outside(worktree: Path, modules: Mapping[str, Any] | None = None) ->
         if file is not None and not Path(file).resolve().is_relative_to(root):
             outside.append(f"{name} ({file})")
     return outside
-
-
-def apply_exclusions(
-    names: Sequence[str], excluded: Iterable[str], measured: set[str]
-) -> list[str]:
-    """`names` without the excluded columns. Refuses an excluded name that is not admitted now or
-    that the record holds: an exclusion may only remove a column the newer code adds."""
-    drop = set(excluded)
-    absent = sorted(drop - set(names))
-    if absent:
-        raise Refusal(f"excluded columns not among the admitted: {absent[:10]}")
-    recorded = sorted(drop & measured)
-    if recorded:
-        raise Refusal(f"excluded columns the record holds: {recorded[:10]}")
-    return [n for n in names if n not in drop]
-
-
-def anchored_columns(rec: ModuleType, names: Sequence[str]) -> list[str]:
-    """The admitted columns that are anchored members of the registry: the 26 that commit 1f3291c71
-    admitted after the 2026-12-06 record."""
-    registry = rec.default_registry()
-    out = []
-    for name in names:
-        try:
-            if registry.is_anchored_member(name):
-                out.append(name)
-        except Exception:  # noqa: BLE001  a name the registry does not know is not anchored
-            continue
-    return out
 
 
 def recorded_identity(blocks: Sequence[RecordedBlock]) -> dict[str, Any]:
@@ -523,32 +492,123 @@ def read_recorded(conn: Any, code_commit: str, prefix: str, tf: str = TF) -> lis
     ]
 
 
-def _require_worktree_at(worktree: Path, commit: str, replay_head: bool = False) -> str:
-    """The worktree is at the recorded commit; with `replay_head`, at a descendant of it. Returns
-    the HEAD that was judged (the report records it)."""
-
-    def git(*args: str) -> str:
-        return subprocess.run(
-            ["git", "-C", str(worktree), *args], check=True, capture_output=True, text=True
-        ).stdout.strip()
-
-    head = git("rev-parse", "HEAD")
-    if replay_head:
-        ancestor = subprocess.run(
-            ["git", "-C", str(worktree), "merge-base", "--is-ancestor", commit, head],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        if ancestor.returncode == 1:
-            raise Refusal(f"recorded commit {commit} is not an ancestor of {worktree} HEAD {head}")
-        if ancestor.returncode != 0:
-            raise Refusal(f"cannot judge ancestry of {commit} in {worktree}: {ancestor.stderr}")
-    elif head != commit:
-        raise Refusal(f"{worktree} is not at the recorded commit {commit}")
-    if git("status", "--porcelain", "--untracked-files=no"):
+def require_clean(worktree: Path) -> str:
+    """The worktree has no tracked change; returns its HEAD."""
+    if _git(worktree, "status", "--porcelain", "--untracked-files=no"):
         raise Refusal(f"{worktree} has tracked changes")
+    return _git(worktree, "rev-parse", "HEAD")
+
+
+def require_modules(worktree: Path) -> None:
+    """Refuse if any loaded `src.*` or `services.*` module comes from outside the worktree."""
+    outside = modules_outside(worktree)
+    if outside:
+        raise Refusal(f"loaded modules outside {worktree}: {outside[:10]}")
+
+
+def _git(worktree: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", "-C", str(worktree), *args], check=True, capture_output=True, text=True
+    ).stdout.strip()
+
+
+def _require_worktree_at(worktree: Path, commit: str) -> str:
+    """The worktree is clean and at the recorded commit."""
+    head = require_clean(worktree)
+    if head != commit:
+        raise Refusal(f"{worktree} is not at the recorded commit {commit}")
     return head
+
+
+@dataclasses.dataclass(frozen=True)
+class Opened:
+    """A record's identity and the session rebuilt on the code loaded from the worktree."""
+
+    rec: ModuleType
+    session: Any
+    blocks: list[RecordedBlock]
+    ident: dict[str, Any]
+    names: list[str]
+    oos_start: datetime
+    min_bar_fraction: float | None
+    build_seconds: float
+
+
+@contextlib.contextmanager
+def open_recorded(
+    worktree: Path, code_commit: str, tf: str, features: Sequence[str] | None
+) -> Iterator[Opened]:
+    """Read the record at `code_commit` and open its session, admitted columns and APR checked
+    against it. Every measurement module must load from `worktree`."""
+    intraday = tf != TF
+    from services import ic_measure
+    from services import ic_sweep_recorder as rec
+    from src.intelligence.measure import session_ic
+    from src.intelligence.research import ledger
+
+    modules: tuple[ModuleType, ...] = (rec, ic_measure, session_ic, ledger)
+    if intraday:
+        try:
+            from src.intelligence.measure import chunked
+        except ImportError as error:
+            raise Refusal(f"the code at {worktree} has no intraday path") from error
+        modules = (*modules, chunked)
+    require_inside(modules, worktree)
+    if intraday and not hasattr(rec, "measure_chunked"):
+        raise Refusal(f"the recorder at {worktree} has no intraday path")
+    dsn = rec.Settings().database_url.replace("postgresql+asyncpg://", "postgresql://")
+    with rec.short_lived_conn(dsn) as conn:
+        conn.autocommit = True
+        blocks = read_recorded(conn, code_commit, ledger.SWEEP_SPEC_PATH_PREFIX, tf)
+        if features:
+            blocks = select_features(blocks, set(features))
+        ident = recorded_identity(blocks)
+        cfg = rec.load_config_service_sync(conn)
+        missing = object()
+        keys = {rec._OOS_START_KEY, rec._VINTAGE_KEY, rec.MIN_NAMES_KEY, *rec.apr_keys_read(tf)}
+        if intraday:
+            keys.add(rec.MIN_BAR_FRACTION_KEY)
+        apr = {k: v for k in keys if (v := cfg.get_sync(k, missing)) is not missing}
+        if intraday and rec.MIN_BAR_FRACTION_KEY not in apr:
+            raise Refusal(f"APR has no {rec.MIN_BAR_FRACTION_KEY}")
+        min_bar_fraction = float(apr[rec.MIN_BAR_FRACTION_KEY]) if intraday else None
+        require_tf(blocks, tf, min_bar_fraction)
+        oos_start = rec.parse_oos(apr[rec._OOS_START_KEY])
+        if rec.format_iso_ts(oos_start) != ident["oos_start"]:
+            raise Refusal(f"APR oos_start {oos_start} is not the recorded {ident['oos_start']}")
+        if int(apr[rec.MIN_NAMES_KEY]) != int(ident["min_names"]):
+            raise Refusal("APR min_names differs from the recorded floor")
+        concepts = rec._concept_names(conn)
+        if features:
+            unknown = sorted(set(features) - concepts)
+            if unknown:
+                raise Refusal(f"--features {unknown} have no feature concept row")
+            concepts = set(features)
+    measure_args = argparse.Namespace(
+        symbols=None,
+        start=None,
+        # the recorder's own default table, read from its parser: the re-check names no table
+        feature_table=rec._parse_args([]).feature_table,
+        dry_run=True,
+        allow_absent_digests=False,
+        run_id=None,
+    )
+    t0 = time.monotonic()
+    runner = rec.IcMeasure(measure_args, dsn)
+    with runner.open_tf(apr, tf, oos_start) as session:
+        session = dataclasses.replace(
+            session, run=dataclasses.replace(session.run, horizons=tuple(ident["horizons"]))
+        )
+        yield Opened(
+            rec=rec,
+            session=session,
+            blocks=blocks,
+            ident=ident,
+            names=admitted_names(rec, session.names, concepts),
+            oos_start=oos_start,
+            min_bar_fraction=min_bar_fraction,
+            build_seconds=round(time.monotonic() - t0, 1),
+        )
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -573,30 +633,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="the --features list the record was made with (comma separated)",
     )
     parser.add_argument(
-        "--replay-head",
-        action="store_true",
-        help="the worktree may be a descendant of --code-commit (the K-head proof, todo 746)",
-    )
-    parser.add_argument(
-        "--exclude-columns",
-        type=Path,
-        default=None,
-        help="file of admitted columns (one per line) the newer code adds and the record lacks",
-    )
-    parser.add_argument(
-        "--exclude-anchored",
-        action="store_true",
-        help="exclude the anchored registry members not in the record (needs --replay-head)",
-    )
-    parser.add_argument(
         "--features-digest",
         action="store_true",
         help="1d only: fetch every admitted column and require the record's features digest",
     )
     parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args(argv)
-    if (args.exclude_columns or args.exclude_anchored) and not args.replay_head:
-        parser.error("--exclude-columns and --exclude-anchored need --replay-head")
     if args.features_digest and args.tf != TF:
         parser.error("--features-digest is 1d only (the intraday digest covers the sample)")
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
@@ -604,112 +646,30 @@ def main(argv: Sequence[str] | None = None) -> int:
     out = args.out or Path(f"logs/lead/ic_sweep_recheck_{tag}{stamp}.json")
     intraday = args.tf != TF
     try:
-        from services import ic_measure
-        from services import ic_sweep_recorder as rec
-        from src.intelligence.measure import session_ic
-        from src.intelligence.research import ledger
-
-        modules: tuple[ModuleType, ...] = (rec, ic_measure, session_ic, ledger)
-        if intraday:
-            try:
-                from src.intelligence.measure import chunked
-            except ImportError as error:
-                raise Refusal(f"the code at {args.worktree} has no intraday path") from error
-            modules = (*modules, chunked)
-        require_inside(modules, args.worktree)
-        if args.replay_head:
-            outside = modules_outside(args.worktree)
-            if outside:
-                raise Refusal(f"loaded modules outside {args.worktree}: {outside[:10]}")
-        if intraday and not hasattr(rec, "measure_chunked"):
-            raise Refusal(f"the recorder at {args.worktree} has no intraday path")
-        worktree_head = _require_worktree_at(args.worktree, args.code_commit, args.replay_head)
-        dsn = rec.Settings().database_url.replace("postgresql+asyncpg://", "postgresql://")
-        with rec.short_lived_conn(dsn) as conn:
-            conn.autocommit = True
-            blocks = read_recorded(conn, args.code_commit, ledger.SWEEP_SPEC_PATH_PREFIX, args.tf)
-            if args.features:
-                blocks = select_features(blocks, set(args.features))
-            ident = recorded_identity(blocks)
-            cfg = rec.load_config_service_sync(conn)
-            missing = object()
-            keys = {
-                rec._OOS_START_KEY,
-                rec._VINTAGE_KEY,
-                rec.MIN_NAMES_KEY,
-                *rec.apr_keys_read(args.tf),
-            }
-            if intraday:
-                keys.add(rec.MIN_BAR_FRACTION_KEY)
-            apr = {k: v for k in keys if (v := cfg.get_sync(k, missing)) is not missing}
-            if intraday and rec.MIN_BAR_FRACTION_KEY not in apr:
-                raise Refusal(f"APR has no {rec.MIN_BAR_FRACTION_KEY}")
-            min_bar_fraction = float(apr[rec.MIN_BAR_FRACTION_KEY]) if intraday else None
-            require_tf(blocks, args.tf, min_bar_fraction)
-            oos_start = rec.parse_oos(apr[rec._OOS_START_KEY])
-            if rec.format_iso_ts(oos_start) != ident["oos_start"]:
-                raise Refusal(f"APR oos_start {oos_start} is not the recorded {ident['oos_start']}")
-            if int(apr[rec.MIN_NAMES_KEY]) != int(ident["min_names"]):
-                raise Refusal("APR min_names differs from the recorded floor")
-            concepts = rec._concept_names(conn)
-            if args.features:
-                unknown = sorted(set(args.features) - concepts)
-                if unknown:
-                    raise Refusal(f"--features {unknown} have no feature concept row")
-                concepts = set(args.features)
-        measure_args = argparse.Namespace(
-            symbols=None,
-            start=None,
-            # the recorder's own default table, read from its parser: the re-check names no table
-            feature_table=rec._parse_args([]).feature_table,
-            dry_run=True,
-            allow_absent_digests=False,
-            run_id=None,
-        )
-        t0 = time.monotonic()
-        runner = rec.IcMeasure(measure_args, dsn)
-        with runner.open_tf(apr, args.tf, oos_start) as session:
-            session = dataclasses.replace(
-                session,
-                run=dataclasses.replace(session.run, horizons=tuple(ident["horizons"])),
-            )
-            build = round(time.monotonic() - t0, 1)
-            names = admitted_names(rec, session.names, concepts)
-            excluded: list[str] = []
-            if args.exclude_columns:
-                excluded += args.exclude_columns.read_text().split()
-            measured = set().union(*(b.blob["feature_names"] for b in blocks))
-            if args.exclude_anchored:
-                excluded += [n for n in anchored_columns(rec, names) if n not in measured]
-            if excluded:
-                names = apply_exclusions(names, sorted(set(excluded)), measured)
+        worktree_head = _require_worktree_at(args.worktree, args.code_commit)
+        with open_recorded(args.worktree, args.code_commit, args.tf, args.features) as opened:
+            blocks, build = opened.blocks, opened.build_seconds
             if intraday:
                 report = recheck_intraday(
-                    rec,
-                    session,
+                    opened.rec,
+                    opened.session,
                     blocks,
-                    names,
+                    opened.names,
                     args.blocks,
-                    oos_start,
-                    min_bar_fraction,
+                    opened.oos_start,
+                    opened.min_bar_fraction,
                     admitted_count=args.admitted_columns,
                 )
             else:
                 report = recheck(
-                    rec,
-                    session,
+                    opened.rec,
+                    opened.session,
                     blocks,
-                    names,
+                    opened.names,
                     args.blocks,
-                    oos_start,
+                    opened.oos_start,
                     admitted_count=args.admitted_columns,
                     check_features=args.features_digest,
-                )
-        if args.replay_head:  # modules imported lazily during the compute are judged too
-            outside = modules_outside(args.worktree)
-            if outside:
-                raise Refusal(
-                    f"modules loaded during compute outside {args.worktree}: {outside[:10]}"
                 )
     except Refusal as error:
         print(f"REFUSED: {error}", file=sys.stderr)
@@ -722,8 +682,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         "panel_build_seconds": build,
         "worktree": str(args.worktree),
         "worktree_head": worktree_head,
-        "replay_head": args.replay_head,
-        "excluded_columns": sorted(set(excluded)),
     }
     if args.features:
         report["features"] = sorted(args.features)

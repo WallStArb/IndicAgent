@@ -24,8 +24,10 @@ What it decides, from the changed paths:
   worktree of the merge base on the changed tree) and must report bit-identical; with no committed
   capture the step fails loudly (the replacement is unsatisfied). A committed capture may not be
   modified or deleted (captures are append-only). A change to panel.py, snapshot.py or
-  feature_inputs.py also needs `--arm1-report PATH`: an ic_sweep_recheck --replay-head report with
-  ok true whose worktree is at this HEAD;
+  feature_inputs.py also needs `--arm1-base PATH --arm1-head PATH`: two arm1_sides.py reports of
+  all fetch blocks, made by the merge base's copy of that tool on the same data, one at the merge
+  base and one at this HEAD, equal in every digest. A change meant to alter output fails it;
+  waiving that is a ledger entry, never a flag;
 - line coverage (todo 779) before anything slow, for changes under src/intelligence/research/ and
   src/intelligence/statistics/: a replay says nothing about a line no workload runs, so the change
   is compared with the lines each committed capture's manifest (merge base) executed, mapped from
@@ -58,6 +60,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import dataclasses
+import importlib.util
 import json
 import re
 import subprocess
@@ -67,6 +70,7 @@ import time
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
+from types import ModuleType
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT))
@@ -83,6 +87,7 @@ REPRO_PREFIXES = (
     "research/captures/",
 )
 CAPTURE_DIR = "research/captures/"
+DETERMINISM_DIR = "scripts/research/determinism/"
 # The paths whose changed lines a capture must have executed (todo 779).
 COVERED_PREFIXES = ("src/intelligence/research/", "src/intelligence/statistics/")
 REPLAY_TOOL = "scripts/research/determinism/replay.py"
@@ -92,15 +97,15 @@ ARM1_PATHS = (
     "src/intelligence/research/snapshot.py",
     "src/intelligence/research/feature_inputs.py",
 )
-# The Arm 1 source (todo 746, amendment 2026-12-16): the 1d record of run 9e302e3b, the re-record on the
-# split-corrected bars (ledger 2026-12-15d). The 1d record of run 8432096a, the earlier source, was deleted by
-# ledger 2026-12-14c. The proof replays the whole record: with the record's own `--features` list (237 columns) in blocks
-# of 16 (`alpha.ic.feature_block_columns`) that is 15 fetch blocks, and 2 directions x 4 horizons make 1,896 stored cells. Gate constants: changed only with a
-# dated amendment in the 746 todo.
-ARM1_TF = "1d"
+# The Arm 1 source (todo 746, amendment 2026-12-16): the 1d record of run 9e302e3b. It fixes the scope of both
+# sides (horizons, floor, the 237 columns of its `--features` list); no value is compared with it. Blocks of 16
+# (`alpha.ic.feature_block_columns`) make 15 fetch blocks, and 2 directions x 4 horizons make 1,896 cells. All of
+# them, always (lead ruling 2027-01-02: snapshot.py carries the feature fetch itself, so no sample is safe).
+# Gate constants: changed only with a dated amendment in the 746 todo.
 ARM1_SOURCE_COMMIT = "52dfd9e4ef75279310aa5ceabcebe417aacfbe69"
 ARM1_BLOCKS = 15
 ARM1_CELLS = 1896
+ARM1_COMPARATOR = ("arm1_sides.py", "ic_sweep_recheck.py")
 # non-Python files CI's lint job reads (docs and .sql changes are not: glossary and migration checks
 # run on their own)
 LINT_CONFIG_FILES = frozenset(
@@ -193,36 +198,42 @@ def manifests_on(tree_listing: Sequence[str]) -> list[str]:
     )
 
 
-def arm1_report_problem(report: dict | None, head: str) -> str | None:
-    """Why an Arm 1 report does not satisfy the gate, or None: it must be an ic_sweep_recheck
-    --replay-head report with ok true, taken in a worktree at exactly this HEAD, over the ruled
-    source record (1d), the ruled number of fetch blocks and every cell that record stores, with
-    the record's features digest recomputed equal (--features-digest): a rank IC does not move
-    under a rank-preserving change of a feature, so equal cells alone do not show equal inputs."""
-    if not report:
-        return "no Arm 1 report (ic_sweep_recheck --replay-head) was given"
-    if report.get("ok") is not True:
-        return "the Arm 1 report is not ok"
-    if report.get("replay_head") is not True:
-        return "the Arm 1 report was not taken with --replay-head"
-    if report.get("worktree_head") != head:
-        return f"the Arm 1 report is for {report.get('worktree_head')}, not HEAD {head}"
-    identity = report.get("identity") or {}
-    for label, got, want in (
-        ("tf", identity.get("tf"), ARM1_TF),
-        ("source commit", identity.get("code_commit"), ARM1_SOURCE_COMMIT),
-        ("sampled fetch blocks", len((report.get("sample") or {}).get("blocks", ())), ARM1_BLOCKS),
-        ("stored cells", report.get("recorded_cells"), ARM1_CELLS),
-        ("stored cells compared", report.get("recorded_cells_compared"), ARM1_CELLS),
-    ):
-        if got != want:
-            return f"the Arm 1 report's {label} is {got}, the ruled proof needs {want}"
-    digest = report.get("features_digest") or {}
-    if not digest.get("recorded") or digest.get("recorded") != digest.get("recomputed"):
-        return (
-            "the Arm 1 report's features digest is not recorded == recomputed (--features-digest)"
+def _load_module(path: Path, source: bytes) -> ModuleType:
+    path.write_bytes(source)
+    spec = importlib.util.spec_from_file_location(path.stem, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[path.stem] = module  # dataclasses look their module up
+    spec.loader.exec_module(module)
+    return module
+
+
+def arm1_problem(cwd: Path, merge_base: str, base: Path | None, head: Path | None) -> str | None:
+    """Why the two side reports do not prove HEAD computes what the merge base computes, or None."""
+    if base is None or head is None:
+        return "no Arm 1 side reports were given (--arm1-base and --arm1-head, arm1_sides.py)"
+    files = []
+    for name in ARM1_COMPARATOR:  # arm1_sides.COMPARATOR_FILES, named here
+        shown = subprocess.run(
+            ["git", "-C", str(cwd), "show", f"{merge_base}:{DETERMINISM_DIR}{name}"],
+            capture_output=True,
+            check=False,
         )
-    return None
+        if shown.returncode != 0:
+            return f"the merge base has no comparator ({name}): prove this head by ledger entry"
+        files.append(shown.stdout)
+    # the merge base's copy judges as well as measures, so a change cannot grade itself
+    with tempfile.TemporaryDirectory() as folder:
+        judge = _load_module(Path(folder) / "arm1_judge.py", files[0])
+    return judge.gate_problem(
+        json.loads(base.read_text()),
+        json.loads(head.read_text()),
+        merge_base=merge_base,
+        head_sha=_git(cwd, "rev-parse", "HEAD").strip(),
+        comparator=judge.comparator_digest(files),
+        code_commit=ARM1_SOURCE_COMMIT,
+        n_blocks=ARM1_BLOCKS,
+        n_cells=ARM1_CELLS,
+    )
 
 
 @dataclasses.dataclass(frozen=True)
@@ -514,13 +525,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--integration", nargs="+", default=[], metavar="TEST", help="add these integration tests"
     )
-    parser.add_argument(
-        "--arm1-report",
-        type=Path,
-        default=None,
-        help="ic_sweep_recheck --replay-head report (ok true, at this HEAD), required when "
-        "panel.py, snapshot.py or feature_inputs.py changed",
-    )
+    for side, what in (("base", "merge base"), ("head", "HEAD")):
+        parser.add_argument(
+            f"--arm1-{side}",
+            type=Path,
+            default=None,
+            help=f"arm1_sides.py report at the {what}; both are required when panel.py, "
+            "snapshot.py or feature_inputs.py changed",
+        )
     parser.add_argument(
         "--workers",
         default="auto",
@@ -558,8 +570,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         _git(cwd, "diff", "--name-status", merge_base, "--", CAPTURE_DIR).splitlines()
     )
     if plan.needs_arm1:
-        report = json.loads(args.arm1_report.read_text()) if args.arm1_report else None
-        reason = arm1_report_problem(report, _git(cwd, "rev-parse", "HEAD").strip())
+        reason = arm1_problem(cwd, merge_base, args.arm1_base, args.arm1_head)
         dirty = _git(
             cwd, "status", "--porcelain", "--untracked-files=all", "--", *ARM1_PATHS
         ).strip()

@@ -13,6 +13,7 @@ ic_measure                                # the IC measure and its dry runs
 ic_sweep_recorder                         # the sweep recorder
 repro_frozen                              # the frozen-verdict replay (the gate no longer runs it; family10_launch.sh still does)
 ic_sweep_recheck                          # the post-IC determinism sample re-check (whole 1d panel)
+arm1_sides                                # Arm 1 base against head: one 1d session per side, every block (hours)
 services\.corpus_rerun                    # the corpus run runner
 backfill_feature_factory                  # the feature rebuild writer
 ops_corpus                                # corpus tools, the supersede tool included (ops_corpus_supersede_run_rows)
