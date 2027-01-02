@@ -1187,3 +1187,28 @@ async def test_an_open_span_takes_no_end_proof_and_an_end_must_follow_its_start(
         await _open("RGA", "RGA", D("2026-11-10"), "r", "x", "y", end_proof="z")
     with pytest.raises(InstallRefused, match="after --valid-from"):
         await _open_closed("RGA", "RGA", "2026-11-10", "2026-11-10", "x", "y", "z")
+
+
+async def test_a_closed_span_reports_a_later_listing_of_the_security_and_the_listed_end(db, quiet):
+    _closed_name("CLS", {"composite_figi": "BBG000000044"})
+    _delisted_page("CLSN", "2026-10-06", "BBG000000044")
+    _active_page("CLSX", "BBG000000044", served="2026-11-10")
+    report = await _open_closed("CLS", "CLSN", "2025-08-07", "2026-10-06", start_proof="y")
+    assert report["listed_end"] == "2026-10-06"
+    assert report["listed_after"] == [{"ticker": "CLSX", "first_capture": "2026-11-10"}]
+
+
+async def test_a_record_of_a_name_holding_nothing_refuses_a_figi_held_elsewhere(db, quiet):
+    _exec("INSERT INTO instruments VALUES ('BARE')")
+    _delisted_page("BARE", "2026-11-03", FIGI["ZZZ"])
+    with pytest.raises(InstallRefused, match="held by ZZZ"):
+        await _open_closed("BARE", "BARE", "2023-05-04", "2026-11-03", "x", "y")
+
+
+async def test_a_closed_span_hangs_on_the_open_identifier_and_leaves_it_open(db, quiet):
+    _delisted_page("OLD", "2026-12-10", FIGI["ZZZ"])
+    _exec(_END_SPAN_TABLES)
+    await _end_span("ZZZ", "ZZZ", D("2026-12-01"), "moved")
+    before = [tuple(r) for r in await _fetch(_IDENTIFIERS_SQL)]
+    await _open_closed("ZZZ", "OLD", "2026-12-02", "2026-12-10", start_proof="y")
+    assert [tuple(r) for r in await _fetch(_IDENTIFIERS_SQL)] == before
