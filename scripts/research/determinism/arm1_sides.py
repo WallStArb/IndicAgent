@@ -42,6 +42,8 @@ import numpy as np
 
 _HERE = Path(__file__).resolve().parent
 # the files whose bytes are the comparator: this one and the session opener it loads beside itself
+# tools/gate.py loads the merge base's copy by path and calls these
+__all__ = ["comparator_digest", "gate_problem"]
 COMPARATOR_FILES = ("arm1_sides.py", "ic_sweep_recheck.py")
 
 EQUAL = "equal"
