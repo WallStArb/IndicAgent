@@ -1,6 +1,6 @@
 [Unit]
 Description=IndicAgent Bar Reconciliation Audit -- phase 185 D7, services/bar_reconciliation_audit.py
-After=network.target indicagent-infrastructure.target
+After=network.target indicagent-infrastructure.target indicagent-split-hold.service
 Requires=indicagent-infrastructure.target
 # D7 judges what the bar writers and its other inputs produce, so it starts only after each of them has finished
 # (todo 707). After= orders start jobs whenever both are queued or the oneshot writer is still running, which covers

@@ -1,0 +1,13 @@
+[Unit]
+Description=Hold the 5m of names with a listed split and no recorded row (services/bar_derivation.py --stage split-holds)
+After=network-online.target indicagent-massive-reference-capture.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=bg
+WorkingDirectory=/home/bg/dev/indicagent
+Environment=PYTHONPATH=/home/bg/dev/indicagent
+# A missing or old split list fails this unit and no other; the grid and the captures do not wait for it.
+ExecStart=/home/bg/dev/indicagent/.venv/bin/python -m services.bar_derivation --stage split-holds --apply
+TimeoutStartSec=15min
