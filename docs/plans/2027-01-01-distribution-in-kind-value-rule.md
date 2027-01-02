@@ -46,6 +46,9 @@ is dropped, when `|d - y| <= 0.2 * y` or when `d` exceeds the spec's `suspect_yi
 is kept. Every `T` that has a source event is listed with both yields and the decision, and the lead reads the list
 before the load.
 
+The check also rejects an event when `T` itself was violent, so unknown values lean toward wild days. That is accepted:
+the series breaks and no return is invented. The counts report known and unknown by year.
+
 ## Unknown
 
 Also unknown, never zero, and listed with the reason:
