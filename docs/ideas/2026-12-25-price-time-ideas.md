@@ -459,3 +459,27 @@ Published figures only; no data of ours, no look. Power at z 4.04. The bar is 0.
 - **Reopens:** pairs, on a gross Sharpe for years after 2003; the cross-timeframe family, on the paper's own large-stock figures after 2000; divergence, on any published size.
 - **Parked here is not ruled out.** A missing published figure is no evidence against an idea. All three stay on the owner's retest list
   (2026-12-26), which opens once the data and the process are settled, with or without a published size.
+
+## What the price ideas add up to (2027-01-01)
+
+Published figures only; no data of ours, no look. The 72 price and time ideas of the [queue](2026-12-04-post-sweep-hypothesis-queue.md) each carry a
+"Published size" in their row. Figures marked as a search summary were not read in the paper. "Joint set"
+at the end of a row says whether it joined, failed its cost, or why it was left out, so it need not be screened again from the start.
+
+**Joined, they reach a yearly Sharpe of about 0.7 before cost, fair range 0.6 to 1.0, against the 1.3 a daily book needs for even odds on past data.**
+Published price ideas do not carry a daily book alone.
+
+| Assumed strength | Correlation in a group, between groups | Before cost | After cost |
+|---|---|---|---|
+| As printed | 0.3, 0 | 1.82 | 1.55 |
+| Halved, the one that counts | 0.5, 0.05 | 0.71 | 0.52 |
+| A quarter | 0.7, 0.15 | 0.28 | 0.19 |
+
+- **Who joins:** ideas with a published size that was read, on large stocks or value-weighted, that still pay their cost after halving. All-stock figures
+  enter at half. 17 join, 8 fail their cost, and 47 trade inside the day, are one market series or single events, lack data, or have no published size.
+- **Strongest group:** reversal and residuals, 0.53. Risk and skew 0.37, calendar 0.27, lead-lag 0.24, momentum 0.23, volume 0.21.
+- **Choices that move it:** the several-length trend factor added, 0.90; the strongest published row for each idea, 0.81; both with the 52-week high, 0.98.
+  Best weights instead of equal risk give 0.92. No halved set at these correlations reaches 1.3; the highest built is 1.24, with best weights and every favourable choice.
+- **Not done:** correlations are assumed, not measured, and the years we can test were not counted idea by idea.
+- **Cost:** 2.63 bp a half-spread on names above $25M, 90% replaced a month where no paper says; no impact or borrow.
+- **Not a verdict on our versions.** It adds up published sizes. Nothing is closed, and every row stays open to a test.
