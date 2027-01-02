@@ -52,8 +52,9 @@ A cash dividend `d = D / P(T-1)` on the same day is grossed up as every cash div
 `(1 + r) / (1 - d) - 1`. An unknown value breaks the parent's series at `T`, as a suspect event does.
 
 `u` reads `P(T)` and `C(T)`. On a panel with more than one bar a session a bar inside `T` cannot know them, and a signal
-formed there would read the close, so a known distribution breaks the series at `T` too. On daily bars the open of `T`
-still carries the distributed security at its closing value.
+formed there would read the close, so a known distribution breaks the series at `T` too. On daily bars the open of `T`,
+and an exit at a window of `T`, still carry the distributed security at its closing value; no daily signal uses `T`'s own
+open or window price, and targets enter at `T+1`.
 
 A research run refuses a snapshot whose distribution rows are no longer the table's.
 
@@ -98,7 +99,8 @@ The same dry run, 141 rows, 41 known. Known values start in 2021: every earlier 
 
 ## The load
 
-It carries all the rows, the unknown ones included, since they are what breaks the series. The loader refuses:
+It carries all the rows, the unknown ones included, since they are what breaks the series. No event is loaded while a
+counted run builds its S0. The loader refuses:
 
 - the same distributed security under a symbol and under an identifier, or the same event within 5 sessions;
 - an `s` that is not `corporate_action_current`'s at `T`.

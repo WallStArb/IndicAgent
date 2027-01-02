@@ -208,6 +208,7 @@ async def _panel_and_spans(args):
         FACTOR_SPECS,
         _default_build,
         _prepare_panel,
+        _require_current_distributions,
         compute_residuals,
     )
     from src.intelligence.research.spec import load_spec_from_file
@@ -221,6 +222,7 @@ async def _panel_and_spans(args):
     )
     digest = store.verify(path)
     panel = panel_mod.load(path)
+    await _require_current_distributions(dsn, panel.manifest, panel.symbols)
     panel, _ = _prepare_panel(
         spec, panel, source_hash=digest, symbols=None, grid=dividends.load_grid(path)
     )

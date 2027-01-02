@@ -2079,6 +2079,18 @@ async def _require_current_distributions(
         raise RunRefused("the snapshot's distribution events are not the table's: capture it again")
 
 
+async def _refuse_stale_snapshot(spec: FamilySpec, ctx: RunContext) -> None:
+    """Before the ledger, for a run handed a snapshot: _load_panel's distribution check would
+    refuse only after the attempt is charged (a run that builds its own captures what the table
+    holds)."""
+    if ctx.snapshot is None or spec.panel.total_return is None:
+        return
+    if ctx.dsn is None:
+        raise RunRefused("cannot check the snapshot's distribution events without a dsn")
+    meta = store.read_meta(ctx.snapshot)
+    await _require_current_distributions(ctx.dsn, meta["manifest"], meta["symbols"])
+
+
 async def _load_panel(spec: FamilySpec, ctx: RunContext) -> tuple[Panel, str, str, Panel | None]:
     """(analysis panel, snapshot content hash, universe hash, transform probe source). The
     universe hash (todo 491) is the sha256 over the S0 snapshot's symbol list, before any
@@ -2311,6 +2323,7 @@ async def run_family(
             raise RunRefused("real mode needs a ledger")
         root, code_commit = await _gate(loaded, ctx, once=not exploring, mode=mode)
         await preflight_member_memory(spec, ctx)  # before the ledger: a refusal is never charged
+        await _refuse_stale_snapshot(spec, ctx)
         identities = family_identities(loaded)
         concept = {m.name: f"member.{spec.family}.{m.name}" for m in spec.members}
         request = RunRequest(
@@ -2998,6 +3011,7 @@ async def run_book(
                 raise RunRefused(f"book {book.book}: memory refused before the ledger {pre_block}")
         else:
             await preflight_member_memory(fam0, ctx)
+        await _refuse_stale_snapshot(fam0, ctx)
         request = RunRequest(
             kind="book_test",
             spec_path=loaded.path,

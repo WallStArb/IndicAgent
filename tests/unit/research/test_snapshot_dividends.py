@@ -23,8 +23,10 @@ CAPTURE = "massive/dividends/20261110.jsonl"
 class DividendPool(FakePool):
     """AAA is Yahoo-covered with one reconciled event; BBB has only a Massive claim with a gap."""
 
-    def __init__(self, massive_yield: float | None, distributions: list | None = None):
-        super().__init__("1d")
+    def __init__(
+        self, massive_yield: float | None, distributions: list | None = None, tf: str = "1d"
+    ):
+        super().__init__(tf)
         self.massive_yield = massive_yield
         self.distributions = distributions or []
 
@@ -93,8 +95,8 @@ class DividendPool(FakePool):
         return await super().fetch(sql, *args)
 
 
-def _build(monkeypatch, tmp_path, massive_yield, distributions=None, suspect_yield=None):
-    pool = DividendPool(massive_yield, distributions)
+def _build(monkeypatch, tmp_path, massive_yield, distributions=None, suspect_yield=None, tf="1d"):
+    pool = DividendPool(massive_yield, distributions, tf)
 
     async def fake_pool(dsn):
         return pool
@@ -111,7 +113,7 @@ def _build(monkeypatch, tmp_path, massive_yield, distributions=None, suspect_yie
             "dsn",
             out,
             symbols=SYMS,
-            tf="1d",
+            tf=tf,
             start="2024-11-21",
             end_exclusive="2024-12-06",
             dividends=True,
@@ -225,3 +227,11 @@ def test_a_snapshot_is_refused_when_the_distributions_have_moved(
             asyncio.run(check)
     else:
         asyncio.run(check)
+
+
+def test_an_intraday_capture_marks_a_known_distribution_unknown(monkeypatch, tmp_path):
+    path = _build(monkeypatch, tmp_path, 0.02, _SPIN, 0.10, tf="15m")
+    grid = dividends.load_grid(path)
+    days = [str(d) for d in snapshot.session_dates(snapshot.panel_mod.load(path))]
+    at = days.index("2024-11-29"), grid.symbols.index("AAA")
+    assert grid.div_unconfirmed_yield[at] == np.inf and grid.div_yield[at] == 0

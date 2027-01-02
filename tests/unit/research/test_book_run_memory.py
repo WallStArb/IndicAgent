@@ -597,7 +597,7 @@ def test_the_preflight_counts_the_price_where_unknown_panels_columns(monkeypatch
 def test_the_preflight_shape_passes_the_specs_unknown_dividend_rule(monkeypatch) -> None:
     from tests.unit.research.test_runner_ridge_multi import _ctx, _family, _memories
 
-    family, seen = _family(), []
+    family, seen, flags = _family(), [], []
 
     async def universe(dsn, spec):
         return ["M", "U"], None
@@ -607,6 +607,7 @@ def test_the_preflight_shape_passes_the_specs_unknown_dividend_rule(monkeypatch)
 
     async def columns(*args, price_where_unknown, intraday):
         seen.append(price_where_unknown)
+        flags.append(intraday)
         return 3
 
     monkeypatch.setattr(runner_mod, "_universe", universe)
@@ -618,6 +619,7 @@ def test_the_preflight_shape_passes_the_specs_unknown_dividend_rule(monkeypatch)
         spec = family.model_copy(update={"panel": panel})
         asyncio.run(runner_mod._preflight_book_shape(spec, _ctx(dsn="dsn"), _memories(family)))
     assert seen == [True, False]
+    assert flags == [family.panel.tf != "1d"] * 2
 
 
 def test_the_snapshot_check_expects_no_source_for_a_blanked_member() -> None:
