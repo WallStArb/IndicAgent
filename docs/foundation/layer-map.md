@@ -75,6 +75,7 @@ Alpaca (`scripts/ops/bars/ops_bar_nightly.py`). Times are in the `.timer` files.
 | `reference_raw` | `services/reference_raw_writer.py` | raw vendor reference payloads |
 | `definition_epoch` | no writer (migrations) | |
 | `corporate_action` | `scripts/ops/bars/ops_split_detect.py`, `scripts/ops/bars/ops_split_calendar_audit.py`, `scripts/ops/bars/ops_sip_raw_landing.py` | splits; segmented by `inferred_by` |
+| `distribution_event` | no writer | distributions in kind (migration 718); not a split, no stored price is rescaled |
 | `dividend_events` | `services/dividend_event_writer.py` | unknown outside coverage, never zero |
 | `dividend_event_coverage` | `services/dividend_event_writer.py` | |
 | `dividend_event_coverage_gap` | `services/dividend_event_writer.py` | |
