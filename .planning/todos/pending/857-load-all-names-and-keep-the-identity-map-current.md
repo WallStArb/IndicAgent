@@ -182,3 +182,8 @@ night loads the backlog. A day loaded against a list older than it can miss a ne
       Reproduced on the nightly's fakes (stale 11-30, good 12-01: November is not reloaded). An open month heals by
       itself. The lead rules on a fix.
 
+
+## Splits on held names (2027-01-02)
+
+Recorded splits on held names reach canonical 1d only when the hold lifts, 12-24 to 01-02 here (CRIS, LAB~00S8WQB6,
+TGL, TGHL).
