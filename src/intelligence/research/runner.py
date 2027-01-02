@@ -3605,7 +3605,7 @@ async def _dividend_columns(
             )
             for r in massive_rows
         ],
-        distributions=[tuple(r) for r in distribution_rows],
+        distributions=[dividends.distribution_from_row(r) for r in distribution_rows],
         suspect_yield=suspect_yield,
     )
     if price_where_unknown:

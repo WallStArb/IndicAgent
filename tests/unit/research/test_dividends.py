@@ -466,6 +466,15 @@ _COVERED = {"A": (date(2024, 1, 2), date(2024, 1, 4))}
 _T = date(2024, 1, 3)
 
 
+def _spin(value_yield, prev=100.0, close=80.0, split=1.0, ratio=0.5):
+    """A distribution whose value over the parent's prior close is value_yield."""
+    if value_yield is None:
+        return dividends.Distribution("A", _T, None)
+    return dividends.Distribution(
+        "A", _T, dividends.Parts(ratio, split, prev, close, value_yield * prev / ratio)
+    )
+
+
 def _with(distributions, events=(), massive=(), covered=_COVERED, suspect=SUSPECT):
     return dividends.dividend_grid(
         _DAYS,
@@ -484,56 +493,91 @@ def _cash(y):
     return ("A", _T, y, y, 100.0)
 
 
-def test_a_known_distribution_is_its_yield_and_is_not_suspect_however_large():
-    grid = _with([("A", _T, 0.22)])
-    assert grid.div_yield[1, 0] == 0.22 and grid.div_unconfirmed_yield[1, 0] == 0
-    raw = daily_panel(np.full((3, 1), 10.0), opens=np.full((3, 1), 10.0))
+def _return_across_t(grid, prev, close):
+    """The total-return close-to-close return over T of a panel holding prev then close."""
+    prices = np.array([[prev], [close], [close]])
+    raw = daily_panel(prices, opens=prices)
     out = dividends.total_return(raw, dataclasses.replace(grid, symbols=raw.symbols), SUSPECT)
     assert out.symbols == raw.symbols
-    assert out.close[1, 0] == pytest.approx(10.0 / (1 - 0.22))
+    return out.close[1, 0] / out.close[0, 0] - 1
+
+
+# The rule: r = (s*P(T) + q*C(T)) / P(T-1) - 1, with P as traded; the panel's prices are
+# split-adjusted, so its prior close is P(T-1)/s. A cash dividend d = D/P(T-1) beside the
+# distribution is grossed up as every cash dividend is: (1 + r) / (1 - d) - 1.
+@pytest.mark.parametrize("split", [1.0, 3.0])
+@pytest.mark.parametrize(
+    ("children", "cash"),
+    [
+        ([(0.5, 60.0)], 0.0),
+        ([(0.5, 40.0), (0.25, 12.0)], 0.0),
+        ([(0.5, 60.0)], 0.01),
+    ],
+)
+def test_the_panel_return_over_a_distribution_is_the_rules_return(split, children, cash):
+    prev, close = 100.0, 70.0 / split
+    rows = [
+        dividends.Distribution("A", _T, dividends.Parts(q, split, prev, close, c))
+        for q, c in children
+    ]
+    value = sum(q * c for q, c in children)
+    r = (split * close + value) / prev - 1
+    grid = _with(rows, events=[_cash(cash)] if cash else ())
+    got = _return_across_t(grid, prev / split, close)
+    assert got == pytest.approx((1 + r) / (1 - cash) - 1, abs=1e-12)
+
+
+def test_a_large_known_distribution_is_confirmed_and_never_splits():
+    grid = _with([_spin(0.22)])
+    assert grid.div_unconfirmed_yield[1, 0] == 0
+    assert grid.div_yield[1, 0] == pytest.approx(0.5 * 44.0 / (80.0 + 0.5 * 44.0))
 
 
 def test_an_unknown_distribution_breaks_the_series_at_its_date():
-    grid = _with([("A", _T, None)], events=[_cash(0.01)])
+    grid = _with([_spin(None)], events=[_cash(0.01)])
     raw = daily_panel(np.full((3, 1), 10.0), opens=np.full((3, 1), 10.0))
     out = dividends.total_return(raw, dataclasses.replace(grid, symbols=raw.symbols), SUSPECT)
     assert out.symbols == ("s0", "s0~1")
 
 
 @pytest.mark.parametrize(
-    ("distribution", "event", "total"),
+    ("value_yield", "event", "kept"),
     [
-        (0.02, 0.019, 0.02),  # within 0.2 y: the same distribution, under suspect_yield too
-        (0.02, 0.024, 0.02),
-        (0.02, 0.005, 0.025),  # a cash dividend on the same day stays
-        (0.02, 0.15, 0.02),  # above suspect_yield: the distribution, however far off
+        (0.02, 0.019, False),  # within 0.2 y: the same distribution, under suspect_yield too
+        (0.02, 0.024, False),
+        (0.02, 0.005, True),  # a cash dividend on the same day stays
+        (0.02, 0.15, False),  # above suspect_yield: the distribution, however far off
     ],
 )
-def test_a_dividend_source_event_that_is_the_distribution_is_counted_once(
-    distribution, event, total
-):
-    yahoo = _with([("A", _T, distribution)], events=[_cash(event)])
+def test_a_dividend_source_event_that_is_the_distribution_is_counted_once(value_yield, event, kept):
+    alone = _with([_spin(value_yield)]).div_yield[1, 0]
+    yahoo = _with([_spin(value_yield)], events=[_cash(event)])
     massive = _with(
-        [("A", _T, distribution)],
+        [_spin(value_yield)],
         massive=[dividends.MassiveYieldEvent("A", _T, event, None)],
         covered={},
     )
+    total = 1 - (1 - event) * (1 - alone) if kept else alone
     for grid in (yahoo, massive):
-        assert grid.div_yield[1, 0] == pytest.approx(total)
+        assert grid.div_yield[1, 0] == pytest.approx(total, abs=1e-12)
     assert yahoo.div_unconfirmed_yield[1, 0] == 0
 
 
 def test_a_late_declared_copy_of_the_distribution_does_not_uncover_the_day():
     late = dividends.MassiveYieldEvent("A", _T, 0.22, date(2024, 2, 1))
-    grid = _with([("A", _T, 0.22)], massive=[late], covered={})
+    grid = _with([_spin(0.22)], massive=[late], covered={})
     assert grid.div_covered[1, 0] and grid.div_unconfirmed_yield[1, 0] == 0
 
 
-def test_two_distributions_on_one_day_add_and_one_unknown_breaks():
-    assert _with([("A", _T, 0.1), ("A", _T, 0.05)]).div_yield[1, 0] == pytest.approx(0.15)
-    assert _with([("A", _T, 0.1), ("A", _T, None)]).div_unconfirmed_yield[1, 0] == np.inf
+def test_one_unknown_distribution_on_a_day_breaks_it():
+    assert _with([_spin(0.1), _spin(None)]).div_unconfirmed_yield[1, 0] == np.inf
+
+
+def test_distributions_that_disagree_on_the_parent_are_refused():
+    with pytest.raises(ValueError, match="parent"):
+        _with([_spin(0.1), _spin(0.05, close=81.0)])
 
 
 def test_distributions_without_a_suspect_yield_are_refused():
     with pytest.raises(ValueError, match="suspect_yield"):
-        _with([("A", _T, 0.1)], suspect=None)
+        _with([_spin(0.1)], suspect=None)

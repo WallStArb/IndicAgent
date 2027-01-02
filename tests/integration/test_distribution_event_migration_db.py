@@ -30,9 +30,9 @@ END $$;
 """
 _INSERT = """
 INSERT INTO distribution_event
-    (symbol, distributed, event_type, ex_date, value_yield, unknown_reason, inferred_by, detail,
-     supersedes)
-VALUES ('AAA', 'CHILD', %s, '2019-03-01', %s, %s, 'operator', '{"list": "x"}', %s)
+    (symbol, distributed, event_type, ex_date, child_close, unknown_reason, inferred_by, detail,
+     supersedes, ratio, split_factor, parent_prev_close, parent_close)
+VALUES ('AAA', 'CHILD', %s, '2019-03-01', %s, %s, 'operator', '{"list": "x"}', %s, 0.5, 1, 100, 80)
 RETURNING distribution_id
 """
 
@@ -59,13 +59,14 @@ def _current(db) -> int:
 @pytest.mark.parametrize(
     ("event_type", "value", "reason", "allowed"),
     [
-        ("spin_off", 0.22, None, True),
+        ("spin_off", 44.0, None, True),
         ("spin_off", None, "sealed span", True),
         ("spin_off", None, None, False),  # unknown is said, never left blank
-        ("spin_off", 0.22, "sealed span", False),
+        ("spin_off", 44.0, "failed the value check", True),  # the parts stay, to recheck
         ("spin_off", 0.0, None, False),  # never zero
-        ("spin_off", 1.0, None, False),  # no finite total-return factor
-        ("split", 0.22, None, False),
+        ("spin_off", float("inf"), None, False),
+        ("spin_off", float("nan"), None, False),
+        ("split", 44.0, None, False),
         ("void", None, None, False),  # a void row must supersede
     ],
 )
@@ -85,7 +86,7 @@ def test_a_void_row_retracts_and_nothing_is_rewritten(conn):
     with pytest.raises(psycopg.errors.UniqueViolation):
         conn.execute(_INSERT, ("void", None, None, first))
     for statement in (
-        "UPDATE distribution_event SET value_yield = 0.1",
+        "UPDATE distribution_event SET child_close = 1",
         "DELETE FROM distribution_event",
         "TRUNCATE distribution_event",
     ):
@@ -95,8 +96,9 @@ def test_a_void_row_retracts_and_nothing_is_rewritten(conn):
 
 _ROW = """
 INSERT INTO distribution_event
-    (symbol, distributed, event_type, ex_date, value_yield, inferred_by, detail, supersedes)
-VALUES ('AAA', %s, 'spin_off', %s, %s, 'operator', '{}', %s)
+    (symbol, distributed, event_type, ex_date, child_close, inferred_by, detail, supersedes, ratio,
+     split_factor, parent_prev_close, parent_close)
+VALUES ('AAA', %s, 'spin_off', %s, %s, 'operator', '{}', %s, 0.5, 1, 100, 80)
 RETURNING distribution_id
 """
 

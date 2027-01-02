@@ -8,6 +8,7 @@ import asyncio
 from datetime import date
 
 import numpy as np
+import pytest
 
 from src.intelligence.research import dividends, snapshot, store
 from tests.unit.research.test_snapshot_mtf import SYMS, FakePool
@@ -150,7 +151,18 @@ def test_the_hash_follows_the_massive_facts_and_a_yahoo_name_is_unchanged(monkey
     assert not grids[0].div_covered[:, grids[0].symbols.index("BBB")].any()
 
 
-_SPIN = [{"symbol": "AAA", "ex_date": date(2024, 11, 29), "value_yield": 0.22}]
+_SPIN = [
+    {
+        "symbol": "AAA",
+        "ex_date": date(2024, 11, 29),
+        "known": True,
+        "ratio": 0.5,
+        "split_factor": 1.0,
+        "parent_prev_close": 100.0,
+        "parent_close": 78.0,
+        "child_close": 44.0,
+    }
+]
 
 
 def test_a_distribution_enters_the_grid_and_the_manifest_records_its_threshold(
@@ -161,7 +173,9 @@ def test_a_distribution_enters_the_grid_and_the_manifest_records_its_threshold(
     assert block["distributions"] == {"events": 1, "suspect_yield": 0.10}
     grid = dividends.load_grid(path)
     days = [str(d) for d in snapshot.session_dates(snapshot.panel_mod.load(path))]
-    assert grid.div_yield[days.index("2024-11-29"), grid.symbols.index("AAA")] == 0.22
+    assert grid.div_yield[days.index("2024-11-29"), grid.symbols.index("AAA")] == pytest.approx(
+        22.0 / 100.0
+    )
 
 
 def test_without_a_distribution_the_snapshot_is_what_it_was(monkeypatch, tmp_path):
