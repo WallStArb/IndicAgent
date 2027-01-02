@@ -21,22 +21,39 @@ of day, (c) how long to hold. Design for (b): `logs/lead/blend-fill-time-design-
 
 ## Order and gates
 
-All three parts come after the read of [442](../deferred/442-attempt1-single-family-and-pod-books-e17-memory-rule.md). The owner's hold of
-2026-12-22 on charged attempts stands: every cell of (b) and (c) is a counted look and needs the hold lifted. Part (a) reads no
-return, takes no look and runs whatever 442's result is. Part (b) runs only if 442 is selected.
+Owner, typed in the chief window 2027-01-02 and relayed, as typed: "that fill methodology seems flawed theres netter way to
+optimize entry and exit" and "maybe we shpuld use 1 hour tf?". Still in force, 2026-12-28: "no trading right at the open or right
+at the close".
+
+[442](../deferred/442-attempt1-single-family-and-pod-books-e17-memory-rule.md) is parked, so its read no longer gates this todo.
+Parts (a) and (d1) charge no look. Every cell of (b) and (c), and (d2), is a counted look and needs the owner's hold of 2026-12-22
+lifted. Part (b) waits for a daily book to exist.
 
 ## (a) Spread and volume by minute, no look
 
 Owner, 2026-12-31 (typed in the chief window, relayed; exact words): "in theory automated trades from others might be ckystered
 around common times like 10 noon 330".
 
-- [ ] Quoted spread and traded volume by minute around 10:00, 12:00 and 15:30: each minute within 10 of those times against the
-      average of the 20 minutes around it. Costs and volume only, no returns read, no look. No price move around those times is
-      computed: that would be a read.
-- [ ] Spread: rerun the quote reader (`scripts/research/quote_half_spread.py`) with 1-minute slots. The 5-minute run is too
-      coarse to answer the question. The reader stops itself under 20 GiB free memory, so it needs a slot.
-- [ ] Traded shares and dollars by minute: a new small reader on the trades tapes (not built, not timed).
-- [ ] More days: 33 quote days are on disk; three were used, none stressed. Include the widest-spread day available.
+- [ ] Answer it from the stored minute summaries (spread and sizes by minute, shares and dollars by minute; 44 days, 2004 to 2025,
+      one calm and one stressed a year). No new reader. Each minute within 10 of 10:00, 12:00 and 15:30 against the average of the
+      20 minutes around it. Costs and volume only; a price move around those times would be a read.
+- [x] (2027-01-02) 14:30 to 15:30 is about 20% cheaper than 10:00 to 15:30: quoted half-spread 3.80 against 4.77 bp for names over
+      $25M a day, mean of 14 days 2017 to 2023.
+
+## (d) Same-day entry, patient orders and the hourly clock
+
+Paper: `logs/lead/hq-0101/next/fill-page.md` (formula, made-up draws, spread and volume; no return read).
+
+- [x] (2027-01-02) No allowed fill works on paper for December's signals; the reading is "between" and leans no. Next-day fills are
+      closed at half the quoted spread or more. Holds of one hour or half a day are out. The nearest is a 14:30 signal traded by
+      15:30 in names over $25M with patient orders; it needs a night that pays 0.56 to 0.66 of day one, a 14:30 signal as good as the
+      closing one, and half the quoted spread. None is measured.
+- [ ] (d1) Patient order cost on eight held tape days before 2025-12-24, and fill counts on two 2026 days. Lead ruling 2027-01-02: an
+      execution cost, joined to no signal, both sides for every name, pooled totals, nothing read after 15:30; ledger line before
+      the run. Above 3.5 bp all in closes the same-day form; under 2.0 supports going on; between decides nothing. Every later
+      daily book needs the figure.
+- [ ] (d2) Only if (d1) is under 2.0: the 14:30 signal against the closing one, then one counted look at what the night pays.
+- [ ] The ten held tape days are released when a checked fill extract exists or the lead rules (d1) out.
 
 ## (b) The daily blend's fill time, one look, only if 442 is selected
 
