@@ -44,7 +44,9 @@ after the retry passes is reported, never recorded as complete.
 ``--probe`` fetches page 1 of one unit per endpoint, prints what came back and writes nothing.
 ``--key-prefix`` limits units by key (for example ``2026-11`` to size one month).
 ``--verify`` re-hashes every page and walks every unit's page chain; with ``--only`` it also
-requires every planned unit. A missing or empty manifest fails.
+requires every planned unit and lists the absent ones in ``final_manifest/<captured_at>.<only>[.<prefix>].absent.json``.
+A missing or empty manifest fails. A stopped run's ``.incomplete.json`` is rewritten only by a run of the same scope: a
+later ``--key-prefix`` run leaves the wider list as it was, so ``--verify`` is the record of what is still missing.
 
 Mirror: ``--mirror-verify`` compares this capture's files on ubuntu1 with the ubuntu2 mirror by
 size over ssh (read only); ``--mirror-push`` runs a plain additive rsync of just those files.
@@ -779,14 +781,17 @@ def run(
     manifest_path = root / MANIFEST_DIR / f"{args.captured_at}.jsonl"
     if args.verify:
         planned: list[Unit] = []
+        absent_to = None
         if args.only:
+            scope = f"{args.only}.{args.key_prefix}" if args.key_prefix else args.only
+            absent_to = manifest_path.with_name(f"{args.captured_at}.{scope}.absent.json")
             plan = capture_plan(root, args)
             planned = [
                 unit
                 for family in selected_families(args.only)
                 for unit in planned_units(family, plan, args.key_prefix)
             ]
-        return 1 if verify_capture(root, manifest_path, planned) else 0
+        return 1 if verify_capture(root, manifest_path, planned, absent_to) else 0
     if (args.mirror_verify or args.mirror_push) and not args.mirror_host:
         raise SystemExit("--mirror-verify and --mirror-push need --mirror-host")
     if args.mirror_verify:

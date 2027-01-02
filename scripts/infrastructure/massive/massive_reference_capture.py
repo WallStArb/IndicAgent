@@ -727,9 +727,12 @@ def require_fresh_captures(
         raise CaptureError("; ".join(problems))
 
 
-def verify_capture(root: Path, manifest_path: Path, planned: Iterable[Unit] = ()) -> int:
+def verify_capture(
+    root: Path, manifest_path: Path, planned: Iterable[Unit] = (), absent_to: Path | None = None
+) -> int:
     """Re-hash every recorded response and walk every unit's page chain; ``planned`` units must all
-    be present. A missing or empty manifest is a defect. Returns the defect count."""
+    be present, and those that are not are written to ``absent_to`` (removed when none is). A missing or empty manifest is a
+    defect. Returns the defect count."""
     if not manifest_path.is_file() or not (manifest := Manifest(manifest_path)).records:
         log.error("verify.no_manifest", path=str(manifest_path))
         print(f"verify: FAILED, no records in {manifest_path} (wrong --data-root or date?)")
@@ -758,6 +761,13 @@ def verify_capture(root: Path, manifest_path: Path, planned: Iterable[Unit] = ()
     for unit in absent[:20]:
         log.error("verify.unit_absent", endpoint=unit.endpoint.name, key=unit.key)
     defects += len(absent)
+    if absent_to and absent:
+        absent_to.write_text(
+            json.dumps(sorted(f"{u.endpoint.name}/{u.key}" for u in absent), indent=1) + "\n"
+        )
+        print(f"verify: the {len(absent)} absent units are listed in {absent_to}")
+    elif absent_to:
+        absent_to.unlink(missing_ok=True)
     log.info("verify.done", records=len(manifest.records), defects=defects, suspects=suspects)
     print(
         f"verify: {len(manifest.records)} records, {defects} defects, "

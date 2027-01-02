@@ -369,3 +369,27 @@ def test_acceptance_reads_a_moved_fiscal_label_as_a_restatement():
     assert moved.ok and moved.restated_fields == {"fiscal_quarter": 1}
     gone = acceptance.compare(iter([row]), iter([row | {"cik": "2"}]))
     assert gone.missing == 1 and gone.missing_by_company == {"1": 1}
+
+
+def test_an_interrupted_run_does_not_return_and_names_what_is_missing(tmp_path):
+    def cut(url: str) -> Response:
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):  # uncaught, so the process exits 130
+        _run(tmp_path, cut, "--only", "sec_index", "--concurrency", "1")
+    gaps = tmp_path / "reference" / "final_manifest" / "20261126.sec_index.incomplete.json"
+    assert json.loads(gaps.read_text())
+
+
+def test_verify_writes_the_units_it_misses_and_drops_the_list_once_whole(tmp_path, capsys):
+    listed = tmp_path / "reference" / "final_manifest" / "20261126.sec_index.2026-1.absent.json"
+    only = ("--only", "sec_index", "--key-prefix")
+    assert _run(tmp_path, Vendor(), *only, "2026-11") == 0
+    capsys.readouterr()
+    assert _run(tmp_path, Vendor(), *only, "2026-1", "--verify") == 1
+    missing = json.loads(listed.read_text())
+    assert missing and not any("2026-11" in m for m in missing)
+    assert str(listed) in capsys.readouterr().out
+    assert _run(tmp_path, Vendor(), *only, "2026-1") == 0
+    assert _run(tmp_path, Vendor(), *only, "2026-1", "--verify") == 0
+    assert not listed.exists()
