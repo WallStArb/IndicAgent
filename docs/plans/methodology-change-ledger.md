@@ -4374,3 +4374,55 @@ Not covered. NYSE names before December 2009, where the tape does not mark openi
 to 0.71. So about half of December's years are read. For other daily tests this is reassuring and not proof.
 
 Effect on past results: none. Evidence: `logs/lead/hq-0101/next/lean-page.md`, `open-page.md`.
+
+## 2027-01-02d: what a patient order costs, read from stored quote and trade days (disclosure before the run; no look; no rule changed)
+
+Why. Every later daily book needs a one-way cost for an order that rests at the best price and crosses at a deadline. We hold
+quoted spreads and what others paid, and neither is that. It is not run to rescue December's signals; `fill-page.md` reads
+"between" for them and only the lines below can move that.
+
+Why it is not a look. No signal, feature, score, weight sign or selected name enters. Every name gets a buy and a sell order
+at each start, pooled, so no direction can be learned. It does read a price move after a fill, from the start of the wait to
+15:30:00 New York the same day; nothing stamped at or after 15:30 is used. Names are weighted by one over their volatility in
+the 60 sessions before, which has no sign. The owner's hold of 2026-12-22 covers charged attempts and is not touched (lead
+ruling 2027-01-02).
+
+What is read, by a script that prints pooled totals and never a name, a side or an average drift:
+1. Cost, eight days before 2025-12-24: 2014-10-23, 2016-09-07, 2021-11-18, 2023-01-11, 2024-07-09, 2024-08-15, 2025-04-24,
+   2025-10-06. Full quote and trade files, 09:30 to 15:30. 2025-04-24 is a failed day for the trade summaries; its raw rows
+   with correction 0 are used and marked.
+2. Spread, volume and fill counts only, no move and no cost: 2026-04-15, 2026-08-12. These are after `oos_start`.
+3. `universe_membership`, ticker events and daily closes of the 95 calendar days before each day, for groups and weights.
+
+Lines, fixed before any move or cost was read. Headline: names over $25M a day, start 14:30, $2,500, filled once the size shown
+when we joined has traded, mean of the six days from 2021 to 2025, 80% interval from the six daily means. Above 3.5 bp:
+same-day entry is closed for December's signals. Under 2.0: worth going on. Between, or a line inside the interval, or equal
+weights on the other side of a line: not decided. 2014 and 2016 are a check. "Closed" assumes the night pays at most all of
+day one and borrow costs 1% a year.
+
+The market's move. From each order's cost the group's average price move is taken out, from the start to the end of the
+minute it filled in, or to the deadline. This assumes no average drift from 14:30 to 15:30 in the names used; then the move
+has mean zero and only noise is removed. Otherwise six days would mostly show whether the market moved that hour. The average
+move itself is used and never printed; the cost without this step is shown only as a mean over days, with its difference from
+the headline. The daily files hold it, and nobody reads it by day.
+
+Stops. The quoted half-spread the script reads must match the stored minute summary within 1% on each of the eight days. It
+also stops on sizes not in shares, a missing size or exchange, and a file whose checksum is not the recorded one. The first
+day, 2024-07-09, is checked for time, memory, dropped rows and the spread match before any cost is looked at; any code change
+after that is stated on the page.
+
+Scripts, frozen copies in `patient-frozen/` (sha256): `patient_cost.py`
+f88b1d000796dc7487e89711e8d48d1fed550290592a80cf38945eabc8cd196d; `patient_summary.py`
+0331386d78999d10a5ccb96112e840b131faee03e76af66d911198ffe24e5616. They use the universe query of `window_cost2.py`
+(0e7d1bb39fbff65fb572550e4ffbaff30bf21e0a57ad59a0382dfc52002ebe81) and the condition lists of
+`massive_trade_summary_extract.py` as of 0b6307e9e.
+
+Read before this entry, without a move or a cost: two header lines of the files, and quoted sizes of the eight days from the
+stored extracts and the first rows of two raw files, to settle that sizes are in shares. Two hostile readers of the
+definition and the code each found one fault that would have moved the headline (the market's move; sizes taken as round
+lots); both were fixed before any run.
+
+Looks charged: none.
+
+Result: to be added after the run. Evidence: `logs/lead/hq-0101/next/patient-definition.md`, `patient-hostile.md`,
+`patient-hostile2.md`, `patient_plant.out`.
