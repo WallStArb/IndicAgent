@@ -54,8 +54,13 @@ features, borrow strength across stocks and time, sensible default weights. No r
 - [x] How much of a published size survives on our data: no earlier test gives a usable share (ledger 2027-01-02a). One look could tell 0, a half
       and one apart 70 to 85% of the time, but a half or less changes little, and no likely share brings a set to 2.24. Not asked for.
       Later years in four papers keep 0.49 on average, which fits the halving.
-- [ ] What is left is a signal of our own, which paper cannot find. One page: how a search on past returns would run and be counted, its
-      chance of finding something that passes, and what it asks of the owner. The hold of 2026-12-22 stands until the owner lifts it.
+- [x] A search for a signal of our own on past returns (2027-01-02): 40 new cells find a true one 4% of the time on our belief of how rare they
+      are, and end in a confirmed book about 0.1%. Not asked for.
+- [x] A forward-only book from December's 62 selected cells (ledger 2027-01-02b): the 22 that pass at five sessions or longer change within a
+      day, and trading them costs more than we estimate they earn, at our fill and at the open with $25k orders. Not shown that they pay.
+- [ ] The one case left open by that page: small orders at the official open on NYSE names, where the cost by the published rule falls under the
+      break-even. Inputs and formula first, then the measured cost (todo 855).
+- [ ] Owner decision: pause new daily price books. The steps below wait for it.
 - [ ] The best design's power study, starting with a zero-signal check at its own settings. Under 50% at the mark in force, it stops.
       It plants all seven kinds of weights at the name count of the real target: 442's study planted one kind, and the mean t at the
       same accuracy runs from 1.0 to 8.1 by kind.

@@ -4320,3 +4320,31 @@ Result. No usable share: no earlier test matches a published idea closely with a
 since reset. No look was asked for.
 
 Effect on past results: none. Evidence: `logs/lead/hq-0101/next/survival-page.md`.
+
+## 2027-01-02b: December's selected daily cells read as totals, to judge whether a forward-only book from them is worth building (disclosure; no look; no rule changed)
+
+Why. Under 2026-12-30b a book assembled from the 62 selected cells (2026-12-16a) can only be tested forward. Whether one is worth five years was
+never worked out, and a pause of new daily price books was about to be put to the owner without it.
+
+What was read, by scripts that print totals and never a name, a direction or a single t:
+1. The selection file `sweep_selection_1d_20261216T2111Z.json`. One script printed its field names and types, and another checked whether any file
+   on disk held five of the run ids. `december_read.py` opened it twice: the first run stopped on its own check, which wrongly expected the four
+   selected controls in the list; the check was corrected and it ran again. `december_inputs.py` read it once more.
+2. `research_run`, one query, columns `run_id` and `spec_blob` of the 62 runs, for horizon and direction. No result column. The file it wrote is
+   deleted unopened by any person or session.
+3. Stored inputs of all 237 swept features on 108 sessions from 2008 to 2024, and past prices up to each block's end. The read guard refused the
+   first query for want of a literal date bound; it ran with 2024-12-31. No forward return. The pulled files are deleted.
+
+The thresholds were written before the values they judge: first for the chance to pass (under 20% pause, over 50% no pause), then, when the
+totals left 15% to 88%, for how long the inputs last. Both readings are on the page. One printed figure, "1 of 22", is a count under the limit of four.
+
+Result. 22 features pass at five sessions or longer, middle t 6.5, 14 of them among the blend's 199. The middle half-life of their inputs is 0.9 session
+against the 20 needed. If the payoff fades with the input, a book of them has a 9 to 15% chance in a five-year forward test on liquid names and at
+best breaks even after cost. Filling at the official open needs a cost of about 1 to 2 bp one way; the impact on record for a $25k order is higher
+except for the largest names, where the book would measure at most 1.9 against the 2.24 of 2027-01-01c. That line had no second reader. Open: by the
+paper's square-root rule a $1k order would pay a fifth of that, under the break-even on NYSE names, far below the order sizes the paper observed
+(todo 855). It is not shown that these signals pay, nor that they do not: the payoff by day was not read.
+
+What it binds. Any book drawn from these cells stays forward-only. The names were not seen, so books fixed from published work are not touched.
+
+Effect on past results: none. Evidence: `logs/lead/hq-0101/next/december-page.md`, `december-definition.md`.
