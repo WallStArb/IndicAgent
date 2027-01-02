@@ -10,7 +10,7 @@ from datetime import date
 import numpy as np
 import pytest
 
-from src.intelligence.research import dividends, snapshot, store
+from src.intelligence.research import dividends, runner, snapshot, store
 from tests.unit.research.test_snapshot_mtf import SYMS, FakePool
 
 RULE_APR = {
@@ -159,7 +159,7 @@ _SPIN = [
         "ratio": 0.5,
         "split_factor": 1.0,
         "parent_prev_close": 100.0,
-        "parent_close": 78.0,
+        "parent_close": 80.0,
         "child_close": 44.0,
     }
 ]
@@ -170,11 +170,15 @@ def test_a_distribution_enters_the_grid_and_the_manifest_records_its_threshold(
 ):
     path = _build(monkeypatch, tmp_path, 0.02, _SPIN, 0.10)
     block = store.read_meta(path)["manifest"]["dividends"]
-    assert block["distributions"] == {"events": 1, "suspect_yield": 0.10}
+    assert block["distributions"] == {
+        "events": 1,
+        "suspect_yield": 0.10,
+        "digest": snapshot.distribution_digest(_SPIN),
+    }
     grid = dividends.load_grid(path)
     days = [str(d) for d in snapshot.session_dates(snapshot.panel_mod.load(path))]
     assert grid.div_yield[days.index("2024-11-29"), grid.symbols.index("AAA")] == pytest.approx(
-        22.0 / 100.0
+        22.0 / (80.0 + 22.0)
     )
 
 
@@ -183,3 +187,41 @@ def test_without_a_distribution_the_snapshot_is_what_it_was(monkeypatch, tmp_pat
     with_threshold = _build(monkeypatch, tmp_path, 0.02, [], 0.10)
     assert "distributions" not in store.read_meta(plain)["manifest"]["dividends"]
     assert plain.name == with_threshold.name
+
+
+@pytest.mark.parametrize(
+    ("captured_rows", "live_rows", "refused"),
+    [
+        (_SPIN, _SPIN, False),
+        (None, [], False),
+        (None, _SPIN, True),  # captured before the load
+        (_SPIN, [], True),  # voided since
+        (_SPIN, [{**_SPIN[0], "child_close": 45.0}], True),  # corrected since
+    ],
+)
+def test_a_snapshot_is_refused_when_the_distributions_have_moved(
+    monkeypatch, captured_rows, live_rows, refused
+):
+    class _Conn:
+        async def fetch(self, sql, names, lo, hi):
+            assert sql is snapshot._DISTRIBUTIONS_SQL
+            assert (names, lo, hi) == (["AAA"], date(2024, 11, 21), date(2024, 12, 6))
+            return live_rows
+
+        async def close(self):
+            pass
+
+    async def connect(dsn):
+        return _Conn()
+
+    monkeypatch.setattr(runner, "connect_with_codecs", connect)
+    block = {}
+    if captured_rows:
+        block["distributions"] = {"digest": snapshot.distribution_digest(captured_rows)}
+    manifest = {"start": "2024-11-21", "end_exclusive": "2024-12-06", "dividends": block}
+    check = runner._require_current_distributions("dsn", manifest, ("AAA",))
+    if refused:
+        with pytest.raises(runner.RunRefused, match="distribution"):
+            asyncio.run(check)
+    else:
+        asyncio.run(check)

@@ -581,3 +581,41 @@ def test_distributions_that_disagree_on_the_parent_are_refused():
 def test_distributions_without_a_suspect_yield_are_refused():
     with pytest.raises(ValueError, match="suspect_yield"):
         _with([_spin(0.1)], suspect=None)
+
+
+def _intraday_panel(prices):
+    """A two-bar panel of the three days, open = close = prices."""
+    return panel_mod.Panel(
+        timestamps=np.array(
+            [f"{d}T{h}" for d in _DAYS.astype(str) for h in ("14:30", "15:30")],
+            dtype="datetime64[ns]",
+        ),
+        symbols=("s0",), open=prices, close=prices, volume=np.ones_like(prices),
+        valid=np.ones(len(prices), dtype=bool), tf="1h", bars_per_session=2,
+        manifest={},
+    )  # fmt: skip
+
+
+def test_on_intraday_bars_a_known_distribution_breaks_so_no_bar_reads_that_days_close():
+    def first_bars(close, child):
+        prices = np.array([[100.0], [101.0], [67.0], [close], [close], [close]])  # 2 bars a day
+        raw = _intraday_panel(prices)
+        rows = [dividends.Distribution("s0", _T, dividends.Parts(0.5, 1.0, 101.0, close, child))]
+        grid = dividends.dividend_grid(
+            _DAYS, ("s0",), {"s0": (date(2024, 1, 2), date(2024, 1, 4))}, [], RULE,
+            distributions=rows, suspect_yield=SUSPECT, intraday=True,
+        )  # fmt: skip
+        out = dividends.total_return(raw, grid, SUSPECT)
+        assert out.symbols == ("s0", "s0~1")
+        return out.open[:3]  # up to the signal bar: the first bar of T
+
+    np.testing.assert_array_equal(first_bars(67.0, 66.0), first_bars(74.0, 40.0))
+
+
+@pytest.mark.parametrize(("yahoo", "ibkr"), [(0.01, 0.33), (0.33, 0.01)])
+def test_the_repeat_rule_judges_each_source_before_the_two_are_resolved(yahoo, ibkr):
+    # one source carries the distribution, the other a real 1% cash dividend
+    grid = _with([_spin(0.33)], events=[("A", _T, yahoo, ibkr, 100.0)])
+    alone = _with([_spin(0.33)]).div_yield[1, 0]
+    assert grid.div_yield[1, 0] == pytest.approx(1 - 0.99 * (1 - alone), abs=1e-12)
+    assert grid.div_unconfirmed_yield[1, 0] == pytest.approx(0.01)

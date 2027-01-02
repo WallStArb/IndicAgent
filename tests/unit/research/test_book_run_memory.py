@@ -524,7 +524,7 @@ def _late_event_case():
     return panel, rows
 
 
-def _late_event_grid(panel, rows):
+def _late_event_grid(panel, rows, distributions=(), suspect_yield=None):
     (cover,) = rows[snapshot_mod._DIV_COVERAGE_SQL]
     return dividends.dividend_grid(
         panel.timestamps,
@@ -536,6 +536,8 @@ def _late_event_grid(panel, rows):
         massive_events=[
             dividends.MassiveYieldEvent(**r) for r in rows[snapshot_mod._MASSIVE_EVENTS_SQL]
         ],
+        distributions=distributions,
+        suspect_yield=suspect_yield,
     )
 
 
@@ -560,6 +562,9 @@ def test_the_442_panel_keeps_an_uncovered_name_and_splits_at_a_late_declared_eve
 def test_the_preflight_counts_the_price_where_unknown_panels_columns(monkeypatch) -> None:
     """Todo 846 option A: the memory shape is the panel's, on the same dividend facts."""
     source, rows = _late_event_case()
+    # an unknown distribution on M, so a reader that skips the read counts one column short
+    unknown = {"symbol": "M", "ex_date": date(2024, 1, 9), "known": False}
+    rows[snapshot_mod._DISTRIBUTIONS_SQL] = [unknown]
 
     class _Conn:
         async def fetch(self, sql, *args):
@@ -577,12 +582,16 @@ def test_the_preflight_counts_the_price_where_unknown_panels_columns(monkeypatch
     monkeypatch.setattr(runner_mod, "connect_with_codecs", connect)
     monkeypatch.setattr(runner_mod, "read_apr_async", rule)
     panel, _ = runner_mod._prepare_panel(
-        _family_442(), source, source_hash=None, symbols=None, grid=_late_event_grid(source, rows)
+        _family_442(),
+        source,
+        source_hash=None,
+        symbols=None,
+        grid=_late_event_grid(source, rows, [dividends.distribution_from_row(unknown)], 0.1),
     )
     args = ("dsn", source.symbols, source.timestamps, date(2024, 1, 1), date(2024, 1, 13), 0.10)
     priced = asyncio.run(runner_mod._dividend_columns(*args, price_where_unknown=True))
-    assert priced == len(panel.symbols) == 3
-    assert asyncio.run(runner_mod._dividend_columns(*args)) == 2  # U is dropped
+    assert priced == len(panel.symbols) == 4
+    assert asyncio.run(runner_mod._dividend_columns(*args)) == 3  # U is dropped
 
 
 def test_the_preflight_shape_passes_the_specs_unknown_dividend_rule(monkeypatch) -> None:
@@ -596,7 +605,7 @@ def test_the_preflight_shape_passes_the_specs_unknown_dividend_rule(monkeypatch)
     async def sizes(dsn):
         return 100, 16
 
-    async def columns(*args, price_where_unknown):
+    async def columns(*args, price_where_unknown, intraday):
         seen.append(price_where_unknown)
         return 3
 

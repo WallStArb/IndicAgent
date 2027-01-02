@@ -10,8 +10,9 @@ F(s) = product of 1 / (1 - y) over its ex-date sessions up to and including s: t
 IBKR adjustment convention (IBKR's ADJUSTED_LAST ratio steps by exactly this). When the price
 drops by the dividend, the adjusted return across the ex-date is exactly zero; the log return
 over (a, b] gains -ln(1 - y) per ex-date in (a, b]. F is constant within a session, so any
-return inside a session is unchanged (to floating-point rounding, about 1e-16), and it reads
-only past ex-dates, so it adds no lookahead.
+return inside a session is unchanged (to floating-point rounding, about 1e-16), and for cash it
+reads only past ex-dates, so it adds no lookahead. A distribution in kind is the exception: its
+factor reads the closes of its ex date, so it is applied on one-bar sessions only.
 
 Coverage (todo 651) decides known vs unknown per session, one source per session:
 - Yahoo covers a session inside its span (and outside its gaps, of which it has none today);
@@ -43,8 +44,9 @@ Unknown dividends are never zero-filled:
   the name, so anything that joins to the database by symbol must run before total_return.
 
 Distributions in kind (spin-offs, warrants; distribution_event, todo 516) are a third fact: a
-known value is a confirmed factor of its ex date, an unknown one splits the symbol there, and a
-dividend source's event that repeats one is dropped (is_the_distribution).
+known value is a confirmed factor of its ex date on daily bars (intraday bars split there
+instead), an unknown one splits the symbol there, and a dividend source's event that repeats one
+is dropped (is_the_distribution).
 
 The grid S0 captures is its own artifact (arrays in the snapshot directory, so the snapshot
 hash covers them), not a Panel field: nothing that slices a panel needs to know about it.
@@ -252,6 +254,7 @@ def dividend_grid(
     massive_events: Sequence[MassiveYieldEvent] = (),
     distributions: Iterable[Distribution] = (),
     suspect_yield: float | None = None,
+    intraday: bool = False,
 ) -> DividendGrid:
     """Pure: per-session dividend facts (module docstring).
 
@@ -268,7 +271,9 @@ def dividend_grid(
     session's yield becomes 1 - (1 - cash)(1 - u), the factor of the cash dividends times
     1 / (1 - u) (distribution_yields). An unknown one makes the unconfirmed yield infinite, so
     the symbol splits there. A source event on the session that is a known distribution
-    (is_the_distribution, on y) is dropped."""
+    (is_the_distribution, on y) is dropped, each source judged before Yahoo and IBKR are
+    resolved. On `intraday` bars (more than one a session) a known one breaks like an unknown
+    one: its factor reads P(T) and C(T), which a bar inside T cannot know."""
     n_s, m = len(sessions), len(symbols)
     col = {s: j for j, s in enumerate(symbols)}
     gaps = gaps or {}
@@ -298,7 +303,7 @@ def dividend_grid(
             continue
         if suspect_yield is None:
             raise ValueError("distributions need the spec's suspect_yield")
-        if item.parts is None:
+        if item.parts is None or intraday:
             broken.append(at)
         else:
             parts_at.setdefault(at, []).append(item.parts)
@@ -328,9 +333,10 @@ def dividend_grid(
         at = session_of(sym, ex_date)
         if at is None or by_massive[at]:
             continue
-        y, u = resolve_event(yahoo_y, ibkr_y, ibkr_pc, rule)
-        if repeats(at, y):
+        yahoo_y, ibkr_y = (None if v is None or repeats(at, v) else v for v in (yahoo_y, ibkr_y))
+        if yahoo_y is None and ibkr_y is None:
             continue
+        y, u = resolve_event(yahoo_y, ibkr_y, ibkr_pc, rule)
         div_yield[at] += y
         unconfirmed[at] = max(unconfirmed[at], u)
     covered |= by_massive

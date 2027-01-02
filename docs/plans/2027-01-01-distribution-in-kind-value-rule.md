@@ -11,8 +11,10 @@ split.
 
 ## Which events get a value
 
-Only the proven spin-offs with a recorded ratio, and FLNA's warrant distribution, which is valued from the warrant's
-first close. Every other group is unknown or not loaded, as the ruling says.
+Only the proven spin-offs with a recorded ratio. Every other group is unknown or not loaded, as the ruling says. FLNA's
+warrant distribution (ex 2023-12-21, first warrant close 2024-01-04) has no `C(T)` and is unknown like any other (lead
+ruling 2027-01-01). The vendor split records with nothing else behind them stay unknown; one moves to a stock dividend
+only on a company or depositary notice that says so.
 
 ## The check
 
@@ -47,18 +49,66 @@ The row records `q`, `s`, `P(T-1)`, `P(T)` and `C(T)`, so every number can be re
 - `u = V / (s * P(T) + V) = y / (1 + r)`, the factor's: `1 / (1 - u)` gives the close-to-close return `r` exactly.
 
 A cash dividend `d = D / P(T-1)` on the same day is grossed up as every cash dividend is, so the day's return is
-`(1 + r) / (1 - d) - 1`. An unknown value breaks the parent's series at `T`, as a suspect event does. The factor is
-fixed at the close, so an open or mid-session return across `T` carries the distributed security at its closing value.
+`(1 + r) / (1 - d) - 1`. An unknown value breaks the parent's series at `T`, as a suspect event does.
+
+`u` reads `P(T)` and `C(T)`. On a panel with more than one bar a session a bar inside `T` cannot know them, and a signal
+formed there would read the close, so a known distribution breaks the series at `T` too. On daily bars the open of `T`
+still carries the distributed security at its closing value.
+
+A research run refuses a snapshot whose distribution rows are no longer the table's.
 
 ## The same event recorded as a dividend
 
 Fixed on 2027-01-01, before any case was read. On `T`, a dividend source's event of yield `d` is the distribution, and
 is dropped, when `|d - y| <= 0.2 * y` or when `d` exceeds the spec's `suspect_yield`. Any other event on `T` is cash and
-is kept. Every `T` that has a source event is listed with both yields and the decision, and the lead reads the list
-before the load.
+is kept. Each source is judged by itself, before Yahoo and IBKR are reconciled, so one carrying the distribution does
+not take the other's cash dividend with it. Every `T` that has a source event is listed with both yields and the
+decision, and the lead reads the list before the load.
 
 The check also rejects an event when `T` itself was violent, so unknown values lean toward wild days. That is accepted:
 the series breaks and no return is invented. The counts report known and unknown by year.
+
+The dry run of 2027-01-01 rejected 14 of 55 checked events, and they lean toward wild days. The range stays as fixed: a
+way back for one of them is a second written source for its ratio, decided before any value is read again.
+
+## What is known, by year
+
+The same dry run, 141 rows, 41 known. Known values start in 2021: every earlier spin-off breaks the series.
+
+| Year | Known | Unknown |
+|---|---|---|
+| 2007 | 0 | 1 |
+| 2010 | 0 | 5 |
+| 2011 | 0 | 9 |
+| 2012 | 0 | 9 |
+| 2013 | 0 | 4 |
+| 2014 | 0 | 4 |
+| 2015 | 0 | 5 |
+| 2016 | 0 | 2 |
+| 2017 | 0 | 3 |
+| 2018 | 0 | 3 |
+| 2019 | 0 | 1 |
+| 2020 | 0 | 10 |
+| 2021 | 6 | 10 |
+| 2022 | 7 | 9 |
+| 2023 | 10 | 9 |
+| 2024 | 10 | 6 |
+| 2025 | 8 | 8 |
+| 2026 | 0 | 2 |
+
+## The load
+
+It carries all the rows, the unknown ones included, since they are what breaks the series. The loader refuses:
+
+- the same distributed security under a symbol and under an identifier, or the same event within 5 sessions;
+- an `s` that is not `corporate_action_current`'s at `T`.
+
+A source dividend within 5 sessions either side of `T` that is close to `y` or above `suspect_yield`, and an event on
+`T` near `y` plus a cash dividend, go on the lead's list with the decision. Before the load, the 17 events of an uncertain
+day are reported with the sessions each breaks in a row and the history that costs.
+
+A void row retracts. The same key then comes back only by superseding the void row; a wrong date or child is a void row
+and a new original at the right key.
 
 ## Unknown
 
@@ -76,7 +126,7 @@ or not its ratio is right; the error that can hide there is at most the range.
 
 ## Events at or after `alpha.validation.oos_start`
 
-CTVA, HON and SCCO have ex dates in the sealed span (from 2025-12-24). Their prices are not read: each is recorded
+CTVA and HON have ex dates in the sealed span (from 2025-12-24). Their prices are not read: each is recorded
 with no value, reason `sealed span`, which breaks its series. They are valued when that span is opened (lead ruling
 2027-01-01).
 

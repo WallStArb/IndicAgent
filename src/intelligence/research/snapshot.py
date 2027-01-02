@@ -138,6 +138,22 @@ _DISTRIBUTIONS_SQL = (
     "parent_prev_close, parent_close, child_close FROM distribution_event_current "
     "WHERE symbol = ANY($1) AND ex_date >= $2 AND ex_date < $3"
 )
+
+
+def distribution_digest(rows: Sequence[Mapping]) -> str:
+    """sha256 over _DISTRIBUTIONS_SQL rows, in any order: a run compares a snapshot's with the
+    table's, so a load, correction or void after the capture is refused, not silently missed."""
+    fields = dividends_mod.Parts._fields
+    items = sorted(
+        json.dumps(
+            [r["symbol"], r["ex_date"].isoformat(), bool(r["known"])]
+            + ([float(r[f]) for f in fields] if r["known"] else [])
+        )
+        for r in rows
+    )
+    return hashlib.sha256("\n".join(items).encode()).hexdigest()
+
+
 # The writer's dispute parameters (dividends.DisputeRule), read once per snapshot and recorded in
 # its manifest, so research applies the writer's definition and a snapshot stays reproducible.
 _DISPUTE_RULE_KEYS = (
@@ -1469,10 +1485,9 @@ async def _build_panel(
                 (r["symbol"], r["ex_date"], r["yahoo_yield"], r["ibkr_yield"], r["ibkr_prev_close"])
                 for r in await pool.fetch(_DIV_EVENTS_SQL, requested, lo.date(), hi.date())
             ]
-            distributions = [
-                dividends_mod.distribution_from_row(r)
-                for r in await pool.fetch(_DISTRIBUTIONS_SQL, requested, lo.date(), hi.date())
-            ]
+            distribution_rows = await pool.fetch(
+                _DISTRIBUTIONS_SQL, requested, lo.date(), hi.date()
+            )
         if panel_mod.SECTOR_PIT in fields:
             sector_rows = [
                 tuple(r)
@@ -1570,6 +1585,9 @@ async def _build_panel(
         raise ValueError(f"symbols not in instruments: {missing[:5]}")
     extra = None
     if dividends:
+        # names without bars are off the grid, and the run compares the snapshot's names only
+        distribution_rows = [r for r in distribution_rows if r["symbol"] in grid.symbols]
+        distributions = [dividends_mod.distribution_from_row(r) for r in distribution_rows]
         extra = dividends_mod.dividend_grid(
             session_dates(grid),
             grid.symbols,
@@ -1581,6 +1599,7 @@ async def _build_panel(
             massive_events=massive_events,
             distributions=distributions,
             suspect_yield=suspect_yield,
+            intraday=tf != "1d",
         ).arrays()
         manifest["dividends"] = {
             "source": "dividend_events_reconciled",
@@ -1598,6 +1617,7 @@ async def _build_panel(
             manifest["dividends"]["distributions"] = {
                 "events": len(distributions),
                 "suspect_yield": suspect_yield,
+                "digest": distribution_digest(distribution_rows),
             }
     sector_pit = None
     traded = traded_sessions(grid)

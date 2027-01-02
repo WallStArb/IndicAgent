@@ -2061,6 +2061,24 @@ def _trade(panel: Panel, cfg) -> np.ndarray:
     return trade if scored is None else trade & scored
 
 
+async def _require_current_distributions(
+    dsn: str, manifest: Mapping, symbols: Sequence[str]
+) -> None:
+    """Refuse a total-return snapshot whose distributions are not the table's for its names and
+    span (no manifest block means it captured none)."""
+    block = (manifest.get("dividends") or {}).get("distributions")
+    lo = datetime.fromisoformat(manifest.get("fetch_start") or manifest["start"]).date()
+    hi = datetime.fromisoformat(manifest["end_exclusive"]).date()
+    conn = await connect_with_codecs(dsn)
+    try:
+        rows = await conn.fetch(snapshot._DISTRIBUTIONS_SQL, list(symbols), lo, hi)
+    finally:
+        await conn.close()
+    captured = block["digest"] if block else snapshot.distribution_digest([])
+    if snapshot.distribution_digest(rows) != captured:
+        raise RunRefused("the snapshot's distribution events are not the table's: capture it again")
+
+
 async def _load_panel(spec: FamilySpec, ctx: RunContext) -> tuple[Panel, str, str, Panel | None]:
     """(analysis panel, snapshot content hash, universe hash, transform probe source). The
     universe hash (todo 491) is the sha256 over the S0 snapshot's symbol list, before any
@@ -2113,6 +2131,10 @@ async def _load_panel(spec: FamilySpec, ctx: RunContext) -> tuple[Panel, str, st
     wrong = {k: v for k, v in expected.items() if v[0] != v[1]}
     if wrong:
         raise ValueError(f"snapshot does not match the spec: {wrong}")
+    if spec.panel.total_return is not None:
+        if ctx.dsn is None:
+            raise RunRefused("cannot check the snapshot's distribution events without a dsn")
+        await _require_current_distributions(ctx.dsn, manifest, panel.symbols)
     if _input_members(spec):
         _check_member_memory(spec, _manifest_configs(manifest))
     symbols = None
@@ -3536,6 +3558,7 @@ async def _preflight_book_shape(
         end_exclusive,
         spec.panel.total_return.suspect_yield,
         price_where_unknown=spec.panel.total_return.unknown_dividends == "price",
+        intraday=spec.panel.tf != "1d",
     )
     basis["columns"] = m
     return n, m, basis
@@ -3564,6 +3587,7 @@ async def _dividend_columns(
     suspect_yield: float,
     *,
     price_where_unknown: bool = False,
+    intraday: bool = False,
 ) -> int:
     """The columns `dividends.total_return` makes on `days` x `symbols`: S0's own dividend
     reads (snapshot's SQL and dispute rule) through `dividends.dividend_grid`, then
@@ -3607,6 +3631,7 @@ async def _dividend_columns(
         ],
         distributions=[dividends.distribution_from_row(r) for r in distribution_rows],
         suspect_yield=suspect_yield,
+        intraday=intraday,
     )
     if price_where_unknown:
         grid = _price_where_unknown(grid)
