@@ -62,8 +62,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_distribution_event_supersedes
     ON distribution_event (supersedes) WHERE supersedes IS NOT NULL;
 
 -- One original row per event: a load run twice cannot count a distribution twice, since the values
--- of the rows on one day add. A correction supersedes, and keeps the event it corrects; a wrong
--- date or child is a void row and a new original.
+-- of the rows on one day add. A correction supersedes, and keeps the event it corrects; after a
+-- void the same key comes back only by superseding the void row, and a wrong date or child is a
+-- void row and a new original at the right key.
 CREATE UNIQUE INDEX IF NOT EXISTS uq_distribution_event_event
     ON distribution_event (symbol, ex_date, distributed) WHERE supersedes IS NULL;
 
