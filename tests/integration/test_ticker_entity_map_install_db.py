@@ -707,8 +707,8 @@ async def _in_txn(fn, *args, **kwargs):
         await conn.close()
 
 
-async def _open(*args, newest_day: date = D("2026-11-10")):
-    return await _in_txn(open_span_in_transaction, *args, newest_day=newest_day)
+async def _open(*args, newest_day: date = D("2026-11-10"), **closed):
+    return await _in_txn(open_span_in_transaction, *args, newest_day=newest_day, **closed)
 
 
 def _cite(symbol: str, span_id: str) -> None:
@@ -975,7 +975,8 @@ async def test_a_capture_older_than_the_newest_day_file_is_refused(db, quiet):
 def _span_args(**over) -> argparse.Namespace:
     args = {
         "open_span": None, "retract_span": None, "ticker": "ZZN", "valid_from": "2026-12-01",
-        "reason": "r", "identity_proof": None, "start_proof": None, "apply": False, "accept_loaded_rows": False,
+        "reason": "r", "identity_proof": None, "start_proof": None,
+        "end_proof": None, "valid_to": None, "apply": False, "accept_loaded_rows": False,
         "data_root": Path("unused"),
     }  # fmt: skip
     return argparse.Namespace(**{**args, **over})
@@ -1040,6 +1041,10 @@ async def test_the_span_run_refuses_what_moves_the_closed_list(db, span_run, ret
          "--valid-from", "2026-12-01"],
         ["--retract-span", "A", "--ticker", "B", "--reason", "r", "--identity-proof", "x"],
         ["--retract-span", "A", "--ticker", "B", "--reason", "r", "--start-proof", "x"],
+        ["--retract-span", "A", "--ticker", "B", "--reason", "r", "--end-proof", "x"],
+        ["--retract-span", "A", "--ticker", "B", "--reason", "r", "--valid-to", "2026-12-01"],
+        ["--open-span", "A", "--ticker", "B", "--reason", "r", "--valid-from", "2026-12-01",
+         "--valid-to", "open"],
         ["--end-span", "A", "--ticker", "B", "--reason", "r", "--valid-to", "2026-12-01",
          "--accept-loaded-rows"],
         ["--open-span", "A", "--ticker", "B", "--reason", "r", "--valid-from", "2026-12-01",
@@ -1077,3 +1082,108 @@ async def test_another_holder_in_a_capture_since_the_start_refuses_even_with_pro
     with pytest.raises(InstallRefused, match="another holder.*2026-11-12"):
         await _open("CLS", "CLSN", D("2026-11-11"), "back", "x", "y", newest_day=D("2026-11-20"))
     await _open("CLS", "CLSN", D("2026-11-13"), "back", "", "y", newest_day=D("2026-11-20"))
+
+
+def _delisted_page(ticker: str, delisted: str, figi: str, capture: str = "d") -> str:
+    entry = {"ticker": ticker, "delisted_utc": f"{delisted}T00:00:00Z", "composite_figi": figi}
+    body = json.dumps({"status": "OK", "results": [entry]})
+    with psycopg.connect(DSN, autocommit=True) as conn:
+        return str(
+            conn.execute(
+                """INSERT INTO reference_raw (vendor, endpoint, request_key, page, url, http_status,
+                       body, served_at, manifest_path, manifest_line, file_path, file_sha256)
+                   VALUES ('massive', 'tickers_delisted', %s, 1, 'u', 200, %s, now(), %s, 1, 'f', %s)
+                   RETURNING reference_raw_id""",
+                (f"{ticker}@{delisted}", body, capture, "0" * 64),
+            ).fetchone()[0]
+        )
+
+
+async def _open_closed(symbol, ticker, start, end, identity_proof="", start_proof="", end_proof=""):
+    return await _open(
+        symbol, ticker, D(start), "gone", identity_proof, start_proof,
+        valid_to=D(end), end_proof=end_proof,
+    )  # fmt: skip
+
+
+async def _span(ticker: str):
+    (row,) = await _fetch(
+        "SELECT valid_from, valid_to, reference_raw_id::text AS ref, evidence,"
+        f" security_identifier_id FROM ticker_event_current WHERE ticker = '{ticker}'"
+    )
+    return row
+
+
+async def test_a_delisted_record_proves_a_closed_span_and_retract_takes_it_back(db, quiet):
+    _closed_name("CLS", {"composite_figi": "BBG000000044"})
+    page = _delisted_page("CLSN", "2026-10-06", "BBG000000044")
+    spans, before = await _live_hash(), [tuple(r) for r in await _fetch(_IDENTIFIERS_SQL)]
+
+    report = await _open_closed("CLS", "CLSN", "2025-08-07", "2026-10-06", start_proof="day files")
+
+    row = await _span("CLSN")
+    assert (row["valid_from"], row["valid_to"], row["ref"]) == (
+        D("2025-08-07"), D("2026-10-06"), page,
+    )  # fmt: skip
+    assert report["valid_to"] == "2026-10-06"
+    (identifier,) = await _fetch(
+        "SELECT valid_from, valid_to FROM security_identifier_current WHERE"
+        f" security_identifier_id = '{row['security_identifier_id']}'"
+    )
+    assert (identifier["valid_from"], identifier["valid_to"]) == (D("2025-08-07"), D("2026-10-06"))
+
+    await _in_txn(retract_span_in_transaction, "CLS", "CLSN", "wrong", False)
+    assert await _live_hash() == spans
+    assert [tuple(r) for r in await _fetch(_IDENTIFIERS_SQL)] == before
+
+
+async def test_an_end_the_delisted_record_contradicts_refuses_even_with_proofs(db, quiet):
+    _closed_name("CLS", {"composite_figi": "BBG000000044"})
+    _delisted_page("CLSN", "2026-10-06", "BBG000000044")
+    with pytest.raises(InstallRefused, match="2026-10-06"):
+        await _open_closed("CLS", "CLSN", "2025-08-07", "2026-11-02", "x", "y", "z")
+    with pytest.raises(InstallRefused, match="--end-proof"):
+        await _open_closed("CLS", "CLSN", "2025-08-07", "2026-09-01", "x", "y")
+
+
+async def test_a_dated_capture_proves_the_name_and_its_end_needs_a_written_proof(db, quiet):
+    _closed_name("CLS", {"composite_figi": "BBG000000044"})
+    page = _active_page("CLSN", "BBG000000044", served="2026-11-10")
+    with pytest.raises(InstallRefused, match="--end-proof"):
+        await _open_closed("CLS", "CLSN", "2026-11-10", "2026-12-01")
+    await _open_closed("CLS", "CLSN", "2026-11-10", "2026-12-01", end_proof="the notice")
+    row = await _span("CLSN")
+    assert (row["valid_to"], row["ref"]) == (D("2026-12-01"), page)
+    assert row["evidence"]["span_open"]["end_proof"] == "the notice"
+
+
+async def test_a_closed_span_refuses_without_a_listing_and_under_another_figi(db, quiet):
+    _closed_name("CLS", {"composite_figi": "BBG000000044"})
+    with pytest.raises(InstallRefused, match="no delisted record"):
+        await _open_closed("CLS", "CLSN", "2025-08-07", "2026-10-06", "x", "y", "z")
+    _delisted_page("CLSN", "2026-10-06", "BBG000000077")
+    with pytest.raises(InstallRefused, match="another security"):
+        await _open_closed("CLS", "CLSN", "2025-08-07", "2026-10-06", "x", "y")
+
+
+async def test_a_name_holding_no_identifier_gets_them_from_the_record_on_a_written_proof(db, quiet):
+    _exec("INSERT INTO instruments VALUES ('BARE')")
+    _delisted_page("BARE", "2026-11-03", "BBG000000088")
+    with pytest.raises(InstallRefused, match="--identity-proof"):
+        await _open_closed("BARE", "BARE", "2023-05-04", "2026-11-03", start_proof="y")
+    await _open_closed("BARE", "BARE", "2023-05-04", "2026-11-03", "closes match", "day files")
+    (identifier,) = await _fetch(
+        "SELECT scheme, value, valid_from, valid_to FROM security_identifier_current"
+        " WHERE symbol = 'BARE'"
+    )
+    assert tuple(identifier) == (
+        "composite_figi", "BBG000000088", D("2023-05-04"), D("2026-11-03"),
+    )  # fmt: skip
+
+
+async def test_an_open_span_takes_no_end_proof_and_an_end_must_follow_its_start(db, quiet):
+    _active_page("RGA", None, cik="0000000033")
+    with pytest.raises(InstallRefused, match="--valid-to"):
+        await _open("RGA", "RGA", D("2026-11-10"), "r", "x", "y", end_proof="z")
+    with pytest.raises(InstallRefused, match="after --valid-from"):
+        await _open_closed("RGA", "RGA", "2026-11-10", "2026-11-10", "x", "y", "z")
