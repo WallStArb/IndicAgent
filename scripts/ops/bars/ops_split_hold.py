@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import math
 import sys
 from collections.abc import Sequence
 from datetime import UTC, date, datetime, time, timedelta
@@ -28,10 +29,11 @@ from services.bar_selection import select_and_write
 from services.ohlcv_ingress_contract import read_raw_params
 from src.config.settings import get_settings
 from src.intelligence.bars.archive_end import resolve_archive_end
+from src.intelligence.bars.sessions import nyse_sessions
 
 _RECORDED_BY = "ops_split_hold"
 _SPLIT_ROWS_SQL = (
-    "SELECT effective_date, detail FROM corporate_action_current "
+    "SELECT effective_date, factor, detail FROM corporate_action_current "
     "WHERE symbol = %s AND action_type ILIKE '%%split%%' AND effective_date >= %s"
 )
 # Sessions the policy reads from Alpaca whose latest answer predates the split: still on the old scale.
@@ -39,31 +41,11 @@ _OLD_SCALE_SQL = (
     "SELECT count(DISTINCT (\"timestamp\" AT TIME ZONE 'UTC')::date) FROM ohlcv_raw "
     "WHERE symbol = %s AND vendor = 'alpaca' AND timeframe = '5m' "
     "AND (\"timestamp\" AT TIME ZONE 'UTC')::date BETWEEN %s AND %s "
-    "AND (served_at AT TIME ZONE 'UTC')::date <= %s"
+    "AND served_at < %s"
 )
 _SERIES_START_SQL = (
     "SELECT min(\"timestamp\") FROM ohlcv_raw WHERE symbol = %s AND timeframe = '5m'"
 )
-
-
-def _routed_through(rows: Sequence[tuple[date, Any]]) -> date | None:
-    """The last session a row rescales Alpaca's answers through at selection."""
-    return max(
-        (
-            day
-            for day, detail in rows
-            if any(
-                r.get("vendor") == "alpaca" for r in (detail or {}).get("unadjusted_routes") or []
-            )
-        ),
-        default=None,
-    )
-
-
-def split_dates_to_check(rows: Sequence[tuple[date, Any]]) -> list[date]:
-    """The split dates past what the rows themselves rescale in Alpaca's answers."""
-    routed = _routed_through(rows)
-    return sorted({day for day, _ in rows if routed is None or day > routed})
 
 
 _HOLD_DATES_SQL = (
@@ -98,17 +80,46 @@ def require_split_row(conn: Any, symbol: str, since: date) -> None:
         )
 
 
+def sessions_to_check(rows: Sequence[tuple[date, float, Any]], since: date) -> dict[date, date]:
+    """{split date: first session to check}. A route row rescales Alpaca's sip_rth answers at
+    selection only for its own split: same factor, within the seam allowance."""
+    routed = [
+        (day, float(factor))
+        for day, factor, detail in rows
+        if any(
+            (r.get("vendor"), r.get("kind")) == ("alpaca", "sip_rth")
+            for r in (detail or {}).get("unadjusted_routes") or []
+        )
+    ]
+    out = {}
+    for day, factor, _ in rows:
+        answered = [
+            routed_day
+            for routed_day, routed_factor in routed
+            if math.isclose(routed_factor, float(factor), rel_tol=1e-6)
+            and abs((routed_day - day).days) <= split_gap.MATCH_DAYS
+        ]
+        first = max([since, *(d + timedelta(days=1) for d in answered)])
+        if first <= day:
+            out[day] = first
+    return out
+
+
+def _next_open(day: date) -> datetime:
+    """The first open after the last old-scale session: an answer before it, the nightly's early
+    next day included, may predate the vendor applying the split."""
+    sessions = nyse_sessions(day + timedelta(days=1), day + timedelta(days=14))
+    return sessions[min(sessions)][0]
+
+
 def read_old_scale_sessions(cur: Any, symbol: str, since: date) -> int:
-    """Sessions still on the old scale: answered before the split and rescaled by no row. Served
-    time is all that says so; a vendor that restated early is counted too, and asking it again
-    is harmless."""
+    """Sessions still on the old scale: answered before the split opened and rescaled by no row.
+    Served time is all that says so; a vendor that restated early is counted too, and asking it
+    again is harmless."""
     cur.execute(_SPLIT_ROWS_SQL, (symbol, since))
-    rows = cur.fetchall()
-    routed = _routed_through(rows)
-    first = since if routed is None else max(since, routed + timedelta(days=1))
     worst = 0
-    for day in split_dates_to_check(rows):
-        cur.execute(_OLD_SCALE_SQL, (symbol, first, day, day))
+    for day, first in sessions_to_check(cur.fetchall(), since).items():
+        cur.execute(_OLD_SCALE_SQL, (symbol, first, day, _next_open(day)))
         worst = max(worst, cur.fetchone()[0])
     return worst
 

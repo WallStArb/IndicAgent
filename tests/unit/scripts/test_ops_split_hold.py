@@ -4,20 +4,11 @@ the series is re-selected in one transaction."""
 from __future__ import annotations
 
 from contextlib import contextmanager
-from datetime import date
+from datetime import UTC, date, datetime
 
 import pytest
 
 from scripts.ops.bars import ops_split_hold as tool
-
-
-def test_a_row_that_rescales_alpaca_needs_no_re_ask():
-    rows = [
-        (date(2026, 11, 30), {"unadjusted_routes": [{"vendor": "alpaca", "kind": "sip_rth"}]}),
-        (date(2026, 11, 30), {}),
-        (date(2026, 12, 4), {}),
-    ]
-    assert tool.split_dates_to_check(rows) == [date(2026, 12, 4)]
 
 
 class _Conn:
@@ -132,9 +123,35 @@ def test_a_release_without_a_row_is_refused_unless_it_says_why(monkeypatch):
     assert conn.events == ["release the listing was wrong", "select", "commit"]
 
 
-def test_sessions_a_route_row_rescales_are_not_old_scale():
-    """SITM: the 12-01 row rescales Alpaca up to 12-01 at selection, so only the sessions after it
-    can still be old for the 12-04 row. Asking the earlier ones again would divide them twice."""
+_ROUTED = {"unadjusted_routes": [{"vendor": "alpaca", "kind": "sip_rth"}]}
+_RAW_ONLY = {"unadjusted_routes": [{"vendor": "alpaca", "kind": "raw"}]}
+
+
+@pytest.mark.parametrize(
+    ("rows", "checked"),
+    [
+        # SITM: the 12-01 route row answers the 12-04 row up to 12-01 only
+        (
+            [(date(2026, 12, 1), 3.0, _ROUTED), (date(2026, 12, 4), 3.0, {})],
+            {date(2026, 12, 4): date(2026, 12, 2)},
+        ),
+        # CBSH: a route row of the split's own date leaves nothing to check
+        ([(date(2026, 11, 30), 1.05, {}), (date(2026, 11, 30), 1.05, _ROUTED)], {}),
+        # another split's route row (a different factor) exempts nothing
+        (
+            [(date(2026, 12, 1), 2.0, {}), (date(2026, 12, 4), 3.0, _ROUTED)],
+            {date(2026, 12, 1): date(2026, 11, 16)},
+        ),
+        # a route for another kind does not rescale the 5m sip_rth answers
+        ([(date(2026, 12, 1), 3.0, _RAW_ONLY)], {date(2026, 12, 1): date(2026, 11, 16)}),
+    ],
+)
+def test_only_a_route_row_of_the_same_split_exempts_sessions(rows, checked):
+    assert tool.sessions_to_check(rows, date(2026, 11, 16)) == checked
+
+
+def test_an_answer_before_the_open_after_the_split_is_old_scale():
+    """The nightly serves session D at 04:40 UTC on D+1, before the split opens."""
 
     class _Rows:
         def __init__(self):
@@ -144,12 +161,13 @@ def test_sessions_a_route_row_rescales_are_not_old_scale():
             self.asked.append(params)
 
         def fetchall(self):
-            routed = {"unadjusted_routes": [{"vendor": "alpaca", "kind": "sip_rth"}]}
-            return [(date(2026, 12, 1), routed), (date(2026, 12, 4), {})]
+            return [(date(2026, 11, 30), 1.05, {})]
 
         def fetchone(self):
-            return (3,)
+            return (1,)
 
     cur = _Rows()
-    assert tool.read_old_scale_sessions(cur, "SITM", date(2026, 11, 16)) == 3
-    assert cur.asked[1] == ("SITM", date(2026, 12, 2), date(2026, 12, 4), date(2026, 12, 4))
+    assert tool.read_old_scale_sessions(cur, "CBSH", date(2026, 11, 16)) == 1
+    *_, boundary = cur.asked[1]
+    assert boundary == datetime(2026, 12, 1, 14, 30, tzinfo=UTC)
+    assert datetime(2026, 12, 1, 4, 40, tzinfo=UTC) < boundary
