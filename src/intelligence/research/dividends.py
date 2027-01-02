@@ -42,6 +42,10 @@ Unknown dividends are never zero-filled:
   and the cross-section never holds two segments of one name at once. Segment identity lives in
   the name, so anything that joins to the database by symbol must run before total_return.
 
+Distributions in kind (spin-offs, warrants; distribution_event, todo 516) are a third fact: a
+known value is a confirmed yield of its ex date, an unknown one splits the symbol there, and a
+dividend source's event that repeats one is dropped (is_the_distribution).
+
 The grid S0 captures is its own artifact (arrays in the snapshot directory, so the snapshot
 hash covers them), not a Panel field: nothing that slices a panel needs to know about it.
 """
@@ -67,6 +71,21 @@ from src.intelligence.research.panel import present as present_arrays
 
 SEGMENT_SEPARATOR = "~"
 YAHOO = "yahoo"
+# A dividend source's event this close to a distribution's yield, relative to it, is the same
+# thing recorded twice (docs/plans/2027-01-01-distribution-in-kind-value-rule.md, fixed before
+# any case was read).
+SAME_EVENT_REL_TOL = 0.2
+
+
+def is_the_distribution(event_yield: float, value_yield: float, suspect_yield: float) -> bool:
+    """Pure: is a dividend source's event on a distribution's ex date the distribution itself
+    (close to its value, or too large to be cash) rather than a cash dividend beside it."""
+    return (
+        abs(event_yield - value_yield) <= SAME_EVENT_REL_TOL * value_yield
+        or event_yield > suspect_yield
+    )
+
+
 # The coverage sources S0 reads, in the order dividend_grid applies them (Yahoo's span first,
 # Massive's claim on the sessions Yahoo leaves); the reconciled Yahoo/IBKR facts belong to
 # the Yahoo coverage.
@@ -191,6 +210,8 @@ def dividend_grid(
     gaps: Mapping[tuple[str, str], Sequence[Span]] | None = None,
     massive_coverage: Mapping[str, Span] | None = None,
     massive_events: Sequence[MassiveYieldEvent] = (),
+    distributions: Iterable[tuple[str, date, float | None]] = (),
+    suspect_yield: float | None = None,
 ) -> DividendGrid:
     """Pure: per-session dividend facts (module docstring).
 
@@ -201,7 +222,12 @@ def dividend_grid(
     events of two sources never meet on one session. An ex-date that is not a session (a
     holiday) lands on the next session, where the price drop shows; one outside the panel's
     sessions is ignored. Two events on one session share one prior close, so the drop is
-    y1 + y2 and their yields add; the unconfirmed yield keeps the largest event's, not the sum."""
+    y1 + y2 and their yields add; the unconfirmed yield keeps the largest event's, not the sum.
+
+    `distributions` are distributions in kind (symbol, ex_date, value_yield or None). A known
+    value adds to the session's yield and is confirmed, so it never splits; an unknown one makes
+    the session's unconfirmed yield infinite, so the symbol splits there. A source event on the
+    session that is a known distribution (is_the_distribution) is dropped."""
     n_s, m = len(sessions), len(symbols)
     col = {s: j for j, s in enumerate(symbols)}
     gaps = gaps or {}
@@ -224,7 +250,26 @@ def dividend_grid(
             return None
         return int(np.searchsorted(sessions, ex, side="left")), col[sym]
 
-    massive_at = [(session_of(e.symbol, e.ex_date), e) for e in massive_events]
+    known: dict[tuple[int, int], list[float]] = {}
+    broken: list[tuple[int, int]] = []
+    for sym, ex_date, value in distributions:
+        if (at := session_of(sym, ex_date)) is None:
+            continue
+        if suspect_yield is None:
+            raise ValueError("distributions need the spec's suspect_yield")
+        if value is None:
+            broken.append(at)
+        else:
+            known.setdefault(at, []).append(value)
+
+    def repeats(at: tuple[int, int], event_yield: float) -> bool:
+        return at in known and is_the_distribution(event_yield, sum(known[at]), suspect_yield)  # type: ignore[arg-type]  # known is empty without one
+
+    massive_at = [
+        (at, e)
+        for e in massive_events
+        if (at := session_of(e.symbol, e.ex_date)) is None or not repeats(at, e.dividend_yield)
+    ]
     claimed = by_massive.copy()
     for at, e in massive_at:  # declared after its ex-date: not knowable at its session
         if at is not None and e.declared_on is not None and e.declared_on > e.ex_date:
@@ -242,9 +287,15 @@ def dividend_grid(
         if at is None or by_massive[at]:
             continue
         y, u = resolve_event(yahoo_y, ibkr_y, ibkr_pc, rule)
+        if repeats(at, y):
+            continue
         div_yield[at] += y
         unconfirmed[at] = max(unconfirmed[at], u)
     covered |= by_massive
+    for at, values in known.items():
+        div_yield[at] += sum(values)
+    for at in broken:
+        unconfirmed[at] = np.inf
     return DividendGrid(symbols, div_yield, unconfirmed, covered)
 
 

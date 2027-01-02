@@ -22,14 +22,17 @@ CAPTURE = "massive/dividends/20261110.jsonl"
 class DividendPool(FakePool):
     """AAA is Yahoo-covered with one reconciled event; BBB has only a Massive claim with a gap."""
 
-    def __init__(self, massive_yield: float | None):
+    def __init__(self, massive_yield: float | None, distributions: list | None = None):
         super().__init__("1d")
         self.massive_yield = massive_yield
+        self.distributions = distributions or []
 
     def apr(self) -> dict:
         return super().apr() | RULE_APR
 
     async def fetch(self, sql, *args):
+        if sql is snapshot._DISTRIBUTIONS_SQL:
+            return self.distributions
         if sql is snapshot._DIV_COVERAGE_SQL:
             assert args[1] == ["yahoo", "massive"]
             rows = [
@@ -89,8 +92,8 @@ class DividendPool(FakePool):
         return await super().fetch(sql, *args)
 
 
-def _build(monkeypatch, tmp_path, massive_yield):
-    pool = DividendPool(massive_yield)
+def _build(monkeypatch, tmp_path, massive_yield, distributions=None, suspect_yield=None):
+    pool = DividendPool(massive_yield, distributions)
 
     async def fake_pool(dsn):
         return pool
@@ -111,6 +114,7 @@ def _build(monkeypatch, tmp_path, massive_yield):
             start="2024-11-21",
             end_exclusive="2024-12-06",
             dividends=True,
+            suspect_yield=suspect_yield,
         )
     )
 
@@ -144,3 +148,24 @@ def test_the_hash_follows_the_massive_facts_and_a_yahoo_name_is_unchanged(monkey
         for other in grids[1:]:
             assert a[:, aaa].tobytes() == other.arrays()[name][:, aaa].tobytes(), name
     assert not grids[0].div_covered[:, grids[0].symbols.index("BBB")].any()
+
+
+_SPIN = [{"symbol": "AAA", "ex_date": date(2024, 11, 29), "value_yield": 0.22}]
+
+
+def test_a_distribution_enters_the_grid_and_the_manifest_records_its_threshold(
+    monkeypatch, tmp_path
+):
+    path = _build(monkeypatch, tmp_path, 0.02, _SPIN, 0.10)
+    block = store.read_meta(path)["manifest"]["dividends"]
+    assert block["distributions"] == {"events": 1, "suspect_yield": 0.10}
+    grid = dividends.load_grid(path)
+    days = [str(d) for d in snapshot.session_dates(snapshot.panel_mod.load(path))]
+    assert grid.div_yield[days.index("2024-11-29"), grid.symbols.index("AAA")] == 0.22
+
+
+def test_without_a_distribution_the_snapshot_is_what_it_was(monkeypatch, tmp_path):
+    plain = _build(monkeypatch, tmp_path, 0.02)
+    with_threshold = _build(monkeypatch, tmp_path, 0.02, [], 0.10)
+    assert "distributions" not in store.read_meta(plain)["manifest"]["dividends"]
+    assert plain.name == with_threshold.name

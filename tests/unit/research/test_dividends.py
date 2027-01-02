@@ -459,3 +459,81 @@ def test_a_late_declared_event_still_splits_a_panel_that_takes_unknown_as_price(
     assert grid.div_unconfirmed_yield[3, 0] == pytest.approx(0.5)
     outside = _massive_grid(["M"], (_day(6), _day(11)), [_massive("M", 3, 0.5, declared=_day(4))])
     assert outside.div_unconfirmed_yield[3, 0] == 0  # no claim there: nothing recorded
+
+
+_DAYS = np.array(["2024-01-02", "2024-01-03", "2024-01-04"], dtype="datetime64[D]")
+_COVERED = {"A": (date(2024, 1, 2), date(2024, 1, 4))}
+_T = date(2024, 1, 3)
+
+
+def _with(distributions, events=(), massive=(), covered=_COVERED, suspect=SUSPECT):
+    return dividends.dividend_grid(
+        _DAYS,
+        ("A",),
+        covered,
+        list(events),
+        RULE,
+        massive_events=list(massive),
+        massive_coverage={"A": (date(2024, 1, 2), date(2024, 1, 4))},
+        distributions=distributions,
+        suspect_yield=suspect,
+    )
+
+
+def _cash(y):
+    return ("A", _T, y, y, 100.0)
+
+
+def test_a_known_distribution_is_its_yield_and_is_not_suspect_however_large():
+    grid = _with([("A", _T, 0.22)])
+    assert grid.div_yield[1, 0] == 0.22 and grid.div_unconfirmed_yield[1, 0] == 0
+    raw = daily_panel(np.full((3, 1), 10.0), opens=np.full((3, 1), 10.0))
+    out = dividends.total_return(raw, dataclasses.replace(grid, symbols=raw.symbols), SUSPECT)
+    assert out.symbols == raw.symbols
+    assert out.close[1, 0] == pytest.approx(10.0 / (1 - 0.22))
+
+
+def test_an_unknown_distribution_breaks_the_series_at_its_date():
+    grid = _with([("A", _T, None)], events=[_cash(0.01)])
+    raw = daily_panel(np.full((3, 1), 10.0), opens=np.full((3, 1), 10.0))
+    out = dividends.total_return(raw, dataclasses.replace(grid, symbols=raw.symbols), SUSPECT)
+    assert out.symbols == ("s0", "s0~1")
+
+
+@pytest.mark.parametrize(
+    ("distribution", "event", "total"),
+    [
+        (0.02, 0.019, 0.02),  # within 0.2 y: the same distribution, under suspect_yield too
+        (0.02, 0.024, 0.02),
+        (0.02, 0.005, 0.025),  # a cash dividend on the same day stays
+        (0.02, 0.15, 0.02),  # above suspect_yield: the distribution, however far off
+    ],
+)
+def test_a_dividend_source_event_that_is_the_distribution_is_counted_once(
+    distribution, event, total
+):
+    yahoo = _with([("A", _T, distribution)], events=[_cash(event)])
+    massive = _with(
+        [("A", _T, distribution)],
+        massive=[dividends.MassiveYieldEvent("A", _T, event, None)],
+        covered={},
+    )
+    for grid in (yahoo, massive):
+        assert grid.div_yield[1, 0] == pytest.approx(total)
+    assert yahoo.div_unconfirmed_yield[1, 0] == 0
+
+
+def test_a_late_declared_copy_of_the_distribution_does_not_uncover_the_day():
+    late = dividends.MassiveYieldEvent("A", _T, 0.22, date(2024, 2, 1))
+    grid = _with([("A", _T, 0.22)], massive=[late], covered={})
+    assert grid.div_covered[1, 0] and grid.div_unconfirmed_yield[1, 0] == 0
+
+
+def test_two_distributions_on_one_day_add_and_one_unknown_breaks():
+    assert _with([("A", _T, 0.1), ("A", _T, 0.05)]).div_yield[1, 0] == pytest.approx(0.15)
+    assert _with([("A", _T, 0.1), ("A", _T, None)]).div_unconfirmed_yield[1, 0] == np.inf
+
+
+def test_distributions_without_a_suspect_yield_are_refused():
+    with pytest.raises(ValueError, match="suspect_yield"):
+        _with([("A", _T, 0.1)], suspect=None)

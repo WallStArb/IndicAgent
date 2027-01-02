@@ -63,6 +63,9 @@ async def _build(spec_path: str, out_dir: Path, names: int | None) -> dict:
         end_exclusive=spec.panel.end_exclusive,
         manifest_extra={"universe": spec.panel.universe},
         dividends=spec.panel.total_return is not None,
+        suspect_yield=(
+            None if spec.panel.total_return is None else spec.panel.total_return.suspect_yield
+        ),
         fields=_build_fields(spec),
         membership_inputs=membership_inputs,
         **inputs,
