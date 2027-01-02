@@ -74,8 +74,9 @@ by ``--valid-from``, with no capture since naming another holder. Identity and s
 two proofs, ``--identity-proof TEXT`` and ``--start-proof TEXT``, each answering only its own
 check. A listing under another FIGI or CIK than the name holds
 refuses. Closed identifiers it confirms are opened again. No live span of the name or the ticker
-may overlap and the closed list's candidates must not move. The way back is ``--retract-span SYMBOL --ticker T --reason TEXT``, which refuses
-when loads cite any row of the span unless ``--accept-loaded-rows`` (``--valid-to open`` takes the same flag
+may overlap and the closed list's candidates must not move. The way back is ``--retract-span
+SYMBOL --ticker T --reason TEXT`` (with ``--valid-from D`` when the name holds two hand spans on
+the ticker), which refuses when loads cite any row of the span unless ``--accept-loaded-rows`` (``--valid-to open`` takes the same flag
 for a rename that has loaded). Rehearsal unless ``--apply``; the output is the row.
 
 ``--open-span ... --valid-to D`` writes a closed span, D the first day not the name's; a
@@ -87,6 +88,12 @@ list the security (``listed_after``: a move to another venue or a rename, so rea
 is the newest delisted list's record ending the ticker on D, which proves the end; else a later
 record or a capture taken inside the span, with ``--end-proof TEXT``. A record ending inside the
 span refuses. A name holding no identifier takes the listing's, on ``--identity-proof``.
+
+Both modes read the captured month-end lists (``pit_snapshots``): another security under the
+ticker in a list inside the span refuses; the last different holder before the span, and a changed
+CIK under one share class (which needs ``--identity-proof``), are in ``evidence.month_end``. A
+closed span's identifiers are those of the last list inside it, and where they differ from the
+delisted record (``record_differs``) the lists are taken.
 
 The other-holder check compares only identifiers both the newest listing and the capture carry:
 a newest listing without a FIGI cannot see an earlier holder's FIGI.
@@ -2242,8 +2249,20 @@ SELECT listed->>'ticker' AS ticker, min((r.served_at AT TIME ZONE 'UTC')::date) 
 _FIGI_ELSEWHERE_SQL = """
 SELECT DISTINCT symbol FROM security_identifier_current
  WHERE symbol <> $1 AND ((scheme = 'composite_figi' AND value = $2)
-                      OR (scheme = 'share_class_figi' AND value = $3))
+                      OR (scheme = 'share_class_figi' AND value = $3)
+                      OR (scheme = 'cik_ticker' AND value = $4))
  ORDER BY symbol
+"""
+# every month-end active list's record of the ticker: who held it, and when
+_MONTH_END_SQL = """
+SELECT split_part(r.request_key, '@', 1)::date AS as_of, r.reference_raw_id::text AS id,
+       listed->>'composite_figi' AS composite_figi,
+       listed->>'share_class_figi' AS share_class_figi, listed->>'cik' AS cik
+  FROM reference_raw r
+  CROSS JOIN LATERAL jsonb_array_elements(r.body->'results') AS listed
+ WHERE r.vendor = 'massive' AND r.endpoint = 'pit_snapshots' AND r.request_key LIKE '%@active'
+   AND listed->>'ticker' = $1
+ ORDER BY 1
 """
 _NAME_IDENTIFIERS_SQL = """
 SELECT security_identifier_id, scheme, value, valid_to FROM security_identifier_current
@@ -2300,16 +2319,92 @@ def match_listing(
     return found, "hand_proof", unmatched
 
 
+_IDENTITY_KEYS = ("composite_figi", "share_class_figi", "cik")
+
+
+def _identity(record: Mapping[str, Any]) -> dict[str, str | None]:
+    cik = str(record["cik"] or "")
+    return {
+        "composite_figi": record["composite_figi"],
+        "share_class_figi": record["share_class_figi"],
+        "cik": f"{int(cik):010d}" if cik.isdigit() else None,
+    }
+
+
+def _same_security(listed: Mapping[str, Any], other: Mapping[str, Any]) -> bool | None:
+    """Whether two records of one ticker are one security, None where nothing compares. The share
+    class decides; a composite FIGI alone does not, since the lists contradict the newer records
+    on it for the same company."""
+    a, b = _identity(listed), _identity(other)
+    if a["share_class_figi"] and b["share_class_figi"]:
+        return a["share_class_figi"] == b["share_class_figi"]
+    if a["composite_figi"] and a["composite_figi"] == b["composite_figi"]:
+        return True
+    for key in ("cik", "composite_figi"):
+        if a[key] and b[key]:
+            return a[key] == b[key]
+    return None
+
+
+def check_month_ends(
+    ticker: str,
+    listed: Mapping[str, Any],
+    lists: Sequence[Mapping[str, Any]],
+    valid_from: date,
+    valid_to: date | None,
+) -> tuple[dict[str, Any], str, dict[str, Any]]:
+    """(the listing with the identifiers of the last month-end list inside the span, the raw row
+    they come from, what the lists say). Refuses another security inside the span."""
+    inside = [
+        r for r in lists if r["as_of"] >= valid_from and (valid_to is None or r["as_of"] < valid_to)
+    ]
+    for row in inside:
+        if _same_security(listed, row) is False:
+            raise InstallRefused(
+                f"the {row['as_of']} month-end list holds another security as {ticker}: "
+                f"{_identity(row)}"
+            )
+    record = _identity(listed)
+    same = [r for r in inside if _same_security(listed, r)]
+    before = [r for r in lists if r["as_of"] < valid_from and _same_security(listed, r) is False]
+    report: dict[str, Any] = {
+        "lists_inside": len(inside),
+        "unidentified": sum(_same_security(listed, r) is None for r in inside),
+        "as_of": None,
+        "record_differs": {},
+        "changed_cik": sorted(
+            {c for r in same if (c := _identity(r)["cik"]) and record["cik"] not in (None, c)}
+        ),
+        "holder_before": (
+            {"as_of": before[-1]["as_of"].isoformat(), **_identity(before[-1])} if before else None
+        ),
+    }
+    effective = {**dict(listed), **record}
+    if not same:
+        return effective, listed["id"], report
+    last = _identity(same[-1])
+    report["as_of"] = same[-1]["as_of"].isoformat()
+    report["record_differs"] = {
+        k: {"record": record[k], "month_end": last[k]}
+        for k in _IDENTITY_KEYS
+        if last[k] and last[k] != record[k]
+    }
+    effective.update({k: v for k, v in last.items() if v})
+    return effective, same[-1]["id"], report
+
+
 async def _closed_listing(
     conn: asyncpg.Connection,
     ticker: str,
     valid_from: date,
     valid_to: date,
     end_proof: str,
+    month_ends: Sequence[Mapping[str, Any]],
 ) -> Mapping[str, Any]:
     """The listing that proves a closed span's name: the delisted record that ends it on
-    ``valid_to``, which proves the end too, else a later record or a capture taken inside the
-    span, with the end written in ``end_proof``. A record ending inside the span refuses."""
+    ``valid_to``, which proves the end too, else a later record that a month-end list inside the
+    span confirms, or a capture taken inside the span, with the end written in ``end_proof``. A
+    record ending inside the span refuses."""
     records = [
         r
         for r in await conn.fetch(_DELISTED_LISTING_SQL, ticker)
@@ -2325,9 +2420,14 @@ async def _closed_listing(
         raise InstallRefused(f"the delisted list holds two securities as {ticker} on {valid_to}")
     if at_end:
         return at_end[0]
+    # a later record may be a later holder's: it names ours only if a list inside the span does
+    later = records[0] if records else None
+    confirmed = later is not None and any(
+        _same_security(later, r) for r in month_ends if valid_from <= r["as_of"] < valid_to
+    )
     listed = (
-        records[0]
-        if records
+        later
+        if confirmed
         else await conn.fetchrow(_CAPTURE_INSIDE_SQL, ticker, valid_from, valid_to)
     )
     if listed is None:
@@ -2384,6 +2484,7 @@ async def open_span_in_transaction(
     await require_massive_quiet(conn)
     if valid_from > (today := datetime.now(UTC).date()):
         raise InstallRefused(f"--valid-from {valid_from} is after today {today}")
+    month_ends = await conn.fetch(_MONTH_END_SQL, ticker)
     if valid_to is None:
         if end_proof:
             raise InstallRefused("--end-proof belongs to a closed span: give --valid-to")
@@ -2398,12 +2499,25 @@ async def open_span_in_transaction(
     else:
         if not valid_from < valid_to <= today:
             raise InstallRefused(f"--valid-to must be after --valid-from and not after {today}")
-        listed = await _closed_listing(conn, ticker, valid_from, valid_to, end_proof)
-    if elsewhere := await conn.fetch(
-        _FIGI_ELSEWHERE_SQL, symbol, listed["composite_figi"], listed["share_class_figi"]
-    ):
+        listed = await _closed_listing(conn, ticker, valid_from, valid_to, end_proof, month_ends)
+    effective, source, month_end = check_month_ends(
+        ticker, listed, month_ends, valid_from, valid_to
+    )
+    if month_end["changed_cik"] and not identity_proof:
+        raise InstallRefused(
+            f"{ticker}: the month-end lists give CIK {month_end['changed_cik']} under the same "
+            "security: a hand comparison opens it, write it in --identity-proof"
+        )
+    # a closed span's identifiers are the lists' of its own time, an open one's today's
+    if valid_to is None:
+        source = listed["id"]
+    else:
+        listed = effective
+    figis = (listed["composite_figi"], listed["share_class_figi"])
+    cik_key = None if any(figis) else f"{_identity(listed)['cik']}:{ticker}"
+    if elsewhere := await conn.fetch(_FIGI_ELSEWHERE_SQL, symbol, *figis, cik_key):
         names = ", ".join(r["symbol"] for r in elsewhere)
-        raise InstallRefused(f"{ticker} is listed under a FIGI held by {names}")
+        raise InstallRefused(f"{ticker} is listed under a FIGI or CIK key held by {names}")
     held = await conn.fetch(_NAME_IDENTIFIERS_SQL, symbol)
     if valid_to is not None and not held and (given := _listed_identifiers(listed, ticker)):
         if not identity_proof:
@@ -2452,7 +2566,7 @@ async def open_span_in_transaction(
                     row["scheme"],
                     row["value"],
                     valid_from,
-                    listed["id"],
+                    source,
                     valid_to,
                 )
                 opened.append(str(identifier))
@@ -2463,6 +2577,7 @@ async def open_span_in_transaction(
                 "matched_on": matched_on,
                 "identifiers_opened": opened,
                 "unmatched": unmatched,
+                "month_end": month_end,
             }
         }
         for key, proof in (
@@ -2519,16 +2634,28 @@ async def open_span_in_transaction(
 
 
 async def retract_span_in_transaction(
-    conn: asyncpg.Connection, symbol: str, ticker: str, reason: str, accept_loaded_rows: bool
+    conn: asyncpg.Connection,
+    symbol: str,
+    ticker: str,
+    reason: str,
+    accept_loaded_rows: bool,
+    *,
+    valid_from: date | None = None,
 ) -> dict[str, Any]:
-    """The way back of ``--open-span``: retire the one live span it opened."""
+    """The way back of ``--open-span``: retire the one live span it opened, named by
+    ``valid_from`` when the name holds several on the ticker."""
     await conn.execute(_LOCK_SQL)
     await require_massive_quiet(conn)
     found = [
-        r for r in await conn.fetch(_SPAN_ROWS_SQL, symbol, ticker) if "span_open" in r["evidence"]
+        r
+        for r in await conn.fetch(_SPAN_ROWS_SQL, symbol, ticker)
+        if "span_open" in r["evidence"] and valid_from in (None, r["valid_from"])
     ]
     if len(found) != 1:
-        raise InstallRefused(f"{symbol} {ticker}: {len(found)} hand-opened spans, need exactly one")
+        raise InstallRefused(
+            f"{symbol} {ticker}: {len(found)} hand-opened spans, need exactly one (name it with "
+            "--valid-from)"
+        )
     loaded = await _loaded_under(conn, symbol, ticker, found[0]["valid_from"], accept_loaded_rows)
     why = f"{SPAN_END_REASON}: retracted: {reason}"
     await _retire(conn, [found[0]["id"]], [why])
@@ -2795,6 +2922,9 @@ class TickerEntityMapSpanOpen(_WriterBatch):
                             args.ticker,
                             args.reason,
                             args.accept_loaded_rows,
+                            valid_from=(
+                                date.fromisoformat(args.valid_from) if args.valid_from else None
+                            ),
                         )
                     if candidates_digest(await candidates_at_l(conn)) != before:
                         raise InstallRefused(
@@ -3662,7 +3792,9 @@ def main() -> None:
     parser.add_argument(
         "--retract-span", metavar="SYMBOL", help="retire the span --open-span wrote"
     )
-    parser.add_argument("--valid-from", help="--open-span: the span's first day (YYYY-MM-DD)")
+    parser.add_argument(
+        "--valid-from", help="--open-span, --retract-span: the span's first day (YYYY-MM-DD)"
+    )
     parser.add_argument(
         "--identity-proof",
         help="--open-span: the comparison that stands in for a listed identifier",
@@ -3710,8 +3842,10 @@ def main() -> None:
         parser.error("--valid-to belongs to --end-span and --open-span")
     if args.open_span and args.valid_to == _OPEN_END:
         parser.error("--open-span --valid-to takes a date")
-    if bool(args.valid_from) != bool(args.open_span):
+    if args.open_span and not args.valid_from:
         parser.error("--open-span and --valid-from go together")
+    if args.valid_from and not (args.open_span or args.retract_span):
+        parser.error("--valid-from belongs to --open-span and --retract-span")
     if (args.identity_proof or args.start_proof or args.end_proof) and not args.open_span:
         parser.error("--identity-proof, --start-proof and --end-proof belong to --open-span")
     if args.end_spans or args.end_spans_sha256:

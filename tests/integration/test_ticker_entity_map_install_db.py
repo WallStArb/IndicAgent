@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import itertools
 import json
 import os
 from dataclasses import replace
@@ -736,6 +737,14 @@ async def test_open_span_writes_one_open_span_and_retract_takes_it_back(db, quie
             "matched_on": "composite_figi",
             "identifiers_opened": [],
             "unmatched": {},
+            "month_end": {
+                "lists_inside": 0,
+                "unidentified": 0,
+                "as_of": None,
+                "record_differs": {},
+                "changed_cik": [],
+                "holder_before": None,
+            },
         }
     }
     assert report["ticker_event_id"] == row["id"]
@@ -1142,6 +1151,7 @@ async def test_an_end_the_delisted_record_contradicts_refuses_even_with_proofs(d
     _delisted_page("CLSN", "2026-10-06", "BBG000000044")
     with pytest.raises(InstallRefused, match="2026-10-06"):
         await _open_closed("CLS", "CLSN", "2025-08-07", "2026-11-02", "x", "y", "z")
+    _month_end("2025-12-31", "CLSN", composite_figi="BBG000000044")
     with pytest.raises(InstallRefused, match="--end-proof"):
         await _open_closed("CLS", "CLSN", "2025-08-07", "2026-09-01", "x", "y")
 
@@ -1212,3 +1222,180 @@ async def test_a_closed_span_hangs_on_the_open_identifier_and_leaves_it_open(db,
     before = [tuple(r) for r in await _fetch(_IDENTIFIERS_SQL)]
     await _open_closed("ZZZ", "OLD", "2026-12-02", "2026-12-10", start_proof="y")
     assert [tuple(r) for r in await _fetch(_IDENTIFIERS_SQL)] == before
+
+
+def _month_end(as_of: str, ticker: str, **listed: str) -> None:
+    """One month-end active list naming ``ticker``."""
+    body = json.dumps({"status": "OK", "results": [{"ticker": ticker, **listed}]})
+    with psycopg.connect(DSN, autocommit=True) as conn:
+        conn.execute(
+            """INSERT INTO reference_raw (vendor, endpoint, request_key, page, url, http_status,
+                   body, served_at, manifest_path, manifest_line, file_path, file_sha256)
+               VALUES ('massive', 'pit_snapshots', %s, 1, 'u', 200, %s, now(), %s, 1, 'f', %s)""",
+            (f"{as_of}@active", body, f"pit/{as_of}/{ticker}", "0" * 64),
+        )
+
+
+def _bare(figi: str = "BBG000000188", delisted: str = "2026-11-03", **listed: str) -> None:
+    _exec("INSERT INTO instruments VALUES ('BARE')")
+    entry = {"ticker": "BARE", "delisted_utc": f"{delisted}T00:00:00Z", **listed}
+    if figi:
+        entry["composite_figi"] = figi
+    _page("tickers_delisted", entry, "d")
+
+
+_PAGE_LINES = itertools.count(1000)
+
+
+def _page(endpoint: str, entry: dict[str, str], capture: str) -> None:
+    line = next(_PAGE_LINES)
+    body = json.dumps({"status": "OK", "results": [entry]})
+    with psycopg.connect(DSN, autocommit=True) as conn:
+        conn.execute(
+            """INSERT INTO reference_raw (vendor, endpoint, request_key, page, url, http_status,
+                   body, served_at, manifest_path, manifest_line, file_path, file_sha256)
+               VALUES ('massive', %s, %s, %s, 'u', 200, %s, now(), %s, %s, 'f', %s)""",
+            (endpoint, str(entry), line, body, capture, line, "0" * 64),
+        )
+
+
+async def _open_bare(identity_proof="x", start="2023-05-04", end="2026-11-03"):
+    return await _open_closed("BARE", "BARE", start, end, identity_proof, "y")
+
+
+async def test_a_month_end_list_naming_another_holder_inside_the_span_refuses(db, quiet):
+    _bare(share_class_figi="BBG000000155", cik="0000000005")
+    _month_end("2024-01-31", "BARE", share_class_figi="BBG000000099", cik="0000000009")
+    with pytest.raises(InstallRefused, match="2024-01-31.*another security"):
+        await _open_bare()
+
+
+async def test_the_identifiers_come_from_the_last_month_end_and_differences_are_kept(db, quiet):
+    _bare(share_class_figi="BBG000000155", cik="0000000005")
+    _month_end("2022-12-30", "BARE", share_class_figi="BBG000000099", cik="0000000009")
+    _month_end(
+        "2026-09-30", "BARE", composite_figi="BBG000000066",
+        share_class_figi="BBG000000155", cik="0000000005",
+    )  # fmt: skip
+    report = await _open_bare()
+    values = await _fetch(
+        "SELECT scheme, value FROM security_identifier_current WHERE symbol = 'BARE'"
+    )
+    assert {r["scheme"]: r["value"] for r in values} == {
+        "composite_figi": "BBG000000066",
+        "share_class_figi": "BBG000000155",
+    }
+    checked = report["evidence"]["span_open"]["month_end"]
+    assert checked["as_of"] == "2026-09-30"
+    assert checked["record_differs"] == {
+        "composite_figi": {"record": "BBG000000188", "month_end": "BBG000000066"}
+    }
+    assert checked["holder_before"]["as_of"] == "2022-12-30"
+
+
+async def test_a_changed_cik_under_one_share_class_passes_only_on_identity_proof(db, quiet):
+    _bare(share_class_figi="BBG000000155", cik="0000000005")
+    _month_end("2024-01-31", "BARE", share_class_figi="BBG000000155", cik="0000000004")
+    with pytest.raises(InstallRefused, match="CIK.*--identity-proof"):
+        await _open_bare(identity_proof="")
+    report = await _open_bare()
+    assert report["evidence"]["span_open"]["month_end"]["changed_cik"] == ["0000000004"]
+
+
+async def test_an_open_span_refuses_another_holder_in_a_month_end_list(db, quiet):
+    _closed_name("CLS", {"composite_figi": "BBG000000044"})
+    _active_page("CLSN", "BBG000000044")
+    _month_end("2026-10-30", "CLSN", composite_figi="BBG000000077", cik="0000000009")
+    with pytest.raises(InstallRefused, match="another security"):
+        await _open("CLS", "CLSN", D("2026-10-01"), "back", "", "y")
+
+
+async def test_a_later_record_counts_only_when_a_month_end_inside_confirms_it(db, quiet):
+    _closed_name("CLS", {"composite_figi": "BBG000000044"})
+    _delisted_page("CLSN", "2026-12-01", "BBG000000044")
+    with pytest.raises(InstallRefused, match="no delisted record"):
+        await _open_closed("CLS", "CLSN", "2026-09-01", "2026-11-01", "x", "y", "z")
+    _month_end("2026-09-30", "CLSN", composite_figi="BBG000000044")
+    await _open_closed("CLS", "CLSN", "2026-09-01", "2026-11-01", "x", "y", "z")
+
+
+async def test_two_hand_spans_on_one_ticker_are_retracted_by_their_start(db, quiet):
+    _bare()
+    await _open_bare(start="2023-01-03", end="2026-11-03")
+    for day in ("2022-03-01", "2026-11-03"):
+        entry = {"ticker": "BARE", "delisted_utc": f"{day}T00:00:00Z"}
+        _page("tickers_delisted", {**entry, "composite_figi": "BBG000000188"}, "e")
+    await _open_closed("BARE", "BARE", "2021-01-04", "2022-03-01", "x", "y")
+    with pytest.raises(InstallRefused, match="--valid-from"):
+        await _in_txn(retract_span_in_transaction, "BARE", "BARE", "wrong", False)
+    await _in_txn(
+        retract_span_in_transaction, "BARE", "BARE", "wrong", False, valid_from=D("2021-01-04")
+    )
+    (left,) = await _fetch("SELECT valid_from FROM ticker_event_current WHERE symbol = 'BARE'")
+    assert left["valid_from"] == D("2023-01-03")
+
+
+async def test_a_cik_key_held_by_another_symbol_refuses(db, quiet):
+    _bare(figi="", cik="0000000033")
+    raw = (await _fetch("SELECT reference_raw_id FROM reference_raw LIMIT 1"))[0][0]
+    _exec(
+        "INSERT INTO security_identifier (symbol, scheme, value, valid_from, reference_raw_id)"
+        f" VALUES ('ZZZ', 'cik_ticker', '0000000033:BARE', '2010-01-04', '{raw}')"
+    )
+    with pytest.raises(InstallRefused, match="held by ZZZ"):
+        await _open_bare()
+
+
+async def test_a_cik_only_name_that_holds_nothing_takes_a_cik_key(db, quiet):
+    _bare(figi="", cik="33")
+    await _open_bare()
+    (row,) = await _fetch(
+        "SELECT scheme, value FROM security_identifier_current WHERE symbol = 'BARE'"
+    )
+    assert tuple(row) == ("cik_ticker", "0000000033:BARE")
+
+
+@pytest.mark.parametrize("stamp", ["04:00:00Z", "05:00:00Z"])
+async def test_a_delisted_stamp_at_new_york_midnight_is_that_date(db, quiet, stamp):
+    _exec("INSERT INTO instruments VALUES ('BARE')")
+    _page(
+        "tickers_delisted",
+        {"ticker": "BARE", "delisted_utc": f"2026-11-03T{stamp}", "composite_figi": "BBG000000188"},
+        "d",
+    )
+    report = await _open_bare()
+    assert report["listed_end"] == "2026-11-03"
+
+
+async def test_a_closed_span_refuses_two_records_a_future_end_and_an_overlap(db, quiet):
+    _bare()
+    _page(
+        "tickers_delisted",
+        {
+            "ticker": "BARE",
+            "delisted_utc": "2026-11-03T00:00:00Z",
+            "composite_figi": "BBG000000077",
+        },
+        "d",
+    )
+    with pytest.raises(InstallRefused, match="two securities"):
+        await _open_bare()
+    with pytest.raises(InstallRefused, match="not after"):
+        await _open_bare(end="2030-01-02")
+    _delisted_page("BARE", "2026-11-03", "BBG000000188", capture="e")
+    await _open_bare()
+    with pytest.raises(InstallRefused, match="overlaps"):
+        await _open_bare(start="2024-01-02")
+
+
+@pytest.mark.parametrize("served", ["2026-11-11", "2026-11-12"])
+async def test_only_a_holder_captured_inside_a_closed_span_refuses_it(db, quiet, served):
+    _closed_name("CLS", {"composite_figi": "BBG000000044"})
+    _delisted_page("CLSN", "2026-11-12", "BBG000000044")
+    _active_page("CLSN", "BBG000000077", capture="b", served=served)
+    opening = _open_closed("CLS", "CLSN", "2025-08-07", "2026-11-12", "x", "y")
+    if served == "2026-11-11":
+        with pytest.raises(InstallRefused, match="another holder"):
+            await opening
+    else:
+        await opening
