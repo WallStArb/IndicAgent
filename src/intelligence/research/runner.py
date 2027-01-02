@@ -289,6 +289,11 @@ async def preflight_member_memory(
     return None
 
 
+def _suspect_yield(spec: FamilySpec) -> float | None:
+    total_return = spec.panel.total_return
+    return None if total_return is None else total_return.suspect_yield
+
+
 async def _default_build(dsn: str, out_dir: Path, spec: FamilySpec) -> Path:
     symbols, membership_inputs = await _universe(dsn, spec)
     sources, configs = await _source_configs(dsn, spec, symbols)
@@ -307,6 +312,7 @@ async def _default_build(dsn: str, out_dir: Path, spec: FamilySpec) -> Path:
         end_exclusive=spec.panel.end_exclusive,
         manifest_extra={"universe": spec.panel.universe},
         dividends=spec.panel.total_return is not None,
+        suspect_yield=_suspect_yield(spec),
         fields=_build_fields(spec),
         membership_inputs=membership_inputs,
         window_min_bar_share=(
@@ -2069,7 +2075,13 @@ async def _load_panel(spec: FamilySpec, ctx: RunContext) -> tuple[Panel, str, st
     universe_hash = _symbol_digest(panel.symbols)
     grid = dividends.load_grid(path)
     manifest = panel.manifest
+    # the threshold the capture judged a distribution's repeats with, when it had one
+    captured = ((manifest.get("dividends") or {}).get("distributions") or {}).get("suspect_yield")
     expected = {
+        "distribution_suspect_yield": (
+            captured,
+            None if captured is None else _suspect_yield(spec),
+        ),
         "tf": (panel.tf, spec.panel.tf),
         "bars_per_session": (panel.bars_per_session, spec.panel.bars_per_session),
         "start": (manifest.get("start"), spec.panel.start),
@@ -3564,6 +3576,7 @@ async def _dividend_columns(
         gap_rows = await conn.fetch(snapshot._DIV_GAPS_SQL, list(symbols), sources)
         massive_rows = await conn.fetch(snapshot._MASSIVE_EVENTS_SQL, list(symbols), lo, hi)
         event_rows = await conn.fetch(snapshot._DIV_EVENTS_SQL, list(symbols), lo, hi)
+        distribution_rows = await conn.fetch(snapshot._DISTRIBUTIONS_SQL, list(symbols), lo, hi)
         rule_values = await read_apr_async(conn, snapshot._DISPUTE_RULE_KEYS)
     finally:
         await conn.close()
@@ -3592,6 +3605,8 @@ async def _dividend_columns(
             )
             for r in massive_rows
         ],
+        distributions=[tuple(r) for r in distribution_rows],
+        suspect_yield=suspect_yield,
     )
     if price_where_unknown:
         grid = _price_where_unknown(grid)

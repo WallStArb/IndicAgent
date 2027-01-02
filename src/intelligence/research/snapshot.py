@@ -131,6 +131,12 @@ _MASSIVE_EVENTS_SQL = (
     f"FROM dividend_events WHERE source = '{dividends_mod.MASSIVE}' "
     "AND symbol = ANY($1) AND ex_date >= $2 AND ex_date < $3"
 )
+# Distributions in kind (todo 516, migration 718): a known value is a yield of its ex date, an
+# unknown one breaks the series there.
+_DISTRIBUTIONS_SQL = (
+    "SELECT symbol, ex_date, value_yield FROM distribution_event_current "
+    "WHERE symbol = ANY($1) AND ex_date >= $2 AND ex_date < $3"
+)
 # The writer's dispute parameters (dividends.DisputeRule), read once per snapshot and recorded in
 # its manifest, so research applies the writer's definition and a snapshot stays reproducible.
 _DISPUTE_RULE_KEYS = (
@@ -1272,6 +1278,7 @@ async def build_panel(
     membership_inputs: MembershipInputs | None = None,
     axis: IntradayAxis | None = None,
     window_min_bar_share: float | None = None,
+    suspect_yield: float | None = None,
 ) -> Path:
     """Fetch, grid, and write a content-hashed panel directory; returns its path.
     `manifest_extra` (for example the universe dimension) is merged into the manifest.
@@ -1292,7 +1299,8 @@ async def build_panel(
     source's finished stored-feature and kernel arrays stream through a spill directory under
     `out_dir` (T9b), removed on success and on any refusal; it is never part of a snapshot.
     `window_min_bar_share` (a 1d spec's target_window, todo 442) adds the window_price array from
-    session_window_price (window_source)."""
+    session_window_price (window_source). `suspect_yield` is the spec's, needed with `dividends`
+    once a symbol has a distribution in kind (dividends.is_the_distribution)."""
     spill = None
     if sources:
         Path(out_dir).mkdir(parents=True, exist_ok=True)
@@ -1314,6 +1322,7 @@ async def build_panel(
             membership_inputs=membership_inputs,
             axis=axis,
             window_min_bar_share=window_min_bar_share,
+            suspect_yield=suspect_yield,
         )
     finally:
         if spill is not None:
@@ -1337,6 +1346,7 @@ async def _build_panel(
     membership_inputs: MembershipInputs | None = None,
     axis: IntradayAxis | None = None,
     window_min_bar_share: float | None = None,
+    suspect_yield: float | None = None,
 ) -> Path:
     if window_min_bar_share is not None and tf != "1d":
         raise ValueError(f"the window price is daily, not {tf}")
@@ -1458,6 +1468,10 @@ async def _build_panel(
                 (r["symbol"], r["ex_date"], r["yahoo_yield"], r["ibkr_yield"], r["ibkr_prev_close"])
                 for r in await pool.fetch(_DIV_EVENTS_SQL, requested, lo.date(), hi.date())
             ]
+            distributions = [
+                (r["symbol"], r["ex_date"], r["value_yield"])
+                for r in await pool.fetch(_DISTRIBUTIONS_SQL, requested, lo.date(), hi.date())
+            ]
         if panel_mod.SECTOR_PIT in fields:
             sector_rows = [
                 tuple(r)
@@ -1564,6 +1578,8 @@ async def _build_panel(
             gaps=div_gaps,
             massive_coverage=div_spans[dividends_mod.MASSIVE],
             massive_events=massive_events,
+            distributions=distributions,
+            suspect_yield=suspect_yield,
         ).arrays()
         manifest["dividends"] = {
             "source": "dividend_events_reconciled",
@@ -1577,6 +1593,11 @@ async def _build_panel(
                 **massive_lineage,
             },
         }
+        if distributions:  # absent otherwise, so earlier snapshots keep their bytes
+            manifest["dividends"]["distributions"] = {
+                "events": len(distributions),
+                "suspect_yield": suspect_yield,
+            }
     sector_pit = None
     traded = traded_sessions(grid)
     if panel_mod.SECTOR_PIT in fields:

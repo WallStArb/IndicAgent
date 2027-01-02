@@ -519,6 +519,7 @@ def _late_event_case():
         snapshot_mod._DIV_GAPS_SQL: [],
         snapshot_mod._MASSIVE_EVENTS_SQL: [{"symbol": "M", **event}],
         snapshot_mod._DIV_EVENTS_SQL: [],
+        snapshot_mod._DISTRIBUTIONS_SQL: [],
     }
     return panel, rows
 
