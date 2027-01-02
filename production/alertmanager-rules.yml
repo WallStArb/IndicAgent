@@ -241,6 +241,26 @@ groups:
           summary: "split-feed-auditor reported {{ $labels.status }}: an active-name split has no corporate_action row"
           description: "Read the split_feed_auditor.gap_found or split_feed_auditor.candidates line in logs/split_feed_auditor.log and the files in logs/split_candidates/; check the Yahoo witness and apply the row by hand (this job never writes corporate_action)."
 
+      # The split-holds stage (todo 857) is a daily oneshot; a failed run is OneshotJobFailed, so only the run
+      # that never happened and an active name on a hold need rules of their own. Released by hand only.
+      - alert: SplitHoldMissed
+        expr: absent_over_time(job_completed_total{job_name="split-hold"}[26h])
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "No split-hold completion in 26h (the 11:45 UTC run did not fire or could not report)"
+          description: "Check indicagent-split-hold.timer and journalctl -u indicagent-split-hold.service; until it runs, a newly listed split holds nothing."
+
+      - alert: SplitHoldActiveName
+        expr: max(last_over_time(bar_split_hold_names{active="true"}[26h])) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $value }} active names are on a 5m split hold"
+          description: "The bar_derivation.split_holds line in logs/split_hold.log names them. Record the split row, re-ask if needed, then scripts/ops/bars/ops_split_hold.py --release."
+
       # The Massive nightly (todo 650) exits 1 with a status of its own, never `failure`.
       - alert: MassiveNightlyRefused
         # partial and stale_captures clear when a later run ends in success or drift: it did the work again.

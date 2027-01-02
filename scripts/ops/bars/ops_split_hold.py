@@ -1,8 +1,10 @@
 """Hold and release a name's 5m split hold by hand (bar_hold, reason split_doubt).
 
 --hold SYM ... --cause TEXT   hold names the split list does not (the four already on two scales)
---release SYM --why TEXT      release one name: refused while a canonical-window Alpaca session is
-                              on the old scale (re-ask it first, and commit), then the whole 5m
+--release SYM --why TEXT      release one name: refused without a recorded split row for the
+                              hold's date, or while the list still shows one unrecorded
+                              (--no-row REASON for a wrong listing, kept in the release);
+                              refused while a canonical-window Alpaca session is on the old scale (re-ask it first, and commit), then the whole 5m
                               series is re-selected and the hold goes only if that commits
 Without --apply both only report. The 15m and 1h follow from the grid's next --changed-only run.
 """
@@ -19,6 +21,8 @@ from typing import Any
 import asyncpg
 import psycopg
 
+from scripts.ops.bars import ops_massive_split_gap as split_gap
+from services.bar_derivation import read_split_list
 from services.bar_hold import REASON_SPLIT_DOUBT, record_hold, release_split_hold
 from services.bar_selection import select_and_write
 from services.ohlcv_ingress_contract import read_raw_params
@@ -50,6 +54,38 @@ def split_dates_to_check(rows: Sequence[tuple[date, Any]]) -> list[date]:
         if any(r.get("vendor") == "alpaca" for r in (detail or {}).get("unadjusted_routes") or [])
     }
     return sorted({day for day, _ in rows} - rescaled)
+
+
+_HOLD_DATES_SQL = (
+    "SELECT first_affected_date FROM bar_hold_current "
+    "WHERE symbol = %s AND timeframe = '5m' AND reason = %s"
+)
+
+
+def require_split_row(conn: Any, symbol: str, since: date) -> None:
+    """Without the row the re-selection keeps two scales. The row must answer the date the hold
+    names (seam-dated rows sit up to MATCH_DAYS off; a hand hold names none: any row since the
+    archive end), and the split list must show none of the name's splits still unrecorded."""
+    with conn.cursor() as cur:
+        cur.execute(_HOLD_DATES_SQL, (symbol, REASON_SPLIT_DOUBT))
+        dates = [row[0] for row in cur.fetchall()]
+    rows = [day for day, _ in split_gap.market_split_rows(conn).get(symbol, [])]
+    for named in dates:
+        if not any(
+            day >= since if named is None else abs((day - named).days) <= split_gap.MATCH_DAYS
+            for day in rows
+        ):
+            raise ValueError(
+                f"{symbol}: no recorded split row for {named or f'any date since {since}'}: "
+                "record it first, or --no-row REASON if the listing was wrong"
+            )
+    # a hand run may come before today's capture: yesterday's list is accepted
+    listed, _ = read_split_list(conn, since, max_age_days=1)
+    if any(r["symbol"] == symbol and r["status"] == split_gap.UNRECORDED for r in listed):
+        raise ValueError(
+            f"{symbol}: the split list still shows a split with no row: record it first, or "
+            "--no-row REASON if the listing was wrong"
+        )
 
 
 def read_old_scale_sessions(cur: Any, symbol: str, since: date) -> int:
@@ -89,16 +125,19 @@ def reselect(conn: Any, symbol: str) -> str:
     )
 
 
-def release(conn: Any, symbol: str, *, why: str, since: date) -> str:
-    """One transaction: check the scale, release, re-select. Any failure keeps the hold."""
+def release(conn: Any, symbol: str, *, why: str, since: date, no_row: str | None = None) -> str:
+    """One transaction: check the row and the scale, release, re-select. Any failure keeps the
+    hold."""
     with conn.transaction():
+        if no_row is None:
+            require_split_row(conn, symbol, since)
         with conn.cursor() as cur:
             if old := read_old_scale_sessions(cur, symbol, since):
                 raise ValueError(
                     f"{symbol}: {old} Alpaca 5m sessions since {since} are on the old scale: "
                     "re-ask them and commit first"
                 )
-            if not release_split_hold(cur, symbol, why, _RECORDED_BY):
+            if not release_split_hold(cur, symbol, why, _RECORDED_BY, no_row=no_row):
                 raise LookupError(f"{symbol}: no open 5m split hold")
         return reselect(conn, symbol)
 
@@ -130,6 +169,7 @@ def main(argv: list[str] | None = None) -> int:
     action.add_argument("--release", metavar="SYM")
     parser.add_argument("--cause")
     parser.add_argument("--why")
+    parser.add_argument("--no-row", metavar="REASON", help="release with no split row, and why")
     parser.add_argument("--apply", action="store_true")
     args = parser.parse_args(argv)
     dsn = get_settings().database_url.replace("postgresql+asyncpg://", "postgresql://")
@@ -143,11 +183,15 @@ def main(argv: list[str] | None = None) -> int:
     since = resolve_archive_end()
     with psycopg.connect(dsn) as conn:
         if not args.apply:
+            if args.no_row is None:
+                require_split_row(conn, args.release, since)
             with conn.cursor() as cur:
                 old = read_old_scale_sessions(cur, args.release, since)
             print(f"{args.release}: {old} Alpaca 5m sessions on the old scale; nothing written")
             return 0
-        print(f"{args.release}: released; {release(conn, args.release, why=args.why, since=since)}")
+        print(
+            f"{args.release}: released; {release(conn, args.release, why=args.why, since=since, no_row=args.no_row)}"
+        )
     return 0
 
 

@@ -127,7 +127,9 @@ Timers, in order of time (UTC); the `.timer` files own the times. Sources are ch
 3. `indicagent-massive-reference-capture.timer` (11:00 UTC) takes the vendor's active-ticker, delisted-ticker and split lists.
    `indicagent-split-hold.timer` (11:45 UTC) runs `bar_derivation --stage split-holds --apply`: a listed split with
    no recorded row holds the name's 5m (no intraday canonical, no 15m or 1h) until
-   `scripts/ops/bars/ops_split_hold.py --release`, by hand. Its log line `bar_derivation.split_holds` names the held.
+   `scripts/ops/bars/ops_split_hold.py --release`, by hand. Its log line `bar_derivation.split_holds` in `logs/split_hold.log` names the held. A split listed
+   after its date is held a night or two late: those nights' 5m, 15m and 1h are on two scales until the release
+   re-selects.
 4. `indicagent-massive-nightly.timer` (12:00 UTC, first run 2026-12-26) runs `scripts/ops/bars/ops_massive_nightly.py
    --apply`: the flat files the archive lacks, then their raw load. Under the policy in force a session after the
    2026-11-16 seam stays raw only. The timer is in `infra.corpus_rerun.blocking_timers` (migration 709):

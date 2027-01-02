@@ -1047,6 +1047,8 @@ class BarDerivation(BaseBatch):
         report_path: str | None = None,
         rewrite_digests: bool = False,
     ) -> None:
+        if stage == "split-holds":
+            self.job_name = "split-hold"  # its own completion series, for the missed-run alert
         super().__init__(db_dsn)
         if stage not in ("grid", "daily", "split-holds"):
             raise ValueError(f"unknown stage {stage!r}; 'grid', 'daily' and 'split-holds' exist")

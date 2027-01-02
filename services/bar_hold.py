@@ -327,11 +327,14 @@ def identity_doubted(holds: Mapping[str, list[Hold]]) -> set[str]:
     return held_for(holds, REASON_IDENTITY_DOUBT)
 
 
-def release_split_hold(cur: Any, symbol: str, why: str, recorded_by: str) -> int:
+def release_split_hold(
+    cur: Any, symbol: str, why: str, recorded_by: str, no_row: str | None = None
+) -> int:
     """Release the name's open 5m split holds inside the caller's psycopg transaction, so the
     release stands only if the re-selection that follows it commits. Returns how many."""
     if not why.strip():
         raise ValueError("a release needs a reason")
+    detail = {"why": why} | ({"released_without_split_row": no_row} if no_row else {})
     cur.execute(_SELECT_OPEN_SPLIT_SQL, (symbol, REASON_SPLIT_DOUBT))
     held = [row[0] for row in cur.fetchall()]
     cur.execute(_WRITER_ROLE_SQL)
@@ -339,7 +342,7 @@ def release_split_hold(cur: Any, symbol: str, why: str, recorded_by: str) -> int
         row = (str(uuid4()), symbol, "5m", _REASON_RELEASE, None, None, None, None)
         cur.execute(
             _INSERT_PYFORMAT_SQL,
-            (*row, json.dumps({"why": why}), recorded_by, hold_id),
+            (*row, json.dumps(detail), recorded_by, hold_id),
         )
     cur.execute("RESET ROLE")  # the selection that follows writes canonical as the caller
     return len(held)

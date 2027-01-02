@@ -66,3 +66,11 @@ def test_an_unusable_capture_fails_the_stage(monkeypatch):
 def test_the_stage_takes_no_symbol_list():
     with pytest.raises(ValueError, match="split-holds"):
         bd.BarDerivation("dsn", stage="split-holds", symbols=["A"], changed_only=False, apply=False)
+
+
+def test_the_stage_reports_under_its_own_job_name():
+    """SplitHoldMissed watches job_completed_total{job_name="split-hold"}; grid and daily share
+    the other name, which would hide a stage that never ran."""
+    kwargs = {"symbols": None, "changed_only": False, "apply": False}
+    assert bd.BarDerivation("dsn", stage="split-holds", **kwargs).job_name == "split-hold"
+    assert bd.BarDerivation("dsn", stage="grid", **kwargs).job_name == "bar-derivation"

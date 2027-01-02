@@ -38,15 +38,67 @@ class _Conn:
         yield object()
 
 
-def _release(monkeypatch, conn, *, old: int = 0, select=None) -> None:
-    monkeypatch.setattr(tool, "read_old_scale_sessions", lambda cur, s, since: old)
+class _Cur:
+    def __init__(self, dates):
+        self.dates = dates
+
+    def execute(self, *_args):
+        pass
+
+    def fetchall(self):
+        return [(d,) for d in self.dates]
+
+
+@pytest.mark.parametrize(
+    ("hold_dates", "rows", "listed", "refused"),
+    [
+        ([date(2026, 12, 3)], [(date(2026, 12, 2), 3.0)], [], False),  # the usual day before
+        ([date(2026, 12, 3)], [(date(2026, 12, 12), 3.0)], [], False),  # a seam-dated row
+        ([date(2026, 12, 3)], [], [], True),
+        ([date(2026, 12, 3)], [(date(2026, 11, 1), 3.0)], [], True),  # another split's row
+        ([None], [(date(2026, 11, 18), 0.5)], [], False),  # a hand hold names no date
+        ([None], [(date(2026, 11, 1), 0.5)], [], True),
+        # a row for the hold's date, but the list still has a later split with none
+        ([date(2026, 12, 3)], [(date(2026, 12, 2), 3.0)], ["unrecorded_split"], True),
+    ],
+)
+def test_release_needs_the_split_row(monkeypatch, hold_dates, rows, listed, refused):
+    monkeypatch.setattr(tool.split_gap, "market_split_rows", lambda conn: {"AAA": rows})
     monkeypatch.setattr(
-        tool, "release_split_hold", lambda cur, s, why, by: conn.events.append("release") or 1
+        tool,
+        "read_split_list",
+        lambda conn, since, max_age_days: ([{"symbol": "AAA", "status": s} for s in listed], []),
+    )
+
+    class _Reader:
+        @contextmanager
+        def cursor(self):
+            yield _Cur(hold_dates)
+
+    if refused:
+        with pytest.raises(ValueError, match="no-row"):
+            tool.require_split_row(_Reader(), "AAA", date(2026, 11, 16))
+    else:
+        tool.require_split_row(_Reader(), "AAA", date(2026, 11, 16))
+
+
+def _release(monkeypatch, conn, *, old: int = 0, select=None, no_row=None, row=True) -> None:
+    monkeypatch.setattr(tool, "read_old_scale_sessions", lambda cur, s, since: old)
+
+    def require(c, s, since):
+        if not row:
+            raise ValueError("no recorded split row; --no-row")
+
+    monkeypatch.setattr(tool, "require_split_row", require)
+    monkeypatch.setattr(
+        tool,
+        "release_split_hold",
+        lambda cur, s, why, by, no_row=None: conn.events.append(f"release {no_row}") or 1,
     )
     monkeypatch.setattr(
         tool, "reselect", select or (lambda c, s: conn.events.append("select") or "done")
     )
-    tool.release(conn, "AAA", why="row recorded", since=date(2026, 11, 16))
+    tool.release(conn, "AAA", why="row recorded", since=date(2026, 11, 16), no_row=no_row)
 
 
 def test_old_scale_sessions_refuse_the_release(monkeypatch):
@@ -59,7 +111,7 @@ def test_old_scale_sessions_refuse_the_release(monkeypatch):
 def test_the_release_commits_only_with_the_re_selection(monkeypatch):
     conn = _Conn()
     _release(monkeypatch, conn)
-    assert conn.events == ["release", "select", "commit"]
+    assert conn.events == ["release None", "select", "commit"]
 
     def boom(_conn, _symbol):
         raise RuntimeError("selection failed")
@@ -67,4 +119,14 @@ def test_the_release_commits_only_with_the_re_selection(monkeypatch):
     conn = _Conn()
     with pytest.raises(RuntimeError):
         _release(monkeypatch, conn, select=boom)
-    assert conn.events == ["release", "rollback"]
+    assert conn.events == ["release None", "rollback"]
+
+
+def test_a_release_without_a_row_is_refused_unless_it_says_why(monkeypatch):
+    conn = _Conn()
+    with pytest.raises(ValueError, match="no-row"):
+        _release(monkeypatch, conn, row=False)
+    assert conn.events == ["rollback"]
+    conn = _Conn()
+    _release(monkeypatch, conn, row=False, no_row="the listing was wrong")
+    assert conn.events == ["release the listing was wrong", "select", "commit"]
