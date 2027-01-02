@@ -41,10 +41,21 @@ features, borrow strength across stocks and time, sensible default weights. No r
       half the paper's strength and its fading it loses after costs at every speed, and at full strength too; its gain sits in the first day,
       which the fill window mostly misses. Disclosed: a first run passed through a booking mistake and a slower fading; both were corrected
       after that result was seen. The same signal passes if it lasts longer, so look for signals that still pay a week later.
-- [ ] Owner 2027-01-01, lead window: "there have to be real daily alpha patterns I feel like we are just not looking the right way or we arent
-      using the correct atomic features etc". One page, inputs only: the raw pieces held, the questions never asked of them, at most ten new
-      inputs with who is on the other side and how long each pays, which of the 199 can go, and a proposal for measuring the accuracy on
-      real returns (the owner decides; the hold stands).
+- [x] Owner 2027-01-01, lead window: "there have to be real daily alpha patterns I feel like we are just not looking the right way or we arent
+      using the correct atomic features etc". Answered on paper: about 7 of the 199 compare a stock with anything else, so the gap is real,
+      but the missing pieces with a published size are worth a yearly Sharpe of 0.2 to 0.5 each, halved.
+- [x] Owner 2027-01-01, chief window: "we need to makevsure we are methodically building strategies to find edge like renaissance and jim
+      simons". Read as a demand on method; no rule changed, hold stands. It led to the three pages below.
+- [x] What published work adds up to, sizes halved, before cost (2027-01-02, no look): the 72 price ideas 0.71, fair range 0.6 to 1.0
+      ([sizes](../../../docs/ideas/2026-12-25-price-time-ideas.md#what-the-price-ideas-add-up-to-2027-01-01)); stocks, single series and intraday
+      together 1.07, fair range 0.8 to 1.25; with filings 1.14; with options and futures 1.21, or 1.80 with one option sort at half its
+      spread. None of 63 sets of books reaches the 2.24 a forward test needs. At full printed size the first set of books is 2.15. No options or
+      futures data is bought on this evidence.
+- [x] How much of a published size survives on our data: no earlier test gives a usable share (ledger 2027-01-02a). One look could tell 0, a half
+      and one apart 70 to 85% of the time, but a half or less changes little, and no likely share brings a set to 2.24. Not asked for.
+      Later years in four papers keep 0.49 on average, which fits the halving.
+- [ ] What is left is a signal of our own, which paper cannot find. One page: how a search on past returns would run and be counted, its
+      chance of finding something that passes, and what it asks of the owner. The hold of 2026-12-22 stands until the owner lifts it.
 - [ ] The best design's power study, starting with a zero-signal check at its own settings. Under 50% at the mark in force, it stops.
       It plants all seven kinds of weights at the name count of the real target: 442's study planted one kind, and the mean t at the
       same accuracy runs from 1.0 to 8.1 by kind.

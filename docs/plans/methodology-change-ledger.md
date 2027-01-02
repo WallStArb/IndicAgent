@@ -4304,3 +4304,19 @@ Disclosure.
 
 Effect on past results: none. Evidence: `logs/lead/hq-0101/next/two-rules-page.md`. Applied in the evidence framework sections 7 and 8, the unified
 design 7.3, the glossary and the overview.
+
+## 2027-01-02a: recorded results of earlier tests read to see what share of a published size survives (disclosure; no look; no rule changed)
+
+Why. Plans for the next book cut published sizes in half, and that share was never measured on our data. Before designing a look that would measure
+it, the record was searched for earlier tests of published ideas.
+
+What was read. Results already in committed files: `construction-verdict-ledger.md`, rows for family 1, `tsmom_sleeve`,
+`retail_immediacy_provision`, `dealer_hedging_flow` and the midterm seasonal; the cards `legacy-tsmom-sleeve`,
+`legacy-retail-immediacy-provision`, `legacy-ctf-momentum-decile-ls` and the head of `legacy-phase179-sleeve-walk-forward`; ledger entry
+2026-12-26g. No database query, no return, no size from the December sweep, which stays closed for this purpose. The list of matches was saved
+before these files were opened, in the same command, so the order rests on the reader's word.
+
+Result. No usable share: no earlier test matches a published idea closely with a size in the same unit, and every test before 2026-10-30 ran on data
+since reset. No look was asked for.
+
+Effect on past results: none. Evidence: `logs/lead/hq-0101/next/survival-page.md`.
