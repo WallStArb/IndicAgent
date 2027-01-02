@@ -47,7 +47,9 @@ liquidity tier, its own gate; design note 2026-12-03, the tier load of the names
 
 ``--raw-only`` writes ``ohlcv_raw`` and selects nothing, for names whose raw is read through
 the selection rules but whose canonical is not wanted yet (the session window price, todo 442;
-owner 2026-12-26, load all names). Any name the map places may be listed.
+owner 2026-12-26, load all names). Any name the map places may be listed. A raw-only 1d load leaves canonical 1d behind raw until the compared
+selection runs, so the two belong to one day: the nightly daily derivation would otherwise select the new rows
+unannounced.
 
 ``--identity-file PATH`` (today's ``identity_check.json``) makes the load count: on exit 0 one
 ``ohlcv_feed_load`` row records the month's day files and the names whose identity was unresolved.
