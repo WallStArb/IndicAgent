@@ -516,3 +516,32 @@ def test_run_family_passes_the_overlap_sessions_to_the_timing_test(tmp_path, mon
     out = asyncio.run(run_family(loaded, ctx, mode="synthetic", panel=panel))
     assert {v["status"] for v in out.values()} == {"completed"}, out
     assert seen and set(seen) == ({(1, 1)} if daily else {(BPS, None)})
+
+
+def _with_total_return(repo, path):
+    """The committed spec at `path` with a total_return panel, committed again."""
+    text = (repo / path).read_text()
+    anchor = 'end_exclusive: "2012-01-01"\n'
+    assert anchor in text
+    line = next(x for x in text.splitlines() if anchor.strip() in x)
+    indent = line[: len(line) - len(line.lstrip())]
+    text = text.replace(anchor, anchor + indent + "total_return: {suspect_yield: 0.10}\n", 1)
+    (repo / path).write_text(text)
+    _git(repo, "commit", "-q", "-a", "-m", "total return")
+
+
+def _moved_distributions(monkeypatch):
+    async def moved(*args):
+        raise RunRefused("the distribution events moved")
+
+    monkeypatch.setattr(runner_mod, "_require_current_distributions", moved)
+
+
+def test_a_stale_snapshot_is_refused_before_the_ledger(repo, saved_panel, monkeypatch):
+    _with_total_return(repo, SPEC_PATH)
+    _moved_distributions(monkeypatch)
+    ledger = FakeLedger()
+    ctx = dataclasses.replace(_ctx(repo, ledger, saved_panel, []), snapshot=saved_panel, dsn="dsn")
+    with pytest.raises(RunRefused, match="distribution events moved"):
+        _run(load_spec_from_head(repo, SPEC_PATH), ctx)
+    assert "start_runs" not in ledger.calls

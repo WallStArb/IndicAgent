@@ -344,3 +344,17 @@ def test_main_screens_the_blends_members_on_a_smoke_panel(tmp_path, capsys) -> N
     assert ov.main([*common, "--min-names", "10000", "--json", str(record)]) == 2
     empty = json.loads(record.read_text())["candidates"]
     assert all(c["sessions"] == 0 and c["spanned"]["mean"] is None for c in empty)
+
+
+def test_the_snapshot_loader_gives_the_runner_a_read_only_database(family, monkeypatch) -> None:
+    """The runner's loader refuses a total_return spec without a dsn (the distribution check)."""
+    seen = []
+
+    async def load_panel(spec, ctx):
+        seen.append((ctx.dsn, ctx.snapshot))
+        return "panel", "digest", "universe", None
+
+    monkeypatch.setattr(ov.runner, "_load_panel", load_panel)
+    assert asyncio.run(ov.load_snapshot(Path("s"), family, Path("."))) == ("panel", "digest")
+    ((dsn, snapshot),) = seen
+    assert snapshot == Path("s") and dsn.endswith("default_transaction_read_only=on")

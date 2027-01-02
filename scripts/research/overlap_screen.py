@@ -4,7 +4,8 @@
 The held members are the held spec's own, one at a time on the runner's member path (as
 `stream_members` computes them, the membership mask included). A candidate is a residual-bar
 member of another spec, computed on the held book's own panel from S1's bar residuals. Nothing
-else is read: no target, no forward return, no database, no write outside the work directory.
+else is read: no target, no forward return, no write outside the work directory. The one database
+read is the snapshot loader's check of the distribution rows, on a read-only connection.
 
 On every `stride`-th session of the held book's declared tested span, over the names with a finite
 candidate:
@@ -47,6 +48,7 @@ import numpy as np
 
 from scripts.research.book_power_screen import power
 from scripts.research.earnings_premium_power import bar
+from src.config.settings import get_settings
 from src.intelligence.research import panel as panel_mod
 from src.intelligence.research import runner, transforms
 from src.intelligence.research.evaluate import sub_period_masks
@@ -169,10 +171,16 @@ def _context(root: Path, snapshot: Path | None = None) -> runner.RunContext:
     )
 
 
+def read_only_dsn() -> str:
+    dsn = get_settings().database_url.replace("postgresql+asyncpg://", "postgresql://")
+    return f"{dsn}{'&' if '?' in dsn else '?'}default_transaction_read_only=on"
+
+
 async def load_snapshot(snapshot: Path, spec: FamilySpec, root: Path) -> tuple[Panel, str]:
     """A real S0 snapshot: content hash verified and checked against the spec by the runner's own
     loader, which refuses a panel that is not this spec's. Returns it with the hash."""
-    panel, digest, _, _ = await runner._load_panel(spec, _context(root, Path(snapshot)))
+    ctx = dataclasses.replace(_context(root, Path(snapshot)), dsn=read_only_dsn())
+    panel, digest, _, _ = await runner._load_panel(spec, ctx)
     return panel, digest
 
 

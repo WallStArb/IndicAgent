@@ -28,8 +28,10 @@ from tests.unit.research.test_runner_order import (
     SPEC_PATH,
     FakeLedger,
     _git,
+    _moved_distributions,
     _panel,
     _spec_text,
+    _with_total_return,
 )
 
 BOOK_PATH = "research/specs/book.yaml"
@@ -374,3 +376,15 @@ def test_member_coverage_counts_only_forecast_cells():
     present = np.array([[3, 2, 1], [3, 3, 0]])
     scored = np.array([[True, True, False], [True, False, False]])
     assert runner_mod._member_coverage(present, scored) == {"2": 1, "3": 2}
+
+
+def test_a_stale_snapshot_is_refused_before_the_book_reaches_the_ledger(
+    repo, saved_panel, monkeypatch
+):
+    _with_total_return(repo, SPEC_PATH)
+    _moved_distributions(monkeypatch)
+    ledger = BookLedger()
+    ctx = dataclasses.replace(_ctx(repo, ledger, saved_panel), snapshot=saved_panel, dsn="dsn")
+    with pytest.raises(RunRefused, match="distribution events moved"):
+        asyncio.run(run_book(load_spec_from_head(repo, BOOK_PATH), ctx, mode="real"))
+    assert "start_runs" not in ledger.calls
