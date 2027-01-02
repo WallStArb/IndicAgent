@@ -727,6 +727,20 @@ def require_fresh_captures(
         raise CaptureError("; ".join(problems))
 
 
+def _list_absent(path: Path | None, absent: list[Unit]) -> None:
+    """Write the planned units verify did not find to ``path``; with none, remove an older list."""
+    if path is None:
+        return
+    if not absent:
+        path.unlink(missing_ok=True)
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps(sorted(f"{u.endpoint.name}/{u.key}" for u in absent), indent=1) + "\n"
+    )
+    print(f"verify: the {len(absent)} absent units are listed in {path}")
+
+
 def verify_capture(
     root: Path, manifest_path: Path, planned: Iterable[Unit] = (), absent_to: Path | None = None
 ) -> int:
@@ -736,6 +750,7 @@ def verify_capture(
     if not manifest_path.is_file() or not (manifest := Manifest(manifest_path)).records:
         log.error("verify.no_manifest", path=str(manifest_path))
         print(f"verify: FAILED, no records in {manifest_path} (wrong --data-root or date?)")
+        _list_absent(absent_to, list(planned))
         return 1
     defects = suspects = 0
     units = unit_records(manifest)
@@ -761,13 +776,7 @@ def verify_capture(
     for unit in absent[:20]:
         log.error("verify.unit_absent", endpoint=unit.endpoint.name, key=unit.key)
     defects += len(absent)
-    if absent_to and absent:
-        absent_to.write_text(
-            json.dumps(sorted(f"{u.endpoint.name}/{u.key}" for u in absent), indent=1) + "\n"
-        )
-        print(f"verify: the {len(absent)} absent units are listed in {absent_to}")
-    elif absent_to:
-        absent_to.unlink(missing_ok=True)
+    _list_absent(absent_to, absent)
     log.info("verify.done", records=len(manifest.records), defects=defects, suspects=suspects)
     print(
         f"verify: {len(manifest.records)} records, {defects} defects, "

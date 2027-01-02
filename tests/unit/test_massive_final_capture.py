@@ -393,3 +393,11 @@ def test_verify_writes_the_units_it_misses_and_drops_the_list_once_whole(tmp_pat
     assert _run(tmp_path, Vendor(), *only, "2026-1") == 0
     assert _run(tmp_path, Vendor(), *only, "2026-1", "--verify") == 0
     assert not listed.exists()
+
+
+def test_verify_lists_every_planned_unit_when_nothing_was_captured(tmp_path):
+    only = ("--only", "sec_index", "--key-prefix", "2026-1")
+    (tmp_path / "reference" / "final_manifest").mkdir(parents=True)
+    assert _run(tmp_path, Vendor(), *only, "--verify") == 1
+    listed = tmp_path / "reference" / "final_manifest" / "20261126.sec_index.2026-1.absent.json"
+    assert json.loads(listed.read_text())
